@@ -1,0 +1,430 @@
+package com.example.cardreader.lan
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.util.Locale
+
+/**
+ * Tiện ích kiểm tra kết nối mạng LAN/Internet và lựa chọn giao diện mạng IPv4/Multicast
+ * tối ưu cho Android TV Box (ưu tiên Ethernet rồi đến Wi-Fi).
+ */
+object NetworkUtils {
+
+    private val IGNORED_INTERFACE_PREFIXES = listOf(
+        "tun",
+        "tap",
+        "ppp",
+        "rmnet",
+        "ccmni",
+        "dummy",
+        "lo",
+        "clat",
+        "v4-rmnet",
+        "ipsec",
+        "wg"
+    )
+
+    private data class InterfaceIpv4Candidate(
+        val interfaceName: String,
+        val hostAddress: String,
+        val rawBytes: ByteArray,
+        val prefixLength: Int,
+        val priority: Int
+    )
+
+    /**
+     * Quét tất cả giao diện mạng đang hoạt động và trả về danh sách địa chỉ IPv4 LAN hợp lệ,
+     * sắp xếp ưu tiên Ethernet (`eth*`, `en*`) -> Wi-Fi (`wlan*`, `ap*`, `swlan*`) -> Private LAN IPv4 khác.
+     */
+    fun getLanIpv4Addresses(): List<String> {
+        return collectIpv4Candidates()
+            .map { it.hostAddress }
+            .distinct()
+    }
+
+    /**
+     * Trả về danh sách các [NetworkInterface] đang bật, hỗ trợ Multicast và có ít nhất một địa chỉ IPv4 LAN hợp lệ.
+     */
+    fun getActiveNetworkInterfacesForMulticast(): List<NetworkInterface> {
+        val result = mutableListOf<Pair<Int, NetworkInterface>>()
+        val interfaces = try {
+            NetworkInterface.getNetworkInterfaces()
+        } catch (_: Throwable) {
+            null
+        } ?: return emptyList()
+
+        while (interfaces.hasMoreElements()) {
+            val nif = try {
+                interfaces.nextElement()
+            } catch (_: Throwable) {
+                continue
+            }
+            if (!isEligibleLanInterface(nif, requireMulticast = true)) continue
+
+            val hasValidIpv4 = try {
+                val addrs = nif.inetAddresses
+                var found = false
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && isValidLanIpv4(addr)) {
+                        found = true
+                        break
+                    }
+                }
+                found
+            } catch (_: Throwable) {
+                false
+            }
+
+            if (hasValidIpv4) {
+                val rank = interfacePriorityRank(nif.name.orEmpty(), isSiteLocal = true)
+                result.add(rank to nif)
+            }
+        }
+
+        return result
+            .sortedWith(compareBy<Pair<Int, NetworkInterface>> { it.first }.thenBy { it.second.name.orEmpty() })
+            .map { it.second }
+    }
+
+    /**
+     * Tổng hợp trạng thái mạng hiện tại từ [ConnectivityManager] kết hợp danh sách IP LAN thực tế.
+     * Giữ nguyên cờ `mdnsRunning` và `httpRunning` từ [AppStateHub] nếu không truyền tường minh.
+     */
+    fun inspectConnectivity(
+        context: Context,
+        mdnsRunning: Boolean = AppStateHub.getNetworkSnapshot().mdnsRunning,
+        httpRunning: Boolean = AppStateHub.getNetworkSnapshot().httpRunning
+    ): NetworkSnapshot {
+        val lanIps = getLanIpv4Addresses()
+        val appContext = context.applicationContext
+        val cm = try {
+            appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        } catch (_: Throwable) {
+            null
+        }
+
+        val caps = try {
+            val activeNetwork = cm?.activeNetwork
+            if (activeNetwork != null) cm.getNetworkCapabilities(activeNetwork) else null
+        } catch (_: Throwable) {
+            null
+        }
+
+        val hasEthernet = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+        val hasWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val hasCellular = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+
+        val internetConnected = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+
+        val transport = when {
+            hasEthernet -> "ETHERNET"
+            hasWifi -> "WIFI"
+            hasCellular -> "CELLULAR"
+            lanIps.isNotEmpty() -> "LAN"
+            else -> "NONE"
+        }
+
+        val lanConnected = lanIps.isNotEmpty() || hasEthernet || hasWifi
+
+        return NetworkSnapshot(
+            lanConnected = lanConnected,
+            internetConnected = internetConnected,
+            transport = transport,
+            lanIps = lanIps,
+            mdnsRunning = mdnsRunning,
+            httpRunning = httpRunning
+        )
+    }
+
+    /**
+     * Chọn địa chỉ IPv4 LAN (4 bytes) phù hợp nhất để phản hồi cho thiết bị truy vấn `peerAddress`.
+     * Ưu tiên địa chỉ IPv4 nằm cùng subnet với `peerAddress`; nếu không khớp thì chọn IP LAN ưu tiên đầu tiên.
+     */
+    fun selectBestIpv4BytesForPeer(peerAddress: InetAddress?): ByteArray? {
+        val candidates = collectIpv4Candidates()
+        if (candidates.isEmpty()) return null
+
+        val peerBytes = (peerAddress as? Inet4Address)?.address
+        if (peerBytes != null && peerBytes.size == 4) {
+            val sameSubnet = candidates.firstOrNull { candidate ->
+                isSameSubnet(candidate.rawBytes, peerBytes, candidate.prefixLength)
+            }
+            if (sameSubnet != null) {
+                return sameSubnet.rawBytes.copyOf()
+            }
+        }
+
+        return candidates.first().rawBytes.copyOf()
+    }
+
+    /**
+     * Chọn địa chỉ IPv4 LAN (4 bytes) đầu tiên thuộc một [NetworkInterface] cụ thể.
+     */
+    fun getPrimaryIpv4BytesOfInterface(networkInterface: NetworkInterface): ByteArray? {
+        return try {
+            val candidates = mutableListOf<Inet4Address>()
+            val addrs = networkInterface.inetAddresses
+            while (addrs.hasMoreElements()) {
+                val addr = addrs.nextElement()
+                if (addr is Inet4Address && isValidLanIpv4(addr)) {
+                    candidates.add(addr)
+                }
+            }
+            val chosen = candidates.firstOrNull { it.isSiteLocalAddress } ?: candidates.firstOrNull()
+            chosen?.address?.takeIf { it.size == 4 }?.copyOf()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Chuyển chuỗi địa chỉ IPv4 dạng chấm thập phân (ví dụ `"192.168.1.10"`) sang mảng 4 bytes mà không gọi DNS.
+     */
+    fun ipv4StringToBytes(ip: String): ByteArray? {
+        val parts = ip.trim().split('.')
+        if (parts.size != 4) return null
+        val bytes = ByteArray(4)
+        for (i in 0 until 4) {
+            val octet = parts[i].toIntOrNull() ?: return null
+            if (octet !in 0..255) return null
+            bytes[i] = octet.toByte()
+        }
+        return bytes
+    }
+
+    /**
+     * Giá trị sắp xếp không dấu 32-bit của địa chỉ IPv4 để bầu chọn máy đại diện `diemdanh.local` tất định.
+     */
+    fun ipv4SortKey(ip: String): Long {
+        val raw = ipv4StringToBytes(ip) ?: return Long.MAX_VALUE
+        return ((raw[0].toLong() and 0xFFL) shl 24) or
+            ((raw[1].toLong() and 0xFFL) shl 16) or
+            ((raw[2].toLong() and 0xFFL) shl 8) or
+            (raw[3].toLong() and 0xFFL)
+    }
+
+    /**
+     * Kiểm tra nghiêm ngặt địa chỉ IPv4 của thiết bị TV Box đích trong mạng LAN nội bộ (chống SSRF):
+     * Chỉ chấp nhận dải RFC 1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) hoặc `127.0.0.1` khi bật cờ kiểm thử.
+     */
+    fun isAllowedLanPeerIpv4(ip: String, allowLoopback: Boolean = false): Boolean {
+        val raw = ipv4StringToBytes(ip) ?: return false
+        val b0 = raw[0].toInt() and 0xFF
+        val b1 = raw[1].toInt() and 0xFF
+        val b2 = raw[2].toInt() and 0xFF
+        val b3 = raw[3].toInt() and 0xFF
+
+        if (b0 == 0 || b0 >= 224) return false
+        if (b0 == 169 && b1 == 254) return false
+        if (b0 == 255 && b1 == 255 && b2 == 255 && b3 == 255) return false
+
+        if (b0 == 127) {
+            return allowLoopback && b1 == 0 && b2 == 0 && b3 == 1
+        }
+
+        // Tránh gửi HTTP proxy thẳng vào địa chỉ network .0 hoặc broadcast .255 phổ biến của /24
+        if (b3 == 0 || b3 == 255) return false
+
+        val isPrivate10 = b0 == 10
+        val isPrivate172 = b0 == 172 && b1 in 16..31
+        val isPrivate192 = b0 == 192 && b1 == 168
+        return isPrivate10 || isPrivate172 || isPrivate192
+    }
+
+    /**
+     * Trả về danh sách địa chỉ Broadcast của các subnet LAN đang hoạt động để phát gói UDP tìm kiếm TV Box.
+     */
+    fun getSubnetBroadcastAddresses(): List<InetAddress> {
+        val broadcasts = LinkedHashSet<InetAddress>()
+        val interfaces = try {
+            NetworkInterface.getNetworkInterfaces()
+        } catch (_: Throwable) {
+            null
+        }
+
+        if (interfaces != null) {
+            while (interfaces.hasMoreElements()) {
+                val nif = try {
+                    interfaces.nextElement()
+                } catch (_: Throwable) {
+                    continue
+                }
+                if (!isEligibleLanInterface(nif, requireMulticast = false)) continue
+                try {
+                    for (ifaceAddr in nif.interfaceAddresses) {
+                        val bcast = ifaceAddr?.broadcast
+                        if (bcast is Inet4Address) {
+                            broadcasts.add(bcast)
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
+        for (candidate in collectIpv4Candidates()) {
+            val raw = candidate.rawBytes
+            if (raw.size == 4) {
+                val bcastBytes = byteArrayOf(raw[0], raw[1], raw[2], 0xFF.toByte())
+                try {
+                    broadcasts.add(InetAddress.getByAddress(bcastBytes))
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
+        return broadcasts.toList()
+    }
+
+    /**
+     * Sinh danh sách các IP lân cận `.1`..`.254` trong cùng dải `/24` (trừ chính `localIp`) để quét chủ động các TV Box.
+     */
+    fun enumerateSlash24HostIps(localIp: String): List<String> {
+        val raw = ipv4StringToBytes(localIp) ?: return emptyList()
+        if (!isAllowedLanPeerIpv4(localIp, allowLoopback = false)) return emptyList()
+        val prefix = "${raw[0].toInt() and 0xFF}.${raw[1].toInt() and 0xFF}.${raw[2].toInt() and 0xFF}"
+        val selfHostOctet = raw[3].toInt() and 0xFF
+        val result = ArrayList<String>(253)
+        for (host in 1..254) {
+            if (host != selfHostOctet) {
+                result.add("$prefix.$host")
+            }
+        }
+        return result
+    }
+
+    private fun collectIpv4Candidates(): List<InterfaceIpv4Candidate> {
+        val candidates = mutableListOf<InterfaceIpv4Candidate>()
+        val interfaces = try {
+            NetworkInterface.getNetworkInterfaces()
+        } catch (_: Throwable) {
+            null
+        } ?: return emptyList()
+
+        while (interfaces.hasMoreElements()) {
+            val nif = try {
+                interfaces.nextElement()
+            } catch (_: Throwable) {
+                continue
+            }
+            if (!isEligibleLanInterface(nif, requireMulticast = false)) continue
+
+            val ifaceName = nif.name.orEmpty()
+            val prefixByIp = mutableMapOf<String, Int>()
+            try {
+                for (ifaceAddr in nif.interfaceAddresses) {
+                    val addr = ifaceAddr?.address
+                    if (addr is Inet4Address) {
+                        val host = addr.hostAddress.orEmpty()
+                        val prefix = ifaceAddr.networkPrefixLength.toInt()
+                        if (host.isNotEmpty() && prefix in 1..32) {
+                            prefixByIp[host] = prefix
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+
+            try {
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (addr is Inet4Address && isValidLanIpv4(addr)) {
+                        val host = addr.hostAddress?.trim().orEmpty()
+                        val raw = addr.address
+                        if (host.isEmpty() || raw == null || raw.size != 4) continue
+                        val prefix = prefixByIp[host] ?: defaultPrefixLength(raw)
+                        val priority = interfacePriorityRank(ifaceName, addr.isSiteLocalAddress)
+                        candidates.add(
+                            InterfaceIpv4Candidate(
+                                interfaceName = ifaceName,
+                                hostAddress = host,
+                                rawBytes = raw,
+                                prefixLength = prefix,
+                                priority = priority
+                            )
+                        )
+                    }
+                }
+            } catch (_: Throwable) {
+                continue
+            }
+        }
+
+        return candidates.sortedWith(
+            compareBy<InterfaceIpv4Candidate> { it.priority }
+                .thenBy { it.interfaceName }
+                .thenBy { it.hostAddress }
+        )
+    }
+
+    private fun isEligibleLanInterface(nif: NetworkInterface, requireMulticast: Boolean): Boolean {
+        return try {
+            if (!nif.isUp || nif.isLoopback || nif.isVirtual) return false
+            if (requireMulticast && !nif.supportsMulticast()) return false
+            val lowerName = nif.name?.lowercase(Locale.ROOT)?.trim().orEmpty()
+            if (lowerName.isEmpty()) return false
+            IGNORED_INTERFACE_PREFIXES.none { prefix -> lowerName.startsWith(prefix) }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun isValidLanIpv4(addr: Inet4Address): Boolean {
+        if (addr.isLoopbackAddress || addr.isLinkLocalAddress || addr.isMulticastAddress || addr.isAnyLocalAddress) {
+            return false
+        }
+        val raw = addr.address ?: return false
+        if (raw.size != 4) return false
+        val b0 = raw[0].toInt() and 0xFF
+        val b1 = raw[1].toInt() and 0xFF
+        // Loại trừ 127.x.x.x (loopback) và 169.254.x.x (APIPA link-local)
+        if (b0 == 127) return false
+        if (b0 == 169 && b1 == 254) return false
+        return true
+    }
+
+    private fun interfacePriorityRank(rawName: String, isSiteLocal: Boolean): Int {
+        val name = rawName.lowercase(Locale.ROOT)
+        val isEthernet = name.startsWith("eth") || name.startsWith("en")
+        val isWifi = name.startsWith("wlan") || name.startsWith("ap") || name.startsWith("swlan")
+        return when {
+            isEthernet && isSiteLocal -> 0
+            isWifi && isSiteLocal -> 1
+            isSiteLocal -> 2
+            isEthernet -> 3
+            isWifi -> 4
+            else -> 5
+        }
+    }
+
+    private fun defaultPrefixLength(rawBytes: ByteArray): Int {
+        val b0 = rawBytes[0].toInt() and 0xFF
+        val b1 = rawBytes[1].toInt() and 0xFF
+        return when {
+            b0 == 10 -> 8
+            b0 == 172 && b1 in 16..31 -> 16
+            else -> 24
+        }
+    }
+
+    private fun isSameSubnet(ipA: ByteArray, ipB: ByteArray, prefixLength: Int): Boolean {
+        val safePrefix = prefixLength.coerceIn(1, 32)
+        val intA = bytesToInt(ipA)
+        val intB = bytesToInt(ipB)
+        val mask = if (safePrefix == 32) -1 else (-1 shl (32 - safePrefix))
+        return (intA and mask) == (intB and mask)
+    }
+
+    private fun bytesToInt(bytes: ByteArray): Int {
+        return ((bytes[0].toInt() and 0xFF) shl 24) or
+            ((bytes[1].toInt() and 0xFF) shl 16) or
+            ((bytes[2].toInt() and 0xFF) shl 8) or
+            (bytes[3].toInt() and 0xFF)
+    }
+}

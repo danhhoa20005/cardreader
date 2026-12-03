@@ -1,0 +1,1046 @@
+package com.example.cardreader.lan
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Build
+import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.MulticastSocket
+import java.net.NetworkInterface
+import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Bộ dò tìm tự động đa tầng các TV Box chạy CardReader trong cùng mạng LAN:
+ * 1. UDP Heartbeat & Discovery (`239.255.80.80:53540` + Subnet Broadcast cổng `53540`).
+ * 2. Android [NsdManager] lắng nghe dịch vụ `_diemdanh._tcp.` và `_http._tcp.` (`diemdanh*`).
+ * 3. Active Subnet `/24` HTTP Scanner (24 luồng song song) + làm mới định kỳ danh sách peer/manual peers.
+ */
+class LanPeerDiscovery(
+    private val context: Context,
+    private val configStore: AppConfigStore,
+    private val onCoordinatorRoleMayChange: () -> Unit = {}
+) : LanPeerController {
+
+    companion object {
+        private const val HEARTBEAT_INTERVAL_MS = 4_000L
+        private const val INITIAL_SUBNET_SCAN_DELAY_MS = 2_000L
+        private const val PEER_REFRESH_INTERVAL_MS = 15_000L
+        private const val SUBNET_SCAN_CONCURRENCY = 24
+        private const val SUBNET_SCAN_PROBE_TIMEOUT_MS = 420
+        private const val REFRESH_PROBE_TIMEOUT_MS = 1_100
+        private const val MANUAL_PROBE_TIMEOUT_MS = 2_000
+        private const val NSD_PROBE_DEBOUNCE_MS = 3_500L
+        private const val UDP_BUFFER_SIZE = 8_192
+
+        private const val NSD_TYPE_HTTP = "_http._tcp."
+        private const val NSD_TYPE_DIEMDANH = "_diemdanh._tcp."
+    }
+
+    private val appContext: Context = context.applicationContext
+    private val running = AtomicBoolean(false)
+    private val scanning = AtomicBoolean(false)
+    private val nsdHttpActive = AtomicBoolean(false)
+    private val nsdDiemdanhActive = AtomicBoolean(false)
+
+    private val socketSendLock = Any()
+    private val joinedInterfaces: MutableSet<String> =
+        java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val manualEndpoints: MutableSet<String> =
+        java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val recentNsdProbeTimestamps = ConcurrentHashMap<String, Long>()
+    private val threadCounter = AtomicInteger(1)
+
+    @Volatile
+    private var defaultGroupJoined: Boolean = false
+
+    @Volatile
+    private var udpSocket: MulticastSocket? = null
+
+    @Volatile
+    private var udpReceiverThread: Thread? = null
+
+    @Volatile
+    private var periodicScheduler: ScheduledExecutorService? = null
+
+    @Volatile
+    private var probeExecutor: ThreadPoolExecutor? = null
+
+    @Volatile
+    private var subnetScanExecutor: ThreadPoolExecutor? = null
+
+    @Volatile
+    private var scanCoordinatorExecutor: ThreadPoolExecutor? = null
+
+    @Volatile
+    private var httpDiscoveryListener: NsdManager.DiscoveryListener? = null
+
+    @Volatile
+    private var diemdanhDiscoveryListener: NsdManager.DiscoveryListener? = null
+
+    @Volatile
+    private var lastCoordinatorRole: Boolean? = null
+
+    @Volatile
+    private var lastResponderLabels: Set<String> = emptySet()
+
+    /**
+     * Khởi chạy toàn bộ các cơ chế dò tìm thiết bị LAN đa tầng một cách an toàn đa luồng.
+     */
+    @Synchronized
+    fun start(): Boolean {
+        if (running.get()) return true
+
+        manualEndpoints.clear()
+        manualEndpoints.addAll(configStore.loadManualPeerEndpoints())
+        joinedInterfaces.clear()
+        recentNsdProbeTimestamps.clear()
+        defaultGroupJoined = false
+
+        val initialCfg = configStore.load()
+        if (initialCfg.deviceId.isNotEmpty()) {
+            AppStateHub.deviceId = initialCfg.deviceId
+        }
+        AppStateHub.getPeersSnapshot(initialCfg)
+        lastCoordinatorRole = AppStateHub.isSharedHostnameCoordinator
+        lastResponderLabels = LanHostIdentity.buildResponderHostLabels(
+            deviceName = initialCfg.deviceName,
+            deviceId = initialCfg.deviceId,
+            mdnsAlias = initialCfg.mdnsAlias,
+            claimSharedHost = AppStateHub.isSharedHostnameCoordinator
+        )
+
+        udpSocket = createBoundDiscoverySocket()
+
+        probeExecutor = ThreadPoolExecutor(
+            1,
+            6,
+            30L,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue(128),
+            { r ->
+                Thread(r, "CardReader-PeerProbe-${threadCounter.getAndIncrement()}").apply {
+                    isDaemon = true
+                }
+            },
+            ThreadPoolExecutor.DiscardPolicy()
+        ).apply {
+            allowCoreThreadTimeOut(true)
+        }
+
+        subnetScanExecutor = ThreadPoolExecutor(
+            SUBNET_SCAN_CONCURRENCY,
+            SUBNET_SCAN_CONCURRENCY,
+            15L,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue(512),
+            { r ->
+                Thread(r, "CardReader-SubnetScan-${threadCounter.getAndIncrement()}").apply {
+                    isDaemon = true
+                }
+            },
+            ThreadPoolExecutor.DiscardPolicy()
+        ).apply {
+            allowCoreThreadTimeOut(true)
+        }
+
+        scanCoordinatorExecutor = ThreadPoolExecutor(
+            1,
+            1,
+            15L,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue(4),
+            { r ->
+                Thread(r, "CardReader-ScanCoordinator").apply {
+                    isDaemon = true
+                }
+            },
+            ThreadPoolExecutor.DiscardPolicy()
+        ).apply {
+            allowCoreThreadTimeOut(true)
+        }
+
+        running.set(true)
+
+        if (udpSocket != null) {
+            val receiver = Thread(
+                { runUdpReceiveLoop() },
+                "CardReader-PeerUDP-Receiver"
+            ).apply {
+                isDaemon = true
+            }
+            udpReceiverThread = receiver
+            receiver.start()
+        }
+
+        val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "CardReader-PeerHeartbeat").apply { isDaemon = true }
+        }
+        periodicScheduler = scheduler
+
+        // Khởi động ngay: join multicast, phát DISCOVER + ANNOUNCE và probe lại danh sách manual peers
+        scheduler.execute {
+            joinDiscoveryMulticastGroupsSafe()
+            sendDiscoveryPacketSafe()
+            sendAnnouncePacketSafe()
+            probeManualPeersAsync()
+        }
+
+        // Sau 2 giây chạy 1 lượt quét nhẹ subnet /24 để phát hiện ngay cả khi router chặn Multicast/UDP
+        scheduler.schedule(
+            { triggerLanScanAsync() },
+            INITIAL_SUBNET_SCAN_DELAY_MS,
+            TimeUnit.MILLISECONDS
+        )
+
+        // Định kỳ mỗi 4000ms phát gói ANNOUNCE tới Multicast 239.255.80.80:53540 + Subnet Broadcast
+        scheduler.scheduleWithFixedDelay(
+            {
+                joinDiscoveryMulticastGroupsSafe()
+                sendAnnouncePacketSafe()
+                checkAndNotifyCoordinatorChange()
+            },
+            HEARTBEAT_INTERVAL_MS,
+            HEARTBEAT_INTERVAL_MS,
+            TimeUnit.MILLISECONDS
+        )
+
+        // Định kỳ mỗi 15000ms làm mới trạng thái HTTP của các peer đã biết + manual peers
+        scheduler.scheduleWithFixedDelay(
+            { refreshKnownAndManualPeers() },
+            PEER_REFRESH_INTERVAL_MS,
+            PEER_REFRESH_INTERVAL_MS,
+            TimeUnit.MILLISECONDS
+        )
+
+        startNsdDiscoverySafe()
+        return true
+    }
+
+    /**
+     * Dừng toàn bộ tiến trình dò tìm LAN, đóng socket UDP, hủy NsdManager và giải phóng mọi thread pool.
+     */
+    @Synchronized
+    fun stop() {
+        running.set(false)
+        scanning.set(false)
+
+        stopNsdDiscoverySafe()
+
+        try {
+            periodicScheduler?.shutdownNow()
+        } catch (_: Throwable) {
+        }
+        periodicScheduler = null
+
+        try {
+            scanCoordinatorExecutor?.shutdownNow()
+        } catch (_: Throwable) {
+        }
+        scanCoordinatorExecutor = null
+
+        try {
+            subnetScanExecutor?.shutdownNow()
+        } catch (_: Throwable) {
+        }
+        subnetScanExecutor = null
+
+        try {
+            probeExecutor?.shutdownNow()
+        } catch (_: Throwable) {
+        }
+        probeExecutor = null
+
+        try {
+            udpSocket?.close()
+        } catch (_: Throwable) {
+        }
+        udpSocket = null
+
+        try {
+            udpReceiverThread?.interrupt()
+        } catch (_: Throwable) {
+        }
+        udpReceiverThread = null
+
+        joinedInterfaces.clear()
+        recentNsdProbeTimestamps.clear()
+        defaultGroupJoined = false
+    }
+
+    fun isRunning(): Boolean = running.get()
+
+    /**
+     * Phát ngay lập tức bản tin định danh mới lên mạng LAN (gọi khi cấu hình, URL hoặc vai trò thay đổi).
+     */
+    fun announceNow() {
+        if (!running.get()) return
+        val scheduler = periodicScheduler
+        if (scheduler != null && !scheduler.isShutdown) {
+            try {
+                scheduler.execute {
+                    joinDiscoveryMulticastGroupsSafe()
+                    sendAnnouncePacketSafe()
+                    checkAndNotifyCoordinatorChange()
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    override fun listPeers(currentConfig: AppConfig): List<PeerDeviceInfo> {
+        return AppStateHub.getPeersSnapshot(currentConfig)
+    }
+
+    override fun isScanning(): Boolean = scanning.get()
+
+    override fun triggerLanScanAsync(): CommandResult {
+        if (!running.get()) {
+            return CommandResult(
+                ok = false,
+                message = "Dịch vụ dò tìm LAN hiện chưa khởi chạy."
+            )
+        }
+
+        // Luôn phát ngay gói UDP DISCOVER kể cả khi một lượt quét HTTP đang diễn ra
+        probeExecutor?.execute {
+            joinDiscoveryMulticastGroupsSafe()
+            sendDiscoveryPacketSafe()
+        }
+
+        if (!scanning.compareAndSet(false, true)) {
+            return CommandResult(
+                ok = true,
+                message = "Đang quét các thiết bị TV Box trong mạng LAN..."
+            )
+        }
+
+        val coordinator = scanCoordinatorExecutor
+        if (coordinator == null || coordinator.isShutdown) {
+            scanning.set(false)
+            return CommandResult(
+                ok = false,
+                message = "Bộ điều phối quét mạng LAN đang dừng."
+            )
+        }
+
+        try {
+            coordinator.execute {
+                try {
+                    performActiveSubnetScan()
+                } catch (_: Throwable) {
+                } finally {
+                    scanning.set(false)
+                    checkAndNotifyCoordinatorChange()
+                }
+            }
+        } catch (_: Throwable) {
+            scanning.set(false)
+        }
+
+        return CommandResult(
+            ok = true,
+            message = "Đã bắt đầu quét toàn bộ mạng LAN để tìm các TV Box Điểm Danh."
+        )
+    }
+
+    override fun addManualPeer(rawAddress: String): CommandResult {
+        val cleanInput = rawAddress.trim()
+        if (cleanInput.isEmpty()) {
+            return CommandResult(
+                ok = false,
+                message = "Vui lòng nhập địa chỉ IP LAN của TV Box (ví dụ: 192.168.1.55 hoặc 192.168.1.55:8888)."
+            )
+        }
+
+        val resolved = LanPeerProxy.resolvePeerEndpoint(
+            rawTarget = cleanInput,
+            knownPeers = emptyList(),
+            allowLoopback = false
+        ) ?: return CommandResult(
+            ok = false,
+            message = "Địa chỉ '$cleanInput' không hợp lệ. Chỉ chấp nhận IPv4 nội bộ LAN và cổng 1024..65535."
+        )
+
+        val (ip, port) = resolved
+        val selfIps = NetworkUtils.getLanIpv4Addresses().toSet()
+        if (ip in selfIps && port == AppStateHub.httpPort) {
+            return CommandResult(
+                ok = false,
+                message = "Địa chỉ $ip:$port chính là TV Box hiện tại."
+            )
+        }
+
+        val probed = LanPeerProxy.probePeerIdentity(
+            ip = ip,
+            port = port,
+            manualAdded = true,
+            timeoutMs = MANUAL_PROBE_TIMEOUT_MS,
+            allowLoopback = false
+        ) ?: return CommandResult(
+            ok = false,
+            message = "Không tìm thấy dịch vụ CardReader tại $ip:$port. Vui lòng kiểm tra TV Box đích đang bật và kết nối cùng mạng LAN."
+        )
+
+        val canonicalEndpoint = "$ip:$port"
+        manualEndpoints.add(canonicalEndpoint)
+        persistManualEndpointsSafe()
+
+        val savedPeer = probed.copy(ip = ip, port = port, manualAdded = true, online = true)
+        AppStateHub.upsertPeer(savedPeer)
+        checkAndNotifyCoordinatorChange()
+
+        return CommandResult(
+            ok = true,
+            message = "Đã thêm TV Box \"${savedPeer.deviceName}\" ($canonicalEndpoint) vào danh sách quản lý.",
+            data = savedPeer.toJson()
+        )
+    }
+
+    override fun removePeer(targetKey: String): CommandResult {
+        val clean = targetKey.trim()
+        if (clean.isEmpty()) {
+            return CommandResult(
+                ok = false,
+                message = "Vui lòng chỉ định thiết bị cần xóa."
+            )
+        }
+
+        val cfg = configStore.load()
+        val matchedPeers = AppStateHub.getPeersSnapshot(cfg).filter { peer ->
+            !peer.isSelf && (
+                peer.deviceId.equals(clean, ignoreCase = true) ||
+                    peer.endpoint.equals(clean, ignoreCase = true) ||
+                    peer.ip.equals(clean, ignoreCase = true)
+                )
+        }
+
+        val entriesToRemove = manualEndpoints.filter { entry ->
+            entry.equals(clean, ignoreCase = true) ||
+                entry.startsWith("$clean:", ignoreCase = true) ||
+                matchedPeers.any { peer ->
+                    entry.equals(peer.endpoint, ignoreCase = true) || entry.equals(peer.ip, ignoreCase = true)
+                }
+        }
+        var removedManual = false
+        for (entry in entriesToRemove) {
+            if (manualEndpoints.remove(entry)) {
+                removedManual = true
+            }
+        }
+        if (removedManual) {
+            persistManualEndpointsSafe()
+        }
+
+        val removedHub = AppStateHub.removePeer(clean)
+        checkAndNotifyCoordinatorChange(cfg)
+
+        return if (removedHub || removedManual) {
+            CommandResult(ok = true, message = "Đã xóa thiết bị khỏi danh sách theo dõi LAN.")
+        } else {
+            CommandResult(ok = false, message = "Không tìm thấy thiết bị cần xóa ($clean).")
+        }
+    }
+
+    private fun createBoundDiscoverySocket(): MulticastSocket? {
+        return try {
+            MulticastSocket(null).apply {
+                reuseAddress = true
+                broadcast = true
+                bind(InetSocketAddress(LanConstants.DISCOVERY_UDP_PORT))
+                try {
+                    timeToLive = 32
+                } catch (_: Throwable) {
+                }
+            }
+        } catch (e: Throwable) {
+            AppStateHub.log(
+                "WARN",
+                "Cổng UDP ${LanConstants.DISCOVERY_UDP_PORT} đang bận (${e.javaClass.simpleName}), chuyển sang cổng UDP động + quét HTTP."
+            )
+            try {
+                MulticastSocket(null).apply {
+                    reuseAddress = true
+                    broadcast = true
+                    bind(InetSocketAddress(0))
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
+    private fun joinDiscoveryMulticastGroupsSafe() {
+        val socket = udpSocket ?: return
+        if (socket.isClosed) return
+
+        val groupAddress = try {
+            InetAddress.getByName(LanConstants.DISCOVERY_MULTICAST_GROUP)
+        } catch (_: Throwable) {
+            return
+        }
+        val groupSocketAddr = InetSocketAddress(groupAddress, LanConstants.DISCOVERY_UDP_PORT)
+        val activeInterfaces = NetworkUtils.getActiveNetworkInterfacesForMulticast()
+
+        if (activeInterfaces.isNotEmpty()) {
+            for (nif in activeInterfaces) {
+                val name = nif.name.orEmpty()
+                if (name.isNotEmpty() && !joinedInterfaces.contains(name)) {
+                    try {
+                        socket.joinGroup(groupSocketAddr, nif)
+                        joinedInterfaces.add(name)
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        } else if (!defaultGroupJoined) {
+            try {
+                @Suppress("DEPRECATION")
+                socket.joinGroup(groupAddress)
+                defaultGroupJoined = true
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun runUdpReceiveLoop() {
+        val buffer = ByteArray(UDP_BUFFER_SIZE)
+        while (running.get() && !Thread.currentThread().isInterrupted) {
+            val socket = udpSocket ?: break
+            if (socket.isClosed) break
+
+            val packet = DatagramPacket(buffer, buffer.size)
+            try {
+                socket.receive(packet)
+            } catch (_: Throwable) {
+                if (!running.get() || socket.isClosed) break
+                continue
+            }
+
+            try {
+                handleIncomingUdpPacket(packet)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun handleIncomingUdpPacket(packet: DatagramPacket) {
+        if (packet.length <= 2 || packet.length > UDP_BUFFER_SIZE) return
+        val senderAddress = packet.address ?: return
+        val senderIp = senderAddress.hostAddress?.trim().orEmpty()
+        if (!NetworkUtils.isAllowedLanPeerIpv4(senderIp, allowLoopback = false)) return
+
+        val rawText = String(packet.data, packet.offset, packet.length, Charsets.UTF_8)
+        val json = try {
+            JSONObject(rawText)
+        } catch (_: Throwable) {
+            return
+        }
+
+        val type = json.optString("type", "").trim().uppercase(Locale.ROOT)
+        val cfg = configStore.load()
+        val selfDeviceId = cfg.deviceId.ifEmpty { AppStateHub.deviceId }
+        val selfIps = NetworkUtils.getLanIpv4Addresses().toSet()
+
+        when (type) {
+            "DISCOVER" -> {
+                val incomingPayload = json.optJSONObject("payload")
+                val senderId = json.optString("deviceId", "").trim()
+                    .ifEmpty { incomingPayload?.optString("deviceId", "")?.trim().orEmpty() }
+                val senderHttpPort = json.optInt(
+                    "port",
+                    incomingPayload?.optInt("port", LanConstants.DEFAULT_HTTP_PORT) ?: LanConstants.DEFAULT_HTTP_PORT
+                )
+
+                if ((selfDeviceId.isNotEmpty() && senderId == selfDeviceId) ||
+                    (senderIp in selfIps && senderHttpPort == AppStateHub.httpPort)
+                ) {
+                    return
+                }
+
+                if (incomingPayload != null) {
+                    ingestAnnouncedPayload(incomingPayload, senderIp, cfg, selfDeviceId, selfIps)
+                }
+
+                // Phản hồi ANNOUNCE tức thì về địa chỉ unicast của máy hỏi + phát broadcast
+                val announceBytes = buildAnnouncePacketBytes(cfg)
+                sendUnicastUdpSafe(announceBytes, senderAddress, packet.port)
+                if (packet.port != LanConstants.DISCOVERY_UDP_PORT) {
+                    sendUnicastUdpSafe(announceBytes, senderAddress, LanConstants.DISCOVERY_UDP_PORT)
+                }
+                sendUdpToMulticastAndBroadcastSafe(announceBytes)
+            }
+
+            "ANNOUNCE" -> {
+                val payload = json.optJSONObject("payload") ?: return
+                ingestAnnouncedPayload(payload, senderIp, cfg, selfDeviceId, selfIps)
+            }
+        }
+    }
+
+    private fun ingestAnnouncedPayload(
+        payload: JSONObject,
+        senderIp: String,
+        cfg: AppConfig,
+        selfDeviceId: String,
+        selfIps: Set<String>
+    ) {
+        if (payload.optString("app", "") != "CardReader" && !payload.optBoolean("ok", false)) {
+            return
+        }
+        val parsed = PeerDeviceInfo.fromIdentityJson(
+            json = payload,
+            fallbackIp = senderIp,
+            fallbackPort = LanConstants.DEFAULT_HTTP_PORT
+        ) ?: return
+
+        val effectiveIp = if (NetworkUtils.isAllowedLanPeerIpv4(parsed.ip, allowLoopback = false)) {
+            parsed.ip
+        } else {
+            senderIp
+        }
+        if (!NetworkUtils.isAllowedLanPeerIpv4(effectiveIp, allowLoopback = false)) return
+        if (selfDeviceId.isNotEmpty() && parsed.deviceId == selfDeviceId) return
+        if (effectiveIp in selfIps && parsed.port == AppStateHub.httpPort) return
+
+        val isManual = manualEndpoints.contains("$effectiveIp:${parsed.port}") || manualEndpoints.contains(effectiveIp)
+        val normalizedPeer = parsed.copy(
+            ip = effectiveIp,
+            online = true,
+            manualAdded = parsed.manualAdded || isManual
+        )
+        AppStateHub.upsertPeer(normalizedPeer)
+        checkAndNotifyCoordinatorChange(cfg)
+    }
+
+    private fun buildAnnouncePacketBytes(cfg: AppConfig = configStore.load()): ByteArray {
+        val message = JSONObject().apply {
+            put("type", "ANNOUNCE")
+            put("payload", AppStateHub.buildIdentityJson(cfg))
+        }
+        return message.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    private fun buildDiscoverPacketBytes(cfg: AppConfig = configStore.load()): ByteArray {
+        val message = JSONObject().apply {
+            put("type", "DISCOVER")
+            put("deviceId", cfg.deviceId.ifEmpty { AppStateHub.deviceId })
+            put("port", AppStateHub.httpPort)
+            put("payload", AppStateHub.buildIdentityJson(cfg))
+        }
+        return message.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    private fun sendAnnouncePacketSafe() {
+        if (!running.get()) return
+        val bytes = try {
+            buildAnnouncePacketBytes()
+        } catch (_: Throwable) {
+            return
+        }
+        sendUdpToMulticastAndBroadcastSafe(bytes)
+    }
+
+    private fun sendDiscoveryPacketSafe() {
+        if (!running.get()) return
+        val bytes = try {
+            buildDiscoverPacketBytes()
+        } catch (_: Throwable) {
+            return
+        }
+        sendUdpToMulticastAndBroadcastSafe(bytes)
+    }
+
+    private fun sendUdpToMulticastAndBroadcastSafe(payload: ByteArray) {
+        val socket = udpSocket ?: return
+        if (socket.isClosed) return
+
+        // 1. Gửi tới nhóm Multicast 239.255.80.80:53540 trên mọi giao diện LAN hợp lệ
+        val groupAddr = try {
+            InetAddress.getByName(LanConstants.DISCOVERY_MULTICAST_GROUP)
+        } catch (_: Throwable) {
+            null
+        }
+        if (groupAddr != null) {
+            val interfaces = NetworkUtils.getActiveNetworkInterfacesForMulticast()
+            var sentMulticast = false
+            for (nif in interfaces) {
+                val pkt = DatagramPacket(payload, payload.size, groupAddr, LanConstants.DISCOVERY_UDP_PORT)
+                if (sendOnInterfaceSafe(socket, nif, pkt)) {
+                    sentMulticast = true
+                }
+            }
+            if (!sentMulticast) {
+                val pkt = DatagramPacket(payload, payload.size, groupAddr, LanConstants.DISCOVERY_UDP_PORT)
+                synchronized(socketSendLock) {
+                    try {
+                        socket.send(pkt)
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }
+
+        // 2. Gửi song song tới địa chỉ Subnet Broadcast cổng 53540 (phòng trường hợp AP chặn IGMP Multicast)
+        val broadcasts = NetworkUtils.getSubnetBroadcastAddresses()
+        for (bcast in broadcasts) {
+            val pkt = DatagramPacket(payload, payload.size, bcast, LanConstants.DISCOVERY_UDP_PORT)
+            synchronized(socketSendLock) {
+                try {
+                    socket.send(pkt)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    private fun sendOnInterfaceSafe(
+        socket: MulticastSocket,
+        nif: NetworkInterface,
+        packet: DatagramPacket
+    ): Boolean {
+        synchronized(socketSendLock) {
+            return try {
+                try {
+                    socket.networkInterface = nif
+                } catch (_: Throwable) {
+                }
+                socket.send(packet)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+    }
+
+    private fun sendUnicastUdpSafe(payload: ByteArray, address: InetAddress, port: Int) {
+        if (port !in 1..65535) return
+        val socket = udpSocket ?: return
+        if (socket.isClosed) return
+        val packet = DatagramPacket(payload, payload.size, address, port)
+        synchronized(socketSendLock) {
+            try {
+                socket.send(packet)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun performActiveSubnetScan() {
+        if (!running.get()) return
+        val pool = subnetScanExecutor ?: return
+        if (pool.isShutdown) return
+
+        val localIps = NetworkUtils.getLanIpv4Addresses()
+        val selfIpSet = localIps.toSet()
+
+        val targetsToProbe = LinkedHashMap<String, Pair<String, Int>>()
+        for (rawManual in manualEndpoints) {
+            val parsed = LanPeerProxy.resolvePeerEndpoint(rawManual, emptyList(), allowLoopback = false)
+            if (parsed != null && !(parsed.first in selfIpSet && parsed.second == AppStateHub.httpPort)) {
+                targetsToProbe["${parsed.first}:${parsed.second}"] = parsed
+            }
+        }
+
+        for (localIp in localIps) {
+            for (candidateIp in NetworkUtils.enumerateSlash24HostIps(localIp)) {
+                if (candidateIp in selfIpSet && AppStateHub.httpPort == LanConstants.DEFAULT_HTTP_PORT) continue
+                val key = "$candidateIp:${LanConstants.DEFAULT_HTTP_PORT}"
+                if (!targetsToProbe.containsKey(key)) {
+                    targetsToProbe[key] = candidateIp to LanConstants.DEFAULT_HTTP_PORT
+                }
+            }
+        }
+
+        if (targetsToProbe.isEmpty()) return
+
+        val tasks = targetsToProbe.values.map { (ip, port) ->
+            Callable {
+                if (!running.get() || Thread.currentThread().isInterrupted) return@Callable
+                val isManual = manualEndpoints.contains("$ip:$port") || manualEndpoints.contains(ip)
+                val timeout = if (isManual) REFRESH_PROBE_TIMEOUT_MS else SUBNET_SCAN_PROBE_TIMEOUT_MS
+                val peer = LanPeerProxy.probePeerIdentity(
+                    ip = ip,
+                    port = port,
+                    manualAdded = isManual,
+                    timeoutMs = timeout,
+                    allowLoopback = false
+                )
+                if (peer != null) {
+                    AppStateHub.upsertPeer(peer)
+                }
+            }
+        }
+
+        try {
+            pool.invokeAll(tasks, 15L, TimeUnit.SECONDS)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun probeManualPeersAsync() {
+        val pool = probeExecutor ?: return
+        if (pool.isShutdown) return
+        val selfIps = NetworkUtils.getLanIpv4Addresses().toSet()
+
+        for (raw in manualEndpoints) {
+            val parsed = LanPeerProxy.resolvePeerEndpoint(raw, emptyList(), allowLoopback = false) ?: continue
+            val (ip, port) = parsed
+            if (ip in selfIps && port == AppStateHub.httpPort) continue
+            pool.execute {
+                if (!running.get()) return@execute
+                val peer = LanPeerProxy.probePeerIdentity(
+                    ip = ip,
+                    port = port,
+                    manualAdded = true,
+                    timeoutMs = REFRESH_PROBE_TIMEOUT_MS,
+                    allowLoopback = false
+                )
+                if (peer != null) {
+                    AppStateHub.upsertPeer(peer)
+                    checkAndNotifyCoordinatorChange()
+                }
+            }
+        }
+    }
+
+    private fun refreshKnownAndManualPeers() {
+        if (!running.get()) return
+        val pool = probeExecutor ?: return
+        if (pool.isShutdown) return
+
+        val cfg = configStore.load()
+        val selfIps = NetworkUtils.getLanIpv4Addresses().toSet()
+        val endpoints = LinkedHashMap<String, Triple<String, Int, Boolean>>()
+
+        for (peer in AppStateHub.getPeersSnapshot(cfg)) {
+            if (peer.isSelf || peer.ip.isBlank()) continue
+            val key = "${peer.ip}:${peer.port}"
+            endpoints[key] = Triple(peer.ip, peer.port, peer.manualAdded)
+        }
+
+        for (raw in manualEndpoints) {
+            val parsed = LanPeerProxy.resolvePeerEndpoint(raw, emptyList(), allowLoopback = false) ?: continue
+            val key = "${parsed.first}:${parsed.second}"
+            endpoints[key] = Triple(parsed.first, parsed.second, true)
+        }
+
+        for ((_, target) in endpoints) {
+            val (ip, port, isManual) = target
+            if (ip in selfIps && port == AppStateHub.httpPort) continue
+            pool.execute {
+                if (!running.get()) return@execute
+                val probed = LanPeerProxy.probePeerIdentity(
+                    ip = ip,
+                    port = port,
+                    manualAdded = isManual,
+                    timeoutMs = REFRESH_PROBE_TIMEOUT_MS,
+                    allowLoopback = false
+                )
+                if (probed != null) {
+                    AppStateHub.upsertPeer(probed)
+                } else {
+                    AppStateHub.markPeerOfflineByEndpoint(ip, port)
+                }
+                checkAndNotifyCoordinatorChange()
+            }
+        }
+
+        checkAndNotifyCoordinatorChange(cfg)
+    }
+
+    private fun startNsdDiscoverySafe() {
+        val nsdManager = try {
+            appContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
+        } catch (_: Throwable) {
+            null
+        } ?: return
+
+        val diemdanhListener = createNsdDiscoveryListener(nsdManager, isDedicatedType = true, activeFlag = nsdDiemdanhActive)
+        diemdanhDiscoveryListener = diemdanhListener
+        try {
+            nsdManager.discoverServices(NSD_TYPE_DIEMDANH, NsdManager.PROTOCOL_DNS_SD, diemdanhListener)
+            nsdDiemdanhActive.set(true)
+        } catch (_: Throwable) {
+            diemdanhDiscoveryListener = null
+            nsdDiemdanhActive.set(false)
+        }
+
+        val httpListener = createNsdDiscoveryListener(nsdManager, isDedicatedType = false, activeFlag = nsdHttpActive)
+        httpDiscoveryListener = httpListener
+        try {
+            nsdManager.discoverServices(NSD_TYPE_HTTP, NsdManager.PROTOCOL_DNS_SD, httpListener)
+            nsdHttpActive.set(true)
+        } catch (_: Throwable) {
+            httpDiscoveryListener = null
+            nsdHttpActive.set(false)
+        }
+    }
+
+    private fun stopNsdDiscoverySafe() {
+        val nsdManager = try {
+            appContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
+        } catch (_: Throwable) {
+            null
+        }
+
+        val diemdanhListener = diemdanhDiscoveryListener
+        diemdanhDiscoveryListener = null
+        if (diemdanhListener != null && nsdDiemdanhActive.getAndSet(false)) {
+            try {
+                nsdManager?.stopServiceDiscovery(diemdanhListener)
+            } catch (_: Throwable) {
+            }
+        }
+
+        val httpListener = httpDiscoveryListener
+        httpDiscoveryListener = null
+        if (httpListener != null && nsdHttpActive.getAndSet(false)) {
+            try {
+                nsdManager?.stopServiceDiscovery(httpListener)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun createNsdDiscoveryListener(
+        nsdManager: NsdManager,
+        isDedicatedType: Boolean,
+        activeFlag: AtomicBoolean
+    ): NsdManager.DiscoveryListener {
+        return object : NsdManager.DiscoveryListener {
+            override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) {
+                activeFlag.set(false)
+            }
+
+            override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) {
+                activeFlag.set(false)
+            }
+
+            override fun onDiscoveryStarted(serviceType: String?) {
+                activeFlag.set(true)
+            }
+
+            override fun onDiscoveryStopped(serviceType: String?) {
+                activeFlag.set(false)
+            }
+
+            override fun onServiceFound(serviceInfo: NsdServiceInfo?) {
+                if (!running.get() || serviceInfo == null) return
+                val rawName = serviceInfo.serviceName?.trim().orEmpty()
+                if (!isDedicatedType && !rawName.lowercase(Locale.ROOT).startsWith("diemdanh")) {
+                    return
+                }
+                val selfUnique = configStore.load().uniqueHostLabel
+                if (rawName.isNotEmpty() && rawName.equals(selfUnique, ignoreCase = true)) {
+                    return
+                }
+                resolveNsdServiceSafe(nsdManager, serviceInfo)
+            }
+
+            override fun onServiceLost(serviceInfo: NsdServiceInfo?) {
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolveNsdServiceSafe(nsdManager: NsdManager, serviceInfo: NsdServiceInfo) {
+        try {
+            nsdManager.resolveService(
+                serviceInfo,
+                object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(failedInfo: NsdServiceInfo?, errorCode: Int) {
+                    }
+
+                    override fun onServiceResolved(resolvedInfo: NsdServiceInfo?) {
+                        if (!running.get() || resolvedInfo == null) return
+                        val hostIp = extractNsdHostIpv4(resolvedInfo)
+                        val resolvedPort = resolvedInfo.port.takeIf { it in 1024..65535 }
+                            ?: LanConstants.DEFAULT_HTTP_PORT
+                        if (!NetworkUtils.isAllowedLanPeerIpv4(hostIp, allowLoopback = false)) return
+
+                        val selfIps = NetworkUtils.getLanIpv4Addresses().toSet()
+                        if (hostIp in selfIps && resolvedPort == AppStateHub.httpPort) return
+
+                        val endpointKey = "$hostIp:$resolvedPort"
+                        val now = System.currentTimeMillis()
+                        val lastProbed = recentNsdProbeTimestamps[endpointKey] ?: 0L
+                        if (now - lastProbed < NSD_PROBE_DEBOUNCE_MS) return
+                        recentNsdProbeTimestamps[endpointKey] = now
+
+                        probeExecutor?.execute {
+                            if (!running.get()) return@execute
+                            val isManual = manualEndpoints.contains(endpointKey) || manualEndpoints.contains(hostIp)
+                            val peer = LanPeerProxy.probePeerIdentity(
+                                ip = hostIp,
+                                port = resolvedPort,
+                                manualAdded = isManual,
+                                timeoutMs = 1_200,
+                                allowLoopback = false
+                            )
+                            if (peer != null) {
+                                AppStateHub.upsertPeer(peer)
+                                checkAndNotifyCoordinatorChange()
+                            }
+                        }
+                    }
+                }
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun extractNsdHostIpv4(resolvedInfo: NsdServiceInfo): String {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val addresses = resolvedInfo.hostAddresses
+                val ipv4 = addresses.firstOrNull { it is Inet4Address }
+                (ipv4 ?: addresses.firstOrNull())?.hostAddress?.trim().orEmpty()
+            } else {
+                @Suppress("DEPRECATION")
+                resolvedInfo.host?.hostAddress?.trim().orEmpty()
+            }
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun checkAndNotifyCoordinatorChange(cfg: AppConfig = configStore.load()) {
+        if (!running.get()) return
+        AppStateHub.getPeersSnapshot(cfg)
+        val currentCoordinator = AppStateHub.isSharedHostnameCoordinator
+        val desiredLabels = LanHostIdentity.buildResponderHostLabels(
+            deviceName = cfg.deviceName,
+            deviceId = cfg.deviceId,
+            mdnsAlias = cfg.mdnsAlias,
+            claimSharedHost = currentCoordinator
+        )
+        if (lastCoordinatorRole != currentCoordinator || lastResponderLabels != desiredLabels) {
+            lastCoordinatorRole = currentCoordinator
+            lastResponderLabels = desiredLabels
+            try {
+                onCoordinatorRoleMayChange()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun persistManualEndpointsSafe() {
+        try {
+            configStore.saveManualPeerEndpoints(manualEndpoints.toSet())
+        } catch (_: Throwable) {
+        }
+    }
+}

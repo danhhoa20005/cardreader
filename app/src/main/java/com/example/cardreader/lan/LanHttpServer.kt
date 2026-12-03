@@ -1,0 +1,1620 @@
+package com.example.cardreader.lan
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Máy chủ HTTP/1.1 nội bộ nhẹ và an toàn đa luồng phục vụ Web Portal điều khiển LAN (`http://diemdanh.local:8888`),
+ * trung tâm điều phối cụm nhiều TV Box (Fleet Hub) và Transparent LAN Reverse Proxy xuyên thiết bị.
+ */
+class LanHttpServer(
+    private val port: Int = LanConstants.DEFAULT_HTTP_PORT,
+    private val configProvider: () -> AppConfig,
+    private val dispatcher: LanCommandDispatcher,
+    private val assetLoader: (String) -> ByteArray?,
+    private val peerController: LanPeerController = object : LanPeerController {},
+    private val allowLoopbackPeersForTest: Boolean = false
+) {
+
+    /**
+     * Constructor tiện lợi cho môi trường Android thực tế, tự động đọc cấu hình từ [AppConfigStore]
+     * và nạp tài nguyên Web UI từ thư mục `assets/lan_portal/`.
+     */
+    constructor(
+        context: Context,
+        configStore: AppConfigStore,
+        dispatcher: LanCommandDispatcher,
+        port: Int = LanConstants.DEFAULT_HTTP_PORT,
+        peerController: LanPeerController = object : LanPeerController {}
+    ) : this(
+        port = port,
+        configProvider = configStore::load,
+        dispatcher = dispatcher,
+        assetLoader = createAndroidAssetLoader(context),
+        peerController = peerController,
+        allowLoopbackPeersForTest = false
+    )
+
+    companion object {
+        private const val MAX_HEADER_BYTES = 16 * 1024
+        private const val MAX_BODY_BYTES = 64 * 1024
+        private const val SOCKET_READ_TIMEOUT_MS = 10_000
+        private const val MAX_BATCH_TARGETS = 64
+        private const val BATCH_CONCURRENCY = 8
+
+        private val PROXYABLE_API_PATHS = setOf(
+            "/api/status",
+            "/api/screenshot",
+            "/api/health",
+            "/api/config",
+            "/api/action",
+            "/api/card-scan",
+            "/api/rfid/scan",
+            "/api/web/navigate",
+            "/api/web/login",
+            "/api/update/check",
+            "/api/update/install"
+        )
+
+        private val ALLOWED_BATCH_ENDPOINTS = setOf(
+            "/api/action",
+            "/api/card-scan",
+            "/api/update/check",
+            "/api/update/install",
+            "/api/config"
+        )
+
+        private const val DEFAULT_FAVICON_SVG =
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0F172A"/><rect x="10" y="16" width="44" height="32" rx="6" fill="#38BDF8"/><rect x="16" y="24" width="14" height="10" rx="2" fill="#0F172A"/><rect x="34" y="25" width="14" height="3" rx="1.5" fill="#0F172A"/><rect x="34" y="31" width="10" height="3" rx="1.5" fill="#0F172A"/><rect x="16" y="39" width="32" height="3" rx="1.5" fill="#0284C7"/></svg>"""
+
+        private fun createAndroidAssetLoader(context: Context): (String) -> ByteArray? {
+            val appContext = context.applicationContext
+            return { relativePath ->
+                val cleanRel = relativePath.trim().trimStart('/')
+                if (cleanRel.isEmpty() || cleanRel.contains("..")) {
+                    null
+                } else {
+                    try {
+                        appContext.assets.open("lan_portal/$cleanRel").use { it.readBytes() }
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            }
+        }
+    }
+
+    private val running = AtomicBoolean(false)
+    private val workerCounter = AtomicInteger(1)
+    private val batchWorkerCounter = AtomicInteger(1)
+    private val activeSockets: MutableSet<Socket> =
+        java.util.Collections.newSetFromMap(ConcurrentHashMap<Socket, Boolean>())
+
+    @Volatile
+    private var serverSocket: ServerSocket? = null
+
+    @Volatile
+    private var acceptThread: Thread? = null
+
+    @Volatile
+    private var clientExecutor: ExecutorService? = null
+
+    @Volatile
+    private var batchExecutor: ThreadPoolExecutor? = null
+
+    /**
+     * Cổng thực tế mà máy chủ đang lắng nghe (hữu ích khi truyền `port = 0` trong kiểm thử JUnit).
+     */
+    @Volatile
+    var boundPort: Int = port
+        private set
+
+    private data class ParsedHttpRequest(
+        val method: String,
+        val rawPath: String,
+        val cleanPath: String,
+        val queryString: String,
+        val httpVersion: String,
+        val headers: Map<String, String>,
+        val bodyBytes: ByteArray,
+        val bodyText: String
+    )
+
+    private class HttpParseException(
+        val statusCode: Int,
+        val errorCode: String,
+        override val message: String
+    ) : Exception(message)
+
+    /**
+     * Mở cổng `0.0.0.0:port` và bắt đầu vòng lặp phục vụ kết nối HTTP từ mạng LAN.
+     */
+    @Synchronized
+    fun start(): Boolean {
+        if (isRunning()) return true
+
+        return try {
+            val socket = ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress("0.0.0.0", port), 64)
+            }
+            serverSocket = socket
+            boundPort = socket.localPort
+
+            val pool = ThreadPoolExecutor(
+                2,
+                16,
+                30L,
+                TimeUnit.SECONDS,
+                LinkedBlockingQueue(128)
+            ) { runnable ->
+                Thread(
+                    runnable,
+                    "CardReader-HTTP-Worker-${workerCounter.getAndIncrement()}"
+                ).apply {
+                    isDaemon = true
+                }
+            }
+            clientExecutor = pool
+
+            val batchPool = ThreadPoolExecutor(
+                BATCH_CONCURRENCY,
+                BATCH_CONCURRENCY,
+                30L,
+                TimeUnit.SECONDS,
+                LinkedBlockingQueue(256)
+            ) { runnable ->
+                Thread(
+                    runnable,
+                    "CardReader-Batch-Worker-${batchWorkerCounter.getAndIncrement()}"
+                ).apply {
+                    isDaemon = true
+                }
+            }.apply {
+                allowCoreThreadTimeOut(true)
+            }
+            batchExecutor = batchPool
+
+            running.set(true)
+
+            AppStateHub.httpPort = boundPort
+            AppStateHub.updateNetwork { it.copy(httpRunning = true) }
+
+            val acceptor = Thread(
+                { runAcceptLoop(socket, pool) },
+                "CardReader-HTTP-Acceptor"
+            ).apply {
+                isDaemon = true
+            }
+            acceptThread = acceptor
+            acceptor.start()
+
+            AppStateHub.log("INFO", "Máy chủ điều khiển LAN đang lắng nghe trên cổng $boundPort.")
+            true
+        } catch (e: Throwable) {
+            running.set(false)
+            try {
+                serverSocket?.close()
+            } catch (_: Throwable) {
+            }
+            serverSocket = null
+            try {
+                batchExecutor?.shutdownNow()
+            } catch (_: Throwable) {
+            }
+            batchExecutor = null
+            AppStateHub.updateNetwork { it.copy(httpRunning = false) }
+            AppStateHub.log(
+                "ERROR",
+                "Không thể mở cổng HTTP $port (${e.javaClass.simpleName}: ${e.message ?: "lỗi không xác định"})."
+            )
+            false
+        }
+    }
+
+    /**
+     * Dừng máy chủ HTTP LAN và đóng toàn bộ kết nối đang mở một cách an toàn.
+     */
+    @Synchronized
+    fun stop() {
+        val wasRunning = running.getAndSet(false)
+
+        try {
+            serverSocket?.close()
+        } catch (_: Throwable) {
+        }
+        serverSocket = null
+
+        for (client in activeSockets) {
+            try {
+                client.close()
+            } catch (_: Throwable) {
+            }
+        }
+        activeSockets.clear()
+
+        try {
+            acceptThread?.interrupt()
+        } catch (_: Throwable) {
+        }
+        acceptThread = null
+
+        try {
+            batchExecutor?.shutdownNow()
+        } catch (_: Throwable) {
+        }
+        batchExecutor = null
+
+        try {
+            clientExecutor?.shutdownNow()
+        } catch (_: Throwable) {
+        }
+        clientExecutor = null
+
+        AppStateHub.updateNetwork { it.copy(httpRunning = false) }
+        if (wasRunning) {
+            AppStateHub.log("INFO", "Đã dừng máy chủ HTTP LAN (cổng $boundPort).")
+        }
+    }
+
+    /**
+     * Kiểm tra máy chủ HTTP có đang lắng nghe hợp lệ hay không.
+     */
+    fun isRunning(): Boolean {
+        val socket = serverSocket
+        return running.get() && socket != null && !socket.isClosed
+    }
+
+    private fun runAcceptLoop(socket: ServerSocket, executor: ExecutorService) {
+        while (running.get() && !socket.isClosed && !Thread.currentThread().isInterrupted) {
+            val client = try {
+                socket.accept()
+            } catch (_: Throwable) {
+                if (!running.get() || socket.isClosed) break
+                continue
+            }
+
+            try {
+                client.soTimeout = SOCKET_READ_TIMEOUT_MS
+                client.tcpNoDelay = true
+                activeSockets.add(client)
+                executor.execute {
+                    try {
+                        handleClientConnection(client)
+                    } finally {
+                        activeSockets.remove(client)
+                        closeQuietly(client)
+                    }
+                }
+            } catch (_: Throwable) {
+                activeSockets.remove(client)
+                closeQuietly(client)
+            }
+        }
+    }
+
+    private fun handleClientConnection(socket: Socket) {
+        val input = BufferedInputStream(socket.getInputStream(), 8192)
+        val output = BufferedOutputStream(socket.getOutputStream(), 8192)
+
+        try {
+            val request = readHttpRequest(input) ?: return
+            routeRequest(request, output)
+        } catch (parseErr: HttpParseException) {
+            val errJson = JSONObject().apply {
+                put("ok", false)
+                put("error", parseErr.errorCode)
+                put("message", parseErr.message)
+            }
+            sendJsonSafe(output, parseErr.statusCode, errJson)
+        } catch (_: Throwable) {
+            val errJson = JSONObject().apply {
+                put("ok", false)
+                put("error", "INTERNAL_ERROR")
+                put("message", "Lỗi xử lý yêu cầu nội bộ trên thiết bị.")
+            }
+            sendJsonSafe(output, 500, errJson)
+        } finally {
+            try {
+                output.flush()
+            } catch (_: Throwable) {
+            }
+            try {
+                socket.shutdownOutput()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * Đọc HTTP/1.1 request trực tiếp từ [BufferedInputStream] (tuyệt đối không trộn `BufferedReader`)
+     * để bảo toàn chính xác từng byte UTF-8 của phần JSON body.
+     */
+    private fun readHttpRequest(input: BufferedInputStream): ParsedHttpRequest? {
+        val headerBuffer = ByteArrayOutputStream(1024)
+        while (true) {
+            val b = input.read()
+            if (b == -1) {
+                if (headerBuffer.size() == 0) {
+                    // Trình duyệt mở kết nối preconnect rồi đóng mà không gửi dữ liệu
+                    return null
+                }
+                throw HttpParseException(400, "BAD_REQUEST", "Yêu cầu HTTP chưa hoàn chỉnh.")
+            }
+
+            headerBuffer.write(b)
+            val currentSize = headerBuffer.size()
+            if (currentSize > MAX_HEADER_BYTES) {
+                throw HttpParseException(431, "HEADER_TOO_LARGE", "Phần tiêu đề HTTP vượt quá giới hạn 16KB.")
+            }
+
+            if (endsWithHeaderTerminator(headerBuffer)) {
+                break
+            }
+        }
+
+        val rawHeaderText = headerBuffer.toString(Charsets.ISO_8859_1.name())
+        val lines = rawHeaderText
+            .split('\n')
+            .map { it.trimEnd('\r') }
+
+        val requestLine = lines.firstOrNull()?.trim().orEmpty()
+        if (requestLine.isEmpty()) {
+            throw HttpParseException(400, "BAD_REQUEST", "Dòng yêu cầu HTTP trống.")
+        }
+
+        val requestParts = requestLine.split(Regex("\\s+"), limit = 3)
+        if (requestParts.size < 2) {
+            throw HttpParseException(400, "BAD_REQUEST", "Định dạng dòng yêu cầu HTTP không hợp lệ.")
+        }
+
+        val method = requestParts[0].uppercase(Locale.ROOT)
+        val rawTarget = requestParts[1]
+        val httpVersion = if (requestParts.size >= 3) requestParts[2] else "HTTP/1.1"
+
+        val queryIdx = rawTarget.indexOf('?')
+        val rawPath = if (queryIdx >= 0) rawTarget.substring(0, queryIdx) else rawTarget
+        val queryString = if (queryIdx >= 0) rawTarget.substring(queryIdx + 1) else ""
+        val cleanPath = sanitizePath(rawPath)
+            ?: throw HttpParseException(400, "BAD_PATH", "Đường dẫn truy cập không hợp lệ.")
+
+        val headers = LinkedHashMap<String, String>()
+        for (i in 1 until lines.size) {
+            val line = lines[i]
+            if (line.isEmpty()) break
+            val colonIdx = line.indexOf(':')
+            if (colonIdx > 0) {
+                val key = line.substring(0, colonIdx).trim().lowercase(Locale.ROOT)
+                val value = line.substring(colonIdx + 1).trim()
+                headers[key] = value
+            }
+        }
+
+        val transferEncoding = headers["transfer-encoding"]?.lowercase(Locale.ROOT).orEmpty()
+        val bodyBytes: ByteArray = when {
+            transferEncoding.contains("chunked") -> {
+                readChunkedBody(input)
+            }
+            headers.containsKey("content-length") -> {
+                val contentLength = headers["content-length"]?.toLongOrNull()
+                    ?: throw HttpParseException(400, "BAD_CONTENT_LENGTH", "Giá trị Content-Length không hợp lệ.")
+                if (contentLength < 0L) {
+                    throw HttpParseException(400, "BAD_CONTENT_LENGTH", "Giá trị Content-Length âm không hợp lệ.")
+                }
+                if (contentLength > MAX_BODY_BYTES) {
+                    throw HttpParseException(413, "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn 64KB.")
+                }
+                readFixedLengthBody(input, contentLength.toInt())
+            }
+            else -> ByteArray(0)
+        }
+
+        val bodyText = if (bodyBytes.isEmpty()) "" else String(bodyBytes, Charsets.UTF_8)
+        return ParsedHttpRequest(
+            method = method,
+            rawPath = rawPath,
+            cleanPath = cleanPath,
+            queryString = queryString,
+            httpVersion = httpVersion,
+            headers = headers,
+            bodyBytes = bodyBytes,
+            bodyText = bodyText
+        )
+    }
+
+    private fun endsWithHeaderTerminator(buffer: ByteArrayOutputStream): Boolean {
+        val bytes = buffer.toByteArray()
+        val n = bytes.size
+        if (n >= 4 &&
+            bytes[n - 4] == '\r'.code.toByte() &&
+            bytes[n - 3] == '\n'.code.toByte() &&
+            bytes[n - 2] == '\r'.code.toByte() &&
+            bytes[n - 1] == '\n'.code.toByte()
+        ) {
+            return true
+        }
+        if (n >= 2 &&
+            bytes[n - 2] == '\n'.code.toByte() &&
+            bytes[n - 1] == '\n'.code.toByte()
+        ) {
+            return true
+        }
+        return false
+    }
+
+    private fun readFixedLengthBody(input: BufferedInputStream, length: Int): ByteArray {
+        if (length == 0) return ByteArray(0)
+        val buffer = ByteArray(length)
+        var offset = 0
+        while (offset < length) {
+            val readCount = input.read(buffer, offset, length - offset)
+            if (readCount == -1) {
+                throw HttpParseException(400, "INCOMPLETE_BODY", "Kết nối bị ngắt trước khi nhận đủ dữ liệu.")
+            }
+            offset += readCount
+        }
+        return buffer
+    }
+
+    private fun readChunkedBody(input: BufferedInputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        while (true) {
+            val sizeLine = readAsciiLine(input, 128)
+                ?: throw HttpParseException(400, "BAD_CHUNK", "Định dạng chunked không hợp lệ.")
+            val cleanHex = sizeLine.substringBefore(';').trim()
+            val chunkSize = cleanHex.toIntOrNull(16)
+                ?: throw HttpParseException(400, "BAD_CHUNK", "Kích thước chunk không hợp lệ.")
+            if (chunkSize < 0) {
+                throw HttpParseException(400, "BAD_CHUNK", "Kích thước chunk âm.")
+            }
+            if (chunkSize == 0) {
+                // Đọc dòng trống kết thúc trailer
+                readAsciiLine(input, 128)
+                break
+            }
+            if (out.size() + chunkSize > MAX_BODY_BYTES) {
+                throw HttpParseException(413, "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn 64KB.")
+            }
+            val chunkBytes = readFixedLengthBody(input, chunkSize)
+            out.write(chunkBytes)
+            // Tiêu thụ CRLF sau mỗi chunk
+            readAsciiLine(input, 16)
+        }
+        return out.toByteArray()
+    }
+
+    private fun readAsciiLine(input: BufferedInputStream, maxLen: Int): String? {
+        val lineBuf = ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b == -1) return if (lineBuf.size() == 0) null else lineBuf.toString(Charsets.ISO_8859_1.name())
+            if (b == '\n'.code) {
+                return lineBuf.toString(Charsets.ISO_8859_1.name()).trimEnd('\r')
+            }
+            lineBuf.write(b)
+            if (lineBuf.size() > maxLen) return null
+        }
+    }
+
+    private fun sanitizePath(rawPath: String): String? {
+        if (rawPath.isEmpty()) return "/"
+        val decoded = try {
+            URLDecoder.decode(rawPath.replace("+", "%2B"), Charsets.UTF_8.name())
+        } catch (_: Throwable) {
+            rawPath
+        }
+        if (decoded.contains('\u0000') || decoded.contains('\\')) return null
+
+        val segments = decoded.split('/')
+        if (segments.any { it == ".." }) return null
+
+        return "/" + segments.filter { it.isNotEmpty() && it != "." }.joinToString("/")
+    }
+
+    private fun routeRequest(request: ParsedHttpRequest, output: BufferedOutputStream) {
+        val method = request.method
+        val path = request.cleanPath
+
+        if (method == "OPTIONS") {
+            sendResponse(
+                output = output,
+                statusCode = 204,
+                contentType = null,
+                body = ByteArray(0),
+                headOnly = false
+            )
+            return
+        }
+
+        val isGetOrHead = method == "GET" || method == "HEAD"
+        val headOnly = method == "HEAD"
+
+        // 1. Các endpoint điều phối cụm đa thiết bị (luôn xử lý cục bộ trên Hub, không proxy)
+        if (isGetOrHead) {
+            when (path) {
+                "/api/lan/identity" -> {
+                    val currentConfig = configProvider()
+                    val identityJson = AppStateHub.buildIdentityJson(currentConfig).apply {
+                        put("port", boundPort)
+                    }
+                    sendJson(output, 200, identityJson, headOnly)
+                    return
+                }
+                "/api/peers" -> {
+                    val currentConfig = configProvider()
+                    val peersJson = buildPeersResponseJson(currentConfig)
+                    sendJson(output, 200, peersJson, headOnly)
+                    return
+                }
+            }
+        }
+
+        if (method == "POST") {
+            when (path) {
+                "/api/peers/scan" -> {
+                    handlePeersScan(request, output)
+                    return
+                }
+                "/api/peers/manual" -> {
+                    handlePeersManualAdd(request, output)
+                    return
+                }
+                "/api/peers/remove" -> {
+                    handlePeersRemove(request, output)
+                    return
+                }
+                "/api/peers/batch" -> {
+                    handlePeersBatch(request, output)
+                    return
+                }
+            }
+        }
+
+        // 2. Kiểm tra Transparent LAN Reverse Proxy cho các API điều khiển & giám sát từng thiết bị
+        if ((isGetOrHead || method == "POST") && path in PROXYABLE_API_PATHS) {
+            if (tryProxyRequestIfTargetingRemotePeer(request, headOnly, output)) {
+                return
+            }
+        }
+
+        // 3. Phục vụ tài nguyên tĩnh và API cục bộ của chính TV Box này
+        if (isGetOrHead) {
+            when (path) {
+                "/", "/index.html" -> {
+                    serveAssetOr404("index.html", "text/html; charset=utf-8", headOnly, output)
+                    return
+                }
+                "/styles.css" -> {
+                    serveAssetOr404("styles.css", "text/css; charset=utf-8", headOnly, output)
+                    return
+                }
+                "/app.js" -> {
+                    serveAssetOr404("app.js", "application/javascript; charset=utf-8", headOnly, output)
+                    return
+                }
+                "/favicon.ico" -> {
+                    val customIcon = assetLoader("favicon.ico")
+                    if (customIcon != null) {
+                        sendResponse(output, 200, "image/x-icon", customIcon, headOnly)
+                    } else {
+                        sendResponse(
+                            output = output,
+                            statusCode = 200,
+                            contentType = "image/svg+xml; charset=utf-8",
+                            body = DEFAULT_FAVICON_SVG.toByteArray(Charsets.UTF_8),
+                            headOnly = headOnly
+                        )
+                    }
+                    return
+                }
+                "/api/health" -> {
+                    val health = JSONObject().apply {
+                        put("ok", true)
+                        put("hostname", AppStateHub.mdnsHostname)
+                        put("port", boundPort)
+                    }
+                    sendJson(output, 200, health, headOnly)
+                    return
+                }
+                "/api/status" -> {
+                    val currentConfig = configProvider()
+                    val statusJson = AppStateHub.buildStatusJson(currentConfig).apply {
+                        put("port", boundPort)
+                    }
+                    sendJson(output, 200, statusJson, headOnly)
+                    return
+                }
+                "/api/screenshot" -> {
+                    val jpegBytes = AppStateHub.captureScreenshotJpeg()
+                    if (jpegBytes != null && jpegBytes.isNotEmpty()) {
+                        sendResponse(output, 200, "image/jpeg", jpegBytes, headOnly)
+                    } else {
+                        sendResponse(output, 204, null, ByteArray(0), headOnly)
+                    }
+                    return
+                }
+                "/api/rfid/scan" -> {
+                    val cardId = extractQueryParam(request.queryString, "cardId")
+                        ?.trim()
+                        .orEmpty()
+                        .ifEmpty { extractQueryParam(request.queryString, "cardCode")?.trim().orEmpty() }
+                    val currentConfig = configProvider()
+                    val headerPin = request.headers["x-admin-pin"]?.trim().orEmpty()
+                    val isDirectLocalhost = request.headers[LanConstants.HEADER_PROXIED_HOP].isNullOrBlank() &&
+                        (request.headers["host"]?.startsWith("127.0.0.1") == true || request.headers["host"]?.startsWith("localhost") == true)
+                    if (currentConfig.adminPin.isNotEmpty() && !isDirectLocalhost && !secureEquals(headerPin, currentConfig.adminPin)) {
+                        sendPinRequired(output)
+                        return
+                    }
+                    val body = JSONObject().put("cardCode", cardId).put("submit", true)
+                    val (code, resp) = processPostCardScan(body)
+                    sendJson(output, code, resp, headOnly)
+                    return
+                }
+            }
+        }
+
+        if (method == "POST" && path.startsWith("/api/")) {
+            handleApiPostRequest(path, request, output)
+            return
+        }
+
+        // Xử lý tài nguyên phụ trong lan_portal hoặc định tuyến SPA fallback cho trình duyệt
+        if (isGetOrHead && !path.startsWith("/api/")) {
+            val lastSegment = path.substringAfterLast('/')
+            if (lastSegment.contains('.')) {
+                val relAsset = path.trimStart('/')
+                val bytes = assetLoader(relAsset)
+                if (bytes != null) {
+                    sendResponse(output, 200, guessMimeType(lastSegment), bytes, headOnly)
+                } else {
+                    sendNotFoundJson(output, headOnly)
+                }
+            } else {
+                serveAssetOr404("index.html", "text/html; charset=utf-8", headOnly, output)
+            }
+            return
+        }
+
+        sendNotFoundJson(output, headOnly)
+    }
+
+    /**
+     * Nếu request có chỉ định `X-Target-Peer` hoặc `?peer=...` trỏ tới TV Box khác:
+     * thực hiện chuyển tiếp HTTP trong suốt và trả về `true` (đã gửi xong phản hồi).
+     * Nếu đích là rỗng, `"self"` hoặc trùng với chính máy này: trả về `false` để xử lý nội bộ bình thường.
+     */
+    private fun tryProxyRequestIfTargetingRemotePeer(
+        request: ParsedHttpRequest,
+        headOnly: Boolean,
+        output: BufferedOutputStream
+    ): Boolean {
+        val headerTarget = request.headers[LanConstants.HEADER_TARGET_PEER]?.trim().orEmpty()
+        val queryTarget = extractQueryParam(request.queryString, "peer")?.trim().orEmpty()
+        val rawTarget = headerTarget.ifEmpty { queryTarget }
+
+        if (rawTarget.isEmpty() || rawTarget.equals("self", ignoreCase = true)) {
+            return false
+        }
+
+        // Chặn tuyệt đối vòng lặp chuyển tiếp nếu gói đã đi qua một hop proxy trước đó
+        if (!request.headers[LanConstants.HEADER_PROXIED_HOP].isNullOrBlank()) {
+            val loopErr = JSONObject().apply {
+                put("ok", false)
+                put("error", "LOOP_DETECTED")
+                put("message", "Phát hiện vòng lặp chuyển tiếp LAN Proxy (X-Proxied-Hop).")
+            }
+            sendJson(output, 400, loopErr, headOnly)
+            return true
+        }
+
+        val currentConfig = configProvider()
+        if (isTargetingSelf(rawTarget, currentConfig)) {
+            return false
+        }
+
+        val knownPeers = peerController.listPeers(currentConfig)
+        val resolvedEndpoint = LanPeerProxy.resolvePeerEndpoint(
+            rawTarget = rawTarget,
+            knownPeers = knownPeers,
+            allowLoopback = allowLoopbackPeersForTest
+        )
+        if (resolvedEndpoint == null) {
+            val invalidErr = JSONObject().apply {
+                put("ok", false)
+                put("error", "INVALID_PEER_TARGET")
+                put("message", "Địa chỉ hoặc mã định danh TV Box đích không hợp lệ: $rawTarget")
+            }
+            sendJson(output, 400, invalidErr, headOnly)
+            return true
+        }
+
+        val (targetIp, targetPort) = resolvedEndpoint
+        if (isSelfIpAndPort(targetIp, targetPort)) {
+            return false
+        }
+
+        val strippedQuery = stripQueryParam(request.queryString, "peer")
+        val forwardPathAndQuery = if (strippedQuery.isEmpty()) {
+            request.cleanPath
+        } else {
+            "${request.cleanPath}?$strippedQuery"
+        }
+
+        val readTimeout = if (request.cleanPath == "/api/screenshot") 6_500 else 5_500
+        val proxied = LanPeerProxy.forwardHttpRequest(
+            ip = targetIp,
+            port = targetPort,
+            method = request.method,
+            pathAndQuery = forwardPathAndQuery,
+            bodyBytes = request.bodyBytes,
+            contentType = request.headers["content-type"],
+            adminPin = request.headers["x-admin-pin"],
+            connectTimeoutMs = 2_200,
+            readTimeoutMs = readTimeout
+        )
+
+        sendResponse(
+            output = output,
+            statusCode = proxied.statusCode,
+            contentType = proxied.contentType,
+            body = proxied.body,
+            headOnly = headOnly
+        )
+        return true
+    }
+
+    private fun isTargetingSelf(rawTarget: String, currentConfig: AppConfig): Boolean {
+        val clean = rawTarget.trim()
+        if (clean.isEmpty() || clean.equals("self", ignoreCase = true)) return true
+
+        if (currentConfig.deviceId.isNotEmpty() && clean.equals(currentConfig.deviceId, ignoreCase = true)) {
+            return true
+        }
+        if (AppStateHub.deviceId.isNotEmpty() && clean.equals(AppStateHub.deviceId, ignoreCase = true)) {
+            return true
+        }
+
+        val selfPeer = AppStateHub.buildSelfPeerInfo(currentConfig)
+        if (selfPeer.deviceId.isNotEmpty() && clean.equals(selfPeer.deviceId, ignoreCase = true)) {
+            return true
+        }
+
+        val withoutScheme = clean
+            .removePrefix("http://")
+            .removePrefix("HTTP://")
+            .trimEnd('/')
+
+        val uniqueFqdn = currentConfig.uniqueFqdn
+        if (uniqueFqdn.isNotEmpty() &&
+            (withoutScheme.equals(uniqueFqdn, ignoreCase = true) ||
+                withoutScheme.equals("$uniqueFqdn:$boundPort", ignoreCase = true))
+        ) {
+            return true
+        }
+
+        val selfLanIps = collectSelfLanIps()
+        for (selfIp in selfLanIps) {
+            if (withoutScheme == "$selfIp:$boundPort") return true
+            if (withoutScheme == selfIp && boundPort == LanConstants.DEFAULT_HTTP_PORT) return true
+        }
+
+        if (allowLoopbackPeersForTest) {
+            if (withoutScheme == "127.0.0.1:$boundPort") return true
+            if (withoutScheme == "127.0.0.1" && boundPort == LanConstants.DEFAULT_HTTP_PORT) return true
+        }
+
+        return false
+    }
+
+    private fun isSelfIpAndPort(ip: String, port: Int): Boolean {
+        if (port != boundPort) return false
+        if (allowLoopbackPeersForTest && ip == "127.0.0.1") return true
+        return ip in collectSelfLanIps()
+    }
+
+    private fun collectSelfLanIps(): Set<String> {
+        val result = LinkedHashSet<String>()
+        result.addAll(AppStateHub.getNetworkSnapshot().lanIps)
+        result.addAll(NetworkUtils.getLanIpv4Addresses())
+        return result
+    }
+
+    private fun buildPeersResponseJson(selfCfg: AppConfig): JSONObject {
+        val peersList = peerController.listPeers(selfCfg)
+        val selfPeer = peersList.firstOrNull { it.isSelf } ?: AppStateHub.buildSelfPeerInfo(selfCfg)
+        val resolvedSelfId = selfCfg.deviceId.ifEmpty { selfPeer.deviceId }
+        val peersArray = JSONArray()
+        for (peer in peersList) {
+            if (peer.isSelf && peer.port != boundPort) {
+                peersArray.put(peer.copy(port = boundPort).toJson())
+            } else {
+                peersArray.put(peer.toJson())
+            }
+        }
+        val onlineCount = peersList.count { it.online }
+
+        return JSONObject().apply {
+            put("ok", true)
+            put("hubHostname", AppStateHub.mdnsHostname)
+            put("uniqueHostname", selfPeer.uniqueHostname)
+            put("hubPort", boundPort)
+            put("selfDeviceId", resolvedSelfId)
+            put("isCoordinator", AppStateHub.isSharedHostnameCoordinator)
+            put("scanning", peerController.isScanning())
+            put("onlineCount", onlineCount)
+            put("totalCount", peersList.size)
+            put("peers", peersArray)
+        }
+    }
+
+    private fun handlePeersScan(request: ParsedHttpRequest, output: BufferedOutputStream) {
+        if (request.bodyText.isNotBlank()) {
+            try {
+                JSONObject(request.bodyText)
+            } catch (_: JSONException) {
+                sendInvalidJson(output)
+                return
+            }
+        }
+
+        val scanResult = peerController.triggerLanScanAsync()
+        val selfCfg = configProvider()
+        val resp = buildPeersResponseJson(selfCfg).apply {
+            put("ok", scanResult.ok)
+            put("message", scanResult.message)
+        }
+        sendJson(output, if (scanResult.ok) 200 else 400, resp)
+    }
+
+    private fun handlePeersManualAdd(request: ParsedHttpRequest, output: BufferedOutputStream) {
+        val body = parseJsonBodyOrSendError(request.bodyText, output) ?: return
+        val directAddress = optCleanString(body, "address", "").trim()
+            .ifEmpty { optCleanString(body, "endpoint", "").trim() }
+
+        val rawAddress = if (directAddress.isNotEmpty()) {
+            directAddress
+        } else {
+            val ip = optCleanString(body, "ip", "").trim()
+            val portVal = body.optInt("port", LanConstants.DEFAULT_HTTP_PORT)
+            when {
+                ip.isEmpty() -> ""
+                ip.contains(':') -> ip
+                else -> "$ip:$portVal"
+            }
+        }
+
+        val addResult = peerController.addManualPeer(rawAddress)
+        val selfCfg = configProvider()
+        val resp = buildPeersResponseJson(selfCfg).apply {
+            put("ok", addResult.ok)
+            put("message", addResult.message)
+            if (addResult.data != null) {
+                put("peer", addResult.data)
+            }
+        }
+        sendJson(output, if (addResult.ok) 200 else 400, resp)
+    }
+
+    private fun handlePeersRemove(request: ParsedHttpRequest, output: BufferedOutputStream) {
+        val body = parseJsonBodyOrSendError(request.bodyText, output) ?: return
+        val target = optCleanString(body, "target", "").trim()
+            .ifEmpty { optCleanString(body, "deviceId", "").trim() }
+            .ifEmpty { optCleanString(body, "endpoint", "").trim() }
+            .ifEmpty { optCleanString(body, "address", "").trim() }
+
+        val removeResult = peerController.removePeer(target)
+        val selfCfg = configProvider()
+        val resp = buildPeersResponseJson(selfCfg).apply {
+            put("ok", removeResult.ok)
+            put("message", removeResult.message)
+        }
+        sendJson(output, if (removeResult.ok) 200 else 400, resp)
+    }
+
+    private fun handlePeersBatch(request: ParsedHttpRequest, output: BufferedOutputStream) {
+        val body = parseJsonBodyOrSendError(request.bodyText, output) ?: return
+        val endpoint = optCleanString(body, "endpoint", "").trim()
+        if (endpoint !in ALLOWED_BATCH_ENDPOINTS) {
+            val err = JSONObject().apply {
+                put("ok", false)
+                put("error", "INVALID_BATCH_ENDPOINT")
+                put("message", "Endpoint thực thi đồng loạt không hợp lệ: $endpoint")
+            }
+            sendJson(output, 400, err)
+            return
+        }
+
+        val targetsJson = body.optJSONArray("targets")
+        if (targetsJson == null || targetsJson.length() == 0) {
+            val err = JSONObject().apply {
+                put("ok", false)
+                put("error", "EMPTY_TARGETS")
+                put("message", "Vui lòng chọn ít nhất một TV Box đích để thực thi.")
+            }
+            sendJson(output, 400, err)
+            return
+        }
+
+        val uniqueTargets = ArrayList<String>()
+        val seenTargets = LinkedHashSet<String>()
+        for (i in 0 until targetsJson.length().coerceAtMost(MAX_BATCH_TARGETS)) {
+            val t = targetsJson.optString(i, "").trim()
+            if (t.isNotEmpty() && seenTargets.add(t.lowercase(Locale.ROOT))) {
+                uniqueTargets.add(t)
+            }
+        }
+
+        if (uniqueTargets.isEmpty()) {
+            val err = JSONObject().apply {
+                put("ok", false)
+                put("error", "EMPTY_TARGETS")
+                put("message", "Danh sách TV Box đích trống.")
+            }
+            sendJson(output, 400, err)
+            return
+        }
+
+        val payloadObj = body.optJSONObject("payload") ?: JSONObject()
+        val payloadBytes = payloadObj.toString().toByteArray(Charsets.UTF_8)
+        val pinsMap = body.optJSONObject("pins")
+        val fallbackBodyPin = optCleanString(body, "pin", "").trim()
+        val headerPin = request.headers["x-admin-pin"]?.trim().orEmpty()
+
+        val selfConfig = configProvider()
+        val knownPeers = peerController.listPeers(selfConfig)
+        val selfPeerInfo = knownPeers.firstOrNull { it.isSelf } ?: AppStateHub.buildSelfPeerInfo(selfConfig)
+
+        val tasks = uniqueTargets.map { rawTarget ->
+            Callable<JSONObject> {
+                executeSingleBatchTarget(
+                    rawTarget = rawTarget,
+                    endpoint = endpoint,
+                    payloadObj = payloadObj,
+                    payloadBytes = payloadBytes,
+                    pinsMap = pinsMap,
+                    fallbackBodyPin = fallbackBodyPin,
+                    headerPin = headerPin,
+                    selfConfig = selfConfig,
+                    selfPeerInfo = selfPeerInfo,
+                    knownPeers = knownPeers
+                )
+            }
+        }
+
+        val pool = batchExecutor
+        val resultObjects: List<JSONObject> = if (pool != null && !pool.isShutdown && tasks.size > 1) {
+            try {
+                val futures = pool.invokeAll(tasks, 12L, TimeUnit.SECONDS)
+                futures.mapIndexed { idx, fut ->
+                    if (fut.isDone && !fut.isCancelled) {
+                        try {
+                            fut.get()
+                        } catch (e: Throwable) {
+                            JSONObject().apply {
+                                put("target", uniqueTargets[idx])
+                                put("ok", false)
+                                put("statusCode", 500)
+                                put("error", "BATCH_TASK_ERROR")
+                                put("message", "Lỗi thực thi trên đích ${uniqueTargets[idx]} (${e.javaClass.simpleName}).")
+                            }
+                        }
+                    } else {
+                        JSONObject().apply {
+                            put("target", uniqueTargets[idx])
+                            put("ok", false)
+                            put("statusCode", 504)
+                            put("error", "BATCH_TIMEOUT")
+                            put("message", "Quá thời gian chờ phản hồi từ thiết bị ${uniqueTargets[idx]}.")
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                tasks.map { it.call() }
+            }
+        } else {
+            tasks.map { it.call() }
+        }
+
+        val resultsArray = JSONArray()
+        var successCount = 0
+        for (item in resultObjects) {
+            if (item.optBoolean("ok", false)) {
+                successCount++
+            }
+            resultsArray.put(item)
+        }
+
+        val totalCount = uniqueTargets.size
+        val summaryJson = JSONObject().apply {
+            put("ok", true)
+            put("successCount", successCount)
+            put("totalCount", totalCount)
+            put("failedCount", totalCount - successCount)
+            put("message", "Đã thực thi thành công trên $successCount/$totalCount TV Box.")
+            put("results", resultsArray)
+        }
+        sendJson(output, 200, summaryJson)
+    }
+
+    private fun executeSingleBatchTarget(
+        rawTarget: String,
+        endpoint: String,
+        payloadObj: JSONObject,
+        payloadBytes: ByteArray,
+        pinsMap: JSONObject?,
+        fallbackBodyPin: String,
+        headerPin: String,
+        selfConfig: AppConfig,
+        selfPeerInfo: PeerDeviceInfo,
+        knownPeers: List<PeerDeviceInfo>
+    ): JSONObject {
+        val resolvedRemote = if (isTargetingSelf(rawTarget, selfConfig)) {
+            null
+        } else {
+            LanPeerProxy.resolvePeerEndpoint(
+                rawTarget = rawTarget,
+                knownPeers = knownPeers,
+                allowLoopback = allowLoopbackPeersForTest
+            )
+        }
+
+        val isSelf = isTargetingSelf(rawTarget, selfConfig) ||
+            (resolvedRemote != null && isSelfIpAndPort(resolvedRemote.first, resolvedRemote.second))
+
+        if (isSelf) {
+            val pinForSelf = resolveBatchPinForTarget(
+                pinsMap = pinsMap,
+                candidateKeys = listOf(
+                    rawTarget,
+                    "self",
+                    selfConfig.deviceId,
+                    selfPeerInfo.deviceId,
+                    selfPeerInfo.endpoint,
+                    "default"
+                ),
+                fallbackBodyPin = fallbackBodyPin,
+                headerPin = headerPin
+            )
+            // Tạo bản sao JSONObject cho luồng thực thi nội bộ để tránh tranh chấp đa luồng trên JSONObject
+            val isolatedBody = JSONObject(payloadObj.toString())
+            val (statusCode, localResp) = executeLocalPostEndpoint(
+                path = endpoint,
+                currentConfig = configProvider(),
+                body = isolatedBody,
+                suppliedPin = pinForSelf
+            )
+            val ok = statusCode in 200..299 && localResp.optBoolean("ok", true)
+            return JSONObject().apply {
+                put("target", rawTarget)
+                put("deviceId", selfConfig.deviceId.ifEmpty { selfPeerInfo.deviceId })
+                put("deviceName", selfConfig.deviceName)
+                put("isSelf", true)
+                put("statusCode", statusCode)
+                put("ok", ok)
+                put("message", localResp.optString("message", ""))
+                if (localResp.has("error")) {
+                    put("error", localResp.optString("error"))
+                }
+                put("response", localResp)
+            }
+        }
+
+        if (resolvedRemote == null) {
+            return JSONObject().apply {
+                put("target", rawTarget)
+                put("isSelf", false)
+                put("statusCode", 400)
+                put("ok", false)
+                put("error", "INVALID_PEER_TARGET")
+                put("message", "Địa chỉ TV Box đích không hợp lệ: $rawTarget")
+            }
+        }
+
+        val (peerIp, peerPort) = resolvedRemote
+        val endpointStr = "$peerIp:$peerPort"
+        val matchedPeer = knownPeers.firstOrNull { !it.isSelf && it.ip == peerIp && it.port == peerPort }
+        val pinForRemote = resolveBatchPinForTarget(
+            pinsMap = pinsMap,
+            candidateKeys = listOfNotNull(
+                rawTarget,
+                endpointStr,
+                peerIp,
+                matchedPeer?.deviceId,
+                "default"
+            ),
+            fallbackBodyPin = fallbackBodyPin,
+            headerPin = headerPin
+        )
+
+        val proxied = LanPeerProxy.forwardHttpRequest(
+            ip = peerIp,
+            port = peerPort,
+            method = "POST",
+            pathAndQuery = endpoint,
+            bodyBytes = payloadBytes,
+            contentType = "application/json; charset=utf-8",
+            adminPin = pinForRemote,
+            connectTimeoutMs = 2_400,
+            readTimeoutMs = 6_000
+        )
+
+        val parsedJson = try {
+            if (proxied.body.isNotEmpty()) JSONObject(String(proxied.body, Charsets.UTF_8)) else null
+        } catch (_: Throwable) {
+            null
+        }
+
+        val itemOk = proxied.statusCode in 200..299 && (parsedJson?.optBoolean("ok", true) ?: true)
+        val itemMessage = parsedJson?.optString("message", "").orEmpty().ifEmpty {
+            if (itemOk) "Thực thi thành công." else "Thiết bị phản hồi mã HTTP ${proxied.statusCode}."
+        }
+
+        return JSONObject().apply {
+            put("target", rawTarget)
+            put("endpoint", endpointStr)
+            if (matchedPeer != null) {
+                put("deviceId", matchedPeer.deviceId)
+                put("deviceName", matchedPeer.deviceName)
+            }
+            put("isSelf", false)
+            put("statusCode", proxied.statusCode)
+            put("ok", itemOk)
+            put("message", itemMessage)
+            if (parsedJson != null && parsedJson.has("error")) {
+                put("error", parsedJson.optString("error"))
+            }
+            if (parsedJson != null) {
+                put("response", parsedJson)
+            }
+        }
+    }
+
+    private fun resolveBatchPinForTarget(
+        pinsMap: JSONObject?,
+        candidateKeys: List<String>,
+        fallbackBodyPin: String,
+        headerPin: String
+    ): String {
+        if (pinsMap != null) {
+            for (key in candidateKeys) {
+                if (key.isEmpty()) continue
+                if (pinsMap.has(key) && !pinsMap.isNull(key)) {
+                    val value = pinsMap.optString(key, "").trim()
+                    if (value.isNotEmpty()) return value
+                }
+            }
+        }
+        return fallbackBodyPin.ifEmpty { headerPin }
+    }
+
+    private fun parseJsonBodyOrSendError(rawBodyText: String, output: BufferedOutputStream): JSONObject? {
+        if (rawBodyText.isBlank()) return JSONObject()
+        return try {
+            JSONObject(rawBodyText)
+        } catch (_: JSONException) {
+            sendInvalidJson(output)
+            null
+        }
+    }
+
+    private fun sendInvalidJson(output: BufferedOutputStream) {
+        val invalidJson = JSONObject().apply {
+            put("ok", false)
+            put("error", "INVALID_JSON")
+            put("message", "Dữ liệu JSON gửi lên không đúng định dạng.")
+        }
+        sendJson(output, 400, invalidJson)
+    }
+
+    private fun handleApiPostRequest(
+        path: String,
+        request: ParsedHttpRequest,
+        output: BufferedOutputStream
+    ) {
+        val currentConfig = configProvider()
+        val requiredPin = currentConfig.adminPin
+        val headerPin = request.headers["x-admin-pin"]?.trim().orEmpty()
+
+        val body: JSONObject = if (request.bodyText.isBlank()) {
+            JSONObject()
+        } else {
+            try {
+                JSONObject(request.bodyText)
+            } catch (_: JSONException) {
+                if (requiredPin.isNotEmpty() && !secureEquals(headerPin, requiredPin)) {
+                    sendPinRequired(output)
+                    return
+                }
+                sendInvalidJson(output)
+                return
+            }
+        }
+
+        val isDirectLocalhostRfid = path == "/api/rfid/scan" &&
+            request.headers[LanConstants.HEADER_PROXIED_HOP].isNullOrBlank() &&
+            (request.headers["host"]?.startsWith("127.0.0.1") == true || request.headers["host"]?.startsWith("localhost") == true)
+
+        val (statusCode, responseJson) = executeLocalPostEndpoint(
+            path = path,
+            currentConfig = currentConfig,
+            body = body,
+            suppliedPin = if (isDirectLocalhostRfid && headerPin.isEmpty()) "__LOCALHOST_RFID_BYPASS__" else headerPin
+        )
+        sendJson(output, statusCode, responseJson)
+    }
+
+    private fun executeLocalPostEndpoint(
+        path: String,
+        currentConfig: AppConfig,
+        body: JSONObject,
+        suppliedPin: String
+    ): Pair<Int, JSONObject> {
+        val requiredPin = currentConfig.adminPin
+        val isLocalhostRfidBypass = path == "/api/rfid/scan" && suppliedPin == "__LOCALHOST_RFID_BYPASS__"
+        if (requiredPin.isNotEmpty() && !isLocalhostRfidBypass) {
+            val bodyPin = optCleanString(body, "pin", "").trim().ifEmpty {
+                optCleanString(body, "currentPin", "").trim()
+            }
+            val pinValid = (suppliedPin.isNotEmpty() && secureEquals(suppliedPin, requiredPin)) ||
+                (bodyPin.isNotEmpty() && secureEquals(bodyPin, requiredPin))
+
+            if (!pinValid) {
+                return 401 to buildPinRequiredJson()
+            }
+        }
+
+        return when (path) {
+            "/api/config" -> processPostConfig(currentConfig, body)
+            "/api/action" -> processPostAction(body)
+            "/api/card-scan", "/api/rfid/scan" -> {
+                val normalizedCardBody = if (!body.has("cardCode") && body.has("cardId")) {
+                    JSONObject(body.toString()).put("cardCode", body.optString("cardId", ""))
+                } else {
+                    body
+                }
+                processPostCardScan(normalizedCardBody)
+            }
+            "/api/web/navigate" -> {
+                val actionBody = JSONObject().apply {
+                    put("action", "select_web_interface")
+                    put("payload", body)
+                }
+                processPostAction(actionBody)
+            }
+            "/api/web/login" -> {
+                val cfgBody = JSONObject(body.toString()).apply {
+                    if (body.has("route") && !body.has("autoRouteAfterLogin")) {
+                        put("autoRouteAfterLogin", body.optString("route", ""))
+                    }
+                    put("connectNow", true)
+                }
+                processPostConfig(currentConfig, cfgBody)
+            }
+            "/api/update/check" -> processPostUpdateCheck(currentConfig, body)
+            "/api/update/install" -> processPostUpdateInstall(body)
+            else -> 404 to buildNotFoundJson()
+        }
+    }
+
+    private fun processPostConfig(
+        currentConfig: AppConfig,
+        body: JSONObject
+    ): Pair<Int, JSONObject> {
+        val username = optCleanString(body, "username", currentConfig.username)
+
+        val hasPasswordField = body.has("password") && !body.isNull("password")
+        val incomingPassword = if (hasPasswordField) body.optString("password", "") else ""
+        val keepExistingPassword = body.optBoolean("keepExistingPassword", true)
+        val password = if (hasPasswordField && (incomingPassword.isNotEmpty() || !keepExistingPassword)) {
+            incomingPassword
+        } else {
+            currentConfig.password
+        }
+
+        val targetUrl = optCleanString(body, "targetUrl", currentConfig.targetUrl)
+        val autoRouteAfterLogin = optCleanString(body, "autoRouteAfterLogin", currentConfig.autoRouteAfterLogin)
+        val countdownSeconds = body.optInt("countdownSeconds", currentConfig.countdownSeconds)
+        val deviceName = optCleanString(body, "deviceName", currentConfig.deviceName)
+        val mdnsAlias = optCleanString(body, "mdnsAlias", currentConfig.mdnsAlias)
+        val adminPin = if (body.has("newPin") && !body.isNull("newPin")) {
+            body.optString("newPin", "").trim()
+        } else {
+            currentConfig.adminPin
+        }
+
+        val githubRepo = optCleanString(body, "githubRepo", currentConfig.githubRepo)
+        val hasTokenField = body.has("githubToken") && !body.isNull("githubToken")
+        val incomingToken = if (hasTokenField) body.optString("githubToken", "").trim() else ""
+        val keepExistingToken = body.optBoolean("keepExistingGithubToken", true)
+        val githubToken = if (hasTokenField && (incomingToken.isNotEmpty() || !keepExistingToken)) {
+            incomingToken
+        } else {
+            currentConfig.githubToken
+        }
+        val autoCheckUpdate = body.optBoolean("autoCheckUpdate", currentConfig.autoCheckUpdate)
+        val connectNow = body.optBoolean("connectNow", false)
+
+        val updatedConfig = AppConfig(
+            username = username,
+            password = password,
+            targetUrl = targetUrl,
+            autoRouteAfterLogin = autoRouteAfterLogin,
+            countdownSeconds = countdownSeconds,
+            deviceName = deviceName,
+            adminPin = adminPin,
+            githubRepo = githubRepo,
+            githubToken = githubToken,
+            autoCheckUpdate = autoCheckUpdate,
+            deviceId = currentConfig.deviceId,
+            mdnsAlias = mdnsAlias
+        )
+
+        val result = dispatcher.onConfigUpdated(updatedConfig, connectNow)
+        val statusCode = if (result.ok) 200 else 400
+        return statusCode to result.toJson()
+    }
+
+    private fun processPostUpdateCheck(
+        currentConfig: AppConfig,
+        body: JSONObject
+    ): Pair<Int, JSONObject> {
+        val incomingRepo = optCleanString(body, "githubRepo", "").trim()
+        val hasTokenField = body.has("githubToken") && !body.isNull("githubToken")
+        val incomingToken = if (hasTokenField) body.optString("githubToken", "").trim() else ""
+        val keepExistingToken = body.optBoolean("keepExistingGithubToken", true)
+        val hasAutoCheck = body.has("autoCheckUpdate") && !body.isNull("autoCheckUpdate")
+
+        // Nếu người dùng nhập Repo/Token ngay trong khung Cập nhật rồi bấm Kiểm tra, lưu lại luôn trước khi kiểm tra
+        if (incomingRepo.isNotEmpty() || (hasTokenField && (!keepExistingToken || incomingToken.isNotEmpty())) || hasAutoCheck) {
+            val resolvedToken = if (hasTokenField && (incomingToken.isNotEmpty() || !keepExistingToken)) {
+                incomingToken
+            } else {
+                currentConfig.githubToken
+            }
+            val updated = currentConfig.copy(
+                githubRepo = incomingRepo.ifEmpty { currentConfig.githubRepo },
+                githubToken = resolvedToken,
+                autoCheckUpdate = if (hasAutoCheck) body.optBoolean("autoCheckUpdate", true) else currentConfig.autoCheckUpdate
+            )
+            dispatcher.onConfigUpdated(updated, connectNow = false)
+        }
+
+        val result = dispatcher.onUpdateCheckRequested(incomingRepo)
+        val statusCode = if (result.ok) 200 else 400
+        return statusCode to result.toJson()
+    }
+
+    private fun processPostUpdateInstall(body: JSONObject): Pair<Int, JSONObject> {
+        val forceInstall = body.optBoolean("forceInstall", false)
+        val directApkUrl = optCleanString(body, "apkUrl", "").trim()
+        val result = dispatcher.onUpdateInstallRequested(forceInstall, directApkUrl)
+        val statusCode = if (result.ok) 200 else 400
+        return statusCode to result.toJson()
+    }
+
+    private fun processPostAction(body: JSONObject): Pair<Int, JSONObject> {
+        val action = optCleanString(body, "action", "").trim()
+        if (action.isEmpty()) {
+            val err = JSONObject().apply {
+                put("ok", false)
+                put("message", "Vui lòng chỉ định thao tác cần thực hiện (action).")
+            }
+            return 400 to err
+        }
+
+        val payload = body.optJSONObject("payload") ?: body
+        val result = dispatcher.onActionRequested(action, payload)
+        val statusCode = if (result.ok) 200 else 400
+        return statusCode to result.toJson()
+    }
+
+    private fun processPostCardScan(body: JSONObject): Pair<Int, JSONObject> {
+        val cardCode = optCleanString(body, "cardCode", "").trim()
+        if (cardCode.isEmpty()) {
+            val err = JSONObject().apply {
+                put("ok", false)
+                put("message", "Vui lòng nhập mã thẻ.")
+            }
+            return 400 to err
+        }
+
+        val submit = body.optBoolean("submit", true)
+        val result = dispatcher.onCardScanRequested(cardCode, submit)
+        val statusCode = if (result.ok) 200 else 400
+        return statusCode to result.toJson()
+    }
+
+    private fun extractQueryParam(queryString: String, paramName: String): String? {
+        if (queryString.isEmpty()) return null
+        for (segment in queryString.split('&')) {
+            if (segment.isEmpty()) continue
+            val eqIdx = segment.indexOf('=')
+            val rawKey = if (eqIdx >= 0) segment.substring(0, eqIdx) else segment
+            val rawVal = if (eqIdx >= 0) segment.substring(eqIdx + 1) else ""
+            val decodedKey = urlDecodeSafe(rawKey)
+            if (decodedKey == paramName) {
+                return urlDecodeSafe(rawVal)
+            }
+        }
+        return null
+    }
+
+    private fun stripQueryParam(queryString: String, paramToRemove: String): String {
+        if (queryString.isEmpty()) return ""
+        val kept = ArrayList<String>()
+        for (segment in queryString.split('&')) {
+            if (segment.isEmpty()) continue
+            val eqIdx = segment.indexOf('=')
+            val rawKey = if (eqIdx >= 0) segment.substring(0, eqIdx) else segment
+            if (urlDecodeSafe(rawKey) != paramToRemove) {
+                kept.add(segment)
+            }
+        }
+        return kept.joinToString("&")
+    }
+
+    private fun urlDecodeSafe(value: String): String {
+        return try {
+            URLDecoder.decode(value, Charsets.UTF_8.name())
+        } catch (_: Throwable) {
+            value
+        }
+    }
+
+    private fun serveAssetOr404(
+        assetName: String,
+        contentType: String,
+        headOnly: Boolean,
+        output: BufferedOutputStream
+    ) {
+        val bytes = assetLoader(assetName)
+        if (bytes != null) {
+            sendResponse(output, 200, contentType, bytes, headOnly)
+        } else {
+            sendNotFoundJson(output, headOnly)
+        }
+    }
+
+    private fun buildPinRequiredJson(): JSONObject = JSONObject().apply {
+        put("ok", false)
+        put("error", "PIN_REQUIRED")
+        put("message", "Mã PIN quản trị không đúng hoặc còn thiếu.")
+    }
+
+    private fun buildNotFoundJson(): JSONObject = JSONObject().apply {
+        put("ok", false)
+        put("error", "NOT_FOUND")
+        put("message", "Không tìm thấy đường dẫn yêu cầu.")
+    }
+
+    private fun sendPinRequired(output: BufferedOutputStream) {
+        sendJson(output, 401, buildPinRequiredJson())
+    }
+
+    private fun sendNotFoundJson(output: BufferedOutputStream, headOnly: Boolean) {
+        sendJson(output, 404, buildNotFoundJson(), headOnly)
+    }
+
+    private fun sendJson(
+        output: BufferedOutputStream,
+        statusCode: Int,
+        json: JSONObject,
+        headOnly: Boolean = false
+    ) {
+        val bytes = json.toString().toByteArray(Charsets.UTF_8)
+        sendResponse(
+            output = output,
+            statusCode = statusCode,
+            contentType = "application/json; charset=utf-8",
+            body = bytes,
+            headOnly = headOnly
+        )
+    }
+
+    private fun sendJsonSafe(output: BufferedOutputStream, statusCode: Int, json: JSONObject) {
+        try {
+            sendJson(output, statusCode, json, headOnly = false)
+        } catch (_: Throwable) {
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun sendResponse(
+        output: BufferedOutputStream,
+        statusCode: Int,
+        contentType: String?,
+        body: ByteArray,
+        headOnly: Boolean
+    ) {
+        val statusText = httpStatusReason(statusCode)
+        val headerBuilder = StringBuilder(256)
+        headerBuilder.append("HTTP/1.1 ").append(statusCode).append(' ').append(statusText).append("\r\n")
+        if (contentType != null) {
+            headerBuilder.append("Content-Type: ").append(contentType).append("\r\n")
+        }
+        headerBuilder.append("Content-Length: ").append(body.size).append("\r\n")
+        headerBuilder.append("Cache-Control: no-store, no-cache, must-revalidate\r\n")
+        headerBuilder.append("Pragma: no-cache\r\n")
+        headerBuilder.append("Access-Control-Allow-Origin: *\r\n")
+        headerBuilder.append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
+        headerBuilder.append("Access-Control-Allow-Headers: Content-Type, X-Admin-Pin, X-Target-Peer\r\n")
+        headerBuilder.append("Connection: close\r\n")
+        headerBuilder.append("\r\n")
+
+        output.write(headerBuilder.toString().toByteArray(Charsets.ISO_8859_1))
+        if (!headOnly && body.isNotEmpty() && statusCode != 204) {
+            output.write(body)
+        }
+        output.flush()
+    }
+
+    private fun httpStatusReason(code: Int): String = when (code) {
+        200 -> "OK"
+        204 -> "No Content"
+        400 -> "Bad Request"
+        401 -> "Unauthorized"
+        404 -> "Not Found"
+        405 -> "Method Not Allowed"
+        413 -> "Payload Too Large"
+        431 -> "Request Header Fields Too Large"
+        500 -> "Internal Server Error"
+        502 -> "Bad Gateway"
+        504 -> "Gateway Timeout"
+        else -> "OK"
+    }
+
+    private fun guessMimeType(fileName: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return when (ext) {
+            "html", "htm" -> "text/html; charset=utf-8"
+            "css" -> "text/css; charset=utf-8"
+            "js", "mjs" -> "application/javascript; charset=utf-8"
+            "json" -> "application/json; charset=utf-8"
+            "svg" -> "image/svg+xml; charset=utf-8"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "ico" -> "image/x-icon"
+            else -> "application/octet-stream"
+        }
+    }
+
+    private fun optCleanString(json: JSONObject, key: String, fallback: String): String {
+        if (!json.has(key) || json.isNull(key)) return fallback
+        return json.optString(key, fallback)
+    }
+
+    private fun secureEquals(a: String, b: String): Boolean {
+        val bytesA = a.toByteArray(Charsets.UTF_8)
+        val bytesB = b.toByteArray(Charsets.UTF_8)
+        return MessageDigest.isEqual(bytesA, bytesB)
+    }
+
+    private fun closeQuietly(socket: Socket?) {
+        try {
+            socket?.close()
+        } catch (_: Throwable) {
+        }
+    }
+}

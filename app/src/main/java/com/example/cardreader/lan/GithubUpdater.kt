@@ -1,0 +1,800 @@
+package com.example.cardreader.lan
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.example.cardreader.UpdateInstallReceiver
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+sealed class GithubTargetSpec {
+    data class RepoReleaseApi(val repoSlug: String, val apiUrl: String) : GithubTargetSpec()
+    data class DirectApkUrl(val apkUrl: String) : GithubTargetSpec()
+    data class JsonManifestUrl(val manifestUrl: String) : GithubTargetSpec()
+}
+
+data class ParsedGithubRelease(
+    val versionTag: String,
+    val title: String,
+    val notes: String,
+    val publishedAt: String,
+    val apkFileName: String,
+    val apkBrowserDownloadUrl: String,
+    val apkApiAssetUrl: String,
+    val apkSizeBytes: Long,
+    val isNewer: Boolean
+)
+
+/**
+ * Bộ phân tích cú pháp GitHub Repository, phiên bản Semantic và phản hồi JSON của GitHub Releases API.
+ * Thuần Kotlin/JVM để kiểm thử đơn vị độc lập 100%.
+ */
+object GithubReleaseParser {
+
+    private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    private val GITHUB_URL_REGEX = Regex(
+        "^https?://(?:www\\.)?github\\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:/.*)?$",
+        RegexOption.IGNORE_CASE
+    )
+    private val GITHUB_API_REGEX = Regex(
+        "^https?://api\\.github\\.com/repos/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:/.*)?$",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun resolveTargetSpec(rawInput: String): GithubTargetSpec? {
+        val trimmed = rawInput.trim().removeSuffix("/")
+        if (trimmed.isEmpty()) return null
+
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if ((lower.startsWith("http://") || lower.startsWith("https://")) &&
+            lower.substringBefore('?').endsWith(".apk")
+        ) {
+            return GithubTargetSpec.DirectApkUrl(trimmed)
+        }
+
+        if ((lower.startsWith("http://") || lower.startsWith("https://")) &&
+            lower.substringBefore('?').endsWith(".json")
+        ) {
+            return GithubTargetSpec.JsonManifestUrl(trimmed)
+        }
+
+        if (REPO_SLUG_REGEX.matches(trimmed)) {
+            val cleanRepo = trimmed.removeSuffix(".git")
+            return GithubTargetSpec.RepoReleaseApi(
+                repoSlug = cleanRepo,
+                apiUrl = "https://api.github.com/repos/$cleanRepo/releases/latest"
+            )
+        }
+
+        GITHUB_URL_REGEX.matchEntire(trimmed)?.let { match ->
+            val owner = match.groupValues[1]
+            val repo = match.groupValues[2].removeSuffix(".git")
+            val slug = "$owner/$repo"
+            return GithubTargetSpec.RepoReleaseApi(
+                repoSlug = slug,
+                apiUrl = "https://api.github.com/repos/$slug/releases/latest"
+            )
+        }
+
+        GITHUB_API_REGEX.matchEntire(trimmed)?.let { match ->
+            val owner = match.groupValues[1]
+            val repo = match.groupValues[2].removeSuffix(".git")
+            val slug = "$owner/$repo"
+            val apiUrl = if (lower.contains("/releases")) {
+                trimmed
+            } else {
+                "https://api.github.com/repos/$slug/releases/latest"
+            }
+            return GithubTargetSpec.RepoReleaseApi(repoSlug = slug, apiUrl = apiUrl)
+        }
+
+        return null
+    }
+
+    fun parseReleaseJson(jsonText: String, currentVersion: String): ParsedGithubRelease {
+        val root = JSONObject(jsonText)
+        val rawTag = root.optString("tag_name", "").trim()
+            .ifEmpty { root.optString("version", "").trim() }
+        val normalizedTag = rawTag.ifEmpty { "latest" }
+        val title = root.optString("name", "").trim().ifEmpty { "Bản phát hành $normalizedTag" }
+        val notes = root.optString("body", "").trim()
+            .ifEmpty { root.optString("notes", "").trim() }
+        val publishedAt = root.optString("published_at", "").trim()
+
+        var apkName = ""
+        var browserUrl = ""
+        var apiAssetUrl = ""
+        var apkSize = 0L
+
+        val assets = root.optJSONArray("assets")
+        if (assets != null && assets.length() > 0) {
+            // Ưu tiên asset có đuôi .apk
+            for (i in 0 until assets.length()) {
+                val item = assets.optJSONObject(i) ?: continue
+                val name = item.optString("name", "").trim()
+                val contentType = item.optString("content_type", "").trim()
+                if (name.endsWith(".apk", ignoreCase = true) ||
+                    contentType.equals("application/vnd.android.package-archive", ignoreCase = true)
+                ) {
+                    apkName = name.ifEmpty { "update-$normalizedTag.apk" }
+                    browserUrl = item.optString("browser_download_url", "").trim()
+                    apiAssetUrl = item.optString("url", "").trim()
+                    apkSize = item.optLong("size", 0L)
+                    break
+                }
+            }
+        }
+
+        // Hỗ trợ cả JSON manifest tùy chỉnh { "version": "2.1.0", "apkUrl": "https://.../app.apk" }
+        if (browserUrl.isEmpty()) {
+            browserUrl = root.optString("apkUrl", "").trim()
+                .ifEmpty { root.optString("download_url", "").trim() }
+            if (browserUrl.isNotEmpty() && apkName.isEmpty()) {
+                apkName = browserUrl.substringBefore('?').substringAfterLast('/').ifEmpty { "update.apk" }
+            }
+        }
+
+        val newer = isNewerVersion(normalizedTag, currentVersion)
+        return ParsedGithubRelease(
+            versionTag = normalizedTag,
+            title = title,
+            notes = notes,
+            publishedAt = publishedAt,
+            apkFileName = apkName,
+            apkBrowserDownloadUrl = browserUrl,
+            apkApiAssetUrl = apiAssetUrl,
+            apkSizeBytes = apkSize,
+            isNewer = newer
+        )
+    }
+
+    /**
+     * So sánh chuỗi phiên bản từ GitHub tag (ví dụ `v2.1.0`, `release-2.0.5`) với phiên bản đang chạy (`2.0.0`).
+     */
+    fun isNewerVersion(remoteTag: String, currentVersion: String): Boolean {
+        val cleanRemote = remoteTag.trim().removePrefix("v").removePrefix("V")
+        val cleanCurrent = currentVersion.trim().removePrefix("v").removePrefix("V")
+        if (cleanRemote.isEmpty() || cleanRemote.equals("latest", ignoreCase = true)) {
+            return true
+        }
+        if (cleanRemote.equals(cleanCurrent, ignoreCase = true)) {
+            return false
+        }
+
+        val remoteNums = extractVersionNumbers(cleanRemote)
+        val currentNums = extractVersionNumbers(cleanCurrent)
+        if (remoteNums.isEmpty() || currentNums.isEmpty()) {
+            return !cleanRemote.equals(cleanCurrent, ignoreCase = true)
+        }
+
+        val maxLen = maxOf(remoteNums.size, currentNums.size)
+        for (i in 0 until maxLen) {
+            val r = remoteNums.getOrElse(i) { 0 }
+            val c = currentNums.getOrElse(i) { 0 }
+            if (r != c) return r > c
+        }
+        return false
+    }
+
+    fun extractVersionNumbers(text: String): List<Int> {
+        return Regex("\\d+").findAll(text)
+            .mapNotNull { it.value.toIntOrNull() }
+            .take(5)
+            .toList()
+    }
+
+    fun hasZipApkMagicBytes(header: ByteArray, length: Int = header.size): Boolean {
+        return length >= 4 &&
+            header[0] == 0x50.toByte() &&
+            header[1] == 0x4B.toByte() &&
+            header[2] == 0x03.toByte() &&
+            header[3] == 0x04.toByte()
+    }
+}
+
+/**
+ * Bộ quản lý kiểm tra, tải xuống và cài đặt bản cập nhật APK trực tiếp từ GitHub Releases cho Android TV Box.
+ */
+class GithubUpdater(
+    context: Context,
+    private val configStore: AppConfigStore
+) {
+    private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "CardReader-GithubUpdater").apply { isDaemon = true }
+    }
+    private val busyFlag = AtomicBoolean(false)
+
+    @Volatile
+    private var lastParsedRelease: ParsedGithubRelease? = null
+
+    @Volatile
+    private var pendingInstallFile: File? = null
+
+    init {
+        val installedVer = resolveInstalledVersionName()
+        AppStateHub.updateGithubState { it.copy(currentVersion = installedVer) }
+    }
+
+    fun resolveInstalledVersionName(): String {
+        return try {
+            val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.packageManager.getPackageInfo(
+                    appContext.packageName,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+            }
+            pInfo.versionName ?: LanConstants.APP_VERSION_NAME
+        } catch (_: Exception) {
+            LanConstants.APP_VERSION_NAME
+        }
+    }
+
+    /**
+     * Khởi chạy kiểm tra bản cập nhật mới từ GitHub bất đồng bộ.
+     */
+    fun triggerCheckAsync(repoOverride: String = ""): CommandResult {
+        val config = configStore.load()
+        val effectiveRepo = repoOverride.trim().ifEmpty { config.githubRepo }
+        val spec = GithubReleaseParser.resolveTargetSpec(effectiveRepo)
+            ?: return CommandResult(
+                ok = false,
+                message = "Vui lòng nhập GitHub Repository hợp lệ (VD: ten-tai-khoan/CardReader hoặc link APK)."
+            )
+
+        if (!busyFlag.compareAndSet(false, true)) {
+            return CommandResult(
+                ok = false,
+                message = "Hệ thống đang xử lý một tiến trình kiểm tra/tải cập nhật khác."
+            )
+        }
+
+        AppStateHub.updateGithubState {
+            it.copy(
+                status = UpdateStatus.CHECKING,
+                currentVersion = resolveInstalledVersionName(),
+                message = "Đang kiểm tra bản phát hành mới trên GitHub..."
+            )
+        }
+
+        executor.execute {
+            try {
+                performCheckInternal(spec, config.githubToken)
+            } finally {
+                busyFlag.set(false)
+            }
+        }
+
+        return CommandResult(
+            ok = true,
+            message = "Đang kiểm tra bản cập nhật từ GitHub..."
+        )
+    }
+
+    /**
+     * Khởi chạy tải file APK từ GitHub và mở trình cài đặt cập nhật trên TV Box.
+     */
+    fun triggerDownloadAndInstallAsync(forceInstall: Boolean = false, directApkUrl: String = ""): CommandResult {
+        val config = configStore.load()
+        if (directApkUrl.isBlank() && config.githubRepo.isBlank() && lastParsedRelease == null) {
+            return CommandResult(
+                ok = false,
+                message = "Chưa cấu hình GitHub Repository hoặc đường dẫn APK cập nhật."
+            )
+        }
+
+        if (!busyFlag.compareAndSet(false, true)) {
+            return CommandResult(
+                ok = false,
+                message = "Hệ thống đang bận kiểm tra hoặc tải bản cập nhật."
+            )
+        }
+
+        AppStateHub.updateGithubState {
+            it.copy(
+                status = UpdateStatus.DOWNLOADING,
+                downloadProgress = 0,
+                downloadedBytes = 0L,
+                message = "Đang chuẩn bị tải gói cập nhật APK từ GitHub..."
+            )
+        }
+
+        executor.execute {
+            try {
+                performDownloadAndInstallInternal(config, forceInstall, directApkUrl.trim())
+            } finally {
+                busyFlag.set(false)
+            }
+        }
+
+        return CommandResult(
+            ok = true,
+            message = "Đã bắt đầu tải gói cập nhật APK về TV Box."
+        )
+    }
+
+    private fun canInstallUnknownSources(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            appContext.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    /**
+     * Gọi từ `MainActivity.onResume` hoặc `WebViewActivity.onResume` để tự động cài tiếp sau khi người dùng bật quyền cài đặt.
+     */
+    fun resumePendingInstallIfPermitted() {
+        val apkFile = pendingInstallFile ?: return
+        if (!apkFile.isFile) {
+            pendingInstallFile = null
+            return
+        }
+        if (canInstallUnknownSources()) {
+            pendingInstallFile = null
+            mainHandler.post {
+                launchPackageInstaller(apkFile)
+            }
+        }
+    }
+
+    private fun nowTimeText(): String =
+        SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+
+    private fun performCheckInternal(spec: GithubTargetSpec, githubToken: String): ParsedGithubRelease? {
+        val currentVersion = resolveInstalledVersionName()
+        return try {
+            val parsed = when (spec) {
+                is GithubTargetSpec.DirectApkUrl -> {
+                    val fileName = spec.apkUrl.substringBefore('?').substringAfterLast('/').ifEmpty { "update.apk" }
+                    ParsedGithubRelease(
+                        versionTag = "direct-apk",
+                        title = "Gói APK trực tiếp ($fileName)",
+                        notes = "Cài đặt trực tiếp từ đường dẫn APK đã cấu hình.",
+                        publishedAt = "",
+                        apkFileName = fileName,
+                        apkBrowserDownloadUrl = spec.apkUrl,
+                        apkApiAssetUrl = "",
+                        apkSizeBytes = 0L,
+                        isNewer = true
+                    )
+                }
+
+                is GithubTargetSpec.JsonManifestUrl -> {
+                    val jsonText = fetchTextWithRedirects(spec.manifestUrl, githubToken, acceptJson = true)
+                    GithubReleaseParser.parseReleaseJson(jsonText, currentVersion)
+                }
+
+                is GithubTargetSpec.RepoReleaseApi -> {
+                    val jsonText = fetchTextWithRedirects(spec.apiUrl, githubToken, acceptJson = true)
+                    GithubReleaseParser.parseReleaseJson(jsonText, currentVersion)
+                }
+            }
+
+            if (parsed.apkBrowserDownloadUrl.isEmpty() && parsed.apkApiAssetUrl.isEmpty()) {
+                val noApkMsg = "Bản Release '${parsed.versionTag}' trên GitHub chưa đính kèm file .apk trong mục Assets."
+                AppStateHub.updateGithubState {
+                    it.copy(
+                        status = UpdateStatus.ERROR,
+                        currentVersion = currentVersion,
+                        latestVersion = parsed.versionTag,
+                        releaseTitle = parsed.title,
+                        releaseNotes = parsed.notes,
+                        updateAvailable = false,
+                        lastCheckedTime = nowTimeText(),
+                        message = noApkMsg
+                    )
+                }
+                AppStateHub.log("WARN", noApkMsg)
+                return null
+            }
+
+            lastParsedRelease = parsed
+            val status = if (parsed.isNewer) UpdateStatus.UPDATE_AVAILABLE else UpdateStatus.UP_TO_DATE
+            val msg = if (parsed.isNewer) {
+                "Phát hiện bản cập nhật mới ${parsed.versionTag} trên GitHub (hiện tại: v$currentVersion)."
+            } else {
+                "Ứng dụng đang ở phiên bản mới nhất (v$currentVersion / GitHub: ${parsed.versionTag})."
+            }
+
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = status,
+                    currentVersion = currentVersion,
+                    latestVersion = parsed.versionTag,
+                    releaseTitle = parsed.title,
+                    releaseNotes = parsed.notes,
+                    publishedAt = parsed.publishedAt,
+                    apkFileName = parsed.apkFileName,
+                    apkDownloadUrl = parsed.apkBrowserDownloadUrl.ifEmpty { parsed.apkApiAssetUrl },
+                    apkSizeBytes = parsed.apkSizeBytes,
+                    updateAvailable = parsed.isNewer,
+                    lastCheckedTime = nowTimeText(),
+                    message = msg
+                )
+            }
+            AppStateHub.log(if (parsed.isNewer) "SUCCESS" else "INFO", msg)
+            parsed
+        } catch (e: Exception) {
+            val errMsg = "Không thể kiểm tra cập nhật GitHub: ${e.message ?: e.javaClass.simpleName}"
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = UpdateStatus.ERROR,
+                    currentVersion = currentVersion,
+                    lastCheckedTime = nowTimeText(),
+                    message = errMsg
+                )
+            }
+            AppStateHub.log("ERROR", errMsg)
+            null
+        }
+    }
+
+    private fun performDownloadAndInstallInternal(
+        config: AppConfig,
+        forceInstall: Boolean,
+        directApkUrl: String
+    ) {
+        try {
+            val release: ParsedGithubRelease = when {
+                directApkUrl.isNotEmpty() -> {
+                    val fName = directApkUrl.substringBefore('?').substringAfterLast('/').ifEmpty { "update.apk" }
+                    ParsedGithubRelease(
+                        versionTag = "direct",
+                        title = fName,
+                        notes = "",
+                        publishedAt = "",
+                        apkFileName = fName,
+                        apkBrowserDownloadUrl = directApkUrl,
+                        apkApiAssetUrl = "",
+                        apkSizeBytes = 0L,
+                        isNewer = true
+                    )
+                }
+                lastParsedRelease != null -> lastParsedRelease!!
+                else -> {
+                    val spec = GithubReleaseParser.resolveTargetSpec(config.githubRepo)
+                        ?: throw IllegalArgumentException("Chưa nhập GitHub Repository hợp lệ.")
+                    performCheckInternal(spec, config.githubToken)
+                        ?: return
+                }
+            }
+
+            if (!release.isNewer && !forceInstall) {
+                AppStateHub.updateGithubState {
+                    it.copy(
+                        status = UpdateStatus.UP_TO_DATE,
+                        message = "TV Box đã ở phiên bản mới nhất (${release.versionTag}). Bấm 'Cài đặt lại' nếu muốn cài đè."
+                    )
+                }
+                return
+            }
+
+            val useApiAsset = config.githubToken.isNotEmpty() && release.apkApiAssetUrl.isNotEmpty()
+            val targetUrl = if (useApiAsset) release.apkApiAssetUrl else release.apkBrowserDownloadUrl
+            if (targetUrl.isEmpty()) {
+                throw IllegalStateException("Không tìm thấy đường dẫn tải file APK trên GitHub Release.")
+            }
+
+            val baseCache = appContext.externalCacheDir ?: appContext.cacheDir
+            val updatesDir = File(baseCache, "updates").apply { mkdirs() }
+            val tempFile = File(updatesDir, "downloading-update.apk.part")
+            val finalApkFile = File(updatesDir, "cardreader-github-update.apk")
+
+            AppStateHub.log("INFO", "Bắt đầu tải gói cập nhật '${release.apkFileName}' (${release.versionTag}) từ GitHub...")
+            downloadBinaryWithRedirects(
+                initialUrl = targetUrl,
+                githubToken = config.githubToken,
+                useOctetStreamAccept = useApiAsset,
+                expectedSize = release.apkSizeBytes,
+                destination = tempFile
+            )
+
+            // Xác minh file tải về là gói ZIP/APK hợp lệ
+            val magic = ByteArray(4)
+            val readLen = FileInputStream(tempFile).use { it.read(magic) }
+            if (!GithubReleaseParser.hasZipApkMagicBytes(magic, readLen) || tempFile.length() < 50_000L) {
+                tempFile.delete()
+                throw IllegalStateException("Tệp tải về không phải là gói cài đặt APK hợp lệ (có thể link yêu cầu xác thực).")
+            }
+
+            // Kiểm tra thông tin gói APK bằng PackageManager
+            val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.packageManager.getPackageArchiveInfo(
+                    tempFile.absolutePath,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.packageManager.getPackageArchiveInfo(tempFile.absolutePath, 0)
+            }
+            if (archiveInfo == null) {
+                tempFile.delete()
+                throw IllegalStateException("Gói APK tải về bị lỗi cấu trúc hoặc chưa hoàn chỉnh.")
+            }
+
+            if (finalApkFile.exists()) {
+                finalApkFile.delete()
+            }
+            if (!tempFile.renameTo(finalApkFile)) {
+                tempFile.copyTo(finalApkFile, overwrite = true)
+                tempFile.delete()
+            }
+
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = UpdateStatus.READY_TO_INSTALL,
+                    downloadProgress = 100,
+                    downloadedBytes = finalApkFile.length(),
+                    apkSizeBytes = finalApkFile.length(),
+                    message = "Đã tải xong ${release.apkFileName} (${finalApkFile.length() / 1024} KB). Đang mở trình cài đặt..."
+                )
+            }
+            AppStateHub.log("SUCCESS", "Đã tải hoàn tất APK ${release.versionTag} (${finalApkFile.length() / 1024} KB).")
+
+            mainHandler.post {
+                initiateApkInstallOnUiThread(finalApkFile)
+            }
+        } catch (e: Exception) {
+            val errMsg = "Lỗi tải/cập nhật từ GitHub: ${e.message ?: e.javaClass.simpleName}"
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = UpdateStatus.ERROR,
+                    message = errMsg
+                )
+            }
+            AppStateHub.log("ERROR", errMsg)
+        }
+    }
+
+    private fun initiateApkInstallOnUiThread(apkFile: File) {
+        if (!canInstallUnknownSources()) {
+            pendingInstallFile = apkFile
+            val msg = "Cần cấp quyền 'Cài đặt ứng dụng không rõ nguồn gốc' trên màn hình TV Box để hoàn tất cập nhật."
+            AppStateHub.updateGithubState {
+                it.copy(status = UpdateStatus.NEEDS_PERMISSION, message = msg)
+            }
+            AppStateHub.log("WARN", msg)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val permIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${appContext.packageName}")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    appContext.startActivity(permIntent)
+                } else {
+                    launchFallbackViewInstaller(apkFile)
+                }
+            } catch (_: Exception) {
+                launchFallbackViewInstaller(apkFile)
+            }
+            return
+        }
+
+        launchPackageInstaller(apkFile)
+    }
+
+    private fun launchPackageInstaller(apkFile: File) {
+        try {
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = UpdateStatus.INSTALLING,
+                    message = "Đang kích hoạt cài đặt bản cập nhật trên TV Box (hãy xác nhận 'Cập nhật' nếu hộp thoại xuất hiện)..."
+                )
+            }
+
+            val packageInstaller = appContext.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(appContext.packageName)
+            }
+            val sessionId = packageInstaller.createSession(params)
+            packageInstaller.openSession(sessionId).use { session ->
+                FileInputStream(apkFile).use { input ->
+                    session.openWrite("cardreader_update.apk", 0, apkFile.length()).use { output ->
+                        input.copyTo(output, bufferSize = 64 * 1024)
+                        session.fsync(output)
+                    }
+                }
+
+                val callbackIntent = Intent(appContext, UpdateInstallReceiver::class.java).apply {
+                    setPackage(appContext.packageName)
+                }
+                val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val pendingIntent = PendingIntent.getBroadcast(appContext, sessionId, callbackIntent, flags)
+                session.commit(pendingIntent.intentSender)
+            }
+            AppStateHub.log("INFO", "Đã chuyển gói APK sang trình cài đặt hệ thống (Session #$sessionId).")
+        } catch (e: Exception) {
+            AppStateHub.log("WARN", "Session installer không khả dụng (${e.javaClass.simpleName}), dùng trình cài đặt trực tiếp.")
+            launchFallbackViewInstaller(apkFile)
+        }
+    }
+
+    private fun launchFallbackViewInstaller(apkFile: File) {
+        try {
+            val contentUri = FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.fileprovider",
+                apkFile
+            )
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            appContext.startActivity(viewIntent)
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = UpdateStatus.INSTALLING,
+                    message = "Đã mở hộp thoại cài đặt trên TV Box. Hãy chọn 'Cài đặt / Cập nhật'."
+                )
+            }
+        } catch (e: Exception) {
+            val errMsg = "Không thể mở trình cài đặt APK trên thiết bị: ${e.message ?: e.javaClass.simpleName}"
+            AppStateHub.updateGithubState {
+                it.copy(status = UpdateStatus.ERROR, message = errMsg)
+            }
+            AppStateHub.log("ERROR", errMsg)
+        }
+    }
+
+    private fun fetchTextWithRedirects(urlStr: String, githubToken: String, acceptJson: Boolean): String {
+        var currentUrl = urlStr
+        for (hop in 0 until 5) {
+            val url = URL(currentUrl)
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 12_000
+                readTimeout = 15_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "CardReader-AndroidTV/${LanConstants.APP_VERSION_NAME}")
+                if (acceptJson && isGithubDomain(url.host)) {
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                }
+                if (githubToken.isNotEmpty() && isGithubDomain(url.host)) {
+                    setRequestProperty("Authorization", "Bearer $githubToken")
+                }
+            }
+
+            try {
+                val code = conn.responseCode
+                if (code in 301..308) {
+                    val loc = conn.getHeaderField("Location")
+                        ?: throw IllegalStateException("Thiếu header chuyển hướng Location (HTTP $code).")
+                    currentUrl = URL(url, loc).toString()
+                    continue
+                }
+                if (code !in 200..299) {
+                    val errDetail = try {
+                        conn.errorStream?.bufferedReader()?.readText()?.take(200).orEmpty()
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    throw IllegalStateException("GitHub trả mã lỗi HTTP $code ${errDetail.trim()}".trim())
+                }
+                return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw IllegalStateException("Quá nhiều lần chuyển hướng HTTP khi gọi GitHub.")
+    }
+
+    private fun downloadBinaryWithRedirects(
+        initialUrl: String,
+        githubToken: String,
+        useOctetStreamAccept: Boolean,
+        expectedSize: Long,
+        destination: File
+    ) {
+        var currentUrl = initialUrl
+        for (hop in 0 until 6) {
+            val url = URL(currentUrl)
+            val onGithubHost = isGithubDomain(url.host)
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "CardReader-AndroidTV/${LanConstants.APP_VERSION_NAME}")
+                if (useOctetStreamAccept && onGithubHost && hop == 0) {
+                    setRequestProperty("Accept", "application/octet-stream")
+                }
+                // Chỉ gắn Authorization trên miền github.com / api.github.com; không gắn sang S3 redirect
+                if (githubToken.isNotEmpty() && onGithubHost) {
+                    setRequestProperty("Authorization", "Bearer $githubToken")
+                }
+            }
+
+            try {
+                val code = conn.responseCode
+                if (code in 301..308) {
+                    val loc = conn.getHeaderField("Location")
+                        ?: throw IllegalStateException("Thiếu Location khi tải APK (HTTP $code).")
+                    currentUrl = URL(url, loc).toString()
+                    continue
+                }
+                if (code !in 200..299) {
+                    throw IllegalStateException("Tải APK thất bại với mã HTTP $code.")
+                }
+
+                val rawLen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    conn.contentLengthLong
+                } else {
+                    conn.contentLength.toLong()
+                }
+                val totalBytes = rawLen.takeIf { it > 0L } ?: expectedSize
+                var downloaded = 0L
+                var lastReportMs = 0L
+
+                BufferedInputStream(conn.inputStream, 32 * 1024).use { input ->
+                    FileOutputStream(destination).use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+
+                            val now = System.currentTimeMillis()
+                            if (now - lastReportMs >= 150L) {
+                                lastReportMs = now
+                                val pct = if (totalBytes > 0L) {
+                                    ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 99)
+                                } else {
+                                    50
+                                }
+                                AppStateHub.updateGithubState {
+                                    it.copy(
+                                        status = UpdateStatus.DOWNLOADING,
+                                        downloadedBytes = downloaded,
+                                        apkSizeBytes = totalBytes.coerceAtLeast(downloaded),
+                                        downloadProgress = pct,
+                                        message = "Đang tải gói APK: $pct% (${downloaded / 1024} KB)..."
+                                    )
+                                }
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+                return
+            } finally {
+                conn.disconnect()
+            }
+        }
+        throw IllegalStateException("Quá nhiều lần chuyển hướng khi tải file APK từ GitHub.")
+    }
+
+    private fun isGithubDomain(host: String?): Boolean {
+        val h = host?.lowercase(Locale.ROOT).orEmpty()
+        return h == "github.com" || h == "api.github.com" || h.endsWith(".github.com")
+    }
+}

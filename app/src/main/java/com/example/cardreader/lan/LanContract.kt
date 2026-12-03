@@ -1,0 +1,1073 @@
+package com.example.cardreader.lan
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import com.example.cardreader.BuildConfig
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.lang.ref.WeakReference
+import java.text.Normalizer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Hằng số chuẩn cho hệ thống điều khiển LAN đa thiết bị (Multi-TV-Box Fleet Hub)
+ * và cập nhật OTA qua GitHub trên Android TV Box.
+ */
+object LanConstants {
+    const val DEFAULT_MDNS_HOST_LABEL = "diemdanh"
+    const val DEFAULT_MDNS_FQDN = "diemdanh.local"
+    const val DEFAULT_HTTP_PORT = 8888
+    const val DISCOVERY_UDP_PORT = 53540
+    const val DISCOVERY_MULTICAST_GROUP = "239.255.80.80"
+    const val DIEMDANH_MDNS_SERVICE_TYPE = "_diemdanh._tcp.local"
+
+    const val DEFAULT_TARGET_URL = "http://diemdanhhs.com"
+    const val DONTRA_TARGET_URL = "https://dontrahs.com"
+    const val DEFAULT_GITHUB_REPO = "danhhoa20005/cardreader"
+    const val DEFAULT_COUNTDOWN_SECONDS = 30
+    const val DEFAULT_DEVICE_NAME = "TV Box Điểm Danh"
+    const val APP_VERSION_NAME = BuildConfig.VERSION_NAME
+
+    const val PREFS_NAME = "AppPrefs"
+    const val KEY_USERNAME = "username"
+    const val KEY_PASSWORD = "password"
+    const val KEY_TARGET_URL = "target_url"
+    const val KEY_AUTO_ROUTE = "auto_route_after_login"
+    const val KEY_COUNTDOWN_SECONDS = "countdown_seconds"
+    const val KEY_DEVICE_NAME = "device_name"
+    const val KEY_DEVICE_ID = "device_id"
+    const val KEY_MDNS_ALIAS = "mdns_alias"
+    const val KEY_MANUAL_PEERS = "manual_lan_peers"
+    const val KEY_ADMIN_PIN = "admin_pin"
+    const val KEY_GITHUB_REPO = "github_repo"
+    const val KEY_GITHUB_TOKEN = "github_token"
+    const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+
+    const val HEADER_TARGET_PEER = "x-target-peer"
+    const val HEADER_PROXIED_HOP = "x-proxied-hop"
+}
+
+/**
+ * Bộ chuẩn hóa định danh thiết bị và tên miền mDNS riêng biệt cho từng TV Box trong cùng mạng LAN.
+ */
+object LanHostIdentity {
+
+    private val SLUG_CLEAN_REGEX = Regex("[^a-z0-9-]+")
+    private val MULTI_DASH_REGEX = Regex("-{2,}")
+
+    /**
+     * Chuyển chuỗi tiếng Việt có dấu sang slug DNS an toàn (RFC 1123 label, tối đa 48 ký tự).
+     */
+    fun slugifyDnsPart(raw: String): String {
+        if (raw.isBlank()) return ""
+        val deaccented = Normalizer.normalize(raw.trim(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace('đ', 'd')
+            .replace('Đ', 'd')
+            .lowercase(Locale.ROOT)
+
+        return deaccented
+            .replace(SLUG_CLEAN_REGEX, "-")
+            .replace(MULTI_DASH_REGEX, "-")
+            .trim('-')
+            .take(44)
+            .trim('-')
+    }
+
+    /**
+     * Chuẩn hóa mã định danh thiết bị ngắn (4-8 ký tự chữ thường + số).
+     */
+    fun normalizeDeviceId(rawId: String): String {
+        val cleaned = rawId.trim().lowercase(Locale.ROOT).filter { it in 'a'..'z' || it in '0'..'9' }
+        return if (cleaned.length >= 4) cleaned.take(8) else ""
+    }
+
+    /**
+     * Tạo nhãn mDNS riêng không xung đột cho một TV Box (ví dụ `diemdanh-a1b2c3` hoặc `diemdanh-cong-1`).
+     */
+    fun buildUniqueHostLabel(
+        deviceName: String,
+        deviceId: String,
+        mdnsAlias: String = ""
+    ): String {
+        val shortId = normalizeDeviceId(deviceId).take(6).ifEmpty { "box1" }
+        val cleanAlias = slugifyDnsPart(mdnsAlias.removeSuffix(".local"))
+        if (cleanAlias.isNotEmpty() && cleanAlias != LanConstants.DEFAULT_MDNS_HOST_LABEL) {
+            return if (cleanAlias.startsWith("diemdanh-")) {
+                cleanAlias.take(60).trim('-')
+            } else {
+                "diemdanh-$cleanAlias".take(60).trim('-')
+            }
+        }
+
+        val nameSlug = slugifyDnsPart(deviceName)
+            .removePrefix("tv-box-")
+            .removePrefix("tvbox-")
+            .removePrefix("diem-danh-")
+            .removePrefix("diemdanh-")
+            .trim('-')
+
+        return if (nameSlug.isNotEmpty() && nameSlug != "diem-danh" && nameSlug != "tv-box") {
+            "diemdanh-$nameSlug-$shortId".take(60).trim('-')
+        } else {
+            "diemdanh-$shortId"
+        }
+    }
+
+    /**
+     * Tập hợp các nhãn mDNS mà TV Box này chịu trách nhiệm phản hồi:
+     * - Luôn phản hồi nhãn riêng `uniqueHostLabel` và `diemdanh-<shortId>`.
+     * - Chỉ phản hồi nhãn chung `diemdanh` khi `claimSharedHost == true` (máy đại diện Coordinator).
+     */
+    fun buildResponderHostLabels(
+        deviceName: String,
+        deviceId: String,
+        mdnsAlias: String = "",
+        claimSharedHost: Boolean = true
+    ): Set<String> {
+        val labels = LinkedHashSet<String>()
+        val unique = buildUniqueHostLabel(deviceName, deviceId, mdnsAlias)
+        labels.add(unique)
+
+        val shortId = normalizeDeviceId(deviceId).take(6)
+        if (shortId.isNotEmpty()) {
+            labels.add("diemdanh-$shortId")
+        }
+
+        if (claimSharedHost) {
+            labels.add(LanConstants.DEFAULT_MDNS_HOST_LABEL)
+        }
+        return labels
+    }
+}
+
+enum class ScreenType {
+    MAIN,
+    WEBVIEW,
+    BACKGROUND
+}
+
+enum class WebLoginState {
+    IDLE,
+    LOGGING_IN,
+    LOGGED_IN,
+    LOGGED_OUT,
+    LOGIN_ERROR
+}
+
+enum class UpdateStatus {
+    IDLE,
+    CHECKING,
+    UP_TO_DATE,
+    UPDATE_AVAILABLE,
+    DOWNLOADING,
+    READY_TO_INSTALL,
+    INSTALLING,
+    NEEDS_PERMISSION,
+    ERROR
+}
+
+/**
+ * Cấu hình bền vững của ứng dụng, tương thích ngược 100% với SharedPreferences hiện hữu.
+ */
+data class AppConfig(
+    val username: String = "",
+    val password: String = "",
+    val targetUrl: String = LanConstants.DEFAULT_TARGET_URL,
+    val autoRouteAfterLogin: String = "",
+    val countdownSeconds: Int = LanConstants.DEFAULT_COUNTDOWN_SECONDS,
+    val deviceName: String = LanConstants.DEFAULT_DEVICE_NAME,
+    val adminPin: String = "",
+    val githubRepo: String = LanConstants.DEFAULT_GITHUB_REPO,
+    val githubToken: String = "",
+    val autoCheckUpdate: Boolean = true,
+    val deviceId: String = "",
+    val mdnsAlias: String = ""
+) {
+    val hasCredentials: Boolean
+        get() = username.isNotBlank() && password.isNotBlank()
+
+    val uniqueHostLabel: String
+        get() = LanHostIdentity.buildUniqueHostLabel(deviceName, deviceId, mdnsAlias)
+
+    val uniqueFqdn: String
+        get() = "$uniqueHostLabel.local"
+}
+
+/**
+ * Thông tin một thiết bị TV Box đã cài ứng dụng được phát hiện trong cùng mạng LAN.
+ */
+data class PeerDeviceInfo(
+    val deviceId: String,
+    val deviceName: String,
+    val ip: String,
+    val port: Int = LanConstants.DEFAULT_HTTP_PORT,
+    val uniqueHostname: String = "",
+    val isSelf: Boolean = false,
+    val isCoordinator: Boolean = false,
+    val online: Boolean = true,
+    val manualAdded: Boolean = false,
+    val transport: String = "LAN",
+    val internetConnected: Boolean = false,
+    val currentScreen: String = "BACKGROUND",
+    val loginState: String = "IDLE",
+    val loggedInUser: String = "",
+    val currentUrl: String = "",
+    val autoRouteAfterLogin: String = "",
+    val targetUrl: String = LanConstants.DEFAULT_TARGET_URL,
+    val versionName: String = LanConstants.APP_VERSION_NAME,
+    val pinRequired: Boolean = false,
+    val uptimeSeconds: Long = 0L,
+    val lastSeenMs: Long = System.currentTimeMillis()
+) {
+    val endpoint: String
+        get() = if (ip.isNotBlank()) "$ip:$port" else ""
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("deviceId", deviceId)
+        put("deviceName", deviceName)
+        put("ip", ip)
+        put("port", port)
+        put("endpoint", endpoint)
+        put("uniqueHostname", uniqueHostname)
+        put("directIpUrl", if (ip.isNotBlank()) "http://$ip:$port" else "")
+        put("uniqueUrl", if (uniqueHostname.isNotBlank()) "http://$uniqueHostname:$port" else "")
+        put("isSelf", isSelf)
+        put("isCoordinator", isCoordinator)
+        put("online", online)
+        put("manualAdded", manualAdded)
+        put("transport", transport)
+        put("internetConnected", internetConnected)
+        put("currentScreen", currentScreen)
+        put("loginState", loginState)
+        put("loggedInUser", loggedInUser)
+        put("currentUrl", currentUrl)
+        put("autoRouteAfterLogin", autoRouteAfterLogin)
+        put("targetUrl", targetUrl)
+        put("versionName", versionName)
+        put("pinRequired", pinRequired)
+        put("uptimeSeconds", uptimeSeconds)
+        put("lastSeenMs", lastSeenMs)
+    }
+
+    companion object {
+        fun fromIdentityJson(
+            json: JSONObject,
+            fallbackIp: String,
+            fallbackPort: Int = LanConstants.DEFAULT_HTTP_PORT,
+            manualAdded: Boolean = false,
+            nowMs: Long = System.currentTimeMillis()
+        ): PeerDeviceInfo? {
+            // Hỗ trợ cả JSON từ /api/lan/identity mới lẫn /api/status của phiên bản 2.0.0 cũ
+            val appObj = json.optJSONObject("app")
+            val netObj = json.optJSONObject("network")
+            val webObj = json.optJSONObject("webview")
+            val cfgObj = json.optJSONObject("config")
+
+            val ip = json.optString("ip", "").trim().ifEmpty {
+                val ipsArr = json.optJSONArray("lanIps")
+                if (ipsArr != null && ipsArr.length() > 0) ipsArr.optString(0, "").trim() else fallbackIp
+            }.ifEmpty { fallbackIp }
+            if (ip.isEmpty()) return null
+
+            val port = json.optInt("port", fallbackPort).takeIf { it in 1..65535 } ?: fallbackPort
+            val rawId = json.optString("deviceId", "").trim()
+                .ifEmpty { cfgObj?.optString("deviceId", "")?.trim().orEmpty() }
+            val resolvedId = LanHostIdentity.normalizeDeviceId(rawId).ifEmpty {
+                "ip-" + ip.replace('.', '-')
+            }
+
+            val deviceName = json.optString("deviceName", "").trim()
+                .ifEmpty { appObj?.optString("deviceName", "")?.trim().orEmpty() }
+                .ifEmpty { cfgObj?.optString("deviceName", "")?.trim().orEmpty() }
+                .ifEmpty { "TV Box ($ip)" }
+
+            val uniqueHost = json.optString("uniqueHostname", "").trim()
+                .ifEmpty { json.optString("hostname", "").trim() }
+                .ifEmpty { "${LanHostIdentity.buildUniqueHostLabel(deviceName, resolvedId)}.local" }
+
+            return PeerDeviceInfo(
+                deviceId = resolvedId,
+                deviceName = deviceName,
+                ip = ip,
+                port = port,
+                uniqueHostname = uniqueHost,
+                isSelf = false,
+                isCoordinator = json.optBoolean("isCoordinator", false),
+                online = true,
+                manualAdded = manualAdded,
+                transport = json.optString("transport", "").ifEmpty { netObj?.optString("transport", "LAN") ?: "LAN" },
+                internetConnected = if (json.has("internetConnected")) {
+                    json.optBoolean("internetConnected", false)
+                } else {
+                    netObj?.optBoolean("internetConnected", false) ?: false
+                },
+                currentScreen = json.optString("currentScreen", "")
+                    .ifEmpty { appObj?.optString("currentScreen", "BACKGROUND") ?: "BACKGROUND" },
+                loginState = json.optString("loginState", "")
+                    .ifEmpty { webObj?.optString("loginState", "IDLE") ?: "IDLE" },
+                loggedInUser = json.optString("loggedInUser", "")
+                    .ifEmpty { webObj?.optString("loggedInUser", "") ?: "" },
+                currentUrl = json.optString("currentUrl", "")
+                    .ifEmpty { webObj?.optString("currentUrl", "") ?: "" },
+                autoRouteAfterLogin = json.optString("autoRouteAfterLogin", "")
+                    .ifEmpty { cfgObj?.optString("autoRouteAfterLogin", "") ?: "" },
+                targetUrl = json.optString("targetUrl", "")
+                    .ifEmpty { cfgObj?.optString("targetUrl", LanConstants.DEFAULT_TARGET_URL) ?: LanConstants.DEFAULT_TARGET_URL },
+                versionName = json.optString("versionName", "")
+                    .ifEmpty { appObj?.optString("versionName", LanConstants.APP_VERSION_NAME) ?: LanConstants.APP_VERSION_NAME },
+                pinRequired = if (json.has("pinRequired")) {
+                    json.optBoolean("pinRequired", false)
+                } else {
+                    appObj?.optBoolean("pinRequired", false) ?: false
+                },
+                uptimeSeconds = if (json.has("uptimeSeconds")) {
+                    json.optLong("uptimeSeconds", 0L)
+                } else {
+                    appObj?.optLong("uptimeSeconds", 0L) ?: 0L
+                },
+                lastSeenMs = nowMs
+            )
+        }
+    }
+}
+
+data class LogEntry(
+    val timestampMs: Long,
+    val timeFormatted: String,
+    val level: String,
+    val message: String
+)
+
+data class WebViewSnapshot(
+    val currentUrl: String = "",
+    val pageTitle: String = "",
+    val isLoading: Boolean = false,
+    val progress: Int = 0,
+    val loginState: WebLoginState = WebLoginState.IDLE,
+    val loggedInUser: String = "",
+    val lastError: String = "",
+    val zoomPercent: Int = 100
+)
+
+data class NetworkSnapshot(
+    val lanConnected: Boolean = false,
+    val internetConnected: Boolean = false,
+    val transport: String = "NONE",
+    val lanIps: List<String> = emptyList(),
+    val mdnsRunning: Boolean = false,
+    val httpRunning: Boolean = false
+)
+
+data class UpdateSnapshot(
+    val status: UpdateStatus = UpdateStatus.IDLE,
+    val currentVersion: String = LanConstants.APP_VERSION_NAME,
+    val latestVersion: String = "",
+    val releaseTitle: String = "",
+    val releaseNotes: String = "",
+    val publishedAt: String = "",
+    val apkFileName: String = "",
+    val apkDownloadUrl: String = "",
+    val apkSizeBytes: Long = 0L,
+    val downloadedBytes: Long = 0L,
+    val downloadProgress: Int = 0,
+    val updateAvailable: Boolean = false,
+    val lastCheckedTime: String = "",
+    val message: String = ""
+)
+
+data class CommandResult(
+    val ok: Boolean,
+    val message: String,
+    val data: JSONObject? = null
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("ok", ok)
+        put("message", message)
+        if (data != null) {
+            put("data", data)
+        }
+    }
+}
+
+/**
+ * Hợp đồng điều phối lệnh từ máy chủ HTTP LAN vào tầng ứng dụng Android.
+ */
+interface LanCommandDispatcher {
+    fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult
+    fun onActionRequested(action: String, payload: JSONObject): CommandResult
+    fun onCardScanRequested(cardCode: String, submit: Boolean): CommandResult
+    fun onUpdateCheckRequested(repoOverride: String = ""): CommandResult =
+        CommandResult(ok = false, message = "Chức năng kiểm tra cập nhật chưa được gắn kết.")
+    fun onUpdateInstallRequested(forceInstall: Boolean = false, directApkUrl: String = ""): CommandResult =
+        CommandResult(ok = false, message = "Chức năng cài đặt cập nhật chưa được gắn kết.")
+}
+
+/**
+ * Hợp đồng quản lý cụm nhiều thiết bị TV Box trong cùng mạng LAN (dò tìm tự động, quét subnet và thêm thủ công).
+ */
+interface LanPeerController {
+    fun listPeers(currentConfig: AppConfig): List<PeerDeviceInfo> =
+        AppStateHub.getPeersSnapshot(currentConfig)
+
+    fun isScanning(): Boolean = false
+
+    fun triggerLanScanAsync(): CommandResult =
+        CommandResult(ok = true, message = "Đã gửi yêu cầu quét các thiết bị TV Box trong mạng LAN.")
+
+    fun addManualPeer(rawAddress: String): CommandResult =
+        CommandResult(ok = false, message = "Bộ quản lý thiết bị LAN chưa được khởi tạo.")
+
+    fun removePeer(targetKey: String): CommandResult {
+        val removed = AppStateHub.removePeer(targetKey)
+        return if (removed) {
+            CommandResult(ok = true, message = "Đã xóa thiết bị khỏi danh sách theo dõi.")
+        } else {
+            CommandResult(ok = false, message = "Không tìm thấy thiết bị cần xóa.")
+        }
+    }
+}
+
+/**
+ * Kho lưu trữ cấu hình ứng dụng trong SharedPreferences có cơ chế thông báo thay đổi đa luồng
+ * và tự động sinh `deviceId` duy nhất bền vững cho từng TV Box.
+ */
+class AppConfigStore(context: Context) {
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(LanConstants.PREFS_NAME, Context.MODE_PRIVATE)
+
+    companion object {
+        private val listeners = CopyOnWriteArrayList<(AppConfig) -> Unit>()
+
+        fun addListener(listener: (AppConfig) -> Unit) {
+            listeners.addIfAbsent(listener)
+        }
+
+        fun removeListener(listener: (AppConfig) -> Unit) {
+            listeners.remove(listener)
+        }
+
+        private fun notifyListeners(config: AppConfig) {
+            for (listener in listeners) {
+                try {
+                    listener(config)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun ensurePersistentDeviceId(): String {
+        val existing = LanHostIdentity.normalizeDeviceId(prefs.getString(LanConstants.KEY_DEVICE_ID, "") ?: "")
+        if (existing.isNotEmpty()) return existing
+
+        val androidIdCandidate = try {
+            val rawAndroidId = Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
+            LanHostIdentity.normalizeDeviceId(rawAndroidId.takeLast(6))
+        } catch (_: Throwable) {
+            ""
+        }
+
+        val generated = if (androidIdCandidate.length >= 4 && androidIdCandidate != "9774d5") {
+            androidIdCandidate
+        } else {
+            UUID.randomUUID().toString().replace("-", "").lowercase(Locale.ROOT).take(6)
+        }
+
+        prefs.edit().putString(LanConstants.KEY_DEVICE_ID, generated).apply()
+        return generated
+    }
+
+    fun load(): AppConfig {
+        val deviceId = ensurePersistentDeviceId()
+        val rawUrl = (prefs.getString(LanConstants.KEY_TARGET_URL, LanConstants.DEFAULT_TARGET_URL)
+            ?: LanConstants.DEFAULT_TARGET_URL).trim()
+        val normalizedUrl = when {
+            rawUrl.isEmpty() -> LanConstants.DEFAULT_TARGET_URL
+            rawUrl.startsWith("http://", ignoreCase = true) ||
+                rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
+            else -> "http://$rawUrl"
+        }
+        val countdown = prefs.getInt(
+            LanConstants.KEY_COUNTDOWN_SECONDS,
+            LanConstants.DEFAULT_COUNTDOWN_SECONDS
+        ).coerceIn(3, 300)
+
+        return AppConfig(
+            username = (prefs.getString(LanConstants.KEY_USERNAME, "") ?: "").trim(),
+            password = (prefs.getString(LanConstants.KEY_PASSWORD, "") ?: "").trim(),
+            targetUrl = normalizedUrl,
+            autoRouteAfterLogin = (prefs.getString(LanConstants.KEY_AUTO_ROUTE, "") ?: "").trim(),
+            countdownSeconds = countdown,
+            deviceName = (prefs.getString(LanConstants.KEY_DEVICE_NAME, LanConstants.DEFAULT_DEVICE_NAME)
+                ?: LanConstants.DEFAULT_DEVICE_NAME).trim().ifEmpty { LanConstants.DEFAULT_DEVICE_NAME },
+            adminPin = (prefs.getString(LanConstants.KEY_ADMIN_PIN, "") ?: "").trim(),
+            githubRepo = (prefs.getString(LanConstants.KEY_GITHUB_REPO, LanConstants.DEFAULT_GITHUB_REPO)
+                ?: LanConstants.DEFAULT_GITHUB_REPO).trim().ifEmpty { LanConstants.DEFAULT_GITHUB_REPO },
+            githubToken = (prefs.getString(LanConstants.KEY_GITHUB_TOKEN, "") ?: "").trim(),
+            autoCheckUpdate = prefs.getBoolean(LanConstants.KEY_AUTO_CHECK_UPDATE, true),
+            deviceId = deviceId,
+            mdnsAlias = LanHostIdentity.slugifyDnsPart(prefs.getString(LanConstants.KEY_MDNS_ALIAS, "") ?: "")
+        )
+    }
+
+    fun save(config: AppConfig): AppConfig {
+        val resolvedDeviceId = LanHostIdentity.normalizeDeviceId(config.deviceId).ifEmpty {
+            ensurePersistentDeviceId()
+        }
+        val sanitizedUrl = when {
+            config.targetUrl.isBlank() -> LanConstants.DEFAULT_TARGET_URL
+            config.targetUrl.startsWith("http://", ignoreCase = true) ||
+                config.targetUrl.startsWith("https://", ignoreCase = true) -> config.targetUrl.trim()
+            else -> "http://${config.targetUrl.trim()}"
+        }
+        val sanitizedAlias = LanHostIdentity.slugifyDnsPart(config.mdnsAlias)
+        val sanitized = config.copy(
+            username = config.username.trim(),
+            password = config.password.trim(),
+            targetUrl = sanitizedUrl,
+            autoRouteAfterLogin = config.autoRouteAfterLogin.trim(),
+            countdownSeconds = config.countdownSeconds.coerceIn(3, 300),
+            deviceName = config.deviceName.trim().ifEmpty { LanConstants.DEFAULT_DEVICE_NAME },
+            adminPin = config.adminPin.trim(),
+            githubRepo = config.githubRepo.trim(),
+            githubToken = config.githubToken.trim(),
+            deviceId = resolvedDeviceId,
+            mdnsAlias = sanitizedAlias
+        )
+
+        prefs.edit()
+            .putString(LanConstants.KEY_USERNAME, sanitized.username)
+            .putString(LanConstants.KEY_PASSWORD, sanitized.password)
+            .putString(LanConstants.KEY_TARGET_URL, sanitized.targetUrl)
+            .putString(LanConstants.KEY_AUTO_ROUTE, sanitized.autoRouteAfterLogin)
+            .putInt(LanConstants.KEY_COUNTDOWN_SECONDS, sanitized.countdownSeconds)
+            .putString(LanConstants.KEY_DEVICE_NAME, sanitized.deviceName)
+            .putString(LanConstants.KEY_ADMIN_PIN, sanitized.adminPin)
+            .putString(LanConstants.KEY_GITHUB_REPO, sanitized.githubRepo)
+            .putString(LanConstants.KEY_GITHUB_TOKEN, sanitized.githubToken)
+            .putBoolean(LanConstants.KEY_AUTO_CHECK_UPDATE, sanitized.autoCheckUpdate)
+            .putString(LanConstants.KEY_DEVICE_ID, sanitized.deviceId)
+            .putString(LanConstants.KEY_MDNS_ALIAS, sanitized.mdnsAlias)
+            .apply()
+
+        notifyListeners(sanitized)
+        return sanitized
+    }
+
+    fun loadManualPeerEndpoints(): Set<String> {
+        val rawSet = prefs.getStringSet(LanConstants.KEY_MANUAL_PEERS, emptySet()) ?: emptySet()
+        return rawSet.mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.toSet()
+    }
+
+    fun saveManualPeerEndpoints(endpoints: Set<String>) {
+        prefs.edit().putStringSet(LanConstants.KEY_MANUAL_PEERS, endpoints.toSet()).apply()
+    }
+}
+
+/**
+ * Trung tâm trạng thái thời gian thực (Thread-safe State Hub) kết nối giữa UI trên TV Box,
+ * danh sách các máy TV Box lân cận trong LAN, LAN Portal và GitHub Updater.
+ */
+object AppStateHub {
+    private const val MAX_LOGS = 150
+    private const val PEER_STALE_TIMEOUT_MS = 18_000L
+    private const val PEER_FORGET_AUTO_MS = 180_000L
+    private val startedAtMs: Long = System.currentTimeMillis()
+
+    private val screenRef = AtomicReference(ScreenType.BACKGROUND)
+    private val webViewRef = AtomicReference(WebViewSnapshot())
+    private val networkRef = AtomicReference(NetworkSnapshot())
+    private val updateRef = AtomicReference(UpdateSnapshot())
+    private val activeActivityRef = AtomicReference<WeakReference<Activity>?>(null)
+
+    private val remotePeers = ConcurrentHashMap<String, PeerDeviceInfo>()
+
+    @Volatile
+    var countdownRemainingSeconds: Int = 0
+
+    @Volatile
+    var countdownPaused: Boolean = false
+
+    @Volatile
+    var httpPort: Int = LanConstants.DEFAULT_HTTP_PORT
+
+    @Volatile
+    var mdnsHostname: String = LanConstants.DEFAULT_MDNS_FQDN
+
+    @Volatile
+    var uniqueMdnsHostname: String = ""
+
+    @Volatile
+    var deviceId: String = ""
+
+    @Volatile
+    var isSharedHostnameCoordinator: Boolean = true
+
+    private val logs = ConcurrentLinkedDeque<LogEntry>()
+    private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    fun addStateListener(listener: () -> Unit) {
+        stateListeners.addIfAbsent(listener)
+    }
+
+    fun removeStateListener(listener: () -> Unit) {
+        stateListeners.remove(listener)
+    }
+
+    private fun notifyStateChanged() {
+        for (listener in stateListeners) {
+            try {
+                listener()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun setActiveActivity(activity: Activity?, screenType: ScreenType) {
+        if (activity != null) {
+            activeActivityRef.set(WeakReference(activity))
+            screenRef.set(screenType)
+        } else {
+            activeActivityRef.set(null)
+            screenRef.set(ScreenType.BACKGROUND)
+        }
+        notifyStateChanged()
+    }
+
+    fun clearActiveActivityIfMatches(activity: Activity) {
+        val current = activeActivityRef.get()?.get()
+        if (current === activity) {
+            activeActivityRef.set(null)
+            screenRef.set(ScreenType.BACKGROUND)
+            notifyStateChanged()
+        }
+    }
+
+    fun getActiveActivity(): Activity? = activeActivityRef.get()?.get()
+
+    fun getScreenType(): ScreenType = screenRef.get()
+
+    fun updateWebView(transform: (WebViewSnapshot) -> WebViewSnapshot) {
+        while (true) {
+            val prev = webViewRef.get()
+            val next = transform(prev)
+            if (webViewRef.compareAndSet(prev, next)) {
+                break
+            }
+        }
+        notifyStateChanged()
+    }
+
+    fun getWebViewSnapshot(): WebViewSnapshot = webViewRef.get()
+
+    fun updateNetwork(transform: (NetworkSnapshot) -> NetworkSnapshot) {
+        while (true) {
+            val prev = networkRef.get()
+            val next = transform(prev)
+            if (networkRef.compareAndSet(prev, next)) {
+                break
+            }
+        }
+        notifyStateChanged()
+    }
+
+    fun getNetworkSnapshot(): NetworkSnapshot = networkRef.get()
+
+    fun updateGithubState(transform: (UpdateSnapshot) -> UpdateSnapshot) {
+        while (true) {
+            val prev = updateRef.get()
+            val next = transform(prev)
+            if (updateRef.compareAndSet(prev, next)) {
+                break
+            }
+        }
+        notifyStateChanged()
+    }
+
+    fun getUpdateSnapshot(): UpdateSnapshot = updateRef.get()
+
+    /**
+     * Cập nhật hoặc thêm một thiết bị TV Box lân cận vào danh bạ LAN thời gian thực.
+     */
+    fun upsertPeer(peer: PeerDeviceInfo) {
+        val selfId = deviceId
+        val selfIps = networkRef.get().lanIps.toSet()
+        if ((selfId.isNotEmpty() && peer.deviceId == selfId) ||
+            (peer.ip in selfIps && peer.port == httpPort)
+        ) {
+            return
+        }
+
+        // Dọn bản ghi trùng IP cũ nếu thiết bị đã đổi từ khoá tạm ip-* sang deviceId thật
+        val staleKeysWithSameEndpoint = remotePeers.entries
+            .filter { (key, existing) ->
+                key != peer.deviceId && existing.ip == peer.ip && existing.port == peer.port
+            }
+            .map { it.key }
+        for (oldKey in staleKeysWithSameEndpoint) {
+            remotePeers.remove(oldKey)
+        }
+
+        val previous = remotePeers[peer.deviceId]
+        val merged = peer.copy(
+            isSelf = false,
+            manualAdded = peer.manualAdded || (previous?.manualAdded == true)
+        )
+        remotePeers[peer.deviceId] = merged
+        if (previous == null) {
+            log("INFO", "Phát hiện TV Box trong LAN: ${merged.deviceName} (${merged.ip}:${merged.port}).")
+            notifyStateChanged()
+        } else if (previous.online != merged.online || previous.ip != merged.ip || previous.deviceName != merged.deviceName) {
+            notifyStateChanged()
+        }
+    }
+
+    fun markPeerOfflineByEndpoint(ip: String, port: Int) {
+        for ((key, existing) in remotePeers.entries) {
+            if (existing.ip == ip && existing.port == port && existing.online) {
+                remotePeers[key] = existing.copy(online = false)
+                notifyStateChanged()
+            }
+        }
+    }
+
+    fun removePeer(targetKey: String): Boolean {
+        val clean = targetKey.trim()
+        if (clean.isEmpty()) return false
+        var removed = remotePeers.remove(clean) != null
+        for ((key, peer) in remotePeers.entries) {
+            if (peer.endpoint == clean || peer.ip == clean) {
+                if (remotePeers.remove(key) != null) {
+                    removed = true
+                }
+            }
+        }
+        if (removed) notifyStateChanged()
+        return removed
+    }
+
+    fun clearRemotePeersForTest() {
+        remotePeers.clear()
+    }
+
+    /**
+     * Trả về thông tin của chính máy TV Box hiện tại dưới dạng [PeerDeviceInfo].
+     */
+    fun buildSelfPeerInfo(config: AppConfig, nowMs: Long = System.currentTimeMillis()): PeerDeviceInfo {
+        val net = networkRef.get()
+        val web = webViewRef.get()
+        val upd = updateRef.get()
+        val resolvedId = config.deviceId.ifEmpty { deviceId }.ifEmpty { "localbox" }
+        val primaryIp = net.lanIps.firstOrNull().orEmpty()
+        val uniqueHost = config.uniqueFqdn
+        val uptimeSec = ((nowMs - startedAtMs) / 1000L).coerceAtLeast(0L)
+
+        return PeerDeviceInfo(
+            deviceId = resolvedId,
+            deviceName = config.deviceName,
+            ip = primaryIp,
+            port = httpPort,
+            uniqueHostname = uniqueHost,
+            isSelf = true,
+            isCoordinator = isSharedHostnameCoordinator,
+            online = true,
+            manualAdded = false,
+            transport = net.transport,
+            internetConnected = net.internetConnected,
+            currentScreen = screenRef.get().name,
+            loginState = web.loginState.name,
+            loggedInUser = web.loggedInUser,
+            currentUrl = web.currentUrl,
+            autoRouteAfterLogin = config.autoRouteAfterLogin,
+            targetUrl = config.targetUrl,
+            versionName = upd.currentVersion.ifEmpty { LanConstants.APP_VERSION_NAME },
+            pinRequired = config.adminPin.isNotEmpty(),
+            uptimeSeconds = uptimeSec,
+            lastSeenMs = nowMs
+        )
+    }
+
+    /**
+     * Tính toán danh sách toàn bộ TV Box trong mạng LAN (gồm máy hiện tại + các máy lân cận)
+     * và bầu chọn tất định máy giữ tên miền chung `diemdanh.local` để không xảy ra xung đột mDNS.
+     */
+    fun getPeersSnapshot(config: AppConfig, nowMs: Long = System.currentTimeMillis()): List<PeerDeviceInfo> {
+        val activePeers = ArrayList<PeerDeviceInfo>()
+        for ((key, peer) in remotePeers.entries) {
+            val ageMs = (nowMs - peer.lastSeenMs).coerceAtLeast(0L)
+            if (!peer.manualAdded && ageMs > PEER_FORGET_AUTO_MS) {
+                remotePeers.remove(key)
+                continue
+            }
+            val isCurrentlyOnline = peer.online && (ageMs <= PEER_STALE_TIMEOUT_MS || peer.manualAdded && ageMs <= 45_000L)
+            val updatedPeer = if (peer.online != isCurrentlyOnline) {
+                val next = peer.copy(online = isCurrentlyOnline)
+                remotePeers[key] = next
+                next
+            } else {
+                peer
+            }
+            activePeers.add(updatedPeer)
+        }
+
+        val selfPeer = buildSelfPeerInfo(config, nowMs)
+        val allCandidates = ArrayList<PeerDeviceInfo>(1 + activePeers.size)
+        allCandidates.add(selfPeer)
+        allCandidates.addAll(activePeers)
+
+        // Bầu chọn máy đại diện duy nhất giữ tên miền chung diemdanh.local trong các máy đang Online có IP hợp lệ
+        val coordinatorDeviceId = allCandidates
+            .filter { it.online && it.ip.isNotBlank() }
+            .minWithOrNull(
+                compareBy<PeerDeviceInfo> { if (it.transport.equals("ETHERNET", ignoreCase = true)) 0 else 1 }
+                    .thenBy { NetworkUtils.ipv4SortKey(it.ip) }
+                    .thenBy { it.deviceId }
+            )?.deviceId ?: selfPeer.deviceId
+
+        isSharedHostnameCoordinator = (coordinatorDeviceId == selfPeer.deviceId)
+
+        return allCandidates
+            .map { item -> item.copy(isCoordinator = item.deviceId == coordinatorDeviceId && item.online) }
+            .sortedWith(
+                compareByDescending<PeerDeviceInfo> { it.isSelf }
+                    .thenByDescending { it.online }
+                    .thenBy { NetworkUtils.ipv4SortKey(it.ip) }
+                    .thenBy { it.deviceName.lowercase(Locale.ROOT) }
+            )
+    }
+
+    /**
+     * Bản tin định danh siêu nhẹ phục vụ UDP Heartbeat và `/api/lan/identity` khi quét mạng LAN.
+     * Tuyệt đối không chứa mật khẩu, mã PIN hay GitHub Token.
+     */
+    fun buildIdentityJson(config: AppConfig): JSONObject {
+        val peers = getPeersSnapshot(config)
+        val selfInfo = peers.firstOrNull { it.isSelf } ?: buildSelfPeerInfo(config)
+        return JSONObject().apply {
+            put("ok", true)
+            put("app", "CardReader")
+            put("protocol", 2)
+            put("deviceId", selfInfo.deviceId)
+            put("deviceName", selfInfo.deviceName)
+            put("ip", selfInfo.ip)
+            put("port", selfInfo.port)
+            put("uniqueHostname", selfInfo.uniqueHostname)
+            put("sharedHostname", LanConstants.DEFAULT_MDNS_FQDN)
+            put("isCoordinator", selfInfo.isCoordinator)
+            put("transport", selfInfo.transport)
+            put("internetConnected", selfInfo.internetConnected)
+            put("currentScreen", selfInfo.currentScreen)
+            put("loginState", selfInfo.loginState)
+            put("loggedInUser", selfInfo.loggedInUser)
+            put("currentUrl", selfInfo.currentUrl)
+            put("autoRouteAfterLogin", selfInfo.autoRouteAfterLogin)
+            put("targetUrl", selfInfo.targetUrl)
+            put("versionName", selfInfo.versionName)
+            put("pinRequired", selfInfo.pinRequired)
+            put("uptimeSeconds", selfInfo.uptimeSeconds)
+        }
+    }
+
+    fun log(level: String, message: String) {
+        val now = System.currentTimeMillis()
+        val formatted = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(now))
+        logs.addFirst(LogEntry(now, formatted, level.uppercase(Locale.US), message))
+        while (logs.size > MAX_LOGS) {
+            logs.pollLast()
+        }
+    }
+
+    fun clearLogs() {
+        logs.clear()
+        log("INFO", "Đã xóa nhật ký hệ thống theo yêu cầu từ LAN.")
+    }
+
+    fun getLogs(): List<LogEntry> = logs.toList()
+
+    /**
+     * Chụp ảnh màn hình hiện tại của ứng dụng trên TV Box để hiển thị Live Preview trên Web LAN.
+     */
+    fun captureScreenshotJpeg(maxWidth: Int = 960, quality: Int = 72, timeoutMs: Long = 2500L): ByteArray? {
+        val activity = activeActivityRef.get()?.get() ?: return null
+        if (activity.isFinishing || activity.isDestroyed) return null
+
+        var outputBytes: ByteArray? = null
+        val latch = CountDownLatch(1)
+
+        val captureTask = Runnable {
+            try {
+                val rootView = activity.window?.decorView?.rootView
+                if (rootView != null && rootView.width > 0 && rootView.height > 0) {
+                    val srcW = rootView.width
+                    val srcH = rootView.height
+                    val scale = if (srcW > maxWidth) maxWidth.toFloat() / srcW.toFloat() else 1f
+                    val dstW = (srcW * scale).toInt().coerceAtLeast(1)
+                    val dstH = (srcH * scale).toInt().coerceAtLeast(1)
+
+                    val bitmap = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.RGB_565)
+                    val canvas = Canvas(bitmap)
+                    canvas.scale(scale, scale)
+                    rootView.draw(canvas)
+
+                    val baos = ByteArrayOutputStream()
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(30, 92), baos)
+                    bitmap.recycle()
+                    outputBytes = baos.toByteArray()
+                }
+            } catch (_: Throwable) {
+            } finally {
+                latch.countDown()
+            }
+        }
+
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            captureTask.run()
+        } else {
+            Handler(Looper.getMainLooper()).post(captureTask)
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        }
+        return outputBytes
+    }
+
+    /**
+     * Xuất toàn bộ trạng thái hệ thống thành JSON chuẩn cho endpoint `/api/status` (không lộ mật khẩu/PIN/Token).
+     */
+    fun buildStatusJson(config: AppConfig): JSONObject {
+        val net = networkRef.get()
+        val web = webViewRef.get()
+        val upd = updateRef.get()
+        val peers = getPeersSnapshot(config)
+        val selfPeer = peers.firstOrNull { it.isSelf } ?: buildSelfPeerInfo(config)
+        val onlinePeerCount = peers.count { it.online }
+        val primaryIp = net.lanIps.firstOrNull() ?: ""
+        val uptimeSec = ((System.currentTimeMillis() - startedAtMs) / 1000L).coerceAtLeast(0L)
+
+        val lanIpsArray = JSONArray()
+        net.lanIps.forEach { lanIpsArray.put(it) }
+
+        val logsArray = JSONArray()
+        logs.take(80).forEach { entry ->
+            logsArray.put(
+                JSONObject().apply {
+                    put("timestampMs", entry.timestampMs)
+                    put("time", entry.timeFormatted)
+                    put("level", entry.level)
+                    put("message", entry.message)
+                }
+            )
+        }
+
+        return JSONObject().apply {
+            put("ok", true)
+            put("deviceId", selfPeer.deviceId)
+            put("hostname", mdnsHostname)
+            put("uniqueHostname", selfPeer.uniqueHostname)
+            put("isCoordinator", selfPeer.isCoordinator)
+            put("onlinePeerCount", onlinePeerCount)
+            put("port", httpPort)
+            put("lanIps", lanIpsArray)
+            put("primaryUrl", "http://$mdnsHostname:$httpPort")
+            put("uniqueUrl", "http://${selfPeer.uniqueHostname}:$httpPort")
+            put("ipUrl", if (primaryIp.isNotEmpty()) "http://$primaryIp:$httpPort" else "")
+
+            put(
+                "network",
+                JSONObject().apply {
+                    put("lanConnected", net.lanConnected || net.lanIps.isNotEmpty())
+                    put("internetConnected", net.internetConnected)
+                    put("transport", net.transport)
+                    put("mdnsRunning", net.mdnsRunning)
+                    put("httpRunning", net.httpRunning)
+                }
+            )
+
+            put(
+                "app",
+                JSONObject().apply {
+                    put("deviceId", selfPeer.deviceId)
+                    put("deviceName", config.deviceName)
+                    put("mdnsAlias", config.mdnsAlias)
+                    put("uniqueHostname", selfPeer.uniqueHostname)
+                    put("isCoordinator", selfPeer.isCoordinator)
+                    put("onlinePeerCount", onlinePeerCount)
+                    put("currentScreen", screenRef.get().name)
+                    put("countdownRemaining", countdownRemainingSeconds)
+                    put("countdownPaused", countdownPaused)
+                    put("uptimeSeconds", uptimeSec)
+                    put("pinRequired", config.adminPin.isNotEmpty())
+                    put("versionName", upd.currentVersion.ifEmpty { LanConstants.APP_VERSION_NAME })
+                }
+            )
+
+            put(
+                "config",
+                JSONObject().apply {
+                    put("deviceId", selfPeer.deviceId)
+                    put("username", config.username)
+                    put("hasPassword", config.password.isNotEmpty())
+                    put("targetUrl", config.targetUrl)
+                    put("autoRouteAfterLogin", config.autoRouteAfterLogin)
+                    put("countdownSeconds", config.countdownSeconds)
+                    put("deviceName", config.deviceName)
+                    put("mdnsAlias", config.mdnsAlias)
+                    put("hasPin", config.adminPin.isNotEmpty())
+                    put("githubRepo", config.githubRepo)
+                    put("hasGithubToken", config.githubToken.isNotEmpty())
+                    put("autoCheckUpdate", config.autoCheckUpdate)
+                }
+            )
+
+            put(
+                "webview",
+                JSONObject().apply {
+                    put("currentUrl", web.currentUrl)
+                    put("pageTitle", web.pageTitle)
+                    put("isLoading", web.isLoading)
+                    put("progress", web.progress)
+                    put("loginState", web.loginState.name)
+                    put("loggedInUser", web.loggedInUser)
+                    put("lastError", web.lastError)
+                    put("zoomPercent", web.zoomPercent)
+                }
+            )
+
+            put(
+                "update",
+                JSONObject().apply {
+                    put("status", upd.status.name)
+                    put("currentVersion", upd.currentVersion)
+                    put("latestVersion", upd.latestVersion)
+                    put("releaseTitle", upd.releaseTitle)
+                    put("releaseNotes", upd.releaseNotes)
+                    put("publishedAt", upd.publishedAt)
+                    put("apkFileName", upd.apkFileName)
+                    put("apkDownloadUrl", upd.apkDownloadUrl)
+                    put("apkSizeBytes", upd.apkSizeBytes)
+                    put("downloadedBytes", upd.downloadedBytes)
+                    put("downloadProgress", upd.downloadProgress)
+                    put("updateAvailable", upd.updateAvailable)
+                    put("lastCheckedTime", upd.lastCheckedTime)
+                    put("message", upd.message)
+                }
+            )
+
+            put("logs", logsArray)
+        }
+    }
+}

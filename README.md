@@ -4,6 +4,11 @@
 
 ## Tính năng chính
 
+0. **Quản lý Cụm Nhiều TV Box trên 1 Cổng LAN Hub Duy Nhất (`http://diemdanh.local:8888` - v1.0.8):**
+   - **Tự động bầu chọn Coordinator mDNS:** Không còn xung đột khi cắm nhiều TV Box vào cùng mạng LAN; mỗi máy có thêm địa chỉ riêng `http://diemdanh-<ten-may>.local:8888`.
+   - **Tự động dò tìm 3 tầng & Reverse Proxy xuyên máy (`GET /api/peers`, `X-Target-Peer`, `POST /api/peers/batch`):** Mở 1 trang web duy nhất để xem màn hình, sửa cấu hình, tự chọn giao diện Web (`diemdanhhs.com` / `dontrahs.com` / các phân hệ) cho từng máy hoặc đồng loạt nhiều máy.
+   - **Giao diện Web Portal chia 5 phân khu rõ ràng (hỗ trợ Sáng / Tối):** Giao Diện Web & Màn Hình TV, Dàn Máy LAN, Quẹt Thẻ & Remote, Cấu Hình Máy, Cập Nhật & Nhật Ký.
+
 1. **Tích hợp Đầu đọc thẻ RFID Đa kênh (`RfidScannerBuffer` & `/api/rfid/scan`):**
    - **Đầu đọc RFID phần cứng (USB / OTG / Bluetooth HID):** Bắt sự kiện quẹt thẻ trên mọi trang và tự động hiển thị kết quả điểm danh lên màn hình Kiosk kèm lưu lịch sử thời gian thực.
    - **HTTP API trên `localhost:8888` (Tự động tin cậy `127.0.0.1` không cần mã PIN):** Cho phép mọi dịch vụ đọc thẻ RFID (Serial/COM, Python, C#, Node.js, vi điều khiển) gửi mã thẻ qua `POST /api/rfid/scan` hoặc `GET /api/rfid/scan?cardId=...` và nhận ngay kết quả đồng bộ từ máy chủ.

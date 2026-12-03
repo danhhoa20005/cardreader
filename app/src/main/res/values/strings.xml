@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">CardReader</string>
+    <string name="lan_service_channel_name">Điều khiển LAN (diemdanh.local:8888)</string>
+    <string name="lan_service_notification_title">Cổng điều khiển LAN đang hoạt động</string>
+    <string name="lan_service_notification_text">Truy cập http://diemdanh.local:8888 trong cùng mạng LAN để điều khiển TV Box</string>
 </resources>

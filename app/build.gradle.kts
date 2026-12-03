@@ -12,7 +12,7 @@ val versionProps = Properties().apply {
 }
 val verMajor = versionProps.getProperty("VERSION_MAJOR")?.toIntOrNull() ?: 1
 val verMinor = versionProps.getProperty("VERSION_MINOR")?.toIntOrNull() ?: 0
-val verPatch = versionProps.getProperty("VERSION_PATCH")?.toIntOrNull() ?: 4
+val verPatch = versionProps.getProperty("VERSION_PATCH")?.toIntOrNull() ?: 8
 val defaultVerName = "$verMajor.$verMinor.$verPatch"
 val defaultVerCode = versionProps.getProperty("VERSION_CODE")?.toIntOrNull()
     ?: (verMajor * 10000 + verMinor * 100 + verPatch)
@@ -54,7 +54,6 @@ android {
         targetSdk = 35
         versionCode = releaseVersionCode
         versionName = releaseVersionName
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "DEFAULT_TARGET_URL", "\"http://diemdanhhs.com\"")
         buildConfigField("String", "DEFAULT_MDNS_HOSTNAME", "\"diemdanh.local\"")
@@ -96,8 +95,10 @@ android {
         release {
             val hasReleaseSigning = rootProject.file("keystore.properties").exists() ||
                 !System.getenv("KEYSTORE_FILE").isNullOrBlank()
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
             isMinifyEnabled = false
             isShrinkResources = false
@@ -108,15 +109,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.leanback)
     implementation(libs.glide)
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
-    testImplementation(libs.json)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.test.core)
-    androidTestImplementation(libs.androidx.test.runner)
+    testImplementation(libs.org.json)
 }

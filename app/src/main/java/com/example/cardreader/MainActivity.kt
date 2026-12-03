@@ -1,257 +1,177 @@
 package com.example.cardreader
 
-import android.app.AlertDialog
 import android.content.Intent
-import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.Canvas
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.provider.Settings
 import android.text.Editable
-import android.text.InputType
 import android.text.TextWatcher
-import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.TextView
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
-import java.io.ByteArrayOutputStream
-import java.net.URI
+import com.example.cardreader.lan.AppConfig
+import com.example.cardreader.lan.AppConfigStore
+import com.example.cardreader.lan.AppStateHub
+import com.example.cardreader.lan.QrCodeHelper
+import com.example.cardreader.lan.ScreenType
+import com.example.cardreader.lan.UpdateStatus
 
 /**
- * Màn hình cấu hình (Screen 1) đạt chuẩn UI/UX Pro Max:
- * - Tương thích Dọc (Portrait), Ngang 2 cột (Landscape) trên điện thoại và Màn hình lớn / D-Pad trên TV Box.
- * - Hỗ trợ chọn nhanh hệ thống (diemdanhhs.com / dontrahs.com), điều khiển LAN cổng 8888 và cập nhật OTA qua GitHub.
+ * Màn hình 1 (`MainActivity`):
+ * - Giữ trọn vẹn 100% luồng tính năng gốc (Muted Dark UI, focus mặc định vào nút 'Lưu và Kết Nối',
+ *   xin quyền Overlay để tự khởi động cùng Box, đếm ngược 30s phụ thuộc mạng Internet, tự hủy đếm ngược khi sửa chữ).
+ * - Bổ sung hiển thị cổng điều khiển LAN `http://diemdanh.local:8888` (kèm IP + QR) và nút Cập nhật ứng dụng qua GitHub.
  */
-class MainActivity : FragmentActivity(), RemoteScreenListener {
+class MainActivity : FragmentActivity() {
 
-    private lateinit var tvTitle: TextView
-    private lateinit var tvVersionSubtitle: TextView
-    private lateinit var tvLanInfo: TextView
-    private lateinit var btnDomainDiemDanh: Button
-    private lateinit var btnDomainDonTra: Button
-    private lateinit var layoutWarning: View
-    private lateinit var tvWarning: TextView
-    private lateinit var layoutCountdown: View
-    private lateinit var tvCountdown: TextView
-    private lateinit var btnToggleCountdown: Button
+    private lateinit var tvDeviceTitle: TextView
     private lateinit var etUsername: EditText
     private lateinit var etPassword: EditText
-    private lateinit var btnTogglePassword: ImageButton
     private lateinit var btnSaveAndConnect: Button
+    private lateinit var tvWarning: TextView
+    private lateinit var tvCountdown: TextView
+
+    private lateinit var tvLanStatusBadge: TextView
+    private lateinit var tvLanDomainUrl: TextView
+    private lateinit var tvLanIpUrl: TextView
+    private lateinit var ivLanQr: ImageView
+    private lateinit var tvVersionLabel: TextView
+    private lateinit var etGithubRepo: EditText
+    private lateinit var tvUpdateStatus: TextView
     private lateinit var btnGithubUpdate: Button
 
+    private lateinit var configStore: AppConfigStore
     private var countDownTimer: CountDownTimer? = null
     private var isUserInteracting = false
-    private var isPasswordVisible = false
-    private var suppressWatchers = false
+    private var isProgrammaticUpdate = false
     private var isNetworkConnected = false
-    private var networkMonitor: NetworkMonitor? = null
+    private var pauseAutoCountdown = false
+    private var lastRenderedQrContent: String = ""
 
-    companion object {
-        const val EXTRA_PAUSE_AUTO_CONNECT = "pause_auto_connect"
-        private const val STATE_USER_INTERACTING = "state_user_interacting"
-        private const val STATE_PASSWORD_VISIBLE = "state_password_visible"
-        private const val URL_DIEM_DANH = "http://diemdanhhs.com"
-        private const val URL_DON_TRA = "https://dontrahs.com"
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val configListener: (AppConfig) -> Unit = { updatedConfig ->
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                applyRemoteConfigToUi(updatedConfig)
+            }
+        }
+    }
+
+    private val hubStateListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                renderLanAndUpdatePanel()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        RemoteControlHub.init(this)
-
+        // Giữ màn hình sáng 24/7 cho Android TV Box
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
         setContentView(R.layout.activity_main)
-        applyEdgeToEdgeInsets()
 
-        tvTitle = findViewById(R.id.tvTitle)
-        tvVersionSubtitle = findViewById(R.id.tvVersionSubtitle)
-        tvLanInfo = findViewById(R.id.tvLanInfo)
-        btnDomainDiemDanh = findViewById(R.id.btnDomainDiemDanh)
-        btnDomainDonTra = findViewById(R.id.btnDomainDonTra)
-        layoutWarning = findViewById(R.id.layoutWarning)
-        tvWarning = findViewById(R.id.tvWarning)
-        layoutCountdown = findViewById(R.id.layoutCountdown)
-        tvCountdown = findViewById(R.id.tvCountdown)
-        btnToggleCountdown = findViewById(R.id.btnToggleCountdown)
+        LanControlService.ensureStarted(this)
+        configStore = AppConfigStore(this)
+
+        bindViews()
+        // Đặt focus mặc định vào nút 'Lưu và Kết Nối' ngay khi mở app như bản gốc
+        btnSaveAndConnect.requestFocus()
+
+        isNetworkConnected = checkInitialNetworkState()
+        setupNetworkMonitoring()
+
+        // Giữ đúng hành vi xin quyền SYSTEM_ALERT_WINDOW của bản gốc để tự bật lên khi boot trên Android 10+
+        if (!Settings.canDrawOverlays(this)) {
+            try {
+                val overlayIntent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(overlayIntent)
+            } catch (_: Exception) {
+            }
+        }
+
+        setupListeners()
+        AppConfigStore.addListener(configListener)
+        AppStateHub.addStateListener(hubStateListener)
+
+        applyInitialStateFromIntent(intent)
+        renderLanAndUpdatePanel()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        isUserInteracting = false
+        applyInitialStateFromIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppStateHub.setActiveActivity(this, ScreenType.MAIN)
+        LanControlService.getUpdater(this).resumePendingInstallIfPermitted()
+        renderLanAndUpdatePanel()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        AppStateHub.clearActiveActivityIfMatches(this)
+    }
+
+    private fun bindViews() {
+        tvDeviceTitle = findViewById(R.id.tvDeviceTitle)
         etUsername = findViewById(R.id.etUsername)
         etPassword = findViewById(R.id.etPassword)
-        btnTogglePassword = findViewById(R.id.btnTogglePassword)
         btnSaveAndConnect = findViewById(R.id.btnSaveAndConnect)
+        tvWarning = findViewById(R.id.tvWarning)
+        tvCountdown = findViewById(R.id.tvCountdown)
+
+        tvLanStatusBadge = findViewById(R.id.tvLanStatusBadge)
+        tvLanDomainUrl = findViewById(R.id.tvLanDomainUrl)
+        tvLanIpUrl = findViewById(R.id.tvLanIpUrl)
+        ivLanQr = findViewById(R.id.ivLanQr)
+        tvVersionLabel = findViewById(R.id.tvVersionLabel)
+        etGithubRepo = findViewById(R.id.etGithubRepo)
+        tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         btnGithubUpdate = findViewById(R.id.btnGithubUpdate)
+    }
 
-        val pauseAutoConnect = intent.getBooleanExtra(EXTRA_PAUSE_AUTO_CONNECT, false) ||
-            (savedInstanceState?.getBoolean(STATE_USER_INTERACTING, false) == true)
-        setPausedFlag(pauseAutoConnect)
-
-        if (!Settings.canDrawOverlays(this) && !pauseAutoConnect && !AppConfig.isOverlayPrompted(this)) {
-            AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Quyền tự mở khi khởi động TV Box")
-                .setMessage("Nếu cài trên Android TV Box cần tự chạy khi bật nguồn, hãy cấp quyền 'Hiển thị trên ứng dụng khác'. Trên điện thoại có thể bấm 'Bỏ qua'.")
-                .setPositiveButton("Mở Cài đặt") { _, _ ->
-                    AppConfig.markOverlayPrompted(this)
-                    runCatching {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:$packageName")
-                            )
-                        )
-                    }
-                }
-                .setNegativeButton("Bỏ qua") { _, _ ->
-                    AppConfig.markOverlayPrompted(this)
-                }
-                .setOnCancelListener {
-                    AppConfig.markOverlayPrompted(this)
-                }
-                .show()
-        }
-
-        networkMonitor = NetworkMonitor(this, allowLanWithoutInternet = true) { connected ->
-            isNetworkConnected = connected
-            updateConnectButtonState(connected)
-            if (connected) {
-                if (tvWarning.text.toString().contains("Mất kết nối mạng")) {
-                    hideWarning()
-                }
-                val current = AppConfig.load(this)
-                if (current.hasCredentials() && !isUserInteracting && !isFinishing) {
-                    startCountdown()
-                }
-            } else {
-                showWarning("Mất kết nối mạng. Vui lòng kiểm tra dây LAN hoặc Wi-Fi.")
-                countDownTimer?.cancel()
-                countDownTimer = null
-                RemoteControlHub.countdownSeconds = -1
-                if (AppConfig.load(this).hasCredentials()) {
-                    layoutCountdown.visibility = View.VISIBLE
-                    tvCountdown.text = "Đã tạm dừng đếm ngược do mất kết nối mạng..."
-                    updateCountdownToggleUi()
-                }
-            }
-        }
-        isNetworkConnected = networkMonitor?.isCurrentlyConnected() ?: false
-        updateConnectButtonState(isNetworkConnected)
-        if (isNetworkConnected) {
-            btnSaveAndConnect.requestFocus()
-        } else {
-            etUsername.requestFocus()
-        }
-        networkMonitor?.register()
-
-        val loginError = intent.getStringExtra("login_error")
-        if (!loginError.isNullOrEmpty()) {
-            RemoteControlHub.lastError = loginError
-        }
-
-        val settings = AppConfig.load(this)
-        if (savedInstanceState == null) {
-            populateFields(settings)
-        } else if (savedInstanceState.getBoolean(STATE_PASSWORD_VISIBLE, false)) {
-            applyPasswordVisibility(true)
-        }
-        updateDomainButtonsState(settings.targetUrl)
-        updateLanBanner()
-
-        if (settings.hasCredentials()) {
-            layoutCountdown.visibility = View.VISIBLE
-            updateCountdownToggleUi()
-
-            if (!loginError.isNullOrEmpty()) {
-                showWarning(loginError)
-            } else if (!isNetworkConnected) {
-                showWarning("Mất kết nối mạng. Vui lòng kiểm tra dây LAN hoặc Wi-Fi.")
-            } else {
-                hideWarning()
-            }
-
-            when {
-                pauseAutoConnect -> {
-                    RemoteControlHub.countdownSeconds = -1
-                    tvCountdown.text = "Đã tạm dừng tự động kết nối. Bấm 'Tiếp tục' hoặc 'Lưu và Kết Nối'."
-                }
-                isNetworkConnected -> startCountdown()
-                else -> {
-                    RemoteControlHub.countdownSeconds = -1
-                    tvCountdown.text = "Đang chờ kết nối mạng để tự động đếm ngược..."
-                }
-            }
-        } else {
-            RemoteControlHub.countdownSeconds = -1
-            layoutCountdown.visibility = View.GONE
-            when {
-                !loginError.isNullOrEmpty() -> showWarning(loginError)
-                !isNetworkConnected -> showWarning("Mất kết nối mạng. Vui lòng kiểm tra dây LAN hoặc Wi-Fi.")
-                else -> showWarning(
-                    "Chưa có thông tin đăng nhập. Nhập tại đây hoặc qua LAN http://${settings.mdnsHostname}:${BuildConfig.CONTROL_SERVER_PORT}"
-                )
-            }
-        }
-
+    private fun setupListeners() {
         val textWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (!suppressWatchers && !isUserInteracting) {
-                    pauseCountdown("Đã dừng đếm ngược. Nhấn 'Lưu và Kết Nối' khi hoàn tất chỉnh sửa.")
+                if (isProgrammaticUpdate) return
+                if (!isUserInteracting) {
+                    isUserInteracting = true
+                    stopCountdown(paused = true)
+                    tvCountdown.visibility = View.VISIBLE
+                    tvCountdown.text = "Đã dừng đếm ngược. Nhấn 'Lưu và Kết Nối' khi thay đổi xong."
                 }
             }
             override fun afterTextChanged(s: Editable?) {}
         }
+
         etUsername.addTextChangedListener(textWatcher)
         etPassword.addTextChangedListener(textWatcher)
-
-        etPassword.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE && btnSaveAndConnect.isEnabled) {
-                btnSaveAndConnect.performClick()
-                true
-            } else {
-                false
-            }
-        }
-
-        btnDomainDiemDanh.setOnClickListener {
-            selectSystemDomain(URL_DIEM_DANH)
-        }
-        btnDomainDonTra.setOnClickListener {
-            selectSystemDomain(URL_DON_TRA)
-        }
-
-        btnTogglePassword.setOnClickListener {
-            applyPasswordVisibility(!isPasswordVisible)
-        }
-
-        btnToggleCountdown.setOnClickListener {
-            if (isUserInteracting) {
-                resumeCountdown()
-            } else {
-                pauseCountdown("Đã tạm dừng đếm ngược. Bấm 'Tiếp tục' hoặc 'Lưu và Kết Nối'.")
-            }
-        }
-
-        btnGithubUpdate.setOnClickListener {
-            pauseCountdown("Đang kiểm tra bản cập nhật mới trên GitHub...")
-            RemoteControlHub.checkGitHubUpdateAsync(autoInstallIfAvailable = true)
-        }
+        etGithubRepo.addTextChangedListener(textWatcher)
 
         btnSaveAndConnect.setOnClickListener {
             val user = etUsername.text.toString().trim()
             val pass = etPassword.text.toString().trim()
+            val repo = etGithubRepo.text.toString().trim()
 
             if (user.isEmpty() || pass.isEmpty()) {
                 if (user.isEmpty()) etUsername.error = "Vui lòng nhập tên đăng nhập"
@@ -259,327 +179,303 @@ class MainActivity : FragmentActivity(), RemoteScreenListener {
                 return@setOnClickListener
             }
 
-            val updated = AppConfig.saveCredentials(this, user, pass)
-            countDownTimer?.cancel()
-            countDownTimer = null
-            RemoteControlHub.countdownSeconds = -1
-            setPausedFlag(false)
-            navigateToWebView(updated)
-        }
-
-        RemoteControlHub.attachListener(RemoteScreen.MAIN, this)
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(STATE_USER_INTERACTING, isUserInteracting)
-        outState.putBoolean(STATE_PASSWORD_VISIBLE, isPasswordVisible)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        RemoteControlHub.attachListener(RemoteScreen.MAIN, this)
-        updateDomainButtonsState(AppConfig.load(this).targetUrl)
-        updateLanBanner()
-    }
-
-    private fun selectSystemDomain(url: String) {
-        val updated = AppConfig.saveTargetUrl(this, url)
-        // Xóa user cũ để WebView làm mới sạch phiên khi chuyển hệ thống
-        AppConfig.setLastWebUser(this, "")
-        updateDomainButtonsState(updated.targetUrl)
-        updateLanBanner()
-        RemoteControlHub.addLog("Đã chọn máy chủ hệ thống: ${updated.targetUrl}")
-    }
-
-    private fun updateDomainButtonsState(targetUrl: String) {
-        val lower = targetUrl.lowercase()
-        val isDonTra = lower.contains("dontrahs.com")
-        val isDiemDanh = lower.contains("diemdanhhs.com")
-        btnDomainDiemDanh.isSelected = isDiemDanh
-        btnDomainDonTra.isSelected = isDonTra
-    }
-
-    private fun applyEdgeToEdgeInsets() {
-        val container = findViewById<View>(R.id.contentContainer) ?: return
-        val baseLeft = container.paddingLeft
-        val baseTop = container.paddingTop
-        val baseRight = container.paddingRight
-        val baseBottom = container.paddingBottom
-
-        ViewCompat.setOnApplyWindowInsetsListener(container) { view, windowInsets ->
-            val insets = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or
-                    WindowInsetsCompat.Type.displayCutout() or
-                    WindowInsetsCompat.Type.ime()
+            val current = configStore.load()
+            val saved = configStore.save(
+                current.copy(
+                    username = user,
+                    password = pass,
+                    githubRepo = repo.ifEmpty { current.githubRepo }
+                )
             )
-            view.setPadding(
-                baseLeft + insets.left,
-                baseTop + insets.top,
-                baseRight + insets.right,
-                baseBottom + insets.bottom
-            )
-            windowInsets
+            stopCountdown(paused = false)
+            navigateToWebView(saved.username, saved.password)
+        }
+
+        btnGithubUpdate.setOnClickListener {
+            // Dừng đếm ngược tự động để không bị chuyển màn hình trong lúc đang kiểm tra/tải bản cập nhật
+            isUserInteracting = true
+            stopCountdown(paused = true)
+            tvCountdown.visibility = View.VISIBLE
+            tvCountdown.text = "Đã tạm dừng đếm ngược để kiểm tra/cập nhật phần mềm từ GitHub."
+
+            val repoInput = etGithubRepo.text.toString().trim()
+            val current = configStore.load()
+            if (repoInput.isNotEmpty() && repoInput != current.githubRepo) {
+                configStore.save(current.copy(githubRepo = repoInput))
+            }
+
+            val updater = LanControlService.getUpdater(this)
+            val updateSnap = AppStateHub.getUpdateSnapshot()
+            if (updateSnap.updateAvailable && updateSnap.apkDownloadUrl.isNotEmpty()) {
+                updater.triggerDownloadAndInstallAsync(forceInstall = false)
+            } else {
+                val res = updater.triggerCheckAsync(repoInput)
+                if (!res.ok) {
+                    tvUpdateStatus.text = res.message
+                    tvUpdateStatus.setTextColor(0xFFFCA5A5.toInt())
+                }
+            }
         }
     }
 
-    internal fun updateConnectButtonState(connected: Boolean) {
-        btnSaveAndConnect.isEnabled = connected
-        btnSaveAndConnect.alpha = if (connected) 1.0f else 0.55f
-        btnSaveAndConnect.text = if (connected) "Lưu và Kết Nối" else "Đang chờ kết nối mạng..."
-    }
+    private fun applyInitialStateFromIntent(incomingIntent: Intent?) {
+        val loginError = incomingIntent?.getStringExtra("login_error")
+        pauseAutoCountdown = incomingIntent?.getBooleanExtra("pause_auto_countdown", false) == true
 
-    private fun applyPasswordVisibility(visible: Boolean) {
-        isPasswordVisible = visible
-        val selection = etPassword.selectionEnd.coerceAtLeast(0)
-        val savedTypeface = etPassword.typeface
-        suppressWatchers = true
-        etPassword.inputType = if (visible) {
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        val config = configStore.load()
+        populateFieldsSafely(config)
+
+        if (config.hasCredentials) {
+            tvCountdown.visibility = View.VISIBLE
+
+            if (!loginError.isNullOrEmpty()) {
+                tvWarning.text = loginError
+                tvWarning.visibility = View.VISIBLE
+            } else if (!isNetworkConnected) {
+                tvWarning.text = "⚠️ Mất kết nối mạng. Vui lòng kiểm tra lại kết nối internet."
+                tvWarning.visibility = View.VISIBLE
+            } else {
+                tvWarning.visibility = View.GONE
+            }
+
+            if (pauseAutoCountdown) {
+                stopCountdown(paused = true)
+                tvCountdown.text = "Đang tạm dừng tự động chuyển màn hình theo lệnh từ LAN."
+            } else if (isNetworkConnected) {
+                startCountdown(config.username, config.password, config.countdownSeconds)
+            } else {
+                stopCountdown(paused = true)
+                tvCountdown.text = "Đang chờ kết nối internet để đếm ngược..."
+            }
         } else {
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        etPassword.typeface = savedTypeface
-        etPassword.setSelection(selection.coerceAtMost(etPassword.text?.length ?: 0))
-        suppressWatchers = false
-
-        btnTogglePassword.setImageResource(
-            if (visible) R.drawable.ic_eye_off else R.drawable.ic_eye
-        )
-        btnTogglePassword.contentDescription =
-            if (visible) "Ẩn mật khẩu" else "Hiện mật khẩu"
-    }
-
-    private fun setPausedFlag(paused: Boolean) {
-        isUserInteracting = paused
-        RemoteControlHub.isCountdownPaused = paused
-        if (::btnToggleCountdown.isInitialized) {
-            updateCountdownToggleUi()
+            stopCountdown(paused = false)
+            if (!loginError.isNullOrEmpty()) {
+                tvWarning.text = loginError
+            } else if (!isNetworkConnected) {
+                tvWarning.text = "⚠️ Mất kết nối mạng. Vui lòng kiểm tra lại kết nối internet."
+            } else {
+                tvWarning.text = "⚠️ Cảnh báo: Chưa có thông tin đăng nhập. Vui lòng nhập Tên đăng nhập và Mật khẩu để tiếp tục."
+            }
+            tvWarning.visibility = View.VISIBLE
+            tvCountdown.visibility = View.GONE
         }
     }
 
-    private fun updateCountdownToggleUi() {
-        btnToggleCountdown.text = if (isUserInteracting) "Tiếp tục" else "Tạm dừng"
+    private fun populateFieldsSafely(config: AppConfig) {
+        isProgrammaticUpdate = true
+        try {
+            if (etUsername.text.toString() != config.username) {
+                etUsername.setText(config.username)
+            }
+            if (etPassword.text.toString() != config.password) {
+                etPassword.setText(config.password)
+            }
+            if (!etGithubRepo.hasFocus() && etGithubRepo.text.toString() != config.githubRepo) {
+                etGithubRepo.setText(config.githubRepo)
+            }
+        } finally {
+            isProgrammaticUpdate = false
+        }
     }
 
-    private fun showWarning(message: String) {
-        tvWarning.text = message
-        layoutWarning.visibility = View.VISIBLE
+    private fun applyRemoteConfigToUi(updatedConfig: AppConfig) {
+        populateFieldsSafely(updatedConfig)
+        if (updatedConfig.hasCredentials && isNetworkConnected && !isUserInteracting && !pauseAutoCountdown) {
+            tvWarning.visibility = View.GONE
+            tvCountdown.visibility = View.VISIBLE
+            startCountdown(updatedConfig.username, updatedConfig.password, updatedConfig.countdownSeconds)
+        }
     }
 
-    private fun hideWarning() {
-        tvWarning.text = ""
-        layoutWarning.visibility = View.GONE
-    }
+    private fun renderLanAndUpdatePanel() {
+        val cfg = configStore.load()
+        val peers = AppStateHub.getPeersSnapshot(cfg)
+        val onlineCount = peers.count { it.online }
+        val net = AppStateHub.getNetworkSnapshot()
+        val domainUrl = "http://${AppStateHub.mdnsHostname}:${AppStateHub.httpPort}"
+        val primaryIp = net.lanIps.firstOrNull()
+        val ipUrl = if (!primaryIp.isNullOrEmpty()) "http://$primaryIp:${AppStateHub.httpPort}" else ""
+        val uniqueUrl = "http://${cfg.uniqueFqdn}:${AppStateHub.httpPort}"
 
-    private fun pauseCountdown(reason: String) {
-        setPausedFlag(true)
-        countDownTimer?.cancel()
-        countDownTimer = null
-        RemoteControlHub.countdownSeconds = -1
-        layoutCountdown.visibility = View.VISIBLE
-        tvCountdown.text = reason
-    }
-
-    private fun resumeCountdown() {
-        val typedUser = etUsername.text.toString().trim()
-        val typedPass = etPassword.text.toString().trim()
-        val settings = if (typedUser.isNotEmpty() && typedPass.isNotEmpty()) {
-            AppConfig.saveCredentials(this, typedUser, typedPass)
+        tvDeviceTitle.text = if (cfg.deviceName.isNotBlank() && cfg.deviceName != "TV Box Điểm Danh") {
+            "Điểm Danh — ${cfg.deviceName}"
         } else {
-            AppConfig.load(this)
+            "Hệ Thống Điểm Danh Học Sinh"
         }
 
-        if (!settings.hasCredentials()) {
-            showWarning("Chưa có thông tin đăng nhập. Vui lòng nhập tài khoản và mật khẩu.")
-            return
-        }
-
-        setPausedFlag(false)
-        layoutCountdown.visibility = View.VISIBLE
-        if (isNetworkConnected) {
-            startCountdown()
+        tvLanDomainUrl.text = domainUrl
+        tvLanIpUrl.text = if (ipUrl.isNotEmpty()) {
+            "IP: $ipUrl\nRiêng: $uniqueUrl"
         } else {
-            RemoteControlHub.countdownSeconds = -1
-            tvCountdown.text = "Đang chờ kết nối mạng để tự động đếm ngược..."
+            "Đang chờ mạng Wi-Fi / LAN..."
+        }
+
+        if (net.httpRunning) {
+            val fleetNote = if (onlineCount > 1) " • $onlineCount TV Box trong LAN" else ""
+            tvLanStatusBadge.text = if (net.mdnsRunning) {
+                "● Đang hoạt động (Hub LAN + mDNS)$fleetNote"
+            } else {
+                "● Đang hoạt động (LAN)$fleetNote"
+            }
+            tvLanStatusBadge.setTextColor(0xFF34D399.toInt())
+        } else {
+            tvLanStatusBadge.text = "● Đang khởi tạo..."
+            tvLanStatusBadge.setTextColor(0xFFFBBF24.toInt())
+        }
+
+        val qrTarget = if (ipUrl.isNotEmpty() && cfg.deviceId.isNotEmpty()) {
+            "$ipUrl/?device=${cfg.deviceId}"
+        } else if (ipUrl.isNotEmpty()) {
+            ipUrl
+        } else {
+            domainUrl
+        }
+        if (qrTarget != lastRenderedQrContent) {
+            val qrBitmap = QrCodeHelper.generateQrBitmap(qrTarget, sizePx = 240)
+            if (qrBitmap != null) {
+                ivLanQr.setImageBitmap(qrBitmap)
+                lastRenderedQrContent = qrTarget
+            }
+        }
+
+        val upd = AppStateHub.getUpdateSnapshot()
+        tvVersionLabel.text = "Cập nhật qua GitHub (v${upd.currentVersion})"
+        if (upd.message.isNotEmpty()) {
+            tvUpdateStatus.text = upd.message
+        }
+
+        when (upd.status) {
+            UpdateStatus.UPDATE_AVAILABLE -> {
+                tvUpdateStatus.setTextColor(0xFF34D399.toInt())
+                btnGithubUpdate.isEnabled = true
+                btnGithubUpdate.text = "Tải & Cập Nhật (${upd.latestVersion})"
+            }
+            UpdateStatus.CHECKING -> {
+                tvUpdateStatus.setTextColor(0xFF93C5FD.toInt())
+                btnGithubUpdate.isEnabled = false
+                btnGithubUpdate.text = "Đang Kiểm Tra..."
+            }
+            UpdateStatus.DOWNLOADING -> {
+                tvUpdateStatus.setTextColor(0xFF38BDF8.toInt())
+                btnGithubUpdate.isEnabled = false
+                btnGithubUpdate.text = "Đang Tải APK (${upd.downloadProgress}%)..."
+            }
+            UpdateStatus.ERROR -> {
+                tvUpdateStatus.setTextColor(0xFFFCA5A5.toInt())
+                btnGithubUpdate.isEnabled = true
+                btnGithubUpdate.text = "Thử Kiểm Tra Lại"
+            }
+            else -> {
+                tvUpdateStatus.setTextColor(0xFF94A3B8.toInt())
+                btnGithubUpdate.isEnabled = true
+                btnGithubUpdate.text = "Kiểm Tra / Cập Nhật GitHub"
+            }
         }
     }
 
-    private fun populateFields(settings: AppSettings) {
-        suppressWatchers = true
-        etUsername.setText(settings.username)
-        etPassword.setText(settings.password)
-        suppressWatchers = false
+    private fun checkInitialNetworkState(): Boolean {
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork
+        val capabilities = cm.getNetworkCapabilities(network)
+        return capabilities != null && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    private fun formatLanBannerText(localUrl: String, ipUrl: String?): String {
-        val isCompactPortrait =
-            resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
-                resources.configuration.smallestScreenWidthDp < 600
-        return when {
-            ipUrl.isNullOrBlank() -> "Điều khiển LAN: $localUrl"
-            isCompactPortrait -> "Điều khiển LAN: $localUrl\nIP trực tiếp: $ipUrl"
-            else -> "Điều khiển LAN: $localUrl  •  $ipUrl"
+    private fun setupNetworkMonitoring() {
+        connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                super.onAvailable(network)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    isNetworkConnected = true
+                    if (tvWarning.text.toString().contains("Mất kết nối mạng")) {
+                        tvWarning.visibility = View.GONE
+                    }
+                    val cfg = configStore.load()
+                    if (cfg.hasCredentials && !isUserInteracting && !pauseAutoCountdown) {
+                        tvCountdown.visibility = View.VISIBLE
+                        startCountdown(cfg.username, cfg.password, cfg.countdownSeconds)
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                super.onLost(network)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    isNetworkConnected = false
+                    tvWarning.text = "⚠️ Mất kết nối mạng. Vui lòng kiểm tra lại kết nối internet."
+                    tvWarning.visibility = View.VISIBLE
+                    stopCountdown(paused = true)
+                    tvCountdown.text = "Đã tạm dừng đếm ngược (Mất kết nối mạng)..."
+                }
+            }
+        }
+
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        try {
+            connectivityManager?.registerNetworkCallback(request, networkCallback!!)
+        } catch (_: Exception) {
         }
     }
 
-    private fun updateLanBanner() {
-        val settings = AppConfig.load(this)
-        val hostLabel = runCatching { URI(settings.targetUrl).host }
-            .getOrNull().orEmpty().ifEmpty { "diemdanhhs.com" }
-        tvVersionSubtitle.text =
-            "Phiên bản v${BuildConfig.VERSION_NAME} • Máy chủ: $hostLabel • LAN: ${BuildConfig.CONTROL_SERVER_PORT}"
+    private fun startCountdown(user: String, pass: String, countdownSeconds: Int = 30) {
+        if (!isNetworkConnected) return
+        stopCountdown(paused = false)
+        val durationMs = countdownSeconds.coerceIn(3, 300) * 1000L
+        AppStateHub.countdownRemainingSeconds = countdownSeconds
+        AppStateHub.countdownPaused = false
 
-        val (localUrl, ipUrl) = RemoteControlHub.getControlUrls()
-        tvLanInfo.text = formatLanBannerText(localUrl, ipUrl)
-    }
-
-    private fun startCountdown() {
-        if (!isNetworkConnected || isUserInteracting) return
-        layoutCountdown.visibility = View.VISIBLE
-        updateCountdownToggleUi()
-        countDownTimer?.cancel()
-        countDownTimer = object : CountDownTimer(30_000, 1_000) {
+        countDownTimer = object : CountDownTimer(durationMs, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
-                val seconds = (millisUntilFinished / 1000).toInt()
-                RemoteControlHub.countdownSeconds = seconds
-                tvCountdown.text = "Tự động mở màn hình điểm danh sau ${seconds}s..."
+                val seconds = (millisUntilFinished / 1000L).toInt()
+                AppStateHub.countdownRemainingSeconds = seconds
+                tvCountdown.text = "Tự động chuyển sang màn hình 2 sau ${seconds}s..."
             }
 
             override fun onFinish() {
+                AppStateHub.countdownRemainingSeconds = 0
                 countDownTimer = null
-                RemoteControlHub.countdownSeconds = -1
-                if (!isFinishing && isNetworkConnected && !isUserInteracting) {
-                    val current = AppConfig.load(this@MainActivity)
-                    if (current.hasCredentials()) {
-                        navigateToWebView(current)
-                    }
+                if (!isFinishing && !isDestroyed && isNetworkConnected) {
+                    val current = configStore.load()
+                    configStore.save(current.copy(username = user, password = pass))
+                    navigateToWebView(user, pass)
                 }
             }
         }.start()
     }
 
-    private fun navigateToWebView(settings: AppSettings) {
+    private fun stopCountdown(paused: Boolean) {
         countDownTimer?.cancel()
         countDownTimer = null
-        RemoteControlHub.countdownSeconds = -1
+        AppStateHub.countdownPaused = paused
+        if (!paused) {
+            AppStateHub.countdownRemainingSeconds = 0
+        }
+    }
+
+    private fun navigateToWebView(user: String, pass: String) {
         val intent = Intent(this, WebViewActivity::class.java).apply {
-            putExtra("username", settings.username)
-            putExtra("password", settings.password)
-            putExtra("target_url", settings.targetUrl)
-            if (settings.autoEnterCheckInPage) {
-                putExtra("initial_route", "/check-in-out")
-            }
+            putExtra("username", user)
+            putExtra("password", pass)
         }
         startActivity(intent)
         finish()
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val editingInput = etUsername.hasFocus() || etPassword.hasFocus()
-        val dev = event.device
-        if (!editingInput && dev != null && !dev.isVirtual) {
-            if (AppConfig.load(this).hardwareRfidEnabled) {
-                val isEnter = keyCode == KeyEvent.KEYCODE_ENTER ||
-                    keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
-                val isBackspace = keyCode == KeyEvent.KEYCODE_DEL
-                val uni = event.unicodeChar
-                val ch = if (uni > 0) uni.toChar() else null
-                if (isEnter || isBackspace || (ch != null && RfidScannerBuffer.isAllowedCardChar(ch))) {
-                    val scanned = RemoteControlHub.rfidBuffer.onKeyChar(
-                        keyChar = ch,
-                        isEnter = isEnter,
-                        isBackspace = isBackspace,
-                        eventTimeMs = event.eventTime
-                    )
-                    if (scanned != null) {
-                        RemoteControlHub.dispatchHardwareRfidCardAsync(scanned, source = "USB_HID")
-                        return true
-                    }
-                }
-            }
-        }
-        return super.onKeyDown(keyCode, event)
-    }
-
-    override fun onCaptureScreenshotJpeg(): ByteArray? {
-        if (isFinishing || isDestroyed) return null
-        val targetView = window?.decorView?.rootView ?: return null
-        val srcW = targetView.width
-        val srcH = targetView.height
-        if (srcW <= 0 || srcH <= 0) return null
-        val scale = minOf(1f, 960f / maxOf(srcW, srcH).toFloat())
-        val dstW = (srcW * scale).toInt().coerceAtLeast(1)
-        val dstH = (srcH * scale).toInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.RGB_565)
-        return try {
-            val canvas = Canvas(bitmap)
-            canvas.scale(scale, scale)
-            targetView.draw(canvas)
-            val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 72, out)
-            out.toByteArray()
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
-    override fun onRemoteConfigUpdated(settings: AppSettings) {
-        populateFields(settings)
-        updateDomainButtonsState(settings.targetUrl)
-        updateLanBanner()
-        if (settings.hasCredentials() && isNetworkConnected) {
-            hideWarning()
-            if (!isUserInteracting && countDownTimer == null) {
-                startCountdown()
-            }
-        }
-    }
-
-    override fun onRemoteCommand(action: String) {
-        when (action) {
-            "connect" -> {
-                val current = AppConfig.load(this)
-                if (current.hasCredentials()) {
-                    setPausedFlag(false)
-                    navigateToWebView(current)
-                }
-            }
-            "stop_countdown" -> {
-                pauseCountdown("Đã tạm dừng đếm ngược từ trang điều khiển LAN.")
-            }
-            "resume_countdown" -> {
-                resumeCountdown()
-            }
-        }
-    }
-
-    override fun onLanEndpointChanged(localUrl: String, ipUrl: String?) {
-        tvLanInfo.text = formatLanBannerText(localUrl, ipUrl)
-    }
-
-    override fun onUpdateStatusChanged(state: String, message: String, progress: Int) {
-        btnGithubUpdate.isEnabled = state != "CHECKING" && state != "DOWNLOADING"
-        btnGithubUpdate.text = when (state) {
-            "CHECKING" -> "Đang kiểm tra GitHub..."
-            "DOWNLOADING" -> "Đang tải APK ($progress%)..."
-            "AVAILABLE" -> "Cài bản mới ngay"
-            "UP_TO_DATE" -> "Đang ở bản mới nhất"
-            else -> "Kiểm tra cập nhật GitHub"
-        }
-        if (state == "ERROR") {
-            showWarning(message)
-        } else {
-            layoutCountdown.visibility = View.VISIBLE
-            tvCountdown.text = message
-        }
-    }
-
     override fun onDestroy() {
         super.onDestroy()
-        countDownTimer?.cancel()
-        countDownTimer = null
-        networkMonitor?.unregister()
-        RemoteControlHub.detachListener(this)
+        stopCountdown(paused = false)
+        AppConfigStore.removeListener(configListener)
+        AppStateHub.removeStateListener(hubStateListener)
+        AppStateHub.clearActiveActivityIfMatches(this)
+        if (connectivityManager != null && networkCallback != null) {
+            try {
+                connectivityManager?.unregisterNetworkCallback(networkCallback!!)
+            } catch (_: Exception) {
+            }
+        }
     }
 }

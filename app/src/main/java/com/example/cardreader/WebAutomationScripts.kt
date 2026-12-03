@@ -1,0 +1,381 @@
+package com.example.cardreader
+
+import org.json.JSONObject
+
+/**
+ * Kịch bản tự động hóa cho WebView giữ nguyên 100% luồng nghiệp vụ gốc (mở menu góc phải trên -> kiểm tra nội dung popup
+ * đăng nhập/đăng ký hoặc thông tin người dùng -> tự đăng nhập / đóng popup nếu trùng user / đăng xuất & đăng nhập lại nếu khác user),
+ * đồng thời bổ sung escape an toàn bằng [JSONObject.quote] và cầu nối báo trạng thái lên cổng điều khiển LAN.
+ */
+object WebAutomationScripts {
+
+    fun buildAutoLoginScript(
+        username: String,
+        password: String,
+        autoRouteAfterLogin: String = ""
+    ): String {
+        val safeUser = JSONObject.quote(username)
+        val safePass = JSONObject.quote(password)
+        val safeRoute = JSONObject.quote(autoRouteAfterLogin.trim())
+
+        return """
+            (function() {
+                const TARGET_USER = $safeUser;
+                const TARGET_PASS = $safePass;
+                const AUTO_ROUTE = $safeRoute;
+
+                function sleep(ms) {
+                    return new Promise(resolve => setTimeout(resolve, ms));
+                }
+
+                function notifyBridge(method, a, b) {
+                    try {
+                        if (window.CardReaderBridge && typeof window.CardReaderBridge[method] === 'function') {
+                            if (b !== undefined) {
+                                window.CardReaderBridge[method](String(a || ''), String(b || ''));
+                            } else {
+                                window.CardReaderBridge[method](String(a || ''));
+                            }
+                        }
+                    } catch (_) {}
+                }
+
+                function triggerReactClickAt(x, y) {
+                    const opts = {
+                        bubbles: true,
+                        cancelable: true,
+                        view: window,
+                        clientX: x,
+                        clientY: y,
+                        screenX: x,
+                        screenY: y,
+                        button: 0,
+                        buttons: 1
+                    };
+                    const el = document.elementFromPoint(x, y) || document.body;
+                    el.dispatchEvent(new PointerEvent('pointerdown', opts));
+                    el.dispatchEvent(new MouseEvent('mousedown', opts));
+                    el.dispatchEvent(new MouseEvent('click', opts));
+                }
+
+                function triggerReactClick(element) {
+                    if (!element) return;
+                    const rect = element.getBoundingClientRect();
+                    if (rect.width > 0 && rect.height > 0) {
+                        const x = rect.left + rect.width / 2;
+                        const y = rect.top + rect.height / 2;
+                        triggerReactClickAt(x, y);
+                    } else if (typeof element.click === 'function') {
+                        element.click();
+                    }
+                }
+
+                function setReactInputValue(input, value) {
+                    if (!input) return;
+                    input.focus();
+                    const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+                    nativeInputValueSetter.call(input, value);
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                    input.dispatchEvent(new Event('blur', { bubbles: true }));
+                }
+
+                function navigateAfterLoginIfConfigured() {
+                    if (AUTO_ROUTE && AUTO_ROUTE.startsWith('/') && window.location.pathname !== AUTO_ROUTE) {
+                        window.location.href = AUTO_ROUTE;
+                    }
+                }
+
+                function findTopRightMenuOrLoginButton() {
+                    // Hỗ trợ cả nút chữ "Đăng nhập" trên màn hình rộng TV lẫn nút menu hamburger góc phải trên
+                    const directLogin = Array.from(document.querySelectorAll('div, button, a, span')).find(el => {
+                        const rect = el.getBoundingClientRect();
+                        if (rect.width <= 0 || rect.height <= 0 || el.children.length > 1) return false;
+                        const txt = (el.innerText || '').trim().toLowerCase();
+                        return rect.top < 140 && (txt === 'đăng nhập' || txt === 'login');
+                    });
+                    if (directLogin) return directLogin;
+
+                    let menuBtn = document.querySelector('header button') ||
+                                  document.querySelector('nav button') ||
+                                  document.querySelector('[aria-label*="menu" i]') ||
+                                  document.querySelector('svg.lucide-menu')?.closest('button') ||
+                                  document.querySelector('header svg')?.closest('button');
+
+                    if (!menuBtn) {
+                        const buttons = Array.from(document.querySelectorAll('button, div[role="button"], span[role="button"], svg'));
+                        menuBtn = buttons.find(b => {
+                            const rect = b.getBoundingClientRect();
+                            return rect.top < 100 && rect.right > (window.innerWidth - 100) && rect.width > 0 && rect.height > 0;
+                        });
+                    }
+                    return menuBtn;
+                }
+
+                async function fillAndSubmitLoginForm() {
+                    const clickableElements = Array.from(document.querySelectorAll('button, a, div[role="button"], div[role="tab"], span'));
+                    const loginTrigger = clickableElements.find(el => {
+                        const r = el.getBoundingClientRect();
+                        if (r.width <= 0 || r.height <= 0) return false;
+                        const t = el.innerText ? el.innerText.toLowerCase().trim() : '';
+                        return t === 'đăng nhập' || t === 'login' || t.includes('đăng nhập');
+                    });
+
+                    if (loginTrigger && !document.querySelector('input[type="password"]')) {
+                        triggerReactClick(loginTrigger);
+                        await sleep(1500);
+                    }
+
+                    let userInput = document.querySelector('input#email, input[type="text"], input[name*="user"], input[placeholder*="tài khoản" i], input[placeholder*="đăng nhập" i], input[placeholder*="user" i]');
+                    let passInput = document.querySelector('input#password, input[type="password"]');
+
+                    if (userInput && passInput) {
+                        setReactInputValue(userInput, TARGET_USER);
+                        setReactInputValue(passInput, TARGET_PASS);
+                        await sleep(800);
+
+                        const submitBtn = document.querySelector('button[type="submit"]') ||
+                                          Array.from(document.querySelectorAll('button')).find(b => {
+                                              const t = b.innerText ? b.innerText.toLowerCase() : '';
+                                              return t.includes("đăng nhập") || t.includes("login") || t.includes("xác nhận");
+                                          });
+                        if (submitBtn) {
+                            triggerReactClick(submitBtn);
+                            await sleep(2000);
+                            notifyBridge('onLoginSubmitted', TARGET_USER, window.location.href);
+                            navigateAfterLoginIfConfigured();
+                        }
+                    }
+                }
+
+                async function execute() {
+                    if (!TARGET_USER || !TARGET_PASS) return;
+                    notifyBridge('onAutomationStarted', TARGET_USER);
+                    await sleep(2000);
+
+                    // Bước 1: Mở menu / nút đăng nhập ở góc trên bên phải
+                    const menuBtn = findTopRightMenuOrLoginButton();
+                    if (menuBtn) {
+                        triggerReactClick(menuBtn);
+                    } else {
+                        triggerReactClickAt(window.innerWidth - 40, 35);
+                    }
+
+                    // Bước 2: Đợi popup/menu hiển thị đầy đủ
+                    await sleep(1500);
+
+                    // Bước 3: Kiểm tra nội dung popup (giữ đúng 100% logic gốc)
+                    let popup = document.querySelector('.ant-modal') ||
+                                document.querySelector('[role="dialog"]') ||
+                                document.querySelector('.modal') ||
+                                document.querySelector('.popup') ||
+                                document.querySelector('.drawer') ||
+                                document.querySelector('div[class*="fixed"][class*="inset"]') ||
+                                document.querySelector('div[class*="modal"]') ||
+                                document.querySelector('div[class*="popup"]');
+
+                    const popupText = popup ? popup.innerText.toLowerCase() : document.body.innerText.toLowerCase();
+
+                    const hasLoginOrRegisterTab = popupText.includes("đăng nhập") ||
+                                                   popupText.includes("đăng ký") ||
+                                                   popupText.includes("login") ||
+                                                   popupText.includes("register") ||
+                                                   document.querySelector('input[type="password"]') !== null;
+
+                    const targetUserLower = TARGET_USER.toLowerCase();
+
+                    if (hasLoginOrRegisterTab) {
+                        await fillAndSubmitLoginForm();
+                    } else {
+                        if (popupText.includes(targetUserLower)) {
+                            let closeBtn = document.querySelector('button[aria-label*="close" i]') ||
+                                           document.querySelector('.ant-modal-close') ||
+                                           document.querySelector('.close-btn') ||
+                                           document.querySelector('svg.lucide-x')?.closest('button') ||
+                                           Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes('×') || b.innerText.includes('✕'));
+                            if (closeBtn) {
+                                triggerReactClick(closeBtn);
+                            } else {
+                                triggerReactClickAt(50, 50);
+                            }
+                            notifyBridge('onLoginSubmitted', TARGET_USER, window.location.href);
+                            navigateAfterLoginIfConfigured();
+                        } else {
+                            const clickableElements = Array.from(document.querySelectorAll('button, a, div[role="button"], span'));
+                            const logoutBtn = clickableElements.find(el => {
+                                const t = el.innerText ? el.innerText.toLowerCase().trim() : '';
+                                return t === 'đăng xuất' || t === 'logout' || t.includes('đăng xuất');
+                            });
+
+                            if (logoutBtn) {
+                                triggerReactClick(logoutBtn);
+                                await sleep(2000);
+
+                                const reopenBtn = findTopRightMenuOrLoginButton();
+                                if (reopenBtn) {
+                                    triggerReactClick(reopenBtn);
+                                } else {
+                                    triggerReactClickAt(window.innerWidth - 40, 35);
+                                }
+                                await sleep(1500);
+                                await fillAndSubmitLoginForm();
+                            } else {
+                                // Dự phòng nếu giao diện web đổi vị trí nút Đăng xuất: xóa session localStorage và tải lại
+                                try {
+                                    if (localStorage.getItem('session') || localStorage.getItem('accessToken')) {
+                                        localStorage.removeItem('session');
+                                        localStorage.removeItem('accessToken');
+                                        localStorage.removeItem('user');
+                                        localStorage.removeItem('log_in_as_user');
+                                        window.location.reload();
+                                    }
+                                } catch (_) {}
+                            }
+                        }
+                    }
+                }
+
+                execute();
+            })();
+        """.trimIndent()
+    }
+
+    fun buildLogoutScript(): String = """
+        (function() {
+            try {
+                localStorage.removeItem('session');
+                localStorage.removeItem('accessToken');
+                localStorage.removeItem('user');
+                localStorage.removeItem('log_in_as_user');
+            } catch (_) {}
+            window.location.replace('/');
+        })();
+    """.trimIndent()
+
+    fun buildCardScanScript(cardCode: String, submit: Boolean): String {
+        val safeCode = JSONObject.quote(cardCode)
+        val submitLiteral = if (submit) "true" else "false"
+        return """
+            (function() {
+                const code = $safeCode;
+                const shouldSubmit = $submitLiteral;
+
+                function isVisible(el) {
+                    if (!el) return false;
+                    const st = window.getComputedStyle(el);
+                    if (st.display === 'none' || st.visibility === 'hidden') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }
+
+                const active = document.activeElement;
+                const candidateInput = (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && isVisible(active))
+                    ? active
+                    : Array.from(document.querySelectorAll('input:not([type="password"]):not([type="hidden"]):not([disabled])'))
+                        .find(el => isVisible(el));
+
+                if (candidateInput) {
+                    candidateInput.focus();
+                    const descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+                    if (descriptor && descriptor.set) {
+                        descriptor.set.call(candidateInput, code);
+                    } else {
+                        candidateInput.value = code;
+                    }
+                    candidateInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    candidateInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                const target = candidateInput || document.body || window;
+                for (let i = 0; i < code.length; i++) {
+                    const ch = code[i];
+                    const kc = ch.charCodeAt(0);
+                    const evInit = { key: ch, code: 'Digit' + ch, keyCode: kc, which: kc, bubbles: true, cancelable: true };
+                    target.dispatchEvent(new KeyboardEvent('keydown', evInit));
+                    target.dispatchEvent(new KeyboardEvent('keypress', evInit));
+                    target.dispatchEvent(new KeyboardEvent('keyup', evInit));
+                }
+
+                if (shouldSubmit) {
+                    const enterInit = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
+                    target.dispatchEvent(new KeyboardEvent('keydown', enterInit));
+                    target.dispatchEvent(new KeyboardEvent('keypress', enterInit));
+                    target.dispatchEvent(new KeyboardEvent('keyup', enterInit));
+                    const form = candidateInput ? candidateInput.closest('form') : null;
+                    if (form) {
+                        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                    }
+                }
+                return candidateInput ? 'INPUT_AND_KEYS' : 'GLOBAL_KEYS';
+            })();
+        """.trimIndent()
+    }
+
+    fun buildNormalizedTapScript(nx: Double, ny: Double): String {
+        val clampedX = nx.coerceIn(0.0, 1.0)
+        val clampedY = ny.coerceIn(0.0, 1.0)
+        return """
+            (function() {
+                const x = Math.round(window.innerWidth * $clampedX);
+                const y = Math.round(window.innerHeight * $clampedY);
+                const el = document.elementFromPoint(x, y) || document.body;
+                if (el && typeof el.focus === 'function') {
+                    el.focus();
+                }
+                const opts = {
+                    bubbles: true,
+                    cancelable: true,
+                    view: window,
+                    clientX: x,
+                    clientY: y,
+                    screenX: x,
+                    screenY: y,
+                    button: 0,
+                    buttons: 1
+                };
+                el.dispatchEvent(new PointerEvent('pointerdown', opts));
+                el.dispatchEvent(new MouseEvent('mousedown', opts));
+                el.dispatchEvent(new PointerEvent('pointerup', opts));
+                el.dispatchEvent(new MouseEvent('mouseup', opts));
+                el.dispatchEvent(new MouseEvent('click', opts));
+                return (el && el.tagName ? el.tagName : 'BODY') + '@' + x + ',' + y;
+            })();
+        """.trimIndent()
+    }
+
+    fun buildFocusedInputTextScript(text: String, submit: Boolean): String {
+        val safeText = JSONObject.quote(text)
+        val submitLiteral = if (submit) "true" else "false"
+        return """
+            (function() {
+                const val = $safeText;
+                const shouldSubmit = $submitLiteral;
+                let el = document.activeElement;
+                if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) {
+                    el = document.querySelector('input:not([type="hidden"]):not([disabled]), textarea:not([disabled])');
+                }
+                if (!el) return 'NO_INPUT';
+                el.focus();
+                const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+                const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+                if (descriptor && descriptor.set) {
+                    descriptor.set.call(el, val);
+                } else {
+                    el.value = val;
+                }
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+                if (shouldSubmit) {
+                    const enterInit = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
+                    el.dispatchEvent(new KeyboardEvent('keydown', enterInit));
+                    el.dispatchEvent(new KeyboardEvent('keyup', enterInit));
+                    const form = el.closest('form');
+                    if (form) {
+                        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                    }
+                }
+                return 'OK';
+            })();
+        """.trimIndent()
+    }
+}
