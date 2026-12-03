@@ -87,6 +87,7 @@
 
     // OTA, Zoom, RFID & Logs
     updateStatus: 'IDLE',
+    latestVersionRaw: '',
     fastOtaPollTimer: null,
     currentZoom: 100,
     logFilter: 'ALL', // 'ALL' | 'ISSUES'
@@ -218,6 +219,7 @@
     btnBatchConnectNow: document.getElementById('btnBatchConnectNow'),
     btnBatchReload: document.getElementById('btnBatchReload'),
     btnBatchCheckUpdate: document.getElementById('btnBatchCheckUpdate'),
+    btnBatchInstallUpdate: document.getElementById('btnBatchInstallUpdate'),
     batchRouteSelect: document.getElementById('batchRouteSelect'),
     batchSaveDefault: document.getElementById('batchSaveDefault'),
     btnBatchApplyInterface: document.getElementById('btnBatchApplyInterface'),
@@ -312,11 +314,13 @@
     clearGithubTokenWrap: document.getElementById('clearGithubTokenWrap'),
     updClearGithubToken: document.getElementById('updClearGithubToken'),
     updAutoCheck: document.getElementById('updAutoCheck'),
+    updAutoInstall: document.getElementById('updAutoInstall'),
     btnCheckUpdate: document.getElementById('btnCheckUpdate'),
     btnCheckUpdateLabel: document.getElementById('btnCheckUpdateLabel'),
     btnInstallUpdate: document.getElementById('btnInstallUpdate'),
     btnInstallUpdateLabel: document.getElementById('btnInstallUpdateLabel'),
     btnSaveOtaConfig: document.getElementById('btnSaveOtaConfig'),
+    btnDismissUpdate: document.getElementById('btnDismissUpdate'),
     btnForceReinstall: document.getElementById('btnForceReinstall'),
 
     secLogs: document.getElementById('sec-logs'),
@@ -2371,7 +2375,7 @@
 
     const devName = appInfo.deviceName || 'TV Box Điểm Danh';
     dom.headerDeviceName.textContent = devName;
-    dom.headerVersion.textContent = formatVersionTag(appInfo.versionName || '1.0.9');
+    dom.headerVersion.textContent = formatVersionTag(appInfo.versionName || '1.0.10');
 
     const ips = Array.isArray(data.lanIps) ? data.lanIps.filter(Boolean) : [];
     dom.headerIpInfo.textContent = ips.length > 0 ? ('(' + ips[0] + ')') : '(Đang cấp IP)';
@@ -2765,7 +2769,8 @@
       (active === dom.updGithubRepo ||
        active === dom.updGithubToken ||
        active === dom.updClearGithubToken ||
-       active === dom.updAutoCheck)
+       active === dom.updAutoCheck ||
+       active === dom.updAutoInstall)
     );
   }
 
@@ -2818,6 +2823,7 @@
     dom.updGithubToken.value = '';
     dom.updClearGithubToken.checked = false;
     dom.updAutoCheck.checked = cfg.autoCheckUpdate !== undefined ? Boolean(cfg.autoCheckUpdate) : true;
+    dom.updAutoInstall.checked = Boolean(cfg.autoInstallUpdate);
   }
 
   function renderConfigSection(cfg, appInfo, port) {
@@ -2901,7 +2907,8 @@
       githubRepo: rawRepo,
       githubToken: clearSavedToken ? '' : rawToken,
       keepExistingGithubToken: !clearSavedToken && rawToken.length === 0,
-      autoCheckUpdate: Boolean(dom.updAutoCheck.checked)
+      autoCheckUpdate: Boolean(dom.updAutoCheck.checked),
+      autoInstallUpdate: Boolean(dom.updAutoInstall.checked)
     };
   }
 
@@ -2928,6 +2935,7 @@
       githubToken: otaCfg.githubToken,
       keepExistingGithubToken: otaCfg.keepExistingGithubToken,
       autoCheckUpdate: otaCfg.autoCheckUpdate,
+      autoInstallUpdate: otaCfg.autoInstallUpdate,
       connectNow: Boolean(connectNow)
     };
 
@@ -3029,8 +3037,9 @@
     );
     syncFastOtaPolling(isBusyActive);
 
-    const currentVer = formatVersionTag(upd.currentVersion || appInfo.versionName || '2.1.0');
+    const currentVer = formatVersionTag(upd.currentVersion || appInfo.versionName || '1.0.10');
     const latestVerRaw = String(upd.latestVersion || '').trim();
+    state.latestVersionRaw = latestVerRaw;
     const latestVer = formatVersionTag(latestVerRaw);
     const updateAvail = Boolean(upd.updateAvailable);
     const hasApkUrl = Boolean(String(upd.apkDownloadUrl || '').trim());
@@ -3163,6 +3172,9 @@
       dom.btnInstallUpdateLabel.textContent = 'Tải & Cập nhật ngay';
     }
 
+    if (dom.btnDismissUpdate) {
+      dom.btnDismissUpdate.hidden = !(updateAvail && !isBusy);
+    }
     dom.btnForceReinstall.hidden = !(hasApkUrl && !updateAvail && !isBusy);
   }
 
@@ -3182,7 +3194,9 @@
       {
         githubRepo: otaCfg.githubRepo,
         githubToken: otaCfg.githubToken,
-        keepExistingGithubToken: otaCfg.keepExistingGithubToken
+        keepExistingGithubToken: otaCfg.keepExistingGithubToken,
+        autoCheckUpdate: otaCfg.autoCheckUpdate,
+        autoInstallUpdate: otaCfg.autoInstallUpdate
       },
       {
         successMessage: 'Đang kiểm tra phiên bản mới trên GitHub...'
@@ -3545,6 +3559,16 @@
       );
     });
 
+    if (dom.btnBatchInstallUpdate) {
+      dom.btnBatchInstallUpdate.addEventListener('click', function () {
+        executeBatchCommand(
+          '/api/update/install',
+          { forceInstall: false, apkUrl: '' },
+          'Cập nhật OTA cho các TV Box đã chọn'
+        );
+      });
+    }
+
     dom.btnCloseBatchResult.addEventListener('click', function () {
       dom.batchResultBox.hidden = true;
     });
@@ -3703,7 +3727,8 @@
     });
 
     // 9. Tab 5: Cập nhật GitHub OTA & Nhật ký hệ thống
-    [dom.updGithubRepo, dom.updGithubToken, dom.updClearGithubToken, dom.updAutoCheck].forEach(function (el) {
+    [dom.updGithubRepo, dom.updGithubToken, dom.updClearGithubToken, dom.updAutoCheck, dom.updAutoInstall].forEach(function (el) {
+      if (!el) return;
       el.addEventListener('input', function () {
         state.isOtaConfigDirty = true;
       });
@@ -3738,6 +3763,19 @@
     dom.btnSaveOtaConfig.addEventListener('click', function () {
       saveSystemConfig(false, null, 'Đã lưu cài đặt nguồn cập nhật GitHub trên TV Box.');
     });
+
+    if (dom.btnDismissUpdate) {
+      dom.btnDismissUpdate.addEventListener('click', function () {
+        sendAction(
+          'dismiss_update',
+          { version: state.latestVersionRaw || '' },
+          {
+            successMessage: 'Đã bỏ qua bản cập nhật này — thiết bị giữ nguyên phiên bản hiện tại bình thường.',
+            refreshPeers: true
+          }
+        );
+      });
+    }
 
     dom.btnFocusPreviewForInstall.addEventListener('click', function () {
       switchWorkspaceTab('interface');

@@ -57,6 +57,9 @@ object LanConstants {
     const val KEY_GITHUB_REPO = "github_repo"
     const val KEY_GITHUB_TOKEN = "github_token"
     const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+    const val KEY_AUTO_INSTALL_UPDATE = "auto_install_update"
+    const val KEY_DISMISSED_UPDATE_VERSION = "dismissed_update_version"
+    const val KEY_LEGACY_AUTO_CHECKIN = "auto_checkin_page"
 
     const val HEADER_TARGET_PEER = "x-target-peer"
     const val HEADER_PROXIED_HOP = "x-proxied-hop"
@@ -196,6 +199,8 @@ data class AppConfig(
     val githubRepo: String = LanConstants.DEFAULT_GITHUB_REPO,
     val githubToken: String = "",
     val autoCheckUpdate: Boolean = true,
+    val autoInstallUpdate: Boolean = false,
+    val dismissedUpdateVersion: String = "",
     val deviceId: String = "",
     val mdnsAlias: String = ""
 ) {
@@ -273,16 +278,20 @@ data class PeerDeviceInfo(
             manualAdded: Boolean = false,
             nowMs: Long = System.currentTimeMillis()
         ): PeerDeviceInfo? {
-            // Hỗ trợ cả JSON từ /api/lan/identity mới lẫn /api/status của phiên bản 2.0.0 cũ
+            // Hỗ trợ cả JSON từ /api/lan/identity (v1.0.8+), /api/status (v2.0) lẫn thiết bị cũ v1.0.0–v1.0.7 chưa cập nhật
             val appObj = json.optJSONObject("app")
             val netObj = json.optJSONObject("network")
             val webObj = json.optJSONObject("webview")
             val cfgObj = json.optJSONObject("config")
+            val legacyWebSession = json.optJSONObject("webSession")
 
-            val ip = json.optString("ip", "").trim().ifEmpty {
-                val ipsArr = json.optJSONArray("lanIps")
-                if (ipsArr != null && ipsArr.length() > 0) ipsArr.optString(0, "").trim() else fallbackIp
-            }.ifEmpty { fallbackIp }
+            val ip = json.optString("ip", "").trim()
+                .ifEmpty { json.optString("lanIp", "").trim() }
+                .ifEmpty {
+                    val ipsArr = json.optJSONArray("lanIps")
+                    if (ipsArr != null && ipsArr.length() > 0) ipsArr.optString(0, "").trim() else fallbackIp
+                }
+                .ifEmpty { fallbackIp }
             if (ip.isEmpty()) return null
 
             val port = json.optInt("port", fallbackPort).takeIf { it in 1..65535 } ?: fallbackPort
@@ -292,14 +301,51 @@ data class PeerDeviceInfo(
                 "ip-" + ip.replace('.', '-')
             }
 
+            val legacyVer = json.optString("versionName", "").trim()
+            val isLegacyV1 = appObj == null && json.has("versionCode")
+            val fallbackLegacyName = if (isLegacyV1 && legacyVer.isNotEmpty()) {
+                "TV Box ($ip • v$legacyVer)"
+            } else {
+                "TV Box ($ip)"
+            }
+
             val deviceName = json.optString("deviceName", "").trim()
                 .ifEmpty { appObj?.optString("deviceName", "")?.trim().orEmpty() }
                 .ifEmpty { cfgObj?.optString("deviceName", "")?.trim().orEmpty() }
-                .ifEmpty { "TV Box ($ip)" }
+                .ifEmpty { legacyWebSession?.optString("schoolName", "")?.trim().orEmpty() }
+                .ifEmpty { fallbackLegacyName }
 
             val uniqueHost = json.optString("uniqueHostname", "").trim()
                 .ifEmpty { json.optString("hostname", "").trim() }
+                .ifEmpty { json.optString("mdnsHostname", "").trim() }
                 .ifEmpty { "${LanHostIdentity.buildUniqueHostLabel(deviceName, resolvedId)}.local" }
+
+            val resolvedCurrentUrl = json.optString("currentUrl", "")
+                .ifEmpty { webObj?.optString("currentUrl", "") ?: "" }
+                .ifEmpty { json.optString("activeWebUrl", "") }
+
+            val resolvedAutoRoute = json.optString("autoRouteAfterLogin", "")
+                .ifEmpty { cfgObj?.optString("autoRouteAfterLogin", "") ?: "" }
+                .ifEmpty { if (json.optBoolean("autoEnterCheckInPage", false)) "/check-in-out" else "" }
+
+            val resolvedLoggedUser = json.optString("loggedInUser", "")
+                .ifEmpty { webObj?.optString("loggedInUser", "") ?: "" }
+                .ifEmpty { legacyWebSession?.optString("accountName", "") ?: "" }
+                .ifEmpty { json.optString("username", "") }
+
+            val resolvedPinReq = when {
+                json.has("pinRequired") -> json.optBoolean("pinRequired", false)
+                appObj != null -> appObj.optBoolean("pinRequired", false)
+                json.has("hasAdminPin") -> json.optBoolean("hasAdminPin", false)
+                json.has("locked") -> json.optBoolean("locked", false)
+                else -> false
+            }
+
+            val rawLoginState = json.optString("loginState", "")
+                .ifEmpty { webObj?.optString("loginState", "") ?: "" }
+                .ifEmpty {
+                    if (legacyWebSession?.optBoolean("loggedIn", false) == true) "LOGGED_IN" else "IDLE"
+                }
 
             return PeerDeviceInfo(
                 deviceId = resolvedId,
@@ -315,27 +361,19 @@ data class PeerDeviceInfo(
                 internetConnected = if (json.has("internetConnected")) {
                     json.optBoolean("internetConnected", false)
                 } else {
-                    netObj?.optBoolean("internetConnected", false) ?: false
+                    netObj?.optBoolean("internetConnected", true) ?: true
                 },
                 currentScreen = json.optString("currentScreen", "")
-                    .ifEmpty { appObj?.optString("currentScreen", "BACKGROUND") ?: "BACKGROUND" },
-                loginState = json.optString("loginState", "")
-                    .ifEmpty { webObj?.optString("loginState", "IDLE") ?: "IDLE" },
-                loggedInUser = json.optString("loggedInUser", "")
-                    .ifEmpty { webObj?.optString("loggedInUser", "") ?: "" },
-                currentUrl = json.optString("currentUrl", "")
-                    .ifEmpty { webObj?.optString("currentUrl", "") ?: "" },
-                autoRouteAfterLogin = json.optString("autoRouteAfterLogin", "")
-                    .ifEmpty { cfgObj?.optString("autoRouteAfterLogin", "") ?: "" },
+                    .ifEmpty { appObj?.optString("currentScreen", "WEBVIEW") ?: "WEBVIEW" },
+                loginState = rawLoginState,
+                loggedInUser = resolvedLoggedUser,
+                currentUrl = resolvedCurrentUrl,
+                autoRouteAfterLogin = resolvedAutoRoute,
                 targetUrl = json.optString("targetUrl", "")
                     .ifEmpty { cfgObj?.optString("targetUrl", LanConstants.DEFAULT_TARGET_URL) ?: LanConstants.DEFAULT_TARGET_URL },
-                versionName = json.optString("versionName", "")
+                versionName = legacyVer
                     .ifEmpty { appObj?.optString("versionName", LanConstants.APP_VERSION_NAME) ?: LanConstants.APP_VERSION_NAME },
-                pinRequired = if (json.has("pinRequired")) {
-                    json.optBoolean("pinRequired", false)
-                } else {
-                    appObj?.optBoolean("pinRequired", false) ?: false
-                },
+                pinRequired = resolvedPinReq,
                 uptimeSeconds = if (json.has("uptimeSeconds")) {
                     json.optLong("uptimeSeconds", 0L)
                 } else {
@@ -508,11 +546,18 @@ class AppConfigStore(context: Context) {
             LanConstants.DEFAULT_COUNTDOWN_SECONDS
         ).coerceIn(3, 300)
 
+        val storedAutoRoute = prefs.getString(LanConstants.KEY_AUTO_ROUTE, null)
+        val migratedAutoRoute = when {
+            storedAutoRoute != null -> storedAutoRoute.trim()
+            prefs.getBoolean(LanConstants.KEY_LEGACY_AUTO_CHECKIN, false) -> "/check-in-out"
+            else -> ""
+        }
+
         return AppConfig(
             username = (prefs.getString(LanConstants.KEY_USERNAME, "") ?: "").trim(),
             password = (prefs.getString(LanConstants.KEY_PASSWORD, "") ?: "").trim(),
             targetUrl = normalizedUrl,
-            autoRouteAfterLogin = (prefs.getString(LanConstants.KEY_AUTO_ROUTE, "") ?: "").trim(),
+            autoRouteAfterLogin = migratedAutoRoute,
             countdownSeconds = countdown,
             deviceName = (prefs.getString(LanConstants.KEY_DEVICE_NAME, LanConstants.DEFAULT_DEVICE_NAME)
                 ?: LanConstants.DEFAULT_DEVICE_NAME).trim().ifEmpty { LanConstants.DEFAULT_DEVICE_NAME },
@@ -521,6 +566,8 @@ class AppConfigStore(context: Context) {
                 ?: LanConstants.DEFAULT_GITHUB_REPO).trim().ifEmpty { LanConstants.DEFAULT_GITHUB_REPO },
             githubToken = (prefs.getString(LanConstants.KEY_GITHUB_TOKEN, "") ?: "").trim(),
             autoCheckUpdate = prefs.getBoolean(LanConstants.KEY_AUTO_CHECK_UPDATE, true),
+            autoInstallUpdate = prefs.getBoolean(LanConstants.KEY_AUTO_INSTALL_UPDATE, false),
+            dismissedUpdateVersion = (prefs.getString(LanConstants.KEY_DISMISSED_UPDATE_VERSION, "") ?: "").trim(),
             deviceId = deviceId,
             mdnsAlias = LanHostIdentity.slugifyDnsPart(prefs.getString(LanConstants.KEY_MDNS_ALIAS, "") ?: "")
         )
@@ -548,7 +595,8 @@ class AppConfigStore(context: Context) {
             githubRepo = config.githubRepo.trim(),
             githubToken = config.githubToken.trim(),
             deviceId = resolvedDeviceId,
-            mdnsAlias = sanitizedAlias
+            mdnsAlias = sanitizedAlias,
+            dismissedUpdateVersion = config.dismissedUpdateVersion.trim()
         )
 
         prefs.edit()
@@ -556,12 +604,15 @@ class AppConfigStore(context: Context) {
             .putString(LanConstants.KEY_PASSWORD, sanitized.password)
             .putString(LanConstants.KEY_TARGET_URL, sanitized.targetUrl)
             .putString(LanConstants.KEY_AUTO_ROUTE, sanitized.autoRouteAfterLogin)
+            .putBoolean(LanConstants.KEY_LEGACY_AUTO_CHECKIN, sanitized.autoRouteAfterLogin == "/check-in-out")
             .putInt(LanConstants.KEY_COUNTDOWN_SECONDS, sanitized.countdownSeconds)
             .putString(LanConstants.KEY_DEVICE_NAME, sanitized.deviceName)
             .putString(LanConstants.KEY_ADMIN_PIN, sanitized.adminPin)
             .putString(LanConstants.KEY_GITHUB_REPO, sanitized.githubRepo)
             .putString(LanConstants.KEY_GITHUB_TOKEN, sanitized.githubToken)
             .putBoolean(LanConstants.KEY_AUTO_CHECK_UPDATE, sanitized.autoCheckUpdate)
+            .putBoolean(LanConstants.KEY_AUTO_INSTALL_UPDATE, sanitized.autoInstallUpdate)
+            .putString(LanConstants.KEY_DISMISSED_UPDATE_VERSION, sanitized.dismissedUpdateVersion)
             .putString(LanConstants.KEY_DEVICE_ID, sanitized.deviceId)
             .putString(LanConstants.KEY_MDNS_ALIAS, sanitized.mdnsAlias)
             .apply()
@@ -1030,6 +1081,8 @@ object AppStateHub {
                     put("githubRepo", config.githubRepo)
                     put("hasGithubToken", config.githubToken.isNotEmpty())
                     put("autoCheckUpdate", config.autoCheckUpdate)
+                    put("autoInstallUpdate", config.autoInstallUpdate)
+                    put("dismissedUpdateVersion", config.dismissedUpdateVersion)
                 }
             )
 
@@ -1061,7 +1114,15 @@ object AppStateHub {
                     put("apkSizeBytes", upd.apkSizeBytes)
                     put("downloadedBytes", upd.downloadedBytes)
                     put("downloadProgress", upd.downloadProgress)
-                    put("updateAvailable", upd.updateAvailable)
+                    val cleanDismissed = config.dismissedUpdateVersion.trim().trimStart('v', 'V')
+                    val cleanLatest = upd.latestVersion.trim().trimStart('v', 'V')
+                    val isDismissed = cleanDismissed.isNotEmpty() &&
+                        cleanLatest.isNotEmpty() &&
+                        cleanDismissed.equals(cleanLatest, ignoreCase = true)
+                    put("updateAvailable", upd.updateAvailable && !isDismissed)
+                    put("rawUpdateAvailable", upd.updateAvailable)
+                    put("dismissedByAdmin", isDismissed)
+                    put("mandatory", false)
                     put("lastCheckedTime", upd.lastCheckedTime)
                     put("message", upd.message)
                 }

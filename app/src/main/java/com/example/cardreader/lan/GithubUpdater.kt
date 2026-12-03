@@ -255,7 +255,7 @@ class GithubUpdater(
     /**
      * Khởi chạy kiểm tra bản cập nhật mới từ GitHub bất đồng bộ.
      */
-    fun triggerCheckAsync(repoOverride: String = ""): CommandResult {
+    fun triggerCheckAsync(repoOverride: String = "", backgroundAutoCheck: Boolean = false): CommandResult {
         val config = configStore.load()
         val effectiveRepo = repoOverride.trim().ifEmpty { config.githubRepo }
         val spec = GithubReleaseParser.resolveTargetSpec(effectiveRepo)
@@ -280,10 +280,22 @@ class GithubUpdater(
         }
 
         executor.execute {
+            var shouldAutoInstallAfterCheck = false
             try {
-                performCheckInternal(spec, config.githubToken)
+                val parsed = performCheckInternal(spec, config.githubToken, backgroundAutoCheck, config)
+                if (parsed != null && parsed.isNewer && config.autoInstallUpdate) {
+                    val isDismissed = config.dismissedUpdateVersion.isNotEmpty() &&
+                        config.dismissedUpdateVersion.equals(parsed.versionTag, ignoreCase = true)
+                    if (!isDismissed) {
+                        shouldAutoInstallAfterCheck = true
+                    }
+                }
             } finally {
                 busyFlag.set(false)
+            }
+            if (shouldAutoInstallAfterCheck) {
+                AppStateHub.log("INFO", "Chế độ Tự động cập nhật OTA đang bật -> bắt đầu tải gói APK bản mới...")
+                triggerDownloadAndInstallAsync(forceInstall = false)
             }
         }
 
@@ -363,7 +375,12 @@ class GithubUpdater(
     private fun nowTimeText(): String =
         SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
 
-    private fun performCheckInternal(spec: GithubTargetSpec, githubToken: String): ParsedGithubRelease? {
+    private fun performCheckInternal(
+        spec: GithubTargetSpec,
+        githubToken: String,
+        backgroundAutoCheck: Boolean = false,
+        configSnapshot: AppConfig? = null
+    ): ParsedGithubRelease? {
         val currentVersion = resolveInstalledVersionName()
         return try {
             val parsed = when (spec) {
@@ -412,11 +429,22 @@ class GithubUpdater(
             }
 
             lastParsedRelease = parsed
-            val status = if (parsed.isNewer) UpdateStatus.UPDATE_AVAILABLE else UpdateStatus.UP_TO_DATE
-            val msg = if (parsed.isNewer) {
-                "Phát hiện bản cập nhật mới ${parsed.versionTag} trên GitHub (hiện tại: v$currentVersion)."
-            } else {
-                "Ứng dụng đang ở phiên bản mới nhất (v$currentVersion / GitHub: ${parsed.versionTag})."
+            val cfgNow = configSnapshot ?: configStore.load()
+            val cleanDismissed = cfgNow.dismissedUpdateVersion.trim().trimStart('v', 'V')
+            val cleanParsedTag = parsed.versionTag.trim().trimStart('v', 'V')
+            val isDismissed = backgroundAutoCheck &&
+                cleanDismissed.isNotEmpty() &&
+                cleanDismissed.equals(cleanParsedTag, ignoreCase = true)
+
+            val effectiveAvail = parsed.isNewer && !isDismissed
+            val status = when {
+                effectiveAvail -> UpdateStatus.UPDATE_AVAILABLE
+                else -> UpdateStatus.UP_TO_DATE
+            }
+            val msg = when {
+                isDismissed -> "Đã bỏ qua bản ${parsed.versionTag} theo lựa chọn quản trị (không bắt buộc cập nhật)."
+                parsed.isNewer -> "Có bản cập nhật tùy chọn ${parsed.versionTag} trên GitHub (hiện tại: v$currentVersion — không bắt buộc)."
+                else -> "Ứng dụng đang ở phiên bản mới nhất (v$currentVersion / GitHub: ${parsed.versionTag})."
             }
 
             AppStateHub.updateGithubState {
@@ -430,7 +458,7 @@ class GithubUpdater(
                     apkFileName = parsed.apkFileName,
                     apkDownloadUrl = parsed.apkBrowserDownloadUrl.ifEmpty { parsed.apkApiAssetUrl },
                     apkSizeBytes = parsed.apkSizeBytes,
-                    updateAvailable = parsed.isNewer,
+                    updateAvailable = effectiveAvail,
                     lastCheckedTime = nowTimeText(),
                     message = msg
                 )

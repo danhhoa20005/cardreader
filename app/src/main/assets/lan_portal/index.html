@@ -813,6 +813,9 @@
               <button id="btnBatchCheckUpdate" type="button" class="btn btn-secondary">
                 <span>Kiểm tra cập nhật hàng loạt</span>
               </button>
+              <button id="btnBatchInstallUpdate" type="button" class="btn btn-accent-soft" title="Chỉ cập nhật các máy đã chọn — không ép cập nhật máy cũ chưa chọn">
+                <span>Cập nhật OTA máy đã chọn</span>
+              </button>
             </div>
           </div>
 
@@ -1365,7 +1368,7 @@
               <div class="ota-version-strip">
                 <div class="ota-version-card">
                   <span class="telemetry-label">Phiên bản đang chạy trên TV</span>
-                  <strong id="otaCurrentVersion" class="ota-version-number">v2.1.0</strong>
+                  <strong id="otaCurrentVersion" class="ota-version-number">v1.0.10</strong>
                 </div>
 
                 <div class="ota-version-arrow" aria-hidden="true">
@@ -1488,7 +1491,12 @@
 
               <label class="checkbox-label" for="updAutoCheck">
                 <input id="updAutoCheck" type="checkbox" checked>
-                <span>Tự động kiểm tra bản mới khi khởi động TV Box</span>
+                <span>Tự động kiểm tra bản mới định kỳ trên GitHub (không gián đoạn điểm danh)</span>
+              </label>
+
+              <label class="checkbox-label" for="updAutoInstall">
+                <input id="updAutoInstall" type="checkbox">
+                <span>Tự động tải &amp; mở cài đặt khi có bản mới (Tắt mặc định — không bắt buộc cập nhật thiết bị cũ)</span>
               </label>
 
               <div class="ota-action-buttons">
@@ -1513,6 +1521,10 @@
               <div class="ota-secondary-actions">
                 <button id="btnSaveOtaConfig" type="button" class="btn btn-ghost">
                   Lưu cài đặt nguồn cập nhật
+                </button>
+
+                <button id="btnDismissUpdate" type="button" class="btn btn-ghost" hidden>
+                  Bỏ qua bản này (Giữ nguyên bản hiện tại)
                 </button>
 
                 <button id="btnForceReinstall" type="button" class="btn btn-accent-soft" hidden>

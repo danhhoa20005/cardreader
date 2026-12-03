@@ -1355,7 +1355,13 @@ class LanHttpServer(
             currentConfig.githubToken
         }
         val autoCheckUpdate = body.optBoolean("autoCheckUpdate", currentConfig.autoCheckUpdate)
-        val connectNow = body.optBoolean("connectNow", false)
+        val autoInstallUpdate = body.optBoolean("autoInstallUpdate", currentConfig.autoInstallUpdate)
+        val dismissedUpdateVersion = if (body.has("dismissedUpdateVersion") && !body.isNull("dismissedUpdateVersion")) {
+            body.optString("dismissedUpdateVersion", "").trim()
+        } else {
+            currentConfig.dismissedUpdateVersion
+        }
+        val connectNow = body.optBoolean("connectNow", body.optBoolean("applyAndConnect", false))
 
         val updatedConfig = AppConfig(
             username = username,
@@ -1368,6 +1374,8 @@ class LanHttpServer(
             githubRepo = githubRepo,
             githubToken = githubToken,
             autoCheckUpdate = autoCheckUpdate,
+            autoInstallUpdate = autoInstallUpdate,
+            dismissedUpdateVersion = dismissedUpdateVersion,
             deviceId = currentConfig.deviceId,
             mdnsAlias = mdnsAlias
         )
@@ -1386,9 +1394,15 @@ class LanHttpServer(
         val incomingToken = if (hasTokenField) body.optString("githubToken", "").trim() else ""
         val keepExistingToken = body.optBoolean("keepExistingGithubToken", true)
         val hasAutoCheck = body.has("autoCheckUpdate") && !body.isNull("autoCheckUpdate")
+        val hasAutoInstall = body.has("autoInstallUpdate") && !body.isNull("autoInstallUpdate")
 
-        // Nếu người dùng nhập Repo/Token ngay trong khung Cập nhật rồi bấm Kiểm tra, lưu lại luôn trước khi kiểm tra
-        if (incomingRepo.isNotEmpty() || (hasTokenField && (!keepExistingToken || incomingToken.isNotEmpty())) || hasAutoCheck) {
+        // Khi bấm Kiểm tra chủ động, xóa cờ bỏ qua bản cũ để hiển thị lại đầy đủ bản mới trên GitHub
+        if (incomingRepo.isNotEmpty() ||
+            (hasTokenField && (!keepExistingToken || incomingToken.isNotEmpty())) ||
+            hasAutoCheck ||
+            hasAutoInstall ||
+            currentConfig.dismissedUpdateVersion.isNotEmpty()
+        ) {
             val resolvedToken = if (hasTokenField && (incomingToken.isNotEmpty() || !keepExistingToken)) {
                 incomingToken
             } else {
@@ -1397,7 +1411,9 @@ class LanHttpServer(
             val updated = currentConfig.copy(
                 githubRepo = incomingRepo.ifEmpty { currentConfig.githubRepo },
                 githubToken = resolvedToken,
-                autoCheckUpdate = if (hasAutoCheck) body.optBoolean("autoCheckUpdate", true) else currentConfig.autoCheckUpdate
+                autoCheckUpdate = if (hasAutoCheck) body.optBoolean("autoCheckUpdate", true) else currentConfig.autoCheckUpdate,
+                autoInstallUpdate = if (hasAutoInstall) body.optBoolean("autoInstallUpdate", false) else currentConfig.autoInstallUpdate,
+                dismissedUpdateVersion = ""
             )
             dispatcher.onConfigUpdated(updated, connectNow = false)
         }

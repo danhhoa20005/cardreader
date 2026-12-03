@@ -807,4 +807,278 @@ class LanSystemTest {
             AppStateHub.clearRemotePeersForTest()
         }
     }
+
+    @Test
+    fun legacyV107DeviceCoexistenceAndOptionalOta_worksWithoutForcingUpdate() {
+        AppStateHub.clearRemotePeersForTest()
+
+        val legacyNavigatedRoute = AtomicReference("")
+        val legacyCommandAction = AtomicReference("")
+        val legacyScannedCard = AtomicReference("")
+        val legacyConfigBody = AtomicReference("")
+
+        // 1. Giả lập máy TV Box cũ đã cài bản v1.0.7 (chưa có /api/lan/identity, /api/action, /api/screenshot, /api/card-scan)
+        val legacySocket = java.net.ServerSocket(0)
+        val legacyPort = legacySocket.localPort
+        val legacyRunning = java.util.concurrent.atomic.AtomicBoolean(true)
+        val legacyThread = Thread {
+            while (legacyRunning.get()) {
+                val client = try {
+                    legacySocket.accept()
+                } catch (_: Throwable) {
+                    break
+                }
+                try {
+                    client.soTimeout = 3000
+                    val reader = client.getInputStream().bufferedReader(Charsets.UTF_8)
+                    val requestLine = reader.readLine() ?: continue
+                    val parts = requestLine.split(' ')
+                    val method = parts.getOrElse(0) { "GET" }
+                    val rawPath = parts.getOrElse(1) { "/" }.substringBefore('?')
+                    var contentLength = 0
+                    while (true) {
+                        val h = reader.readLine() ?: break
+                        if (h.isEmpty()) break
+                        if (h.startsWith("Content-Length:", ignoreCase = true)) {
+                            contentLength = h.substringAfter(':').trim().toIntOrNull() ?: 0
+                        }
+                    }
+                    val bodyChars = CharArray(contentLength)
+                    var readTotal = 0
+                    while (readTotal < contentLength) {
+                        val n = reader.read(bodyChars, readTotal, contentLength - readTotal)
+                        if (n <= 0) break
+                        readTotal += n
+                    }
+                    val bodyStr = String(bodyChars, 0, readTotal)
+
+                    val (code, contentType, respBytes) = when {
+                        method == "GET" && rawPath == "/api/status" -> {
+                            val v107Json = JSONObject().apply {
+                                put("versionName", "1.0.7")
+                                put("versionCode", 8)
+                                put("port", legacyPort)
+                                put("locked", false)
+                                put("hasAdminPin", false)
+                                put("currentScreen", "WEBVIEW")
+                                put("username", "truong_cu")
+                                put("hasPassword", true)
+                                put("targetUrl", "http://diemdanhhs.com")
+                                put("activeWebUrl", "http://diemdanhhs.com/check-in-out")
+                                put("mdnsHostname", "diemdanh")
+                                put("githubRepo", "danhhoa20005/cardreader")
+                                put("autoEnterCheckInPage", true)
+                                put("lanIp", "127.0.0.1")
+                                put("internetConnected", true)
+                                put("loginState", "LOGGED_IN")
+                                put(
+                                    "webSession",
+                                    JSONObject()
+                                        .put("loggedIn", true)
+                                        .put("schoolName", "TV Box Cổng Phụ Cũ v1.0.7")
+                                        .put("accountName", "truong_cu")
+                                )
+                                put("updateState", "IDLE")
+                                put("updateAvailable", false)
+                                put("logs", org.json.JSONArray().put("[08:15:00] Máy cũ hoạt động ổn định"))
+                            }
+                            Triple(200, "application/json; charset=utf-8", v107Json.toString().toByteArray(Charsets.UTF_8))
+                        }
+                        method == "GET" && rawPath == "/api/web/screenshot" -> {
+                            Triple(503, "application/json", """{"error":"Screen sleeping"}""".toByteArray(Charsets.UTF_8))
+                        }
+                        method == "POST" && rawPath == "/api/web/navigate" -> {
+                            val j = JSONObject(bodyStr)
+                            legacyNavigatedRoute.set(j.optString("route", ""))
+                            Triple(200, "application/json", """{"message":"Navigated"}""".toByteArray(Charsets.UTF_8))
+                        }
+                        method == "POST" && rawPath == "/api/command" -> {
+                            val j = JSONObject(bodyStr)
+                            legacyCommandAction.set(j.optString("action", ""))
+                            Triple(200, "application/json", """{"message":"Executed"}""".toByteArray(Charsets.UTF_8))
+                        }
+                        method == "POST" && rawPath == "/api/rfid/scan" -> {
+                            val j = JSONObject(bodyStr)
+                            legacyScannedCard.set(j.optString("cardId", ""))
+                            Triple(200, "application/json", """{"message":"Scanned"}""".toByteArray(Charsets.UTF_8))
+                        }
+                        method == "POST" && rawPath == "/api/config" -> {
+                            legacyConfigBody.set(bodyStr)
+                            Triple(200, "application/json", """{"message":"ConfigSaved"}""".toByteArray(Charsets.UTF_8))
+                        }
+                        else -> {
+                            Triple(404, "application/json", """{"error":"Not Found"}""".toByteArray(Charsets.UTF_8))
+                        }
+                    }
+
+                    val out = client.getOutputStream()
+                    val statusReason = when (code) {
+                        200 -> "OK"
+                        503 -> "Service Unavailable"
+                        else -> "Not Found"
+                    }
+                    val headers = "HTTP/1.1 $code $statusReason\r\n" +
+                        "Content-Type: $contentType\r\n" +
+                        "Content-Length: ${respBytes.size}\r\n" +
+                        "Connection: close\r\n\r\n"
+                    out.write(headers.toByteArray(Charsets.US_ASCII))
+                    out.write(respBytes)
+                    out.flush()
+                } catch (_: Throwable) {
+                } finally {
+                    try {
+                        client.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        val hubCfgRef = AtomicReference(
+            AppConfig(
+                deviceId = "hub_v1010",
+                deviceName = "TV Box Trung Tâm v1.0.10"
+            )
+        )
+        assertFalse("Mặc định autoInstallUpdate phải TẮT (không bắt buộc tự cài đặt)", hubCfgRef.get().autoInstallUpdate)
+
+        val discoveredLegacyPeer = com.example.cardreader.lan.LanPeerProxy.probePeerIdentity(
+            ip = "127.0.0.1",
+            port = legacyPort,
+            timeoutMs = 1500,
+            allowLoopback = true
+        )
+        assertNotNull("Hub v1.0.10 phải tự động nhận diện được TV Box cũ v1.0.7 mà không ép máy cũ cập nhật", discoveredLegacyPeer)
+        assertEquals("1.0.7", discoveredLegacyPeer!!.versionName)
+        assertEquals("TV Box Cổng Phụ Cũ v1.0.7", discoveredLegacyPeer.deviceName)
+        assertEquals("/check-in-out", discoveredLegacyPeer.autoRouteAfterLogin)
+
+        val hubServer = LanHttpServer(
+            port = 0,
+            configProvider = hubCfgRef::get,
+            dispatcher = object : LanCommandDispatcher {
+                override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult {
+                    hubCfgRef.set(newConfig)
+                    return CommandResult(true, "saved")
+                }
+                override fun onActionRequested(action: String, payload: JSONObject) = CommandResult(true, "ok")
+                override fun onCardScanRequested(cardCode: String, submit: Boolean) = CommandResult(true, "ok")
+            },
+            assetLoader = { null },
+            peerController = object : com.example.cardreader.lan.LanPeerController {
+                override fun listPeers(currentConfig: AppConfig) =
+                    listOf(AppStateHub.buildSelfPeerInfo(currentConfig), discoveredLegacyPeer)
+            },
+            allowLoopbackPeersForTest = true
+        )
+        assertTrue(hubServer.start())
+
+        try {
+            val hubBase = "http://127.0.0.1:${hubServer.boundPort}"
+            val legacyTargetKey = discoveredLegacyPeer.deviceId
+
+            // 2. Đọc /api/status máy cũ qua Hub Proxy -> chuyển đổi sang schema v1.0.10 đầy đủ
+            val statusConn = (URL("$hubBase/api/status").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("X-Target-Peer", legacyTargetKey)
+            }
+            assertEquals(200, statusConn.responseCode)
+            val adaptedStatus = JSONObject(statusConn.inputStream.bufferedReader().readText())
+            assertTrue(adaptedStatus.getBoolean("ok"))
+            assertTrue(adaptedStatus.getBoolean("legacyProtocol"))
+            assertEquals("1.0.7", adaptedStatus.getJSONObject("app").getString("versionName"))
+            assertEquals("http://diemdanhhs.com/check-in-out", adaptedStatus.getJSONObject("webview").getString("currentUrl"))
+            assertFalse("Cập nhật trên máy cũ cũng phải đánh dấu mandatory = false", adaptedStatus.getJSONObject("update").getBoolean("mandatory"))
+            assertEquals("08:15:00", adaptedStatus.getJSONArray("logs").getJSONObject(0).getString("time"))
+
+            // 3. Chụp màn hình máy cũ đang ngủ (503 trên /api/web/screenshot) -> chuẩn hóa thành 204
+            val shotConn = (URL("$hubBase/api/screenshot").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("X-Target-Peer", legacyTargetKey)
+            }
+            assertEquals(204, shotConn.responseCode)
+
+            // 4. Đổi giao diện web & Tải lại trang trên máy v1.0.7 qua /api/action chuẩn
+            val navConn = (URL("$hubBase/api/action").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("X-Target-Peer", legacyTargetKey)
+            }
+            navConn.outputStream.use {
+                it.write("""{"action":"select_web_interface","payload":{"route":"/tin-hieu-toan-truong"}}""".toByteArray())
+            }
+            assertEquals(200, navConn.responseCode)
+            assertEquals("/tin-hieu-toan-truong", legacyNavigatedRoute.get())
+
+            val reloadConn = (URL("$hubBase/api/action").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("X-Target-Peer", legacyTargetKey)
+            }
+            reloadConn.outputStream.use {
+                it.write("""{"action":"reload","payload":{}}""".toByteArray())
+            }
+            assertEquals(200, reloadConn.responseCode)
+            assertEquals("reload", legacyCommandAction.get())
+
+            // 5. Quẹt thẻ RFID từ xa vào máy v1.0.7 (/api/card-scan -> /api/rfid/scan)
+            val cardConn = (URL("$hubBase/api/card-scan").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("X-Target-Peer", legacyTargetKey)
+            }
+            cardConn.outputStream.use {
+                it.write("""{"cardCode":"99887766","submit":true}""".toByteArray())
+            }
+            assertEquals(200, cardConn.responseCode)
+            assertEquals("99887766", legacyScannedCard.get())
+
+            // 6. Lưu cấu hình vào máy v1.0.7 bổ sung song song khóa cũ (applyAndConnect & autoEnterCheckInPage)
+            val cfgConn = (URL("$hubBase/api/config").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("X-Target-Peer", legacyTargetKey)
+            }
+            cfgConn.outputStream.use {
+                it.write("""{"username":"truong_moi","autoRouteAfterLogin":"/check-in-out","connectNow":true}""".toByteArray())
+            }
+            assertEquals(200, cfgConn.responseCode)
+            val sentLegacyCfg = JSONObject(legacyConfigBody.get())
+            assertTrue(sentLegacyCfg.getBoolean("applyAndConnect"))
+            assertTrue(sentLegacyCfg.getBoolean("autoEnterCheckInPage"))
+
+            // 7. Kiểm chứng cơ chế bỏ qua bản cập nhật (dismissedUpdateVersion) & không bắt buộc (mandatory = false)
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = com.example.cardreader.lan.UpdateStatus.UPDATE_AVAILABLE,
+                    latestVersion = "v1.0.11",
+                    updateAvailable = true
+                )
+            }
+            val dismissedCfg = hubCfgRef.get().copy(dismissedUpdateVersion = "1.0.11", autoInstallUpdate = false)
+            val hubStatusDismissed = AppStateHub.buildStatusJson(dismissedCfg)
+            val updJson = hubStatusDismissed.getJSONObject("update")
+            assertFalse("Bản cập nhật đã bấm bỏ qua thì updateAvailable phải là false", updJson.getBoolean("updateAvailable"))
+            assertTrue("rawUpdateAvailable vẫn lưu trạng thái gốc", updJson.getBoolean("rawUpdateAvailable"))
+            assertTrue("dismissedByAdmin phải là true", updJson.getBoolean("dismissedByAdmin"))
+            assertFalse("mandatory phải luôn là false để không ép thiết bị cũ cập nhật", updJson.getBoolean("mandatory"))
+        } finally {
+            legacyRunning.set(false)
+            try {
+                legacySocket.close()
+            } catch (_: Throwable) {
+            }
+            legacyThread.join(1000)
+            hubServer.stop()
+            AppStateHub.updateGithubState { com.example.cardreader.lan.UpdateSnapshot() }
+            AppStateHub.clearRemotePeersForTest()
+        }
+    }
 }

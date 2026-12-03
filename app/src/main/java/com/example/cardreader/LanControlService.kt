@@ -54,6 +54,7 @@ class LanControlService : Service(), LanCommandDispatcher {
     companion object {
         private const val CHANNEL_ID = "lan_control_server_channel"
         private const val NOTIFICATION_ID = 8888
+        private const val PERIODIC_OTA_CHECK_MS = 6L * 60L * 60L * 1000L // Kiểm tra ngầm mỗi 6 giờ (không bắt buộc cài)
 
         @Volatile
         private var sharedUpdater: GithubUpdater? = null
@@ -95,6 +96,19 @@ class LanControlService : Service(), LanCommandDispatcher {
     private var wifiLock: WifiManager.WifiLock? = null
     private var hasAutoCheckedUpdateOnBoot = false
 
+    private val periodicUpdateCheckRunnable = object : Runnable {
+        override fun run() {
+            val cfg = configStore.load()
+            if (cfg.autoCheckUpdate && cfg.githubRepo.isNotBlank()) {
+                val net = AppStateHub.getNetworkSnapshot()
+                if (net.internetConnected) {
+                    githubUpdater.triggerCheckAsync(backgroundAutoCheck = true)
+                }
+            }
+            mainHandler.postDelayed(this, PERIODIC_OTA_CHECK_MS)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         configStore = AppConfigStore(this)
@@ -104,6 +118,7 @@ class LanControlService : Service(), LanCommandDispatcher {
         startServers()
         registerLanNetworkMonitor()
         scheduleInitialUpdateCheckIfConfigured()
+        mainHandler.postDelayed(periodicUpdateCheckRunnable, PERIODIC_OTA_CHECK_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -129,7 +144,7 @@ class LanControlService : Service(), LanCommandDispatcher {
             mainHandler.postDelayed({
                 val net = AppStateHub.getNetworkSnapshot()
                 if (net.internetConnected) {
-                    githubUpdater.triggerCheckAsync()
+                    githubUpdater.triggerCheckAsync(backgroundAutoCheck = true)
                 }
             }, 5000L)
         }
@@ -450,6 +465,25 @@ class LanControlService : Service(), LanCommandDispatcher {
                 CommandResult(ok = true, message = "Đã xóa nhật ký hoạt động.")
             }
 
+            "dismiss_update" -> {
+                val verToDismiss = payload.optString("version", "").trim()
+                    .ifEmpty { AppStateHub.getUpdateSnapshot().latestVersion.trim() }
+                val cfg = configStore.load()
+                configStore.save(cfg.copy(dismissedUpdateVersion = verToDismiss))
+                if (verToDismiss.isNotEmpty()) {
+                    AppStateHub.updateGithubState {
+                        it.copy(
+                            status = com.example.cardreader.lan.UpdateStatus.UP_TO_DATE,
+                            updateAvailable = false,
+                            message = "Đã bỏ qua bản cập nhật $verToDismiss (thiết bị giữ nguyên phiên bản đang dùng)."
+                        )
+                    }
+                    CommandResult(ok = true, message = "Đã bỏ qua bản cập nhật $verToDismiss cho ${cfg.deviceName}.")
+                } else {
+                    CommandResult(ok = true, message = "Đã đặt lại trạng thái bỏ qua cập nhật.")
+                }
+            }
+
             "key" -> {
                 val keyName = payload.optString("key", "").trim().uppercase(Locale.ROOT)
                 runOnMainSync {
@@ -682,6 +716,7 @@ class LanControlService : Service(), LanCommandDispatcher {
 
     override fun onDestroy() {
         super.onDestroy()
+        mainHandler.removeCallbacks(periodicUpdateCheckRunnable)
         connectivityManager?.let { cm ->
             networkCallback?.let { cb ->
                 try {
