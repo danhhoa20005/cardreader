@@ -56,11 +56,10 @@ class LanHttpServer(
     )
 
     companion object {
-        private const val MAX_HEADER_BYTES = 16 * 1024
-        private const val MAX_BODY_BYTES = 64 * 1024
-        private const val SOCKET_READ_TIMEOUT_MS = 10_000
-        private const val MAX_BATCH_TARGETS = 64
-        private const val BATCH_CONCURRENCY = 8
+        private const val MAX_HEADER_BYTES = 32 * 1024
+        private const val MAX_BODY_BYTES = 2 * 1024 * 1024
+        private const val SOCKET_READ_TIMEOUT_MS = 15_000
+        private const val BATCH_CONCURRENCY = 24
 
         private val PROXYABLE_API_PATHS = setOf(
             "/api/status",
@@ -156,17 +155,17 @@ class LanHttpServer(
         return try {
             val socket = ServerSocket().apply {
                 reuseAddress = true
-                bind(InetSocketAddress("0.0.0.0", port), 64)
+                bind(InetSocketAddress("0.0.0.0", port), 512)
             }
             serverSocket = socket
             boundPort = socket.localPort
 
             val pool = ThreadPoolExecutor(
-                2,
-                16,
+                4,
+                64,
                 30L,
                 TimeUnit.SECONDS,
-                LinkedBlockingQueue(128)
+                LinkedBlockingQueue()
             ) { runnable ->
                 Thread(
                     runnable,
@@ -174,6 +173,8 @@ class LanHttpServer(
                 ).apply {
                     isDaemon = true
                 }
+            }.apply {
+                allowCoreThreadTimeOut(true)
             }
             clientExecutor = pool
 
@@ -182,7 +183,7 @@ class LanHttpServer(
                 BATCH_CONCURRENCY,
                 30L,
                 TimeUnit.SECONDS,
-                LinkedBlockingQueue(256)
+                LinkedBlockingQueue()
             ) { runnable ->
                 Thread(
                     runnable,
@@ -422,7 +423,7 @@ class LanHttpServer(
                     throw HttpParseException(400, "BAD_CONTENT_LENGTH", "Giá trị Content-Length âm không hợp lệ.")
                 }
                 if (contentLength > MAX_BODY_BYTES) {
-                    throw HttpParseException(413, "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn 64KB.")
+                    throw HttpParseException(413, "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn 2MB.")
                 }
                 readFixedLengthBody(input, contentLength.toInt())
             }
@@ -493,7 +494,7 @@ class LanHttpServer(
                 break
             }
             if (out.size() + chunkSize > MAX_BODY_BYTES) {
-                throw HttpParseException(413, "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn 64KB.")
+                throw HttpParseException(413, "PAYLOAD_TOO_LARGE", "Dữ liệu gửi lên vượt quá giới hạn 2MB.")
             }
             val chunkBytes = readFixedLengthBody(input, chunkSize)
             out.write(chunkBytes)
@@ -956,9 +957,9 @@ class LanHttpServer(
             return
         }
 
-        val uniqueTargets = ArrayList<String>()
+        val uniqueTargets = ArrayList<String>(targetsJson.length())
         val seenTargets = LinkedHashSet<String>()
-        for (i in 0 until targetsJson.length().coerceAtMost(MAX_BATCH_TARGETS)) {
+        for (i in 0 until targetsJson.length()) {
             val t = targetsJson.optString(i, "").trim()
             if (t.isNotEmpty() && seenTargets.add(t.lowercase(Locale.ROOT))) {
                 uniqueTargets.add(t)
@@ -1003,9 +1004,10 @@ class LanHttpServer(
         }
 
         val pool = batchExecutor
+        val batchTimeoutSec = (15L + (tasks.size / BATCH_CONCURRENCY) * 6L).coerceAtMost(240L)
         val resultObjects: List<JSONObject> = if (pool != null && !pool.isShutdown && tasks.size > 1) {
             try {
-                val futures = pool.invokeAll(tasks, 12L, TimeUnit.SECONDS)
+                val futures = pool.invokeAll(tasks, batchTimeoutSec, TimeUnit.SECONDS)
                 futures.mapIndexed { idx, fut ->
                     if (fut.isDone && !fut.isCancelled) {
                         try {

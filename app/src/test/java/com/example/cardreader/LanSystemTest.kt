@@ -703,4 +703,108 @@ class LanSystemTest {
             AppStateHub.clearRemotePeersForTest()
         }
     }
+
+    @Test
+    fun unlimitedFleetScale_supportsHundredsOfTvBoxesAndLargeSubnets() {
+        AppStateHub.clearRemotePeersForTest()
+        AppStateHub.deviceId = "hub001"
+        AppStateHub.httpPort = 8888
+        AppStateHub.updateNetwork {
+            it.copy(lanConnected = true, internetConnected = true, transport = "ETHERNET", lanIps = listOf("10.0.0.1"))
+        }
+
+        // Hỗ trợ các IP kết thúc bằng .0 hoặc .255 hợp lệ trên mạng lớn /22, /16, /8 (>254 thiết bị)
+        assertTrue(com.example.cardreader.lan.NetworkUtils.isAllowedLanPeerIpv4("10.0.1.0"))
+        assertTrue(com.example.cardreader.lan.NetworkUtils.isAllowedLanPeerIpv4("10.0.1.255"))
+        assertTrue(com.example.cardreader.lan.NetworkUtils.isAllowedLanPeerIpv4("192.168.1.0"))
+        val slash22Hosts = com.example.cardreader.lan.NetworkUtils.enumerateSubnetHostIps("192.168.1.50", prefixLength = 22)
+        assertEquals("Mạng /22 phải sinh đầy đủ 1021 IP lân cận (trừ chính máy đang quét)", 1021, slash22Hosts.size)
+
+        // Đăng ký 150 máy TV Box vào AppStateHub (vượt xa ngưỡng 64 cũ) -> không máy nào bị rơi
+        for (i in 1..150) {
+            val b2 = (i / 250) + 1
+            val b3 = (i % 250) + 1
+            AppStateHub.upsertPeer(
+                com.example.cardreader.lan.PeerDeviceInfo(
+                    deviceId = "box_${i.toString().padStart(4, '0')}",
+                    deviceName = "TV Box Phòng $i",
+                    ip = "10.0.$b2.$b3",
+                    port = 8888,
+                    online = true
+                )
+            )
+        }
+
+        val hubCfg = AppConfig(deviceId = "hub001", deviceName = "TV Box Trung Tâm")
+        val snapshot = AppStateHub.getPeersSnapshot(hubCfg)
+        assertEquals("Phải quản lý đầy đủ 151 TV Box (1 Hub + 150 máy thành viên) không giới hạn", 151, snapshot.size)
+
+        // Kiểm tra Batch thực thi trên >100 thiết bị không bị cắt ở 64 máy
+        val executedCounter = java.util.concurrent.atomic.AtomicInteger(0)
+        val workerServer = LanHttpServer(
+            port = 0,
+            configProvider = { AppConfig(deviceId = "worker", deviceName = "Worker Box") },
+            dispatcher = object : LanCommandDispatcher {
+                override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean) = CommandResult(true, "ok")
+                override fun onActionRequested(action: String, payload: JSONObject): CommandResult {
+                    executedCounter.incrementAndGet()
+                    return CommandResult(true, "ok")
+                }
+                override fun onCardScanRequested(cardCode: String, submit: Boolean) = CommandResult(true, "ok")
+            },
+            assetLoader = { null },
+            allowLoopbackPeersForTest = true
+        )
+        assertTrue(workerServer.start())
+
+        val virtualHundredPeers = (1..100).map { idx ->
+            com.example.cardreader.lan.PeerDeviceInfo(
+                deviceId = "vbox_$idx",
+                deviceName = "Virtual Box $idx",
+                ip = "127.0.0.1",
+                port = workerServer.boundPort,
+                online = true
+            )
+        }
+
+        val hubServer = LanHttpServer(
+            port = 0,
+            configProvider = { hubCfg },
+            dispatcher = object : LanCommandDispatcher {
+                override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean) = CommandResult(true, "ok")
+                override fun onActionRequested(action: String, payload: JSONObject) = CommandResult(true, "ok")
+                override fun onCardScanRequested(cardCode: String, submit: Boolean) = CommandResult(true, "ok")
+            },
+            assetLoader = { null },
+            peerController = object : com.example.cardreader.lan.LanPeerController {
+                override fun listPeers(currentConfig: AppConfig) =
+                    listOf(AppStateHub.buildSelfPeerInfo(currentConfig)) + virtualHundredPeers
+            },
+            allowLoopbackPeersForTest = true
+        )
+        assertTrue(hubServer.start())
+
+        try {
+            val batchConn = (URL("http://127.0.0.1:${hubServer.boundPort}/api/peers/batch").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            val allTargets = org.json.JSONArray(virtualHundredPeers.map { it.deviceId })
+            val reqJson = JSONObject().apply {
+                put("targets", allTargets)
+                put("endpoint", "/api/action")
+                put("payload", JSONObject().put("action", "reload"))
+            }
+            batchConn.outputStream.use { it.write(reqJson.toString().toByteArray()) }
+            assertEquals(200, batchConn.responseCode)
+            val respJson = JSONObject(batchConn.inputStream.bufferedReader().readText())
+            assertEquals("Batch phải thực thi đủ 100/100 TV Box không bị giới hạn 64 máy", 100, respJson.getInt("successCount"))
+            assertEquals(100, executedCounter.get())
+        } finally {
+            hubServer.stop()
+            workerServer.stop()
+            AppStateHub.clearRemotePeersForTest()
+        }
+    }
 }

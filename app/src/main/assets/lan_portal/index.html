@@ -756,24 +756,38 @@
           </button>
         </div>
 
-        <!-- Thanh thêm TV Box thủ công bằng địa chỉ IP -->
+        <!-- Thanh thêm TV Box thủ công & Tìm kiếm nhanh không giới hạn số lượng máy -->
         <form id="manualPeerForm" class="fleet-add-row" autocomplete="off">
-          <label for="manualPeerInput" class="field-label fleet-add-label">Thêm nhanh TV Box qua địa chỉ IP (khi khác VLAN hoặc tường lửa chặn multicast):</label>
-          <div class="inline-form">
-            <input
-              id="manualPeerInput"
-              type="text"
-              class="input-control input-mono"
-              placeholder="Nhập địa chỉ IP (VD: 192.168.1.120 hoặc 192.168.1.120:8888)"
-              spellcheck="false"
-            >
-            <button id="btnAddManualPeer" type="submit" class="btn btn-secondary btn-nowrap">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              <span>Thêm vào danh sách</span>
-            </button>
+          <div class="form-row-2col">
+            <div class="form-field">
+              <label for="fleetSearchInput" class="field-label fleet-add-label">Tìm nhanh thiết bị (không giới hạn số lượng TV Box):</label>
+              <input
+                id="fleetSearchInput"
+                type="search"
+                class="input-control"
+                placeholder="Lọc theo tên máy, phòng ban, IP hoặc tài khoản..."
+                spellcheck="false"
+              >
+            </div>
+            <div class="form-field">
+              <label for="manualPeerInput" class="field-label fleet-add-label">Thêm TV Box qua IP (khi khác lớp mạng / VLAN):</label>
+              <div class="inline-form">
+                <input
+                  id="manualPeerInput"
+                  type="text"
+                  class="input-control input-mono"
+                  placeholder="Nhập địa chỉ IP (VD: 192.168.1.120 hoặc 192.168.1.120:8888)"
+                  spellcheck="false"
+                >
+                <button id="btnAddManualPeer" type="submit" class="btn btn-secondary btn-nowrap">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                  <span>Thêm IP</span>
+                </button>
+              </div>
+            </div>
           </div>
         </form>
 

@@ -38,7 +38,7 @@ class LanPeerDiscovery(
         private const val HEARTBEAT_INTERVAL_MS = 4_000L
         private const val INITIAL_SUBNET_SCAN_DELAY_MS = 2_000L
         private const val PEER_REFRESH_INTERVAL_MS = 15_000L
-        private const val SUBNET_SCAN_CONCURRENCY = 24
+        private const val SUBNET_SCAN_CONCURRENCY = 32
         private const val SUBNET_SCAN_PROBE_TIMEOUT_MS = 420
         private const val REFRESH_PROBE_TIMEOUT_MS = 1_100
         private const val MANUAL_PROBE_TIMEOUT_MS = 2_000
@@ -125,17 +125,16 @@ class LanPeerDiscovery(
         udpSocket = createBoundDiscoverySocket()
 
         probeExecutor = ThreadPoolExecutor(
-            1,
-            6,
+            2,
+            16,
             30L,
             TimeUnit.SECONDS,
-            LinkedBlockingQueue(128),
+            LinkedBlockingQueue(),
             { r ->
                 Thread(r, "CardReader-PeerProbe-${threadCounter.getAndIncrement()}").apply {
                     isDaemon = true
                 }
-            },
-            ThreadPoolExecutor.DiscardPolicy()
+            }
         ).apply {
             allowCoreThreadTimeOut(true)
         }
@@ -145,13 +144,12 @@ class LanPeerDiscovery(
             SUBNET_SCAN_CONCURRENCY,
             15L,
             TimeUnit.SECONDS,
-            LinkedBlockingQueue(512),
+            LinkedBlockingQueue(),
             { r ->
                 Thread(r, "CardReader-SubnetScan-${threadCounter.getAndIncrement()}").apply {
                     isDaemon = true
                 }
-            },
-            ThreadPoolExecutor.DiscardPolicy()
+            }
         ).apply {
             allowCoreThreadTimeOut(true)
         }
@@ -754,13 +752,11 @@ class LanPeerDiscovery(
             }
         }
 
-        for (localIp in localIps) {
-            for (candidateIp in NetworkUtils.enumerateSlash24HostIps(localIp)) {
-                if (candidateIp in selfIpSet && AppStateHub.httpPort == LanConstants.DEFAULT_HTTP_PORT) continue
-                val key = "$candidateIp:${LanConstants.DEFAULT_HTTP_PORT}"
-                if (!targetsToProbe.containsKey(key)) {
-                    targetsToProbe[key] = candidateIp to LanConstants.DEFAULT_HTTP_PORT
-                }
+        for (candidateIp in NetworkUtils.enumerateActiveSubnetHostIps()) {
+            if (candidateIp in selfIpSet && AppStateHub.httpPort == LanConstants.DEFAULT_HTTP_PORT) continue
+            val key = "$candidateIp:${LanConstants.DEFAULT_HTTP_PORT}"
+            if (!targetsToProbe.containsKey(key)) {
+                targetsToProbe[key] = candidateIp to LanConstants.DEFAULT_HTTP_PORT
             }
         }
 
@@ -784,8 +780,9 @@ class LanPeerDiscovery(
             }
         }
 
+        val scanTimeoutSec = (15L + (tasks.size / 24L)).coerceAtMost(90L)
         try {
-            pool.invokeAll(tasks, 15L, TimeUnit.SECONDS)
+            pool.invokeAll(tasks, scanTimeoutSec, TimeUnit.SECONDS)
         } catch (_: Throwable) {
         }
     }

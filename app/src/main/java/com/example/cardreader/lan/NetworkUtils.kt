@@ -227,8 +227,8 @@ object NetworkUtils {
             return allowLoopback && b1 == 0 && b2 == 0 && b3 == 1
         }
 
-        // Tránh gửi HTTP proxy thẳng vào địa chỉ network .0 hoặc broadcast .255 phổ biến của /24
-        if (b3 == 0 || b3 == 255) return false
+        // Cho phép cả .0 và .255 của octet cuối để hỗ trợ đầy đủ mạng lớn /23, /22, /16, /8 (>254 thiết bị)
+        if (b0 == 192 && b1 == 168 && b2 == 0 && b3 == 0) return false
 
         val isPrivate10 = b0 == 10
         val isPrivate172 = b0 == 172 && b1 in 16..31
@@ -282,20 +282,75 @@ object NetworkUtils {
     }
 
     /**
-     * Sinh danh sách các IP lân cận `.1`..`.254` trong cùng dải `/24` (trừ chính `localIp`) để quét chủ động các TV Box.
+     * Sinh danh sách các IP lân cận `.1`..`.254` trong cùng dải `/24` (trừ chính `localIp`).
      */
     fun enumerateSlash24HostIps(localIp: String): List<String> {
+        return enumerateSubnetHostIps(localIp, prefixLength = 24, maxHosts = 254)
+    }
+
+    /**
+     * Quét dải IP theo đúng mặt nạ mạng thực tế của giao diện LAN (hỗ trợ cả `/24`, `/23`, `/22`, `/20` cho hàng nghìn máy;
+     * nếu mặt nạ quá rộng như `/16` hay `/8`, tự khoanh vùng cửa sổ lân cận `maxHostsPerInterface` quanh IP máy hiện tại
+     * kết hợp UDP Multicast/Broadcast không giới hạn trên toàn mạng).
+     */
+    fun enumerateActiveSubnetHostIps(maxHostsPerInterface: Int = 2048): List<String> {
+        val result = LinkedHashSet<String>()
+        for (candidate in collectIpv4Candidates()) {
+            val ips = enumerateSubnetHostIps(
+                localIp = candidate.hostAddress,
+                prefixLength = candidate.prefixLength,
+                maxHosts = maxHostsPerInterface
+            )
+            result.addAll(ips)
+        }
+        return result.toList()
+    }
+
+    fun enumerateSubnetHostIps(localIp: String, prefixLength: Int, maxHosts: Int = 2048): List<String> {
         val raw = ipv4StringToBytes(localIp) ?: return emptyList()
         if (!isAllowedLanPeerIpv4(localIp, allowLoopback = false)) return emptyList()
-        val prefix = "${raw[0].toInt() and 0xFF}.${raw[1].toInt() and 0xFF}.${raw[2].toInt() and 0xFF}"
-        val selfHostOctet = raw[3].toInt() and 0xFF
-        val result = ArrayList<String>(253)
-        for (host in 1..254) {
-            if (host != selfHostOctet) {
-                result.add("$prefix.$host")
-            }
+
+        val effectivePrefix = prefixLength.coerceIn(20, 30)
+        val selfUnsigned = bytesToInt(raw).toLong() and 0xFFFFFFFFL
+        val hostBits = 32 - effectivePrefix
+        val blockSize = 1L shl hostBits
+        val netMask = (0xFFFFFFFFL shl hostBits) and 0xFFFFFFFFL
+        val networkAddr = selfUnsigned and netMask
+        val broadcastAddr = networkAddr or (blockSize - 1L)
+
+        val firstHost = networkAddr + 1L
+        val lastHost = broadcastAddr - 1L
+        if (lastHost < firstHost) return emptyList()
+
+        val totalHosts = (lastHost - firstHost + 1L)
+        val safeMax = maxHosts.coerceAtLeast(254).toLong()
+        val startIpLong: Long
+        val endIpLong: Long
+        if (totalHosts <= safeMax) {
+            startIpLong = firstHost
+            endIpLong = lastHost
+        } else {
+            val half = safeMax / 2L
+            var s = (selfUnsigned - half).coerceAtLeast(firstHost)
+            var e = (s + safeMax - 1L).coerceAtMost(lastHost)
+            s = (e - safeMax + 1L).coerceAtLeast(firstHost)
+            startIpLong = s
+            endIpLong = e
         }
-        return result
+
+        val out = ArrayList<String>((endIpLong - startIpLong + 1L).toInt().coerceAtLeast(0))
+        var cur = startIpLong
+        while (cur <= endIpLong) {
+            if (cur != selfUnsigned) {
+                val o0 = (cur ushr 24) and 0xFFL
+                val o1 = (cur ushr 16) and 0xFFL
+                val o2 = (cur ushr 8) and 0xFFL
+                val o3 = cur and 0xFFL
+                out.add("$o0.$o1.$o2.$o3")
+            }
+            cur++
+        }
+        return out
     }
 
     private fun collectIpv4Candidates(): List<InterfaceIpv4Candidate> {

@@ -53,6 +53,7 @@
     hasInitialFleetCheckDone: false,
     batchSelectedTargets: {}, // map { targetKey: true }
     hasInitializedBatchSelection: false,
+    fleetSearchQuery: '',
 
     // Kết nối & đồng bộ máy đang chọn
     lanOnline: false,
@@ -206,6 +207,7 @@
     btnScanLanFleet: document.getElementById('btnScanLanFleet'),
     fleetScanIcon: document.getElementById('fleetScanIcon'),
     fleetScanBtnLabel: document.getElementById('fleetScanBtnLabel'),
+    fleetSearchInput: document.getElementById('fleetSearchInput'),
     manualPeerForm: document.getElementById('manualPeerForm'),
     manualPeerInput: document.getElementById('manualPeerInput'),
     btnAddManualPeer: document.getElementById('btnAddManualPeer'),
@@ -1425,7 +1427,7 @@
         p.manualAdded ? 'M' : ''
       ].join(':');
     });
-    const signature = selectedKey + '|' + checkedKeys + '|' + sigParts.join('||');
+    const signature = selectedKey + '|' + checkedKeys + '|' + state.fleetSearchQuery + '|' + sigParts.join('||');
     if (signature === state.lastFleetListSignature) {
       return;
     }
@@ -1433,15 +1435,34 @@
 
     clearChildren(dom.fleetDeviceList);
 
-    if (state.peers.length === 0) {
+    const needle = String(state.fleetSearchQuery || '').trim().toLowerCase();
+    const visiblePeers = needle
+      ? state.peers.filter(function (p) {
+          const hay = [
+            p.deviceName || '',
+            p.ip || '',
+            p.endpoint || '',
+            p.uniqueHostname || '',
+            p.loggedInUser || '',
+            p.currentUrl || '',
+            p.deviceId || ''
+          ].join(' ').toLowerCase();
+          return hay.indexOf(needle) >= 0;
+        })
+      : state.peers;
+
+    if (visiblePeers.length === 0) {
       dom.fleetEmptyState.hidden = false;
+      dom.fleetEmptyState.textContent = needle
+        ? ('Không tìm thấy TV Box nào khớp từ khóa "' + state.fleetSearchQuery + '".')
+        : 'Chưa phát hiện thiết bị nào. Hãy bấm "Quét lại toàn mạng LAN" để dò tìm các TV Box.';
       return;
     }
     dom.fleetEmptyState.hidden = true;
 
     const fragment = document.createDocumentFragment();
 
-    state.peers.forEach(function (peer) {
+    visiblePeers.forEach(function (peer) {
       const peerKey = getPeerKey(peer);
       const batchTarget = getPeerBatchTarget(peer);
       const isSelectedPeer = Boolean(
@@ -1833,7 +1854,7 @@
       },
       {
         silentSuccess: true,
-        timeoutMs: 14000
+        timeoutMs: Math.min(240000, Math.max(15000, targets.length * 600))
       }
     );
 
@@ -2350,7 +2371,7 @@
 
     const devName = appInfo.deviceName || 'TV Box Điểm Danh';
     dom.headerDeviceName.textContent = devName;
-    dom.headerVersion.textContent = formatVersionTag(appInfo.versionName || '1.0.8');
+    dom.headerVersion.textContent = formatVersionTag(appInfo.versionName || '1.0.9');
 
     const ips = Array.isArray(data.lanIps) ? data.lanIps.filter(Boolean) : [];
     dom.headerIpInfo.textContent = ips.length > 0 ? ('(' + ips[0] + ')') : '(Đang cấp IP)';
@@ -3450,6 +3471,13 @@
     });
 
     // 6. Tab 2: Dàn Máy LAN & Điều khiển đồng loạt
+    if (dom.fleetSearchInput) {
+      dom.fleetSearchInput.addEventListener('input', function () {
+        state.fleetSearchQuery = dom.fleetSearchInput.value || '';
+        renderFleetList();
+      });
+    }
+
     dom.manualPeerForm.addEventListener('submit', function (e) {
       e.preventDefault();
       addManualPeerByAddress(dom.manualPeerInput.value, dom.manualPeerInput, false);
