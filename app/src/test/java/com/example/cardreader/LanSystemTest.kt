@@ -141,7 +141,7 @@ class LanSystemTest {
             AppConfig(
                 username = "truong_thpt_a",
                 password = "SuperSecret#Password123",
-                targetUrl = "http://diemdanhhs.com",
+                targetUrl = "https://dontrahs.com",
                 countdownSeconds = 30,
                 deviceName = "TV Box Cổng 1",
                 adminPin = ""
@@ -863,8 +863,8 @@ class LanSystemTest {
                                 put("currentScreen", "WEBVIEW")
                                 put("username", "truong_cu")
                                 put("hasPassword", true)
-                                put("targetUrl", "http://diemdanhhs.com")
-                                put("activeWebUrl", "http://diemdanhhs.com/check-in-out")
+                                put("targetUrl", "https://dontrahs.com")
+                                put("activeWebUrl", "https://dontrahs.com/check-in-out")
                                 put("mdnsHostname", "diemdanh")
                                 put("githubRepo", "danhhoa20005/cardreader")
                                 put("autoEnterCheckInPage", true)
@@ -990,7 +990,7 @@ class LanSystemTest {
             assertTrue(adaptedStatus.getBoolean("ok"))
             assertTrue(adaptedStatus.getBoolean("legacyProtocol"))
             assertEquals("1.0.7", adaptedStatus.getJSONObject("app").getString("versionName"))
-            assertEquals("http://diemdanhhs.com/check-in-out", adaptedStatus.getJSONObject("webview").getString("currentUrl"))
+            assertEquals("https://dontrahs.com/check-in-out", adaptedStatus.getJSONObject("webview").getString("currentUrl"))
             assertFalse("Cập nhật trên máy cũ cũng phải đánh dấu mandatory = false", adaptedStatus.getJSONObject("update").getBoolean("mandatory"))
             assertEquals("08:15:00", adaptedStatus.getJSONArray("logs").getJSONObject(0).getString("time"))
 

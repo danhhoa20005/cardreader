@@ -27,7 +27,7 @@
                 android:id="@+id/tvDeviceTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Hệ Thống Điểm Danh Học Sinh"
+                android:text="Hệ Thống Đón Trả Học Sinh"
                 android:textSize="20sp"
                 android:textStyle="bold"
                 android:textColor="#F1F5F9"

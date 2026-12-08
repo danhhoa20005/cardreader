@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta id="metaThemeColor" name="theme-color" content="#0F172A">
-  <title>Điều Khiển TV Box Điểm Danh</title>
+  <title>Điều Khiển TV Box Đón Trả</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -26,8 +26,8 @@
         </div>
         <div>
           <div class="brand-row">
-            <h1 id="headerDeviceName" class="brand-title">TV Box Điểm Danh</h1>
-            <span id="headerVersion" class="badge-ver">v1.0.12</span>
+            <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
+            <span id="headerVersion" class="badge-ver">v1.0.13</span>
           </div>
           <p id="headerAddress" class="brand-sub">diemdanh.local:8686</p>
         </div>
@@ -114,7 +114,7 @@
           <!-- 4 nút điều khiển cơ bản -->
           <div class="btn-grid-2">
             <button type="button" class="btn btn-primary" data-action="connect_now">
-              ▶ Mở Điểm Danh
+              ▶ Mở Đón Trả
             </button>
             <button type="button" class="btn btn-secondary" data-action="relogin">
               ↻ Đăng nhập lại
@@ -128,20 +128,16 @@
           </div>
         </div>
 
-        <!-- Cột 2: Chọn trang trên TV & Quẹt thẻ nhanh -->
+        <!-- Cột 2: Chọn trang trên TV (dontrahs.com) & Quẹt thẻ nhanh -->
         <div class="stack">
           <div class="card">
             <div class="card-head">
-              <h2 class="card-title">Chọn Màn Hình Hiển Thị</h2>
-              <div class="segmented" role="group" aria-label="Chọn hệ thống web">
-                <button type="button" class="seg-btn is-active" data-system="http://diemdanhhs.com">Điểm danh</button>
-                <button type="button" class="seg-btn" data-system="https://dontrahs.com">Đón trả</button>
-              </div>
+              <h2 class="card-title">Chọn Màn Hình Đón Trả (dontrahs.com)</h2>
             </div>
 
             <div class="route-grid">
               <button type="button" class="route-btn route-btn-main" data-route="/check-in-out">
-                <span class="route-title">💳 Quẹt thẻ Ra / Vào</span>
+                <span class="route-title">💳 Quẹt thẻ Đón / Trả</span>
                 <span class="route-state" data-route-tag="/check-in-out"></span>
               </button>
 
@@ -150,19 +146,19 @@
                 <span class="route-state" data-route-tag="/tin-hieu-toan-truong"></span>
               </button>
 
-              <button type="button" class="route-btn" data-route="/tin-hieu-diem-danh">
-                <span class="route-title">🔔 Tín hiệu theo luồng</span>
-                <span class="route-state" data-route-tag="/tin-hieu-diem-danh"></span>
+              <button type="button" class="route-btn" data-route="/tin-hieu-don-tra">
+                <span class="route-title">🔔 Tín hiệu đón trả</span>
+                <span class="route-state" data-route-tag="/tin-hieu-don-tra"></span>
               </button>
 
-              <button type="button" class="route-btn" data-route="/danh-sach-diem-danh">
-                <span class="route-title">📋 Danh sách điểm danh</span>
-                <span class="route-state" data-route-tag="/danh-sach-diem-danh"></span>
+              <button type="button" class="route-btn" data-route="/danh-sach-don-tra">
+                <span class="route-title">📋 Danh sách đón trả</span>
+                <span class="route-state" data-route-tag="/danh-sach-don-tra"></span>
               </button>
 
-              <button type="button" class="route-btn" data-route="/trang-thai-diem-danh">
-                <span class="route-title">📊 Sĩ số lớp học</span>
-                <span class="route-state" data-route-tag="/trang-thai-diem-danh"></span>
+              <button type="button" class="route-btn" data-route="/trang-thai-don-tra">
+                <span class="route-title">📊 Trạng thái đón trả</span>
+                <span class="route-state" data-route-tag="/trang-thai-don-tra"></span>
               </button>
 
               <button type="button" class="route-btn" data-route="/">
@@ -234,7 +230,7 @@
     <section id="tab-settings" class="tab-panel" hidden>
       <div class="card card-narrow">
         <div class="card-head">
-          <h2 class="card-title">Tài Khoản Điểm Danh Trên TV Box</h2>
+          <h2 class="card-title">Tài Khoản Đón Trả Trên TV Box</h2>
           <span id="savedPassTag" class="tag tag-ok" hidden>Đã có mật khẩu</span>
         </div>
 
@@ -282,18 +278,18 @@
               <div class="form-grid-2">
                 <div class="field">
                   <label for="cfgTargetUrl" class="label">Địa chỉ trang Web gốc</label>
-                  <input id="cfgTargetUrl" type="url" class="input" placeholder="http://diemdanhhs.com">
+                  <input id="cfgTargetUrl" type="url" class="input" placeholder="https://dontrahs.com">
                 </div>
 
                 <div class="field">
                   <label for="cfgAutoRoute" class="label">Trang tự mở sau khi đăng nhập</label>
                   <select id="cfgAutoRoute" class="input">
                     <option value="">Mặc định</option>
-                    <option value="/check-in-out">Quẹt thẻ Ra / Vào (/check-in-out)</option>
+                    <option value="/check-in-out">Quẹt thẻ Đón / Trả (/check-in-out)</option>
                     <option value="/tin-hieu-toan-truong">Tín hiệu toàn trường</option>
-                    <option value="/tin-hieu-diem-danh">Tín hiệu theo luồng</option>
-                    <option value="/danh-sach-diem-danh">Danh sách điểm danh</option>
-                    <option value="/trang-thai-diem-danh">Sĩ số lớp học</option>
+                    <option value="/tin-hieu-don-tra">Tín hiệu đón trả</option>
+                    <option value="/danh-sach-don-tra">Danh sách đón trả</option>
+                    <option value="/trang-thai-don-tra">Trạng thái đón trả</option>
                     <option value="/">Trang chủ</option>
                   </select>
                 </div>
@@ -409,7 +405,7 @@
 
             <div id="batchQuickRow" class="batch-row" hidden>
               <button id="btnBatchOpenAll" type="button" class="btn btn-sm btn-secondary">
-                ▶ Mở Điểm Danh tất cả máy
+                ▶ Mở Đón Trả tất cả máy
               </button>
               <button id="btnBatchReloadAll" type="button" class="btn btn-sm btn-ghost">
                 ⟳ Tải lại tất cả máy

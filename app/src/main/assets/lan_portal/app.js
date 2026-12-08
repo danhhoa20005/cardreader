@@ -221,7 +221,7 @@
     }
 
     // Header
-    $('headerDeviceName').textContent = app.deviceName || cfg.deviceName || 'TV Box Điểm Danh';
+    $('headerDeviceName').textContent = app.deviceName || cfg.deviceName || 'TV Box Đón Trả';
     $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '1.0');
     const ip = Array.isArray(data.lanIps) && data.lanIps.length > 0 ? data.lanIps[0] : '';
     const host = data.hostname || 'diemdanh.local';
@@ -237,7 +237,7 @@
     // Trạng thái TV ở Tab 1
     const screenBadge = $('tvScreenBadge');
     if (app.currentScreen === 'WEBVIEW') {
-      screenBadge.textContent = 'Màn hình: Điểm danh';
+      screenBadge.textContent = 'Màn hình: Đón trả';
       screenBadge.className = 'tag tag-ok';
     } else if (app.currentScreen === 'MAIN') {
       const rem = Number(app.countdownRemaining) || 0;
@@ -271,15 +271,7 @@
       errBox.hidden = true;
     }
 
-    // Đánh dấu hệ thống Điểm danh vs Đón trả & Trang đang mở
-    const isDontra = String(cfg.targetUrl || web.currentUrl || '').toLowerCase().indexOf('dontrahs.com') !== -1;
-    const sysBtns = document.querySelectorAll('[data-system]');
-    for (let i = 0; i < sysBtns.length; i++) {
-      const b = sysBtns[i];
-      const bDontra = b.getAttribute('data-system').indexOf('dontrahs.com') !== -1;
-      b.classList.toggle('is-active', isDontra === bDontra);
-    }
-
+    // Đánh dấu Trang đang mở trên TV
     const currentPath = extractPathname(web.currentUrl);
     const routeBtns = document.querySelectorAll('[data-route]');
     for (let i = 0; i < routeBtns.length; i++) {
@@ -307,7 +299,7 @@
       $('cfgUsername').value = cfg.username || '';
       $('cfgDeviceName').value = cfg.deviceName || '';
       $('cfgCountdown').value = cfg.countdownSeconds || 30;
-      $('cfgTargetUrl').value = cfg.targetUrl || 'http://diemdanhhs.com';
+      $('cfgTargetUrl').value = cfg.targetUrl || 'https://dontrahs.com';
       $('cfgAutoRoute').value = cfg.autoRouteAfterLogin || '';
     }
     $('savedPassTag').hidden = !cfg.hasPassword;
@@ -460,7 +452,7 @@
       } else {
         img.hidden = true;
         empty.hidden = false;
-        $('previewEmptyText').textContent = 'TV Box đang ở chế độ nền. Bấm "Mở Điểm Danh" để bật lên màn hình.';
+        $('previewEmptyText').textContent = 'TV Box đang ở chế độ nền. Bấm "Mở Đón Trả" để bật lên màn hình.';
       }
     } catch (_) {
     } finally {
@@ -688,27 +680,6 @@
       });
     }
 
-    // Chuyển hệ thống Điểm danh (diemdanhhs.com) / Đón trả (dontrahs.com)
-    const sysBtns = document.querySelectorAll('[data-system]');
-    for (let i = 0; i < sysBtns.length; i++) {
-      sysBtns[i].addEventListener('click', function () {
-        const targetSystem = this.getAttribute('data-system');
-        const run = async function () {
-          const res = await apiPost('/api/config', {
-            targetUrl: targetSystem,
-            keepExistingPassword: true,
-            connectNow: true
-          }, run);
-          if (res) {
-            showToast('Đã chuyển TV sang ' + targetSystem, false);
-            fetchStatus();
-            setTimeout(fetchScreenshot, 1200);
-          }
-        };
-        run();
-      });
-    }
-
     // Chọn màn hình hiển thị trên TV (tự chuyển ngay + lưu làm trang mở mặc định)
     const routeBtns = document.querySelectorAll('[data-route]');
     for (let i = 0; i < routeBtns.length; i++) {
@@ -815,7 +786,7 @@
         keepExistingPassword: true,
         deviceName: $('cfgDeviceName').value.trim(),
         countdownSeconds: Number($('cfgCountdown').value) || 30,
-        targetUrl: $('cfgTargetUrl').value.trim() || 'http://diemdanhhs.com',
+        targetUrl: $('cfgTargetUrl').value.trim() || 'https://dontrahs.com',
         autoRouteAfterLogin: $('cfgAutoRoute').value,
         connectNow: connectNow
       };

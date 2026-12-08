@@ -320,11 +320,7 @@ class RfidScannerBuffer(
         }
 
         fun resolveApiBaseUrl(targetOrActiveUrl: String): String {
-            return if (targetOrActiveUrl.contains("dontrahs.com", ignoreCase = true)) {
-                "https://api.dontrahs.com/api"
-            } else {
-                "https://api.diemdanhhs.com/api"
-            }
+            return "https://api.dontrahs.com/api"
         }
     }
 }

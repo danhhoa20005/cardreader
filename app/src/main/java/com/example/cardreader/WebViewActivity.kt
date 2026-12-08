@@ -282,8 +282,7 @@ class WebViewActivity : FragmentActivity() {
         } catch (_: Exception) {
             ""
         }
-        return url.contains("diemdanhhs.com", ignoreCase = true) ||
-            url.contains("dontrahs.com", ignoreCase = true) ||
+        return url.contains("dontrahs.com", ignoreCase = true) ||
             (targetHost.isNotEmpty() && currentHost.contains(targetHost))
     }
 

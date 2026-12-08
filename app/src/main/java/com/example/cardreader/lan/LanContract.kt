@@ -37,11 +37,11 @@ object LanConstants {
     const val DISCOVERY_MULTICAST_GROUP = "239.255.80.80"
     const val DIEMDANH_MDNS_SERVICE_TYPE = "_diemdanh._tcp.local"
 
-    const val DEFAULT_TARGET_URL = "http://diemdanhhs.com"
+    const val DEFAULT_TARGET_URL = "https://dontrahs.com"
     const val DONTRA_TARGET_URL = "https://dontrahs.com"
     const val DEFAULT_GITHUB_REPO = "danhhoa20005/cardreader"
     const val DEFAULT_COUNTDOWN_SECONDS = 30
-    const val DEFAULT_DEVICE_NAME = "TV Box Điểm Danh"
+    const val DEFAULT_DEVICE_NAME = "TV Box Đón Trả"
     const val APP_VERSION_NAME = BuildConfig.VERSION_NAME
 
     const val PREFS_NAME = "AppPrefs"
@@ -155,6 +155,7 @@ object LanHostIdentity {
 
         if (claimSharedHost) {
             labels.add(LanConstants.DEFAULT_MDNS_HOST_LABEL)
+            labels.add("dontra")
         }
         return labels
     }
@@ -509,6 +510,29 @@ class AppConfigStore(context: Context) {
                 }
             }
         }
+        fun migrateLegacyDontraUrl(rawUrl: String): String {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty() || trimmed.contains("diemdanhhs.com", ignoreCase = true)) {
+                return LanConstants.DEFAULT_TARGET_URL
+            }
+            return if (trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                trimmed
+            } else {
+                "https://$trimmed"
+            }
+        }
+
+        fun migrateLegacyDontraRoute(route: String): String {
+            return when (route.trim()) {
+                "/tin-hieu-diem-danh" -> "/tin-hieu-don-tra"
+                "/danh-sach-diem-danh" -> "/danh-sach-don-tra"
+                "/trang-thai-diem-danh" -> "/trang-thai-don-tra"
+                "/quy-dinh-diem-danh" -> "/quy-dinh-don-tra"
+                else -> route.trim()
+            }
+        }
     }
 
     private fun ensurePersistentDeviceId(): String {
@@ -536,23 +560,20 @@ class AppConfigStore(context: Context) {
         val deviceId = ensurePersistentDeviceId()
         val rawUrl = (prefs.getString(LanConstants.KEY_TARGET_URL, LanConstants.DEFAULT_TARGET_URL)
             ?: LanConstants.DEFAULT_TARGET_URL).trim()
-        val normalizedUrl = when {
-            rawUrl.isEmpty() -> LanConstants.DEFAULT_TARGET_URL
-            rawUrl.startsWith("http://", ignoreCase = true) ||
-                rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
-            else -> "http://$rawUrl"
-        }
+        val normalizedUrl = migrateLegacyDontraUrl(rawUrl)
         val countdown = prefs.getInt(
             LanConstants.KEY_COUNTDOWN_SECONDS,
             LanConstants.DEFAULT_COUNTDOWN_SECONDS
         ).coerceIn(3, 300)
 
         val storedAutoRoute = prefs.getString(LanConstants.KEY_AUTO_ROUTE, null)
-        val migratedAutoRoute = when {
-            storedAutoRoute != null -> storedAutoRoute.trim()
-            prefs.getBoolean(LanConstants.KEY_LEGACY_AUTO_CHECKIN, false) -> "/check-in-out"
-            else -> ""
-        }
+        val migratedAutoRoute = migrateLegacyDontraRoute(
+            when {
+                storedAutoRoute != null -> storedAutoRoute.trim()
+                prefs.getBoolean(LanConstants.KEY_LEGACY_AUTO_CHECKIN, false) -> "/check-in-out"
+                else -> ""
+            }
+        )
 
         return AppConfig(
             username = (prefs.getString(LanConstants.KEY_USERNAME, "") ?: "").trim(),
@@ -578,18 +599,13 @@ class AppConfigStore(context: Context) {
         val resolvedDeviceId = LanHostIdentity.normalizeDeviceId(config.deviceId).ifEmpty {
             ensurePersistentDeviceId()
         }
-        val sanitizedUrl = when {
-            config.targetUrl.isBlank() -> LanConstants.DEFAULT_TARGET_URL
-            config.targetUrl.startsWith("http://", ignoreCase = true) ||
-                config.targetUrl.startsWith("https://", ignoreCase = true) -> config.targetUrl.trim()
-            else -> "http://${config.targetUrl.trim()}"
-        }
+        val sanitizedUrl = migrateLegacyDontraUrl(config.targetUrl)
         val sanitizedAlias = LanHostIdentity.slugifyDnsPart(config.mdnsAlias)
         val sanitized = config.copy(
             username = config.username.trim(),
             password = config.password.trim(),
             targetUrl = sanitizedUrl,
-            autoRouteAfterLogin = config.autoRouteAfterLogin.trim(),
+            autoRouteAfterLogin = migrateLegacyDontraRoute(config.autoRouteAfterLogin),
             countdownSeconds = config.countdownSeconds.coerceIn(3, 300),
             deviceName = config.deviceName.trim().ifEmpty { LanConstants.DEFAULT_DEVICE_NAME },
             adminPin = config.adminPin.trim(),
