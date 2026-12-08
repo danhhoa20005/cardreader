@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicReference
 object LanConstants {
     const val DEFAULT_MDNS_HOST_LABEL = "diemdanh"
     const val DEFAULT_MDNS_FQDN = "diemdanh.local"
-    const val DEFAULT_HTTP_PORT = 8888
+    const val DEFAULT_HTTP_PORT = 8686
+    val FALLBACK_HTTP_PORTS = intArrayOf(8686, 8386, 18080)
     const val DISCOVERY_UDP_PORT = 53540
     const val DISCOVERY_MULTICAST_GROUP = "239.255.80.80"
     const val DIEMDANH_MDNS_SERVICE_TYPE = "_diemdanh._tcp.local"

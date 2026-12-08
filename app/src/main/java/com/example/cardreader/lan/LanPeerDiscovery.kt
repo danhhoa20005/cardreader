@@ -359,7 +359,7 @@ class LanPeerDiscovery(
         if (cleanInput.isEmpty()) {
             return CommandResult(
                 ok = false,
-                message = "Vui lòng nhập địa chỉ IP LAN của TV Box (ví dụ: 192.168.1.55 hoặc 192.168.1.55:8888)."
+                message = "Vui lòng nhập địa chỉ IP LAN của TV Box (ví dụ: 192.168.1.55 hoặc 192.168.1.55:8686)."
             )
         }
 

@@ -252,6 +252,34 @@ object WebAutomationScripts {
         })();
     """.trimIndent()
 
+    fun buildInputFocusTrackerScript(): String = """
+        (function() {
+            if (window.__cardReaderFocusTrackerInstalled) return;
+            window.__cardReaderFocusTrackerInstalled = true;
+            function checkEditable(el) {
+                if (!el) return false;
+                const tag = el.tagName;
+                if (tag === 'TEXTAREA' || el.isContentEditable) return true;
+                if (tag === 'INPUT') {
+                    const type = (el.getAttribute('type') || 'text').toLowerCase();
+                    return !['button', 'submit', 'checkbox', 'radio', 'hidden', 'range', 'file'].includes(type);
+                }
+                return false;
+            }
+            function report() {
+                try {
+                    const focused = checkEditable(document.activeElement);
+                    if (window.CardReaderBridge && typeof window.CardReaderBridge.onEditableFocusChanged === 'function') {
+                        window.CardReaderBridge.onEditableFocusChanged(!!focused);
+                    }
+                } catch (_) {}
+            }
+            document.addEventListener('focusin', report, true);
+            document.addEventListener('focusout', function() { setTimeout(report, 30); }, true);
+            report();
+        })();
+    """.trimIndent()
+
     fun buildCardScanScript(cardCode: String, submit: Boolean): String {
         val safeCode = JSONObject.quote(cardCode)
         val submitLiteral = if (submit) "true" else "false"
@@ -260,53 +288,46 @@ object WebAutomationScripts {
                 const code = $safeCode;
                 const shouldSubmit = $submitLiteral;
 
-                function isVisible(el) {
-                    if (!el) return false;
-                    const st = window.getComputedStyle(el);
-                    if (st.display === 'none' || st.visibility === 'hidden') return false;
-                    const r = el.getBoundingClientRect();
-                    return r.width > 0 && r.height > 0;
-                }
-
+                // Giải phóng focus khỏi INPUT/SELECT/TEXTAREA (nếu không phải modal đăng nhập)
+                // vì hook useCardScanner của diemdanhhs.com bỏ qua keydown khi target là INPUT!
                 const active = document.activeElement;
-                const candidateInput = (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && isVisible(active))
-                    ? active
-                    : Array.from(document.querySelectorAll('input:not([type="password"]):not([type="hidden"]):not([disabled])'))
-                        .find(el => isVisible(el));
-
-                if (candidateInput) {
-                    candidateInput.focus();
-                    const descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
-                    if (descriptor && descriptor.set) {
-                        descriptor.set.call(candidateInput, code);
-                    } else {
-                        candidateInput.value = code;
+                if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
+                    const isPasswordModal = active.getAttribute('type') === 'password' || !!active.closest('.ant-modal, [role="dialog"]');
+                    if (!isPasswordModal && typeof active.blur === 'function') {
+                        active.blur();
                     }
-                    candidateInput.dispatchEvent(new Event('input', { bubbles: true }));
-                    candidateInput.dispatchEvent(new Event('change', { bubbles: true }));
                 }
 
-                const target = candidateInput || document.body || window;
+                const target = document.body || document.documentElement || window;
                 for (let i = 0; i < code.length; i++) {
                     const ch = code[i];
-                    const kc = ch.charCodeAt(0);
-                    const evInit = { key: ch, code: 'Digit' + ch, keyCode: kc, which: kc, bubbles: true, cancelable: true };
+                    const kc = ch.toUpperCase().charCodeAt(0);
+                    const keyCodeName = (ch >= '0' && ch <= '9') ? ('Digit' + ch) : ('Key' + ch.toUpperCase());
+                    const evInit = {
+                        key: ch,
+                        code: keyCodeName,
+                        keyCode: kc,
+                        which: kc,
+                        bubbles: true,
+                        cancelable: true
+                    };
                     target.dispatchEvent(new KeyboardEvent('keydown', evInit));
-                    target.dispatchEvent(new KeyboardEvent('keypress', evInit));
                     target.dispatchEvent(new KeyboardEvent('keyup', evInit));
                 }
 
                 if (shouldSubmit) {
-                    const enterInit = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
+                    const enterInit = {
+                        key: 'Enter',
+                        code: 'Enter',
+                        keyCode: 13,
+                        which: 13,
+                        bubbles: true,
+                        cancelable: true
+                    };
                     target.dispatchEvent(new KeyboardEvent('keydown', enterInit));
-                    target.dispatchEvent(new KeyboardEvent('keypress', enterInit));
                     target.dispatchEvent(new KeyboardEvent('keyup', enterInit));
-                    const form = candidateInput ? candidateInput.closest('form') : null;
-                    if (form) {
-                        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-                    }
                 }
-                return candidateInput ? 'INPUT_AND_KEYS' : 'GLOBAL_KEYS';
+                return 'DISPATCHED_TO_WINDOW_SCANNER';
             })();
         """.trimIndent()
     }

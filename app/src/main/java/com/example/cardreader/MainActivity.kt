@@ -29,7 +29,7 @@ import com.example.cardreader.lan.UpdateStatus
  * Màn hình 1 (`MainActivity`):
  * - Giữ trọn vẹn 100% luồng tính năng gốc (Muted Dark UI, focus mặc định vào nút 'Lưu và Kết Nối',
  *   xin quyền Overlay để tự khởi động cùng Box, đếm ngược 30s phụ thuộc mạng Internet, tự hủy đếm ngược khi sửa chữ).
- * - Bổ sung hiển thị cổng điều khiển LAN `http://diemdanh.local:8888` (kèm IP + QR) và nút Cập nhật ứng dụng qua GitHub.
+ * - Bổ sung hiển thị cổng điều khiển LAN `http://diemdanh.local:8686` (kèm IP + QR) và nút Cập nhật ứng dụng qua GitHub.
  */
 class MainActivity : FragmentActivity() {
 

@@ -6,7 +6,7 @@ import android.content.Intent
 import com.example.cardreader.lan.AppStateHub
 
 /**
- * Tự động khởi chạy dịch vụ LAN (`diemdanh.local:8888`) và giao diện chính ngay khi bật nguồn TV Box hoặc cập nhật APK.
+ * Tự động khởi chạy dịch vụ LAN (`diemdanh.local:8686`) và giao diện chính ngay khi bật nguồn TV Box hoặc cập nhật APK.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -29,7 +29,7 @@ class BootReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 AppStateHub.log(
                     "WARN",
-                    "Chưa thể mở trực tiếp Activity từ nền (${e.javaClass.simpleName}); cổng LAN diemdanh.local:8888 vẫn sẵn sàng."
+                    "Chưa thể mở trực tiếp Activity từ nền (${e.javaClass.simpleName}); cổng LAN diemdanh.local:8686 vẫn sẵn sàng."
                 )
             }
         }

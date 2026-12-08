@@ -64,7 +64,7 @@ class LanSystemTest {
             queryBytes = query,
             queryLength = query.size,
             hostLabel = "diemdanh",
-            httpPort = 8888,
+            httpPort = 8686,
             ipv4Address = ipBytes
         )
 
@@ -89,7 +89,7 @@ class LanSystemTest {
             queryBytes = query,
             queryLength = query.size,
             hostLabel = "diemdanh",
-            httpPort = 8888,
+            httpPort = 8686,
             ipv4Address = ipBytes
         )
 
@@ -98,7 +98,7 @@ class LanSystemTest {
     }
 
     @Test
-    fun mdnsCodec_resolvesHttpDnsSdServiceWithPort8888() {
+    fun mdnsCodec_resolvesHttpDnsSdServiceWithPort8686() {
         val ipBytes = byteArrayOf(192.toByte(), 168.toByte(), 100.toByte(), 15.toByte())
         val query = buildDnsQuery("_http._tcp.local", qType = 12) // TYPE_PTR
 
@@ -106,13 +106,13 @@ class LanSystemTest {
             queryBytes = query,
             queryLength = query.size,
             hostLabel = "diemdanh",
-            httpPort = 8888,
+            httpPort = 8686,
             ipv4Address = ipBytes
         )
 
         assertNotNull("Truy vấn PTR _http._tcp.local phải được phản hồi", response)
-        val portBytes = byteArrayOf(((8888 shr 8) and 0xFF).toByte(), (8888 and 0xFF).toByte())
-        assertTrue("Phản hồi DNS-SD phải chứa cổng 8888", containsSubArray(response!!, portBytes))
+        val portBytes = byteArrayOf(((8686 shr 8) and 0xFF).toByte(), (8686 and 0xFF).toByte())
+        assertTrue("Phản hồi DNS-SD phải chứa cổng 8686", containsSubArray(response!!, portBytes))
         assertTrue("Phản hồi DNS-SD phải đính kèm IP LAN", containsSubArray(response, ipBytes))
     }
 
@@ -283,7 +283,7 @@ class LanSystemTest {
 
     @Test
     fun qrCodeHelper_encodesLanUrlMatrix() {
-        val matrix = QrCodeHelper.encodeQrMatrix("http://diemdanh.local:8888", 240)
+        val matrix = QrCodeHelper.encodeQrMatrix("http://diemdanh.local:8686", 240)
         assertNotNull("Ma trận QR phải được tạo thành công", matrix)
         assertTrue(matrix!!.width >= 21)
         assertEquals(matrix.width, matrix.height)
@@ -428,7 +428,7 @@ class LanSystemTest {
     fun multiBoxMdnsAndLeaderElection_preventsDiemdanhLocalCollision() {
         AppStateHub.clearRemotePeersForTest()
         AppStateHub.deviceId = "b202"
-        AppStateHub.httpPort = 8888
+        AppStateHub.httpPort = 8686
         AppStateHub.updateNetwork {
             it.copy(
                 lanConnected = true,
@@ -455,7 +455,7 @@ class LanSystemTest {
                 deviceId = "a101",
                 deviceName = "TV Box Cổng Chính",
                 ip = "192.168.1.20",
-                port = 8888,
+                port = 8686,
                 uniqueHostname = "diemdanh-cong-chinh.local",
                 transport = "ETHERNET",
                 online = true
@@ -486,7 +486,7 @@ class LanSystemTest {
             MdnsPacketCodec.buildResponseIfMatching(
                 queryBytes = sharedQuery,
                 hostLabel = boxBConfig.uniqueHostLabel,
-                httpPort = 8888,
+                httpPort = 8686,
                 ipv4Address = boxBIp,
                 additionalHostLabels = boxBLabels,
                 deviceId = boxBConfig.deviceId
@@ -497,7 +497,7 @@ class LanSystemTest {
             MdnsPacketCodec.buildResponseIfMatching(
                 queryBytes = uniqueQuery,
                 hostLabel = boxBConfig.uniqueHostLabel,
-                httpPort = 8888,
+                httpPort = 8686,
                 ipv4Address = boxBIp,
                 additionalHostLabels = boxBLabels,
                 deviceId = boxBConfig.deviceId
@@ -680,7 +680,7 @@ class LanSystemTest {
             // 5. Chống SSRF (IP WAN / Metadata) và chống vòng lặp X-Proxied-Hop
             val ssrfConn = (URL("$hubBase/api/status").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                setRequestProperty("X-Target-Peer", "8.8.8.8:8888")
+                setRequestProperty("X-Target-Peer", "8.8.8.8:8686")
             }
             assertEquals(400, ssrfConn.responseCode)
 
@@ -708,7 +708,7 @@ class LanSystemTest {
     fun unlimitedFleetScale_supportsHundredsOfTvBoxesAndLargeSubnets() {
         AppStateHub.clearRemotePeersForTest()
         AppStateHub.deviceId = "hub001"
-        AppStateHub.httpPort = 8888
+        AppStateHub.httpPort = 8686
         AppStateHub.updateNetwork {
             it.copy(lanConnected = true, internetConnected = true, transport = "ETHERNET", lanIps = listOf("10.0.0.1"))
         }
@@ -729,7 +729,7 @@ class LanSystemTest {
                     deviceId = "box_${i.toString().padStart(4, '0')}",
                     deviceName = "TV Box Phòng $i",
                     ip = "10.0.$b2.$b3",
-                    port = 8888,
+                    port = 8686,
                     online = true
                 )
             )
@@ -1080,5 +1080,53 @@ class LanSystemTest {
             AppStateHub.updateGithubState { com.example.cardreader.lan.UpdateSnapshot() }
             AppStateHub.clearRemotePeersForTest()
         }
+    }
+
+    @Test
+    fun dualUsbRfidScanners_demultiplexesSimultaneousInterleavedKeystrokesWithoutCollision() {
+        val demux = RfidScannerBuffer(maxGapMs = 300L, minLength = 4, duplicateDebounceMs = 800L)
+        val card1 = "0012345678"
+        val card2 = "0012399999"
+        val emitted = mutableListOf<DemuxedCardScan>()
+
+        // Mô phỏng 2 máy quét USB (deviceId=101 và deviceId=202) bắn từng ký tự đan xen nhau cùng 1 mili-giây!
+        var t = 1000L
+        for (i in card1.indices) {
+            assertNull(demux.onDeviceKey(101, "USB RFID Reader #1", card1[i], isTerminator = false, eventTimeMs = t))
+            assertNull(demux.onDeviceKey(202, "USB RFID Reader #2", card2[i], isTerminator = false, eventTimeMs = t))
+            t += 4L
+        }
+
+        // Máy quét #2 gửi Enter trước 1ms so với Máy quét #1
+        demux.onDeviceKey(202, "USB RFID Reader #2", null, isTerminator = true, eventTimeMs = t)?.let { emitted.add(it) }
+        demux.onDeviceKey(101, "USB RFID Reader #1", null, isTerminator = true, eventTimeMs = t + 1L)?.let { emitted.add(it) }
+
+        assertEquals("Phải tách chính xác đủ 2 mã thẻ từ 2 đầu đọc USB không bị trộn ký tự", 2, emitted.size)
+        assertEquals("0012399999", emitted[0].cardId)
+        assertEquals(2, emitted[0].scannerSlot)
+        assertEquals("0012345678", emitted[1].cardId)
+        assertEquals(1, emitted[1].scannerSlot)
+        assertEquals(2, demux.getDetectedScannerCount())
+
+        // Kiểm tra chống dội trùng thẻ trong vòng < 800ms trên cùng đầu đọc
+        for (ch in card1) {
+            demux.onDeviceKey(101, "USB RFID Reader #1", ch, isTerminator = false, eventTimeMs = t + 50L)
+        }
+        assertNull(
+            "Quẹt dội trùng thẻ trong <800ms trên cùng đầu đọc phải được lọc bỏ",
+            demux.onDeviceKey(101, "USB RFID Reader #1", null, isTerminator = true, eventTimeMs = t + 90L)
+        )
+
+        // Kiểm tra đầu đọc USB thứ 3 quên cấu hình hậu tố Enter -> tự chốt sau 140ms idle
+        val card3 = "A1B2C3D4"
+        var t3 = 5000L
+        for (ch in card3) {
+            demux.onDeviceKey(303, "No-Enter Reader", ch, isTerminator = false, eventTimeMs = t3)
+            t3 += 5L
+        }
+        val flushed = demux.flushIdleDevices(nowEventTimeMs = t3 + 150L, idleThresholdMs = 140L)
+        assertEquals(1, flushed.size)
+        assertEquals("A1B2C3D4", flushed[0].cardId)
+        assertEquals(3, flushed[0].scannerSlot)
     }
 }

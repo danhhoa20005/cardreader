@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -38,13 +39,15 @@ import org.json.JSONObject
  * Màn hình 2 (`WebViewActivity`):
  * - Giữ nguyên toàn bộ tính năng gốc (tải `http://diemdanhhs.com`, sáng màn hình 24/7, đợi 3s chạy tự động đăng nhập,
  *   rớt mạng Internet lập tức quay về `MainActivity` kèm cảnh báo mạng).
- * - Bổ sung khả năng nhận điều khiển thời gian thực qua mạng LAN (`diemdanh.local:8888`), hỗ trợ đầu đọc thẻ RFID USB HID
+ * - Bổ sung khả năng nhận điều khiển thời gian thực qua mạng LAN (`diemdanh.local:8686`), hỗ trợ đầu đọc thẻ RFID USB HID
  *   và tiếp tục cập nhật GitHub khi được cấp quyền.
  */
 class WebViewActivity : FragmentActivity() {
 
     companion object {
         private const val BRIDGE_NAME = "CardReaderBridge"
+        private const val MULTI_SCANNER_QUEUE_GAP_MS = 90L
+        private const val SCANNER_IDLE_FLUSH_MS = 140L
     }
 
     private lateinit var webView: WebView
@@ -55,11 +58,52 @@ class WebViewActivity : FragmentActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val rfidScannerBuffer = RfidScannerBuffer()
+    private val cardDispatchQueue = ArrayDeque<DemuxedCardScan>()
+    private var isDispatchingQueuedCards = false
+
+    @Volatile
+    private var isEditableInputFocusedInWeb = false
+
+    @Volatile
+    private var isAutoLoginRunning = false
+
     private var activeConfig: AppConfig = AppConfig()
     private var currentZoomPercent: Int = 100
 
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val idleScannerFlushRunnable = Runnable {
+        if (isFinishing || isDestroyed) return@Runnable
+        val flushed = rfidScannerBuffer.flushIdleDevices(
+            nowEventTimeMs = SystemClock.uptimeMillis(),
+            idleThresholdMs = SCANNER_IDLE_FLUSH_MS
+        )
+        for (scan in flushed) {
+            enqueueDemuxedCardScan(scan)
+        }
+    }
+
+    private val dispatchNextQueuedCardRunnable = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) {
+                cardDispatchQueue.clear()
+                isDispatchingQueuedCards = false
+                return
+            }
+            val next = cardDispatchQueue.removeFirstOrNull()
+            if (next == null) {
+                isDispatchingQueuedCards = false
+                return
+            }
+            deliverDemuxedScanToWebView(next)
+            if (cardDispatchQueue.isNotEmpty()) {
+                mainHandler.postDelayed(this, MULTI_SCANNER_QUEUE_GAP_MS)
+            } else {
+                isDispatchingQueuedCards = false
+            }
+        }
+    }
 
     private val automationRunnable = Runnable {
         if (!isFinishing && !isDestroyed) {
@@ -107,6 +151,16 @@ class WebViewActivity : FragmentActivity() {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
         webView.addJavascriptInterface(WebAutomationBridge(), BRIDGE_NAME)
+        webView.setOnKeyListener { _, _, event ->
+            if (event != null && shouldInterceptHardwareScannerEvent(event)) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    handleHardwareScannerKeyDown(event)
+                }
+                true
+            } else {
+                false
+            }
+        }
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -142,6 +196,8 @@ class WebViewActivity : FragmentActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val finalUrl = url.orEmpty()
+                isEditableInputFocusedInWeb = false
+                view?.evaluateJavascript(WebAutomationScripts.buildInputFocusTrackerScript(), null)
                 AppStateHub.updateWebView {
                     it.copy(
                         currentUrl = finalUrl,
@@ -278,6 +334,7 @@ class WebViewActivity : FragmentActivity() {
     inner class WebAutomationBridge {
         @JavascriptInterface
         fun onAutomationStarted(targetUser: String) {
+            isAutoLoginRunning = true
             mainHandler.post {
                 AppStateHub.updateWebView {
                     it.copy(loginState = WebLoginState.LOGGING_IN)
@@ -287,6 +344,8 @@ class WebViewActivity : FragmentActivity() {
 
         @JavascriptInterface
         fun onLoginSubmitted(loggedUser: String, currentUrl: String) {
+            isAutoLoginRunning = false
+            isEditableInputFocusedInWeb = false
             mainHandler.post {
                 AppStateHub.updateWebView {
                     it.copy(
@@ -300,10 +359,15 @@ class WebViewActivity : FragmentActivity() {
                 webView.requestFocus()
             }
         }
+
+        @JavascriptInterface
+        fun onEditableFocusChanged(focused: Boolean) {
+            isEditableInputFocusedInWeb = focused
+        }
     }
 
     // =========================================================================
-    // Hỗ trợ điều khiển từ xa qua mạng LAN (http://diemdanh.local:8888)
+    // Hỗ trợ điều khiển từ xa qua mạng LAN (http://diemdanh.local:8686)
     // =========================================================================
 
     fun applyNewConfigAndRelogin(newConfig: AppConfig) {
@@ -508,24 +572,125 @@ class WebViewActivity : FragmentActivity() {
         }
     }
 
+    private fun shouldInterceptHardwareScannerEvent(event: KeyEvent): Boolean {
+        val devId = event.deviceId
+        if (devId <= 0) return false // Bàn phím ảo hoặc sự kiện tổng hợp từ LAN
+        if (isEditableInputFocusedInWeb || isAutoLoginRunning) return false
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
+
+        val inputDevice = InputDevice.getDevice(devId)
+        if (inputDevice?.isVirtual == true) return false
+
+        val keyCode = event.keyCode
+        // Không bao giờ chặn các phím điều hướng Remote TV
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_HOME,
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE -> return false
+        }
+
+        val isTerminator = keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+            keyCode == KeyEvent.KEYCODE_TAB
+        if (isTerminator) {
+            // Chỉ chặn Enter/Tab nếu đầu đọc này đang có ký tự thẻ chờ chốt (nếu rỗng thì cho qua như nút OK)
+            return rfidScannerBuffer.hasPendingChars(devId)
+        }
+
+        if (keyCode == KeyEvent.KEYCODE_DEL) {
+            return rfidScannerBuffer.hasPendingChars(devId)
+        }
+
+        // Các phím modifier (Shift / CapsLock) đi kèm mã thẻ chữ hoa của máy quét HID
+        if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT ||
+            keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT ||
+            keyCode == KeyEvent.KEYCODE_CAPS_LOCK
+        ) {
+            return true
+        }
+
+        val unicode = event.unicodeChar
+        val ch = if (unicode > 0) unicode.toChar() else null
+        return ch != null && RfidScannerBuffer.isAllowedCardChar(ch)
+    }
+
+    private fun handleHardwareScannerKeyDown(event: KeyEvent) {
+        val devId = event.deviceId
+        val keyCode = event.keyCode
+        val isTerminator = keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+            keyCode == KeyEvent.KEYCODE_TAB
+        val isBackspace = keyCode == KeyEvent.KEYCODE_DEL
+        val unicode = event.unicodeChar
+        val keyChar = if (unicode > 0) unicode.toChar() else null
+        val devName = InputDevice.getDevice(devId)?.name.orEmpty()
+
+        val completedScan = rfidScannerBuffer.onDeviceKey(
+            deviceId = devId,
+            deviceName = devName,
+            keyChar = keyChar,
+            isTerminator = isTerminator,
+            isBackspace = isBackspace,
+            eventTimeMs = event.eventTime
+        )
+
+        mainHandler.removeCallbacks(idleScannerFlushRunnable)
+        if (completedScan != null) {
+            enqueueDemuxedCardScan(completedScan)
+        }
+        if (rfidScannerBuffer.hasAnyPendingChars()) {
+            mainHandler.postDelayed(idleScannerFlushRunnable, SCANNER_IDLE_FLUSH_MS + 15L)
+        }
+    }
+
+    private fun enqueueDemuxedCardScan(scan: DemuxedCardScan) {
+        cardDispatchQueue.addLast(scan)
+        if (!isDispatchingQueuedCards) {
+            isDispatchingQueuedCards = true
+            mainHandler.post(dispatchNextQueuedCardRunnable)
+        }
+    }
+
+    private fun deliverDemuxedScanToWebView(scan: DemuxedCardScan) {
+        webView.requestFocus()
+        webView.evaluateJavascript(WebAutomationScripts.buildCardScanScript(scan.cardId, submit = true), null)
+
+        val masked = if (scan.cardId.length > 4) "***${scan.cardId.takeLast(4)}" else scan.cardId
+        val totalReaders = rfidScannerBuffer.getDetectedScannerCount()
+        val readerBadge = if (totalReaders > 1) "[Máy quét #${scan.scannerSlot}/$totalReaders]" else "[Máy quét #${scan.scannerSlot}]"
+
+        rfidScannerBuffer.recordScan(
+            cardId = scan.cardId,
+            source = scan.scannerLabel,
+            httpStatus = 200,
+            ok = true,
+            message = "Đã tách kênh & chuyển mã thẻ xuống Web",
+            route = webView.url.orEmpty(),
+            deviceId = scan.deviceId,
+            scannerSlot = scan.scannerSlot
+        )
+
+        mainHandler.removeCallbacks(hideBannerRunnable)
+        tvStatusBanner.text = "💳 $readerBadge Nhận thẻ: $masked"
+        tvStatusBanner.setBackgroundColor(0xFF0F766E.toInt())
+        tvStatusBanner.visibility = View.VISIBLE
+        mainHandler.postDelayed(hideBannerRunnable, 2200L)
+
+        AppStateHub.log("SUCCESS", "$readerBadge Quẹt thẻ thành công ($masked).")
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (event != null) {
-            val isEnter = keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
-            val isBackspace = keyCode == KeyEvent.KEYCODE_DEL
-            val unicode = event.unicodeChar
-            val keyChar = if (unicode > 0) unicode.toChar() else null
-            if (event.isPrintingKey || isEnter || isBackspace) {
-                val scannedCard = rfidScannerBuffer.onKeyChar(
-                    keyChar = keyChar,
-                    isEnter = isEnter,
-                    isBackspace = isBackspace,
-                    eventTimeMs = event.eventTime
-                )
-                if (scannedCard != null) {
-                    val masked = if (scannedCard.length > 4) "***${scannedCard.takeLast(4)}" else scannedCard
-                    AppStateHub.log("SUCCESS", "Đầu đọc RFID USB quẹt thẻ ($masked).")
-                }
-            }
+        if (event != null && shouldInterceptHardwareScannerEvent(event)) {
+            handleHardwareScannerKeyDown(event)
+            return true
         }
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             showBriefLanHint()
@@ -536,6 +701,13 @@ class WebViewActivity : FragmentActivity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (event != null && shouldInterceptHardwareScannerEvent(event)) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onDestroy() {

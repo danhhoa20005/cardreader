@@ -58,7 +58,7 @@ android {
         buildConfigField("String", "DEFAULT_TARGET_URL", "\"http://diemdanhhs.com\"")
         buildConfigField("String", "DEFAULT_MDNS_HOSTNAME", "\"diemdanh.local\"")
         buildConfigField("String", "DEFAULT_GITHUB_REPO", "\"danhhoa20005/cardreader\"")
-        buildConfigField("int", "CONTROL_SERVER_PORT", "8888")
+        buildConfigField("int", "CONTROL_SERVER_PORT", "8686")
     }
 
     buildFeatures {

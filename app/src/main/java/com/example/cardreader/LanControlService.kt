@@ -44,8 +44,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Dịch vụ chạy nền 24/7 trên Android TV Box:
- * - Duy trì máy chủ HTTP nội bộ tại cổng `8888`, mDNS riêng cho từng máy (`diemdanh-<box>.local:8888`)
- *   và bầu chọn máy đại diện cho cổng chung `diemdanh.local:8888` không xung đột.
+ * - Duy trì máy chủ HTTP nội bộ tại cổng `8686`, mDNS riêng cho từng máy (`diemdanh-<box>.local:8686`)
+ *   và bầu chọn máy đại diện cho cổng chung `diemdanh.local:8686` không xung đột.
  * - Tự động dò tìm toàn bộ TV Box đã cài thiết bị trong mạng LAN và hỗ trợ Reverse Proxy xuyên thiết bị.
  * - Điều phối chọn giao diện Web hiển thị trên TV Box và quản lý cập nhật OTA qua GitHub Releases.
  */
@@ -53,7 +53,7 @@ class LanControlService : Service(), LanCommandDispatcher {
 
     companion object {
         private const val CHANNEL_ID = "lan_control_server_channel"
-        private const val NOTIFICATION_ID = 8888
+        private const val NOTIFICATION_ID = 8686
         private const val PERIODIC_OTA_CHECK_MS = 6L * 60L * 60L * 1000L // Kiểm tra ngầm mỗi 6 giờ (không bắt buộc cài)
 
         @Volatile
@@ -248,16 +248,23 @@ class LanControlService : Service(), LanCommandDispatcher {
         }
         val discovery = peerDiscovery!!
 
-        if (httpServer == null) {
-            httpServer = LanHttpServer(
-                context = this,
-                configStore = configStore,
-                dispatcher = this,
-                port = LanConstants.DEFAULT_HTTP_PORT,
-                peerController = discovery
-            )
+        var httpOk = httpServer?.isRunning() == true
+        if (!httpOk) {
+            for (candidatePort in LanConstants.FALLBACK_HTTP_PORTS) {
+                val candidateServer = LanHttpServer(
+                    context = this,
+                    configStore = configStore,
+                    dispatcher = this,
+                    port = candidatePort,
+                    peerController = discovery
+                )
+                if (candidateServer.start()) {
+                    httpServer = candidateServer
+                    httpOk = true
+                    break
+                }
+            }
         }
-        val httpOk = if (httpServer?.isRunning() == true) true else (httpServer?.start() == true)
         val actualPort = httpServer?.boundPort ?: LanConstants.DEFAULT_HTTP_PORT
         AppStateHub.httpPort = actualPort
 
