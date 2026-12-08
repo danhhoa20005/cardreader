@@ -8,7 +8,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Bản ghi lịch sử mỗi lượt quẹt thẻ RFID (từ đa đầu đọc USB/HID phần cứng, API localhost hoặc Web Console).
+ * Bản ghi lịch sử mỗi lượt quẹt thẻ RFID (từ dàn nhiều đầu đọc USB/HID phần cứng, API localhost hoặc Web Console).
  */
 data class RfidScanRecord(
     val id: Long,
@@ -37,7 +37,7 @@ data class RfidScanRecord(
 }
 
 /**
- * Kết quả tách kênh hoàn chỉnh một mã thẻ từ một đầu đọc USB cụ thể (Máy quét #1, Máy quét #2, ...).
+ * Kết quả tách kênh hoàn chỉnh một mã thẻ từ một đầu đọc USB cụ thể (Máy quét #1 .. #N).
  */
 data class DemuxedCardScan(
     val cardId: String,
@@ -48,34 +48,45 @@ data class DemuxedCardScan(
 )
 
 /**
- * Bộ tách kênh và giải mã luồng phím đa đầu đọc thẻ RFID USB/OTG/Bluetooth HID (Multi-Scanner Demultiplexer).
- *
- * Khi gắn 2 (hoặc nhiều) máy quét thẻ USB vào cùng 1 Android TV Box:
- * - Mỗi máy quét có `KeyEvent.deviceId` phần cứng riêng biệt.
- * - Bộ đệm được cô lập hoàn toàn theo từng `deviceId` (`perDeviceBuffers`), đảm bảo 2 học sinh quẹt thẻ
- *   cùng một tích tắc trên 2 đầu đọc sẽ không bao giờ bị đan xen/trộn ký tự vào nhau.
- * - Hỗ trợ cả đầu đọc gửi phím `Enter`/`Tab` ở cuối lẫn đầu đọc không gửi hậu tố (tự chốt qua `flushIdleDevices`).
+ * Thông tin trạng thái của từng máy quét thẻ USB đã nhận diện trên TV Box.
+ */
+data class ScannerSlotSnapshot(
+    val deviceId: Int,
+    val slotNumber: Int,
+    val deviceName: String,
+    val scanCount: Int,
+    val connected: Boolean
+)
+
+/**
+ * Bộ tách kênh công nghiệp hỗ trợ nhiều đầu đọc thẻ RFID USB/HID cắm đồng thời qua USB Hub (4–5–10+ máy quét):
+ * - Mỗi cổng USB vật lý trên Hub có `KeyEvent.deviceId` riêng biệt -> cô lập bộ đệm tuyệt đối theo từng `deviceId`.
+ * - Chống dội thẻ thông minh toàn cục (`globalDuplicateDebounceMs`): ngăn tình huống 1 học sinh lướt thẻ qua 2 đầu đọc
+ *   đặt sát nhau ở cổng trường làm phát sinh 2 lệnh Đón + Trả liên tiếp.
+ * - Tự động thu hồi các `deviceId` cũ khi rút/cắm lại USB Hub để không rò rỉ bộ nhớ khi chạy 24/7.
  */
 class RfidScannerBuffer(
     private val maxGapMs: Long = 300L,
     private val minLength: Int = 4,
-    private val maxHistory: Int = 100,
-    private val duplicateDebounceMs: Long = 800L
+    private val maxHistory: Int = 120,
+    private val duplicateDebounceMs: Long = 1200L
 ) {
     private class DeviceBufferState(
         val deviceId: Int,
         val slotNumber: Int,
         var deviceName: String
     ) {
-        val chars = StringBuilder()
+        val chars = StringBuilder(24)
         var lastKeyTimeMs: Long = -1L
         var lastEmittedCard: String = ""
         var lastEmittedAtMs: Long = -1L
         var scanCount: Int = 0
+        var connected: Boolean = true
     }
 
     private val seq = AtomicLong(0L)
     private val perDeviceBuffers = LinkedHashMap<Int, DeviceBufferState>()
+    private val recentGlobalCards = HashMap<String, Long>()
     private var nextSlotNumber = 1
 
     private val history = ArrayDeque<RfidScanRecord>(maxHistory)
@@ -96,11 +107,24 @@ class RfidScannerBuffer(
     private fun getOrCreateDeviceStateLocked(deviceId: Int, deviceName: String): DeviceBufferState {
         val existing = perDeviceBuffers[deviceId]
         if (existing != null) {
+            existing.connected = true
             if (deviceName.isNotBlank() && existing.deviceName.isBlank()) {
                 existing.deviceName = deviceName.trim()
             }
             return existing
         }
+
+        // Giới hạn an toàn bảng thiết bị nếu USB Hub rút/cắm lại hàng trăm lần trong nhiều tháng
+        if (perDeviceBuffers.size >= MAX_TRACKED_DEVICES) {
+            val staleKey = perDeviceBuffers.entries
+                .firstOrNull { !it.value.connected && it.value.chars.isEmpty() }
+                ?.key
+                ?: perDeviceBuffers.entries.minByOrNull { it.value.lastKeyTimeMs }?.key
+            if (staleKey != null) {
+                perDeviceBuffers.remove(staleKey)
+            }
+        }
+
         val slot = if (deviceId == DEFAULT_DEVICE_ID) 1 else nextSlotNumber++
         val created = DeviceBufferState(
             deviceId = deviceId,
@@ -112,8 +136,29 @@ class RfidScannerBuffer(
     }
 
     /**
-     * Xử lý sự kiện phím gắn với `deviceId` phần cứng riêng của từng máy quét USB.
-     * Trả về [DemuxedCardScan] ngay khi máy quét đó gửi `Enter`/`Tab` và mã thẻ hợp lệ.
+     * Đồng bộ trạng thái khi một thiết bị USB được cắm vào hoặc rút khỏi USB Hub của TV Box.
+     */
+    @Synchronized
+    fun onUsbDeviceAddedOrUpdated(deviceId: Int, deviceName: String) {
+        if (deviceId <= 0) return
+        val existing = perDeviceBuffers[deviceId]
+        if (existing != null) {
+            existing.connected = true
+            if (deviceName.isNotBlank()) {
+                existing.deviceName = deviceName.trim()
+            }
+        }
+    }
+
+    @Synchronized
+    fun onUsbDeviceRemoved(deviceId: Int) {
+        val existing = perDeviceBuffers[deviceId] ?: return
+        existing.chars.setLength(0)
+        existing.connected = false
+    }
+
+    /**
+     * Nhận từng phím gắn với `deviceId` phần cứng riêng của từng máy quét USB (hỗ trợ 4–10+ máy quét cùng lúc).
      */
     @Synchronized
     fun onDeviceKey(
@@ -148,7 +193,7 @@ class RfidScannerBuffer(
     }
 
     /**
-     * Tự động chốt các bộ đệm đã ngừng gõ quá [idleThresholdMs] (hỗ trợ loại đầu đọc USB quên cấu hình hậu tố Enter).
+     * Tự động chốt các bộ đệm đã ngừng gõ quá [idleThresholdMs] (hỗ trợ đầu đọc USB quên cấu hình hậu tố Enter).
      */
     @Synchronized
     fun flushIdleDevices(nowEventTimeMs: Long, idleThresholdMs: Long = 140L): List<DemuxedCardScan> {
@@ -179,7 +224,22 @@ class RfidScannerBuffer(
 
     @Synchronized
     fun getDetectedScannerCount(): Int {
-        return perDeviceBuffers.keys.count { it != DEFAULT_DEVICE_ID }
+        return perDeviceBuffers.values.count { it.deviceId != DEFAULT_DEVICE_ID && it.connected }
+    }
+
+    @Synchronized
+    fun getScannersSnapshot(): List<ScannerSlotSnapshot> {
+        return perDeviceBuffers.values
+            .filter { it.deviceId != DEFAULT_DEVICE_ID }
+            .map {
+                ScannerSlotSnapshot(
+                    deviceId = it.deviceId,
+                    slotNumber = it.slotNumber,
+                    deviceName = it.deviceName.ifBlank { "USB RFID #${it.slotNumber}" },
+                    scanCount = it.scanCount,
+                    connected = it.connected
+                )
+            }
     }
 
     private fun finalizeDeviceBufferLocked(state: DeviceBufferState, eventTimeMs: Long): DemuxedCardScan? {
@@ -188,13 +248,20 @@ class RfidScannerBuffer(
         val candidate = normalizeCardId(raw)
         if (candidate.length < minLength) return null
 
-        // Chống dội thẻ trùng trên cùng 1 đầu đọc trong khoảng cực ngắn (< duplicateDebounceMs)
-        if (duplicateDebounceMs > 0L &&
-            candidate == state.lastEmittedCard &&
-            state.lastEmittedAtMs > 0L &&
-            (eventTimeMs - state.lastEmittedAtMs) in 0 until duplicateDebounceMs
-        ) {
-            return null
+        // Chống dội trùng cùng 1 mã thẻ toàn cục (kể cả quơ cùng 1 thẻ qua 2 máy quét đặt sát nhau trong < duplicateDebounceMs)
+        if (duplicateDebounceMs > 0L) {
+            val prevGlobalTime = recentGlobalCards[candidate]
+            if (prevGlobalTime != null && (eventTimeMs - prevGlobalTime) in 0 until duplicateDebounceMs) {
+                return null
+            }
+            recentGlobalCards[candidate] = eventTimeMs
+            if (recentGlobalCards.size > 128) {
+                val cutoff = eventTimeMs - (duplicateDebounceMs * 2)
+                val it = recentGlobalCards.entries.iterator()
+                while (it.hasNext()) {
+                    if (it.next().value < cutoff) it.remove()
+                }
+            }
         }
 
         state.lastEmittedCard = candidate
@@ -215,9 +282,6 @@ class RfidScannerBuffer(
         )
     }
 
-    /**
-     * Tương thích ngược với API đơn kênh cũ (dùng `DEFAULT_DEVICE_ID`).
-     */
     @Synchronized
     fun onKeyChar(
         keyChar: Char?,
@@ -241,6 +305,7 @@ class RfidScannerBuffer(
             it.chars.setLength(0)
             it.lastKeyTimeMs = -1L
         }
+        recentGlobalCards.clear()
     }
 
     fun recordScan(
@@ -308,6 +373,7 @@ class RfidScannerBuffer(
 
     companion object {
         private const val DEFAULT_DEVICE_ID = -1
+        private const val MAX_TRACKED_DEVICES = 64
         const val MAX_CARD_LENGTH = 64
         private val CARD_ID_REGEX = Regex("^[0-9A-Za-z_-]{1,64}$")
 

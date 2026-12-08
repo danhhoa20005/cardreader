@@ -3,6 +3,7 @@ package com.example.cardreader
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
+import android.hardware.input.InputManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -46,9 +47,19 @@ class WebViewActivity : FragmentActivity() {
 
     companion object {
         private const val BRIDGE_NAME = "CardReaderBridge"
-        private const val MULTI_SCANNER_QUEUE_GAP_MS = 90L
+        // Lớn hơn 150ms idle timeout của hook useCardScanner trên dontrahs.com để Web luôn chốt dứt điểm
+        // từng thẻ một, không bao giờ chạm giới hạn 4 luồng đồng thời kể cả khi 5–10 máy quét quẹt cùng lúc!
+        private const val MULTI_SCANNER_QUEUE_GAP_MS = 165L
         private const val SCANNER_IDLE_FLUSH_MS = 140L
+        private const val MAX_QUEUED_SCANS = 100
     }
+
+    private data class CachedInputMeta(
+        val deviceId: Int,
+        val name: String,
+        val isVirtual: Boolean,
+        val isLikelyUsbKeyboardScanner: Boolean
+    )
 
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
@@ -59,7 +70,11 @@ class WebViewActivity : FragmentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val rfidScannerBuffer = RfidScannerBuffer()
     private val cardDispatchQueue = ArrayDeque<DemuxedCardScan>()
+    private val cachedInputDevices = java.util.concurrent.ConcurrentHashMap<Int, CachedInputMeta>()
+    private var inputManager: InputManager? = null
     private var isDispatchingQueuedCards = false
+    private var isIdleFlushScheduled = false
+    private var isWebPageReadyForScan = false
 
     @Volatile
     private var isEditableInputFocusedInWeb = false
@@ -73,14 +88,39 @@ class WebViewActivity : FragmentActivity() {
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
-    private val idleScannerFlushRunnable = Runnable {
-        if (isFinishing || isDestroyed) return@Runnable
-        val flushed = rfidScannerBuffer.flushIdleDevices(
-            nowEventTimeMs = SystemClock.uptimeMillis(),
-            idleThresholdMs = SCANNER_IDLE_FLUSH_MS
-        )
-        for (scan in flushed) {
-            enqueueDemuxedCardScan(scan)
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) {
+            cacheSingleInputDevice(deviceId)
+            syncDetectedUsbScannerCount()
+        }
+
+        override fun onInputDeviceChanged(deviceId: Int) {
+            cacheSingleInputDevice(deviceId)
+            syncDetectedUsbScannerCount()
+        }
+
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            cachedInputDevices.remove(deviceId)
+            rfidScannerBuffer.onUsbDeviceRemoved(deviceId)
+            syncDetectedUsbScannerCount()
+        }
+    }
+
+    private val idleScannerFlushRunnable = object : Runnable {
+        override fun run() {
+            isIdleFlushScheduled = false
+            if (isFinishing || isDestroyed) return
+            val flushed = rfidScannerBuffer.flushIdleDevices(
+                nowEventTimeMs = SystemClock.uptimeMillis(),
+                idleThresholdMs = SCANNER_IDLE_FLUSH_MS
+            )
+            for (scan in flushed) {
+                enqueueDemuxedCardScan(scan)
+            }
+            if (rfidScannerBuffer.hasAnyPendingChars()) {
+                isIdleFlushScheduled = true
+                mainHandler.postDelayed(this, SCANNER_IDLE_FLUSH_MS)
+            }
         }
     }
 
@@ -89,6 +129,11 @@ class WebViewActivity : FragmentActivity() {
             if (isFinishing || isDestroyed) {
                 cardDispatchQueue.clear()
                 isDispatchingQueuedCards = false
+                return
+            }
+            // Nếu trang Web đang chuyển trang/reload dở, giữ nguyên các thẻ trong hàng đợi chờ tải xong mới bơm
+            if (!isWebPageReadyForScan) {
+                mainHandler.postDelayed(this, 200L)
                 return
             }
             val next = cardDispatchQueue.removeFirstOrNull()
@@ -140,6 +185,7 @@ class WebViewActivity : FragmentActivity() {
         tvLanOverlayHint = findViewById(R.id.tvLanOverlayHint)
 
         showBriefLanHint()
+        setupUsbInputDeviceMonitor()
         setupNetworkMonitoring()
         setupBackNavigation()
 
@@ -187,6 +233,7 @@ class WebViewActivity : FragmentActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 pageLoaded = false
+                isWebPageReadyForScan = false
                 mainHandler.removeCallbacks(automationRunnable)
                 AppStateHub.updateWebView {
                     it.copy(currentUrl = url.orEmpty(), isLoading = true, progress = 10)
@@ -197,6 +244,7 @@ class WebViewActivity : FragmentActivity() {
                 super.onPageFinished(view, url)
                 val finalUrl = url.orEmpty()
                 isEditableInputFocusedInWeb = false
+                isWebPageReadyForScan = true
                 view?.evaluateJavascript(WebAutomationScripts.buildInputFocusTrackerScript(), null)
                 AppStateHub.updateWebView {
                     it.copy(
@@ -571,14 +619,59 @@ class WebViewActivity : FragmentActivity() {
         }
     }
 
+    private fun setupUsbInputDeviceMonitor() {
+        val im = getSystemService(INPUT_SERVICE) as? InputManager ?: return
+        inputManager = im
+        for (id in im.inputDeviceIds) {
+            cacheSingleInputDevice(id)
+        }
+        syncDetectedUsbScannerCount()
+        im.registerInputDeviceListener(inputDeviceListener, mainHandler)
+    }
+
+    private fun cacheSingleInputDevice(deviceId: Int): CachedInputMeta? {
+        if (deviceId <= 0) return null
+        val dev = InputDevice.getDevice(deviceId) ?: return null
+        val name = dev.name.orEmpty()
+        val lower = name.lowercase()
+        val isBuiltInTvControl = lower.contains("gpio") ||
+            lower.contains("cec") ||
+            lower.contains("hdmi") ||
+            lower.contains("ir_") ||
+            lower.contains("infrared") ||
+            lower.contains("remote") ||
+            lower.contains("virtual")
+        val hasKeyboard = (dev.sources and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
+        val isAlphaKeyboard = dev.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+        val likelyUsbScanner = !dev.isVirtual && hasKeyboard && isAlphaKeyboard && !isBuiltInTvControl
+
+        val meta = CachedInputMeta(
+            deviceId = deviceId,
+            name = name,
+            isVirtual = dev.isVirtual,
+            isLikelyUsbKeyboardScanner = likelyUsbScanner
+        )
+        cachedInputDevices[deviceId] = meta
+        rfidScannerBuffer.onUsbDeviceAddedOrUpdated(deviceId, name)
+        return meta
+    }
+
+    private fun syncDetectedUsbScannerCount() {
+        val usbCount = maxOf(
+            cachedInputDevices.values.count { it.isLikelyUsbKeyboardScanner },
+            rfidScannerBuffer.getDetectedScannerCount()
+        )
+        AppStateHub.updateWebView { it.copy(usbScannersCount = usbCount) }
+    }
+
     private fun shouldInterceptHardwareScannerEvent(event: KeyEvent): Boolean {
         val devId = event.deviceId
         if (devId <= 0) return false // Bàn phím ảo hoặc sự kiện tổng hợp từ LAN
         if (isEditableInputFocusedInWeb || isAutoLoginRunning) return false
         if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
 
-        val inputDevice = InputDevice.getDevice(devId)
-        if (inputDevice?.isVirtual == true) return false
+        val meta = cachedInputDevices[devId] ?: cacheSingleInputDevice(devId)
+        if (meta?.isVirtual == true) return false
 
         val keyCode = event.keyCode
         // Không bao giờ chặn các phím điều hướng Remote TV
@@ -600,7 +693,6 @@ class WebViewActivity : FragmentActivity() {
             keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
             keyCode == KeyEvent.KEYCODE_TAB
         if (isTerminator) {
-            // Chỉ chặn Enter/Tab nếu đầu đọc này đang có ký tự thẻ chờ chốt (nếu rỗng thì cho qua như nút OK)
             return rfidScannerBuffer.hasPendingChars(devId)
         }
 
@@ -608,7 +700,6 @@ class WebViewActivity : FragmentActivity() {
             return rfidScannerBuffer.hasPendingChars(devId)
         }
 
-        // Các phím modifier (Shift / CapsLock) đi kèm mã thẻ chữ hoa của máy quét HID
         if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT ||
             keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT ||
             keyCode == KeyEvent.KEYCODE_CAPS_LOCK
@@ -630,7 +721,7 @@ class WebViewActivity : FragmentActivity() {
         val isBackspace = keyCode == KeyEvent.KEYCODE_DEL
         val unicode = event.unicodeChar
         val keyChar = if (unicode > 0) unicode.toChar() else null
-        val devName = InputDevice.getDevice(devId)?.name.orEmpty()
+        val devName = cachedInputDevices[devId]?.name.orEmpty()
 
         val completedScan = rfidScannerBuffer.onDeviceKey(
             deviceId = devId,
@@ -641,16 +732,20 @@ class WebViewActivity : FragmentActivity() {
             eventTimeMs = event.eventTime
         )
 
-        mainHandler.removeCallbacks(idleScannerFlushRunnable)
         if (completedScan != null) {
             enqueueDemuxedCardScan(completedScan)
+            syncDetectedUsbScannerCount()
         }
-        if (rfidScannerBuffer.hasAnyPendingChars()) {
+        if (!isIdleFlushScheduled && rfidScannerBuffer.hasAnyPendingChars()) {
+            isIdleFlushScheduled = true
             mainHandler.postDelayed(idleScannerFlushRunnable, SCANNER_IDLE_FLUSH_MS + 15L)
         }
     }
 
     private fun enqueueDemuxedCardScan(scan: DemuxedCardScan) {
+        if (cardDispatchQueue.size >= MAX_QUEUED_SCANS) {
+            cardDispatchQueue.removeFirstOrNull()
+        }
         cardDispatchQueue.addLast(scan)
         if (!isDispatchingQueuedCards) {
             isDispatchingQueuedCards = true
@@ -663,7 +758,10 @@ class WebViewActivity : FragmentActivity() {
         webView.evaluateJavascript(WebAutomationScripts.buildCardScanScript(scan.cardId, submit = true), null)
 
         val masked = if (scan.cardId.length > 4) "***${scan.cardId.takeLast(4)}" else scan.cardId
-        val totalReaders = rfidScannerBuffer.getDetectedScannerCount()
+        val totalReaders = maxOf(
+            cachedInputDevices.values.count { it.isLikelyUsbKeyboardScanner },
+            rfidScannerBuffer.getDetectedScannerCount()
+        )
         val readerBadge = if (totalReaders > 1) "[Máy quét #${scan.scannerSlot}/$totalReaders]" else "[Máy quét #${scan.scannerSlot}]"
 
         rfidScannerBuffer.recordScan(
@@ -711,6 +809,10 @@ class WebViewActivity : FragmentActivity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
+        try {
+            inputManager?.unregisterInputDeviceListener(inputDeviceListener)
+        } catch (_: Exception) {
+        }
         AppStateHub.clearActiveActivityIfMatches(this)
 
         if (connectivityManager != null && networkCallback != null) {

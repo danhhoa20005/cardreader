@@ -263,6 +263,15 @@
       loginBadge.className = 'tag';
     }
 
+    const scannerBadge = $('tvScannerBadge');
+    const scannerCount = Number(web.usbScannersCount) || 0;
+    if (scannerCount > 0) {
+      scannerBadge.textContent = 'Đầu đọc USB: ' + scannerCount + ' máy';
+      scannerBadge.hidden = false;
+    } else {
+      scannerBadge.hidden = true;
+    }
+
     const errBox = $('tvErrorBox');
     if (web.lastError) {
       errBox.textContent = web.lastError;

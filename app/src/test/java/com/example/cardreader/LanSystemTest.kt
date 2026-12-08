@@ -1129,4 +1129,65 @@ class LanSystemTest {
         assertEquals("A1B2C3D4", flushed[0].cardId)
         assertEquals(3, flushed[0].scannerSlot)
     }
+
+    @Test
+    fun sixUsbHubScanners_demultiplexesAllSimultaneousBurstsAndBlocksCrossReaderBounce() {
+        val demux = RfidScannerBuffer(maxGapMs = 300L, minLength = 4, duplicateDebounceMs = 1200L)
+        // 6 đầu đọc thẻ cùng cắm qua 1 USB Hub vào TV Box, cả 6 thẻ đều có chung đầu số trường học "0026"
+        val readers = listOf(
+            11 to "0026880001",
+            12 to "0026880002",
+            13 to "0026880003",
+            14 to "0026880004",
+            15 to "0026880005",
+            16 to "0026880006"
+        )
+        val emitted = mutableListOf<DemuxedCardScan>()
+
+        var t = 10_000L
+        for (charIdx in 0 until 10) {
+            for ((devId, card) in readers) {
+                assertNull(
+                    demux.onDeviceKey(
+                        deviceId = devId,
+                        deviceName = "USB Hub Reader $devId",
+                        keyChar = card[charIdx],
+                        isTerminator = false,
+                        eventTimeMs = t
+                    )
+                )
+            }
+            t += 3L
+        }
+
+        // Cả 6 máy gửi Enter theo thứ tự đảo ngược
+        for ((devId, _) in readers.reversed()) {
+            demux.onDeviceKey(devId, "USB Hub Reader $devId", null, isTerminator = true, eventTimeMs = t)?.let {
+                emitted.add(it)
+            }
+            t += 1L
+        }
+
+        assertEquals("Cả 6 máy quét trên USB Hub phải tách đủ 6/6 mã thẻ không trộn 1 ký tự nào", 6, emitted.size)
+        assertEquals(
+            setOf("0026880001", "0026880002", "0026880003", "0026880004", "0026880005", "0026880006"),
+            emitted.map { it.cardId }.toSet()
+        )
+        assertEquals(6, demux.getDetectedScannerCount())
+
+        // Học sinh cầm thẻ "0026880001" vừa quẹt ở Máy #11 lướt nhầm qua luôn Máy #14 bên cạnh sau 300ms -> phải bị chặn chống dội!
+        var tBounce = t + 300L
+        for (ch in "0026880001") {
+            demux.onDeviceKey(14, "USB Hub Reader 14", ch, isTerminator = false, eventTimeMs = tBounce)
+            tBounce += 2L
+        }
+        assertNull(
+            "Quơ cùng 1 thẻ sang máy quét kế bên trong <1200ms phải được chặn để không tính nhầm Đón + Trả liên tiếp",
+            demux.onDeviceKey(14, "USB Hub Reader 14", null, isTerminator = true, eventTimeMs = tBounce)
+        )
+
+        // Rút bớt 1 đầu đọc khỏi USB Hub
+        demux.onUsbDeviceRemoved(16)
+        assertEquals(5, demux.getDetectedScannerCount())
+    }
 }

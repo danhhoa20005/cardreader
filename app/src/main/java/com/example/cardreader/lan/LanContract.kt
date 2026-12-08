@@ -402,7 +402,8 @@ data class WebViewSnapshot(
     val loginState: WebLoginState = WebLoginState.IDLE,
     val loggedInUser: String = "",
     val lastError: String = "",
-    val zoomPercent: Int = 100
+    val zoomPercent: Int = 100,
+    val usbScannersCount: Int = 0
 )
 
 data class NetworkSnapshot(
@@ -1114,6 +1115,7 @@ object AppStateHub {
                     put("loggedInUser", web.loggedInUser)
                     put("lastError", web.lastError)
                     put("zoomPercent", web.zoomPercent)
+                    put("usbScannersCount", web.usbScannersCount)
                 }
             )
 
