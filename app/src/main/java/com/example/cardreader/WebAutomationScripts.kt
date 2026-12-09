@@ -80,41 +80,159 @@ object WebAutomationScripts {
                     input.dispatchEvent(new Event('blur', { bubbles: true }));
                 }
 
-                function navigateAfterLoginIfConfigured() {
-                    if (AUTO_ROUTE && AUTO_ROUTE.startsWith('/') && window.location.pathname !== AUTO_ROUTE) {
+                function navigateAfterLoginIfConfigured(isScannerAccount, justSubmittedLogin) {
+                    // Tài khoản quẹt thẻ chuyên dụng (laTkQuetThe) chỉ có route duy nhất là /check-in-out
+                    if (isScannerAccount) return;
+                    if (!AUTO_ROUTE || !AUTO_ROUTE.startsWith('/')) return;
+                    const currentPath = window.location.pathname || '/';
+                    const isAtEntryOrRoot = currentPath === '/' ||
+                        currentPath === '' ||
+                        currentPath === '/login' ||
+                        currentPath === '/dang-nhap';
+                    if ((justSubmittedLogin || isAtEntryOrRoot) && currentPath !== AUTO_ROUTE) {
                         window.location.href = AUTO_ROUTE;
                     }
                 }
 
+                function clearStoredAuthQuietly() {
+                    try {
+                        localStorage.removeItem('session');
+                        localStorage.removeItem('accessToken');
+                        localStorage.removeItem('user');
+                        localStorage.removeItem('log_in_as_user');
+                        localStorage.removeItem('phan_hieu');
+                        localStorage.removeItem('__cardreader_login_user');
+                        sessionStorage.clear();
+                    } catch (_) {}
+                }
+
+                function rememberBoundLoginUser(userLower) {
+                    try {
+                        if (userLower) {
+                            localStorage.setItem('__cardreader_login_user', userLower);
+                        }
+                    } catch (_) {}
+                }
+
+                /**
+                 * Kiểm tra trực tiếp phiên đăng nhập trong localStorage (chuẩn của dontrahs.com, diemdanhhs.com, paluzz.com).
+                 * Tách biệt rõ các trường mã đăng nhập (username/email/phone) với tên hiển thị của trường (u.name)
+                 * để 1 tài khoản đăng nhập đồng thời trên 2–20+ TV Box cùng cắm chung Switch mạng mà KHÔNG BAO GIỜ
+                 * bấm nhầm vào nút "Đăng xuất" hay tự đăng xuất vòng lặp!
+                 */
+                function inspectActiveStoredSession() {
+                    try {
+                        const token = (localStorage.getItem('accessToken') || '').trim();
+                        const boundUser = (localStorage.getItem('__cardreader_login_user') || '').trim().toLowerCase();
+                        const rawUser = localStorage.getItem('user');
+                        const rawSession = localStorage.getItem('session');
+                        const u = rawUser ? (JSON.parse(rawUser) || {}) : {};
+                        const s = rawSession ? (JSON.parse(rawSession) || {}) : {};
+                        const su = (s && s.user) ? s.user : {};
+                        const effectiveToken = token || (s && s.accessToken ? String(s.accessToken).trim() : '');
+                        const loginIds = [
+                            u.username, u.userName, u.tai_khoan, u.ten_dang_nhap, u.email, u.phone, u.sdt,
+                            su.username, su.userName, su.tai_khoan, su.ten_dang_nhap, su.email, su.phone, su.sdt
+                        ]
+                            .filter(v => typeof v === 'string' && v.trim().length > 0)
+                            .map(v => v.trim().toLowerCase());
+                        const displayNames = [u.name, u.ho_ten, su.name, su.ho_ten]
+                            .filter(v => typeof v === 'string' && v.trim().length > 0)
+                            .map(v => v.trim().toLowerCase());
+                        const isScannerAccount = !!(u.laTkQuetThe || su.laTkQuetThe);
+                        return {
+                            hasToken: effectiveToken.length > 10,
+                            boundUser: boundUser,
+                            loginIds: loginIds,
+                            displayNames: displayNames,
+                            isScannerAccount: isScannerAccount
+                        };
+                    } catch (_) {
+                        return {
+                            hasToken: false,
+                            boundUser: '',
+                            loginIds: [],
+                            displayNames: [],
+                            isScannerAccount: false
+                        };
+                    }
+                }
+
+                function isSessionMatchingTargetUser(session, targetUserLower) {
+                    if (!session || !session.hasToken) return false;
+                    if (session.boundUser) {
+                        return session.boundUser === targetUserLower;
+                    }
+                    if (session.loginIds.includes(targetUserLower) || session.displayNames.includes(targetUserLower)) {
+                        return true;
+                    }
+                    // Nếu đối tượng user của tài khoản quẹt thẻ chỉ lưu tên trường mà không lưu mã đăng nhập -> giữ nguyên phiên!
+                    return session.loginIds.length === 0;
+                }
+
+                function isLogoutOrAccountActionElement(el) {
+                    if (!el) return false;
+                    const node = (el.closest && el.closest('button, a, [role="button"], [role="menuitem"], li')) || el;
+                    const txt = ((node.innerText || node.textContent || '') + ' ' +
+                        (node.getAttribute ? (node.getAttribute('aria-label') || '') : '') + ' ' +
+                        (node.getAttribute ? (node.getAttribute('title') || '') : '')).trim().toLowerCase();
+                    return txt.includes('đăng xuất') ||
+                        txt.includes('logout') ||
+                        txt.includes('sign out') ||
+                        txt.includes('thoát') ||
+                        txt.includes('đổi mật khẩu') ||
+                        txt.includes('xóa tài khoản');
+                }
+
+                function hasVisibleLogoutUiOnPage() {
+                    const actionNodes = Array.from(document.querySelectorAll('button, a, [role="button"], [role="menuitem"]'));
+                    return actionNodes.some(el => {
+                        const rect = el.getBoundingClientRect();
+                        if (rect.width <= 0 || rect.height <= 0) return false;
+                        const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
+                        return txt === 'đăng xuất' || txt === 'logout' || txt === 'sign out';
+                    });
+                }
+
                 function findTopRightMenuOrLoginButton() {
-                    // Hỗ trợ cả nút chữ "Đăng nhập" trên màn hình rộng TV lẫn nút menu hamburger góc phải trên
+                    // 1. Ưu tiên tìm đúng nút có chữ "Đăng nhập" / "Login"
                     const directLogin = Array.from(document.querySelectorAll('div, button, a, span')).find(el => {
                         const rect = el.getBoundingClientRect();
-                        if (rect.width <= 0 || rect.height <= 0 || el.children.length > 1) return false;
+                        if (rect.width <= 0 || rect.height <= 0 || el.children.length > 2) return false;
+                        if (isLogoutOrAccountActionElement(el)) return false;
                         const txt = (el.innerText || '').trim().toLowerCase();
-                        return rect.top < 140 && (txt === 'đăng nhập' || txt === 'login');
+                        return rect.top < 160 && (txt === 'đăng nhập' || txt === 'login');
                     });
                     if (directLogin) return directLogin;
 
-                    let menuBtn = document.querySelector('header button') ||
-                                  document.querySelector('nav button') ||
-                                  document.querySelector('[aria-label*="menu" i]') ||
-                                  document.querySelector('svg.lucide-menu')?.closest('button') ||
-                                  document.querySelector('header svg')?.closest('button');
+                    // 2. Tìm nút mở menu hamburger (TUYỆT ĐỐI loại trừ nút "Đăng xuất" của giao diện tài khoản quẹt thẻ!)
+                    const candidates = [
+                        document.querySelector('[aria-label*="menu" i]'),
+                        document.querySelector('svg.lucide-menu')?.closest('button'),
+                        document.querySelector('header button'),
+                        document.querySelector('nav button'),
+                        document.querySelector('header svg')?.closest('button')
+                    ].filter(Boolean);
 
-                    if (!menuBtn) {
-                        const buttons = Array.from(document.querySelectorAll('button, div[role="button"], span[role="button"], svg'));
-                        menuBtn = buttons.find(b => {
-                            const rect = b.getBoundingClientRect();
-                            return rect.top < 100 && rect.right > (window.innerWidth - 100) && rect.width > 0 && rect.height > 0;
-                        });
+                    for (const btn of candidates) {
+                        const r = btn.getBoundingClientRect();
+                        if (r.width > 0 && r.height > 0 && !isLogoutOrAccountActionElement(btn)) {
+                            return btn;
+                        }
                     }
-                    return menuBtn;
+
+                    const buttons = Array.from(document.querySelectorAll('button, div[role="button"], span[role="button"], svg'));
+                    return buttons.find(b => {
+                        if (isLogoutOrAccountActionElement(b)) return false;
+                        const rect = b.getBoundingClientRect();
+                        return rect.top < 100 && rect.right > (window.innerWidth - 120) && rect.width > 0 && rect.height > 0;
+                    }) || null;
                 }
 
                 async function fillAndSubmitLoginForm() {
                     const clickableElements = Array.from(document.querySelectorAll('button, a, div[role="button"], div[role="tab"], span'));
                     const loginTrigger = clickableElements.find(el => {
+                        if (isLogoutOrAccountActionElement(el)) return false;
                         const r = el.getBoundingClientRect();
                         if (r.width <= 0 || r.height <= 0) return false;
                         const t = el.innerText ? el.innerText.toLowerCase().trim() : '';
@@ -136,103 +254,84 @@ object WebAutomationScripts {
 
                         const submitBtn = document.querySelector('button[type="submit"]') ||
                                           Array.from(document.querySelectorAll('button')).find(b => {
+                                              if (isLogoutOrAccountActionElement(b)) return false;
                                               const t = b.innerText ? b.innerText.toLowerCase() : '';
                                               return t.includes("đăng nhập") || t.includes("login") || t.includes("xác nhận");
                                           });
                         if (submitBtn) {
+                            rememberBoundLoginUser(TARGET_USER.trim().toLowerCase());
                             triggerReactClick(submitBtn);
-                            await sleep(2000);
+                            await sleep(2200);
+                            const afterSession = inspectActiveStoredSession();
                             notifyBridge('onLoginSubmitted', TARGET_USER, window.location.href);
-                            navigateAfterLoginIfConfigured();
+                            navigateAfterLoginIfConfigured(afterSession.isScannerAccount, true);
                         }
                     }
                 }
 
                 async function execute() {
                     if (!TARGET_USER || !TARGET_PASS) return;
-                    notifyBridge('onAutomationStarted', TARGET_USER);
-                    await sleep(2000);
+                    const targetUserLower = TARGET_USER.trim().toLowerCase();
 
-                    // Bước 1: Mở menu / nút đăng nhập ở góc trên bên phải
-                    const menuBtn = findTopRightMenuOrLoginButton();
-                    if (menuBtn) {
-                        triggerReactClick(menuBtn);
-                    } else {
-                        triggerReactClickAt(window.innerWidth - 40, 35);
-                    }
-
-                    // Bước 2: Đợi popup/menu hiển thị đầy đủ
-                    await sleep(1500);
-
-                    // Bước 3: Kiểm tra nội dung popup (giữ đúng 100% logic gốc)
-                    let popup = document.querySelector('.ant-modal') ||
-                                document.querySelector('[role="dialog"]') ||
-                                document.querySelector('.modal') ||
-                                document.querySelector('.popup') ||
-                                document.querySelector('.drawer') ||
-                                document.querySelector('div[class*="fixed"][class*="inset"]') ||
-                                document.querySelector('div[class*="modal"]') ||
-                                document.querySelector('div[class*="popup"]');
-
-                    const popupText = popup ? popup.innerText.toLowerCase() : document.body.innerText.toLowerCase();
-
-                    const hasLoginOrRegisterTab = popupText.includes("đăng nhập") ||
-                                                   popupText.includes("đăng ký") ||
-                                                   popupText.includes("login") ||
-                                                   popupText.includes("register") ||
-                                                   document.querySelector('input[type="password"]') !== null;
-
-                    const targetUserLower = TARGET_USER.toLowerCase();
-
-                    if (hasLoginOrRegisterTab) {
-                        await fillAndSubmitLoginForm();
-                    } else {
-                        if (popupText.includes(targetUserLower)) {
-                            let closeBtn = document.querySelector('button[aria-label*="close" i]') ||
-                                           document.querySelector('.ant-modal-close') ||
-                                           document.querySelector('.close-btn') ||
-                                           document.querySelector('svg.lucide-x')?.closest('button') ||
-                                           Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes('×') || b.innerText.includes('✕'));
-                            if (closeBtn) {
-                                triggerReactClick(closeBtn);
-                            } else {
-                                triggerReactClickAt(50, 50);
-                            }
+                    // BƯỚC 0 (QUAN TRỌNG NHẤT): Kiểm tra ngay phiên đăng nhập hiện hữu trong localStorage
+                    // Nếu đã đăng nhập đúng tài khoản -> Giữ nguyên phiên 100%, KHÔNG BẤM BẤT KỲ NÚT NÀO trên giao diện
+                    // để tuyệt đối không bao giờ chạm vào nút "Đăng xuất" ở góc phải trên của bất kỳ loại tài khoản nào!
+                    const activeSession = inspectActiveStoredSession();
+                    if (activeSession.hasToken) {
+                        if (isSessionMatchingTargetUser(activeSession, targetUserLower)) {
+                            rememberBoundLoginUser(targetUserLower);
                             notifyBridge('onLoginSubmitted', TARGET_USER, window.location.href);
-                            navigateAfterLoginIfConfigured();
+                            navigateAfterLoginIfConfigured(activeSession.isScannerAccount, false);
+                            return;
                         } else {
-                            const clickableElements = Array.from(document.querySelectorAll('button, a, div[role="button"], span'));
-                            const logoutBtn = clickableElements.find(el => {
-                                const t = el.innerText ? el.innerText.toLowerCase().trim() : '';
-                                return t === 'đăng xuất' || t === 'logout' || t.includes('đăng xuất');
-                            });
-
-                            if (logoutBtn) {
-                                triggerReactClick(logoutBtn);
-                                await sleep(2000);
-
-                                const reopenBtn = findTopRightMenuOrLoginButton();
-                                if (reopenBtn) {
-                                    triggerReactClick(reopenBtn);
-                                } else {
-                                    triggerReactClickAt(window.innerWidth - 40, 35);
-                                }
-                                await sleep(1500);
-                                await fillAndSubmitLoginForm();
-                            } else {
-                                // Dự phòng nếu giao diện web đổi vị trí nút Đăng xuất: xóa session localStorage và tải lại
-                                try {
-                                    if (localStorage.getItem('session') || localStorage.getItem('accessToken')) {
-                                        localStorage.removeItem('session');
-                                        localStorage.removeItem('accessToken');
-                                        localStorage.removeItem('user');
-                                        localStorage.removeItem('log_in_as_user');
-                                        window.location.reload();
-                                    }
-                                } catch (_) {}
-                            }
+                            // Quản trị viên chủ động đổi sang tài khoản trường khác -> xóa localStorage êm ái không bật popup confirm!
+                            notifyBridge('onAutomationStarted', TARGET_USER);
+                            clearStoredAuthQuietly();
+                            window.location.replace('/');
+                            return;
                         }
                     }
+
+                    notifyBridge('onAutomationStarted', TARGET_USER);
+                    await sleep(1600);
+
+                    // Kiểm tra lại lần nữa sau khi React hydrate xong
+                    const hydratedSession = inspectActiveStoredSession();
+                    if (hydratedSession.hasToken) {
+                        if (isSessionMatchingTargetUser(hydratedSession, targetUserLower)) {
+                            rememberBoundLoginUser(targetUserLower);
+                            notifyBridge('onLoginSubmitted', TARGET_USER, window.location.href);
+                            navigateAfterLoginIfConfigured(hydratedSession.isScannerAccount, false);
+                            return;
+                        } else {
+                            clearStoredAuthQuietly();
+                            window.location.replace('/');
+                            return;
+                        }
+                    }
+
+                    // Nếu form đăng nhập đã hiện sẵn trên màn hình thì điền luôn
+                    if (document.querySelector('input[type="password"]')) {
+                        await fillAndSubmitLoginForm();
+                        return;
+                    }
+
+                    // Nếu giao diện đã hiển thị nút "Đăng xuất" (trang đã ở trạng thái đăng nhập) -> tuyệt đối không bấm mở menu!
+                    if (hasVisibleLogoutUiOnPage()) {
+                        rememberBoundLoginUser(targetUserLower);
+                        notifyBridge('onLoginSubmitted', TARGET_USER, window.location.href);
+                        return;
+                    }
+
+                    // Bước 1: Mở menu / nút đăng nhập cụ thể (KHÔNG click tọa độ mù và tuyệt đối loại trừ mọi nút Đăng xuất)
+                    const menuBtn = findTopRightMenuOrLoginButton();
+                    if (menuBtn && !isLogoutOrAccountActionElement(menuBtn)) {
+                        triggerReactClick(menuBtn);
+                    }
+
+                    // Bước 2: Đợi popup/menu đăng nhập hiển thị
+                    await sleep(1500);
+                    await fillAndSubmitLoginForm();
                 }
 
                 execute();
@@ -242,13 +341,134 @@ object WebAutomationScripts {
 
     fun buildLogoutScript(): String = """
         (function() {
+            window.__cardReaderAllowExplicitLogout = true;
             try {
                 localStorage.removeItem('session');
                 localStorage.removeItem('accessToken');
                 localStorage.removeItem('user');
                 localStorage.removeItem('log_in_as_user');
+                localStorage.removeItem('phan_hieu');
+                localStorage.removeItem('__cardreader_login_user');
+                sessionStorage.clear();
             } catch (_) {}
             window.location.replace('/');
+        })();
+    """.trimIndent()
+
+    /**
+     * Khóa bảo vệ giao diện Kiosk 24/7 trên Android TV Box:
+     * 1. Triệt tiêu toàn bộ hộp thoại trình duyệt (`window.confirm`, `window.alert`, `window.prompt`, `beforeunload`, `window.open`)
+     *    để không bao giờ hiện popup "Đăng xuất tài khoản quẹt thẻ khỏi máy này?" hay làm treo luồng nhận thẻ RFID.
+     * 2. Chống bấm nhầm nút "Đăng xuất" / "Đổi mật khẩu" trên màn hình TV do Remote D-Pad, phím Tab/Enter của máy quét thẻ
+     *    hoặc chạm nhầm trên màn hình cổng trường (chỉ đăng xuất khi quản trị viên chủ động ra lệnh từ trang LAN `:8686` hoặc đổi tài khoản).
+     */
+    fun buildKioskDialogAndLogoutGuardScript(): String = """
+        (function() {
+            function reportSuppressed(kind, detail) {
+                try {
+                    if (window.CardReaderBridge && typeof window.CardReaderBridge.onJsDialogSuppressed === 'function') {
+                        window.CardReaderBridge.onJsDialogSuppressed(String(kind || ''), String(detail || ''));
+                    }
+                } catch (_) {}
+            }
+
+            window.confirm = function(msg) {
+                reportSuppressed('confirm', msg);
+                return false;
+            };
+            window.alert = function(msg) {
+                reportSuppressed('alert', msg);
+            };
+            window.prompt = function(msg) {
+                reportSuppressed('prompt', msg);
+                return null;
+            };
+            window.open = function() {
+                return null;
+            };
+            try {
+                window.onbeforeunload = null;
+            } catch (_) {}
+
+            if (window.__cardReaderKioskGuardInstalled) return;
+            window.__cardReaderKioskGuardInstalled = true;
+
+            function findProtectedLogoutNode(target) {
+                if (!target || typeof target.closest !== 'function') return null;
+                const node = target.closest('button, a, [role="button"], [role="menuitem"], li');
+                if (!node) return null;
+                if (typeof node.querySelectorAll === 'function' &&
+                    node.querySelectorAll('button, a, [role="menuitem"]').length > 1) {
+                    return null;
+                }
+                const raw = ((node.innerText || node.textContent || '') + ' ' +
+                    (node.getAttribute ? (node.getAttribute('aria-label') || '') : '') + ' ' +
+                    (node.getAttribute ? (node.getAttribute('title') || '') : '')).replace(/\s+/g, ' ').trim().toLowerCase();
+                if (!raw || raw.length > 48) return null;
+                const isProtected = raw === 'đăng xuất' ||
+                    raw === 'logout' ||
+                    raw === 'sign out' ||
+                    raw.includes('đăng xuất') ||
+                    raw.includes('đổi mật khẩu') ||
+                    raw.includes('xóa tài khoản');
+                return isProtected ? node : null;
+            }
+
+            function disarmLogoutFocusability(root) {
+                if (!root || typeof root.querySelectorAll !== 'function') return;
+                const candidates = root.querySelectorAll('button, a, [role="button"], [role="menuitem"]');
+                for (let i = 0; i < candidates.length; i++) {
+                    const el = candidates[i];
+                    if (findProtectedLogoutNode(el) === el) {
+                        if (el.getAttribute('tabindex') !== '-1') {
+                            el.setAttribute('tabindex', '-1');
+                        }
+                        if (document.activeElement === el && typeof el.blur === 'function') {
+                            el.blur();
+                        }
+                    }
+                }
+            }
+
+            window.addEventListener('beforeunload', function(e) {
+                e.stopImmediatePropagation();
+            }, true);
+
+            document.addEventListener('focusin', function(e) {
+                if (window.__cardReaderAllowExplicitLogout === true) return;
+                const node = findProtectedLogoutNode(e.target);
+                if (node && typeof node.blur === 'function') {
+                    node.setAttribute('tabindex', '-1');
+                    node.blur();
+                }
+            }, true);
+
+            function blockAccidentalLogoutActivation(e) {
+                if (window.__cardReaderAllowExplicitLogout === true) return;
+                if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ' && e.keyCode !== 13 && e.keyCode !== 32) {
+                    return;
+                }
+                const node = findProtectedLogoutNode(e.target);
+                if (!node) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof e.stopImmediatePropagation === 'function') {
+                    e.stopImmediatePropagation();
+                }
+                reportSuppressed('kiosk_logout_guard', (node.innerText || node.textContent || 'Đăng xuất').trim());
+            }
+
+            window.addEventListener('click', blockAccidentalLogoutActivation, true);
+            window.addEventListener('auxclick', blockAccidentalLogoutActivation, true);
+            window.addEventListener('keydown', blockAccidentalLogoutActivation, true);
+
+            disarmLogoutFocusability(document);
+            if (typeof MutationObserver === 'function' && document.documentElement) {
+                const obs = new MutationObserver(function() {
+                    disarmLogoutFocusability(document);
+                });
+                obs.observe(document.documentElement, { childList: true, subtree: true });
+            }
         })();
     """.trimIndent()
 

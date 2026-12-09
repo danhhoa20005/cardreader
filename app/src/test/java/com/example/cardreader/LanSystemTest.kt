@@ -1540,4 +1540,52 @@ class LanSystemTest {
         )
         assertTrue(paluzzSyncJs.contains("\"https://api.paluzz.com/api\""))
     }
+
+    @Test
+    fun multiDeviceSameAccount_neverClicksLogoutOrTriggersCardScannerLogoutConfirm() {
+        val script = WebAutomationScripts.buildAutoLoginScript(
+            username = "quetthe_thankhe",
+            password = "Password123",
+            autoRouteAfterLogin = "/check-in-out"
+        )
+
+        // 1. Kịch bản mới bắt buộc phải kiểm tra phiên trong localStorage trước khi chạm vào giao diện
+        //    và tách riêng trường tên trường (displayNames) khỏi mã tài khoản (loginIds / __cardreader_login_user)
+        assertTrue(script.contains("inspectActiveStoredSession"))
+        assertTrue(script.contains("isSessionMatchingTargetUser"))
+        assertTrue(script.contains("__cardreader_login_user"))
+        assertTrue(script.contains("isLogoutOrAccountActionElement"))
+        assertTrue(script.contains("hasVisibleLogoutUiOnPage"))
+        assertTrue(script.contains("laTkQuetThe"))
+
+        // 2. Tuyệt đối không còn đoạn bấm nút 'đăng xuất' hay click tọa độ mù góc phải trên (window.innerWidth - 40, 35)
+        assertFalse(
+            "Không bao giờ được tự bấm nút Đăng xuất làm bật popup 'Đăng xuất tài khoản quẹt thẻ khỏi máy này?'",
+            script.contains("triggerReactClick(logoutBtn)")
+        )
+        assertFalse(
+            "Không bao giờ được click tọa độ mù vào góc phải trên (nơi đặt nút Đăng xuất của tài khoản quẹt thẻ & nhà trường)",
+            script.contains("window.innerWidth - 40")
+        )
+
+        // 3. Kịch bản khóa Kiosk (buildKioskDialogAndLogoutGuardScript) phải triệt tiêu toàn bộ window.confirm / alert / prompt
+        //    và khóa focus/click nhầm vào nút Đăng xuất trên màn hình TV
+        val kioskGuard = WebAutomationScripts.buildKioskDialogAndLogoutGuardScript()
+        assertTrue(kioskGuard.contains("window.confirm = function"))
+        assertTrue(kioskGuard.contains("return false;"))
+        assertTrue(kioskGuard.contains("window.alert = function"))
+        assertTrue(kioskGuard.contains("window.prompt = function"))
+        assertTrue(kioskGuard.contains("tabindex"))
+        assertTrue(kioskGuard.contains("blockAccidentalLogoutActivation"))
+        assertTrue(kioskGuard.contains("__cardReaderAllowExplicitLogout"))
+
+        // 4. Khi quản trị viên chủ động bấm Đăng xuất từ trang quản trị LAN (:8686), cờ __cardReaderAllowExplicitLogout được bật
+        //    và toàn bộ khóa phiên trong localStorage + sessionStorage được dọn sạch êm ái không qua popup confirm
+        val explicitLogout = WebAutomationScripts.buildLogoutScript()
+        assertTrue(explicitLogout.contains("window.__cardReaderAllowExplicitLogout = true"))
+        assertTrue(explicitLogout.contains("localStorage.removeItem('accessToken')"))
+        assertTrue(explicitLogout.contains("localStorage.removeItem('__cardreader_login_user')"))
+        assertTrue(explicitLogout.contains("localStorage.removeItem('phan_hieu')"))
+        assertTrue(explicitLogout.contains("sessionStorage.clear()"))
+    }
 }

@@ -26,6 +26,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -115,12 +117,16 @@ class WebViewActivity : FragmentActivity() {
     private var lastOfflineRecordedSummary: String = ""
     private var lastReloadAttemptElapsedMs: Long = 0L
     private var lastSyncLoginTriggerElapsedMs: Long = 0L
+    private var lastSuppressedDialogLogElapsedMs: Long = 0L
 
     @Volatile
     private var isEditableInputFocusedInWeb = false
 
     @Volatile
     private var isAutoLoginRunning = false
+
+    @Volatile
+    private var isManualLogoutActive = false
 
     private var activeConfig: AppConfig = AppConfig()
     private var currentZoomPercent: Int = 100
@@ -409,6 +415,8 @@ class WebViewActivity : FragmentActivity() {
         settings.useWideViewPort = true
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         settings.textZoom = currentZoomPercent
+        settings.setSupportMultipleWindows(false)
+        settings.javaScriptCanOpenWindowsAutomatically = false
 
         targetWebView.addJavascriptInterface(WebAutomationBridge(), BRIDGE_NAME)
         targetWebView.setOnKeyListener { _, _, event ->
@@ -439,6 +447,61 @@ class WebViewActivity : FragmentActivity() {
                     )
                 }
             }
+
+            override fun onJsConfirm(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: JsResult?
+            ): Boolean {
+                val msg = message.orEmpty().trim()
+                // Tự động nhấn HỦY hộp thoại "Đăng xuất tài khoản quẹt thẻ khỏi máy này?" trên Kiosk TV Box
+                // để không bao giờ treo màn hình chờ chuột/remote hoặc bị phím Enter của lần quẹt thẻ kế tiếp bấm nhầm OK đăng xuất!
+                result?.cancel()
+                if (msg.isNotEmpty()) {
+                    AppStateHub.log(
+                        "INFO",
+                        "Đã tự động chặn hộp thoại hỏi xác nhận trên Kiosk (\"$msg\") — giữ nguyên phiên đăng nhập."
+                    )
+                }
+                return true
+            }
+
+            override fun onJsAlert(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: JsResult?
+            ): Boolean {
+                val msg = message.orEmpty().trim()
+                result?.confirm()
+                if (msg.isNotEmpty()) {
+                    AppStateHub.log("INFO", "Đã tự đóng hộp thoại thông báo trên Kiosk: $msg")
+                }
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: JsPromptResult?
+            ): Boolean {
+                result?.cancel()
+                return true
+            }
+
+            override fun onJsBeforeUnload(
+                view: WebView?,
+                url: String?,
+                message: String?,
+                result: JsResult?
+            ): Boolean {
+                // Luôn cho phép tải lại / chuyển trang êm ái (ví dụ bảo trì 03:00 sáng hoặc điều khiển từ LAN) không kẹt popup hỏi xác nhận
+                result?.confirm()
+                return true
+            }
         }
 
         targetWebView.webViewClient = object : WebViewClient() {
@@ -450,6 +513,7 @@ class WebViewActivity : FragmentActivity() {
                 hasMainFrameLoadError = false
                 isWebPageReadyForScan = false
                 mainHandler.removeCallbacks(automationRunnable)
+                view?.evaluateJavascript(WebAutomationScripts.buildKioskDialogAndLogoutGuardScript(), null)
                 AppStateHub.updateWebView {
                     it.copy(currentUrl = url.orEmpty(), isLoading = true, progress = 10)
                 }
@@ -492,6 +556,7 @@ class WebViewActivity : FragmentActivity() {
                 }
                 isEditableInputFocusedInWeb = false
                 isWebPageReadyForScan = true
+                view?.evaluateJavascript(WebAutomationScripts.buildKioskDialogAndLogoutGuardScript(), null)
                 view?.evaluateJavascript(WebAutomationScripts.buildInputFocusTrackerScript(), null)
                 view?.evaluateJavascript(WebAutomationScripts.buildOfflineFetchGuardScript(), null)
                 AppStateHub.updateWebView {
@@ -506,11 +571,13 @@ class WebViewActivity : FragmentActivity() {
 
                 if (!pageLoaded && isTargetDomain(finalUrl)) {
                     pageLoaded = true
-                    // Giữ đúng 3 giây chờ React SPA render hoàn tất như bản gốc
-                    mainHandler.removeCallbacks(automationRunnable)
-                    mainHandler.postDelayed(automationRunnable, 3000L)
+                    if (!isManualLogoutActive) {
+                        // Giữ đúng 3 giây chờ React SPA render hoàn tất như bản gốc
+                        mainHandler.removeCallbacks(automationRunnable)
+                        mainHandler.postDelayed(automationRunnable, 3000L)
+                    }
                     // Nếu có thẻ ghi nhận lúc mất mạng trước đó, tự động đồng bộ bù sau khi trang đã ổn định
-                    if (isInternetOnline && offlineCardQueue.size() > 0) {
+                    if (isInternetOnline && !isManualLogoutActive && offlineCardQueue.size() > 0) {
                         scheduleOfflineSync(4500L)
                     }
                 }
@@ -1141,6 +1208,21 @@ class WebViewActivity : FragmentActivity() {
             isEditableInputFocusedInWeb = focused
         }
 
+        @JavascriptInterface
+        fun onJsDialogSuppressed(kind: String, detail: String) {
+            val cleanDetail = detail.trim()
+            val nowElapsed = SystemClock.elapsedRealtime()
+            if (nowElapsed - lastSuppressedDialogLogElapsedMs < 2_500L) return
+            lastSuppressedDialogLogElapsedMs = nowElapsed
+            mainHandler.post {
+                val desc = if (cleanDetail.isNotEmpty()) " (\"$cleanDetail\")" else ""
+                AppStateHub.log(
+                    "INFO",
+                    "Kiosk Guard: Đã chặn thao tác/hộp thoại '$kind'$desc — bảo toàn phiên đăng nhập trên TV Box."
+                )
+            }
+        }
+
         /**
          * Được gọi ngay lập tức từ `window.fetch` của WebView nếu mạng cáp quang vừa đứt ngầm
          * làm lượt quẹt trực tuyến không gửi được tới `api.dontrahs.com` -> bắt giữ ngay mã thẻ vào kho Offline!
@@ -1190,7 +1272,11 @@ class WebViewActivity : FragmentActivity() {
     // =========================================================================
 
     fun applyNewConfigAndRelogin(newConfig: AppConfig) {
+        isManualLogoutActive = false
         val targetChanged = newConfig.targetUrl != activeConfig.targetUrl
+        val accountChanged = activeConfig.username.isNotBlank() &&
+            newConfig.username.isNotBlank() &&
+            !newConfig.username.trim().equals(activeConfig.username.trim(), ignoreCase = true)
         activeConfig = newConfig
         if (targetChanged) {
             lastKnownGoodUrl = activeConfig.targetUrl
@@ -1204,6 +1290,9 @@ class WebViewActivity : FragmentActivity() {
         }
         if (targetChanged || hasMainFrameLoadError || !isTargetDomain(webView.url.orEmpty())) {
             webView.loadUrl(activeConfig.targetUrl)
+        } else if (accountChanged) {
+            // Đổi sang tài khoản khác: xóa localStorage êm ái không bấm nút Đăng xuất, trang tự về '/' rồi auto-login tài khoản mới
+            webView.evaluateJavascript(WebAutomationScripts.buildLogoutScript(), null)
         } else {
             runAutomationScript()
         }
@@ -1231,6 +1320,7 @@ class WebViewActivity : FragmentActivity() {
     fun executeLanWebAction(action: String, payload: JSONObject): CommandResult {
         return when (action) {
             "relogin" -> {
+                isManualLogoutActive = false
                 activeConfig = configStore.load()
                 runAutomationScript()
                 AppStateHub.log("INFO", "LAN: Chạy lại tự động đăng nhập.")
@@ -1238,6 +1328,8 @@ class WebViewActivity : FragmentActivity() {
             }
 
             "logout_web" -> {
+                isManualLogoutActive = true
+                mainHandler.removeCallbacks(automationRunnable)
                 webView.evaluateJavascript(WebAutomationScripts.buildLogoutScript(), null)
                 AppStateHub.updateWebView {
                     it.copy(loginState = WebLoginState.LOGGED_OUT, loggedInUser = "")

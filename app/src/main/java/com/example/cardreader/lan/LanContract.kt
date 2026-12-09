@@ -579,25 +579,44 @@ class AppConfigStore(context: Context) {
         }
     }
 
+    private fun generateFreshRandomDeviceId(excludeId: String = ""): String {
+        repeat(8) {
+            val candidate = UUID.randomUUID().toString().replace("-", "").lowercase(Locale.ROOT).take(6)
+            if (candidate.length >= 4 && candidate != excludeId) {
+                return candidate
+            }
+        }
+        return UUID.randomUUID().toString().replace("-", "").lowercase(Locale.ROOT).take(6)
+    }
+
     private fun ensurePersistentDeviceId(): String {
         val existing = LanHostIdentity.normalizeDeviceId(prefs.getString(LanConstants.KEY_DEVICE_ID, "") ?: "")
         if (existing.isNotEmpty()) return existing
 
-        val androidIdCandidate = try {
-            val rawAndroidId = Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
-            LanHostIdentity.normalizeDeviceId(rawAndroidId.takeLast(6))
-        } catch (_: Throwable) {
-            ""
-        }
-
-        val generated = if (androidIdCandidate.length >= 4 && androidIdCandidate != "9774d5") {
-            androidIdCandidate
-        } else {
-            UUID.randomUUID().toString().replace("-", "").lowercase(Locale.ROOT).take(6)
-        }
-
+        // Luôn sinh bằng UUID ngẫu nhiên độc lập (không lấy ANDROID_ID vì nhiều Android TV Box cùng lô ROM có chung ANDROID_ID!)
+        val generated = generateFreshRandomDeviceId()
         prefs.edit().putString(LanConstants.KEY_DEVICE_ID, generated).apply()
         return generated
+    }
+
+    /**
+     * Tự động đổi sang `deviceId` mới nếu phát hiện 2 TV Box cùng lô phần cứng / clone ROM
+     * cắm chung vào 1 Switch mạng đang bị trùng mã `deviceId` từ bản cũ.
+     */
+    @Synchronized
+    fun rotateDeviceIdOnCollision(collidingId: String): AppConfig {
+        val current = load()
+        if (current.deviceId != collidingId) return current
+        val rotatedId = generateFreshRandomDeviceId(excludeId = collidingId)
+        prefs.edit().putString(LanConstants.KEY_DEVICE_ID, rotatedId).apply()
+        val updated = save(current.copy(deviceId = rotatedId))
+        AppStateHub.deviceId = updated.deviceId
+        AppStateHub.uniqueMdnsHostname = updated.uniqueFqdn
+        AppStateHub.log(
+            "WARN",
+            "Phát hiện TV Box khác trên cùng Switch trùng mã định danh '$collidingId' -> đã tự tách sang mã mới '${updated.deviceId}'."
+        )
+        return updated
     }
 
     fun load(): AppConfig {

@@ -562,9 +562,10 @@ class LanPeerDiscovery(
                     incomingPayload?.optInt("port", LanConstants.DEFAULT_HTTP_PORT) ?: LanConstants.DEFAULT_HTTP_PORT
                 )
 
-                if ((selfDeviceId.isNotEmpty() && senderId == selfDeviceId) ||
-                    (senderIp in selfIps && senderHttpPort == AppStateHub.httpPort)
-                ) {
+                if (senderIp in selfIps && senderHttpPort == AppStateHub.httpPort) {
+                    return
+                }
+                if (selfDeviceId.isNotEmpty() && senderId == selfDeviceId && senderIp in selfIps) {
                     return
                 }
 
@@ -610,8 +611,20 @@ class LanPeerDiscovery(
             senderIp
         }
         if (!NetworkUtils.isAllowedLanPeerIpv4(effectiveIp, allowLoopback = false)) return
-        if (selfDeviceId.isNotEmpty() && parsed.deviceId == selfDeviceId) return
         if (effectiveIp in selfIps && parsed.port == AppStateHub.httpPort) return
+
+        var activeCfg = cfg
+        if (selfDeviceId.isNotEmpty() && parsed.deviceId == selfDeviceId) {
+            if (effectiveIp in selfIps) return
+            // Hai TV Box khác IP trên cùng Switch bị trùng deviceId (do cùng lô ROM cũ / clone dữ liệu):
+            // Máy có IP lớn hơn tự động đổi sang deviceId mới để cả 2 máy hoạt động song song không xung đột!
+            val myPrimaryIp = selfIps.firstOrNull().orEmpty()
+            if (myPrimaryIp.isEmpty() || NetworkUtils.ipv4SortKey(myPrimaryIp) > NetworkUtils.ipv4SortKey(effectiveIp)) {
+                activeCfg = configStore.rotateDeviceIdOnCollision(selfDeviceId)
+            } else {
+                return
+            }
+        }
 
         val isManual = manualEndpoints.contains("$effectiveIp:${parsed.port}") || manualEndpoints.contains(effectiveIp)
         val normalizedPeer = parsed.copy(
@@ -620,7 +633,7 @@ class LanPeerDiscovery(
             manualAdded = parsed.manualAdded || isManual
         )
         AppStateHub.upsertPeer(normalizedPeer)
-        checkAndNotifyCoordinatorChange(cfg)
+        checkAndNotifyCoordinatorChange(activeCfg)
     }
 
     private fun buildAnnouncePacketBytes(cfg: AppConfig = configStore.load()): ByteArray {
@@ -736,6 +749,22 @@ class LanPeerDiscovery(
         }
     }
 
+    private fun upsertProbedPeerWithCollisionGuard(peer: PeerDeviceInfo) {
+        val selfIps = NetworkUtils.getLanIpv4Addresses().toSet()
+        if (peer.ip in selfIps && peer.port == AppStateHub.httpPort) return
+        val cfg = configStore.load()
+        val selfDeviceId = cfg.deviceId.ifEmpty { AppStateHub.deviceId }
+        if (selfDeviceId.isNotEmpty() && peer.deviceId == selfDeviceId && peer.ip !in selfIps) {
+            val myPrimaryIp = selfIps.firstOrNull().orEmpty()
+            if (myPrimaryIp.isEmpty() || NetworkUtils.ipv4SortKey(myPrimaryIp) > NetworkUtils.ipv4SortKey(peer.ip)) {
+                configStore.rotateDeviceIdOnCollision(selfDeviceId)
+            } else {
+                return
+            }
+        }
+        AppStateHub.upsertPeer(peer)
+    }
+
     private fun performActiveSubnetScan() {
         if (!running.get()) return
         val pool = subnetScanExecutor ?: return
@@ -775,7 +804,7 @@ class LanPeerDiscovery(
                     allowLoopback = false
                 )
                 if (peer != null) {
-                    AppStateHub.upsertPeer(peer)
+                    upsertProbedPeerWithCollisionGuard(peer)
                 }
             }
         }
@@ -806,7 +835,7 @@ class LanPeerDiscovery(
                     allowLoopback = false
                 )
                 if (peer != null) {
-                    AppStateHub.upsertPeer(peer)
+                    upsertProbedPeerWithCollisionGuard(peer)
                     checkAndNotifyCoordinatorChange()
                 }
             }
@@ -847,7 +876,7 @@ class LanPeerDiscovery(
                     allowLoopback = false
                 )
                 if (probed != null) {
-                    AppStateHub.upsertPeer(probed)
+                    upsertProbedPeerWithCollisionGuard(probed)
                 } else {
                     AppStateHub.markPeerOfflineByEndpoint(ip, port)
                 }
