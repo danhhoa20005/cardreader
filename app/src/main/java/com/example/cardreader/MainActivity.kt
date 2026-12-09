@@ -21,11 +21,14 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
 import com.example.cardreader.lan.AppConfig
 import com.example.cardreader.lan.AppConfigStore
 import com.example.cardreader.lan.AppStateHub
+import com.example.cardreader.lan.LanConstants
 import com.example.cardreader.lan.QrCodeHelper
 import com.example.cardreader.lan.ScreenType
 import com.example.cardreader.lan.UpdateStatus
@@ -40,6 +43,10 @@ import com.example.cardreader.lan.UpdateStatus
 class MainActivity : FragmentActivity() {
 
     private lateinit var tvDeviceTitle: TextView
+    private lateinit var rgSystemDomain: RadioGroup
+    private lateinit var rbDomainDontra: RadioButton
+    private lateinit var rbDomainDiemdanh: RadioButton
+    private lateinit var rbDomainPaluzz: RadioButton
     private lateinit var etUsername: EditText
     private lateinit var etPassword: EditText
     private lateinit var btnSaveAndConnect: Button
@@ -63,6 +70,7 @@ class MainActivity : FragmentActivity() {
     private var countDownTimer: CountDownTimer? = null
     private var isUserInteracting = false
     private var isProgrammaticUpdate = false
+    private var hasUserChangedDomainRadio = false
     private var isNetworkConnected = false
     private var pauseAutoCountdown = false
     private var lastRenderedQrContent: String = ""
@@ -174,6 +182,10 @@ class MainActivity : FragmentActivity() {
 
     private fun bindViews() {
         tvDeviceTitle = findViewById(R.id.tvDeviceTitle)
+        rgSystemDomain = findViewById(R.id.rgSystemDomain)
+        rbDomainDontra = findViewById(R.id.rbDomainDontra)
+        rbDomainDiemdanh = findViewById(R.id.rbDomainDiemdanh)
+        rbDomainPaluzz = findViewById(R.id.rbDomainPaluzz)
         etUsername = findViewById(R.id.etUsername)
         etPassword = findViewById(R.id.etPassword)
         btnSaveAndConnect = findViewById(R.id.btnSaveAndConnect)
@@ -209,6 +221,17 @@ class MainActivity : FragmentActivity() {
         etPassword.addTextChangedListener(textWatcher)
         etGithubRepo.addTextChangedListener(textWatcher)
 
+        rgSystemDomain.setOnCheckedChangeListener { _, _ ->
+            if (isProgrammaticUpdate) return@setOnCheckedChangeListener
+            hasUserChangedDomainRadio = true
+            if (!isUserInteracting) {
+                isUserInteracting = true
+                stopCountdown(paused = true)
+                tvCountdown.visibility = View.VISIBLE
+                tvCountdown.text = "Đã chọn hệ thống Web. Nhấn 'Lưu và Kết Nối' để áp dụng."
+            }
+        }
+
         // Bắt phím máy quét thẻ USB ngay cả khi nút Lưu đang giữ focus (không để Enter của máy quét biến thành click nút làm rơi mã thẻ)
         val scannerKeyInterceptor = View.OnKeyListener { _, _, event ->
             if (event != null && shouldInterceptEarlyScannerKey(event)) {
@@ -222,6 +245,9 @@ class MainActivity : FragmentActivity() {
         }
         btnSaveAndConnect.setOnKeyListener(scannerKeyInterceptor)
         btnGithubUpdate.setOnKeyListener(scannerKeyInterceptor)
+        rbDomainDontra.setOnKeyListener(scannerKeyInterceptor)
+        rbDomainDiemdanh.setOnKeyListener(scannerKeyInterceptor)
+        rbDomainPaluzz.setOnKeyListener(scannerKeyInterceptor)
 
         btnSaveAndConnect.setOnClickListener {
             val user = etUsername.text.toString().trim()
@@ -235,13 +261,16 @@ class MainActivity : FragmentActivity() {
             }
 
             val current = configStore.load()
+            val resolvedDomainUrl = resolveSelectedDomainUrl(current.targetUrl)
             val saved = configStore.save(
                 current.copy(
                     username = user,
                     password = pass,
+                    targetUrl = resolvedDomainUrl,
                     githubRepo = repo.ifEmpty { current.githubRepo }
                 )
             )
+            hasUserChangedDomainRadio = false
             stopCountdown(paused = false)
             navigateToWebView(saved.username, saved.password)
         }
@@ -317,9 +346,36 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun resolveSelectedDomainUrl(existingTargetUrl: String): String {
+        val lowerExisting = existingTargetUrl.lowercase()
+        val isKnownPreset = lowerExisting.contains("dontrahs.com") ||
+            lowerExisting.contains("diemdanhhs.com") ||
+            lowerExisting.contains("paluzz.com") ||
+            lowerExisting.isBlank()
+        if (!hasUserChangedDomainRadio && !isKnownPreset) {
+            return existingTargetUrl
+        }
+        return when (rgSystemDomain.checkedRadioButtonId) {
+            R.id.rbDomainDiemdanh -> LanConstants.DIEMDANH_TARGET_URL
+            R.id.rbDomainPaluzz -> LanConstants.PALUZZ_TARGET_URL
+            else -> LanConstants.DONTRA_TARGET_URL
+        }
+    }
+
     private fun populateFieldsSafely(config: AppConfig) {
         isProgrammaticUpdate = true
         try {
+            val lowerUrl = config.targetUrl.lowercase()
+            val targetRadioId = when {
+                lowerUrl.contains("diemdanhhs.com") -> R.id.rbDomainDiemdanh
+                lowerUrl.contains("paluzz.com") -> R.id.rbDomainPaluzz
+                else -> R.id.rbDomainDontra
+            }
+            if (rgSystemDomain.checkedRadioButtonId != targetRadioId) {
+                rgSystemDomain.check(targetRadioId)
+            }
+            hasUserChangedDomainRadio = false
+
             if (etUsername.text.toString() != config.username) {
                 etUsername.setText(config.username)
             }

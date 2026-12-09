@@ -1413,7 +1413,8 @@ class LanSystemTest {
         assertTrue(guardJs.contains("onOnlineScanNetworkFailed"))
 
         val syncJs = WebAutomationScripts.buildSyncSingleOfflineCardScript(99L, "0026990001")
-        assertTrue(syncJs.contains("https://api.dontrahs.com/api/check-in-out/"))
+        assertTrue(syncJs.contains("https://api.dontrahs.com/api"))
+        assertTrue(syncJs.contains("/check-in-out/"))
         assertTrue(syncJs.contains("onOfflineSyncResult"))
     }
 
@@ -1492,5 +1493,51 @@ class LanSystemTest {
         } finally {
             tempCache.deleteRecursively()
         }
+    }
+
+    @Test
+    fun multiDomainSupport_defaultsToDontraAndSupportsDiemdanhAndPaluzzRoutesAndApis() {
+        // 1. Mặc định luôn là Đón Trả (https://dontrahs.com)
+        assertEquals("https://dontrahs.com", AppConfig().targetUrl)
+        assertEquals("https://dontrahs.com", com.example.cardreader.lan.AppConfigStore.normalizeTargetUrl(""))
+        assertEquals("https://dontrahs.com", com.example.cardreader.lan.AppConfigStore.normalizeTargetUrl("http://dontrahs.com/"))
+
+        // 2. Hỗ trợ đầy đủ cả https://diemdanhhs.com và https://paluzz.com (không ghi đè ngược về dontrahs)
+        assertEquals("https://diemdanhhs.com", com.example.cardreader.lan.AppConfigStore.normalizeTargetUrl("https://diemdanhhs.com/"))
+        assertEquals("https://diemdanhhs.com", com.example.cardreader.lan.AppConfigStore.normalizeTargetUrl("http://diemdanhhs.com"))
+        assertEquals("https://diemdanhhs.com", com.example.cardreader.lan.AppConfigStore.normalizeTargetUrl("diemdanhhs.com"))
+
+        assertEquals("https://paluzz.com", com.example.cardreader.lan.AppConfigStore.normalizeTargetUrl("https://paluzz.com/"))
+        assertEquals("https://paluzz.com", com.example.cardreader.lan.AppConfigStore.normalizeTargetUrl("paluzz.com"))
+
+        // 3. Ánh xạ route thông minh theo từng domain để không bao giờ bị /404
+        assertEquals(
+            "/tin-hieu-toan-don-vi",
+            com.example.cardreader.lan.AppConfigStore.normalizeRouteForDomain("https://paluzz.com", "/tin-hieu-toan-truong")
+        )
+        assertEquals(
+            "/tin-hieu-toan-truong",
+            com.example.cardreader.lan.AppConfigStore.normalizeRouteForDomain("https://dontrahs.com", "/tin-hieu-toan-don-vi")
+        )
+        assertEquals(
+            "/tin-hieu-don-tra",
+            com.example.cardreader.lan.AppConfigStore.normalizeRouteForDomain("https://dontrahs.com", "/tin-hieu-diem-danh")
+        )
+        assertEquals(
+            "/tin-hieu-diem-danh",
+            com.example.cardreader.lan.AppConfigStore.normalizeRouteForDomain("https://diemdanhhs.com", "/tin-hieu-diem-danh")
+        )
+
+        // 4. API đồng bộ bù Offline khớp chính xác từng hệ thống
+        assertEquals("https://api.dontrahs.com/api", RfidScannerBuffer.resolveApiBaseUrl("https://dontrahs.com"))
+        assertEquals("https://api.diemdanhhs.com/api", RfidScannerBuffer.resolveApiBaseUrl("https://diemdanhhs.com"))
+        assertEquals("https://api.paluzz.com/api", RfidScannerBuffer.resolveApiBaseUrl("https://paluzz.com"))
+
+        val paluzzSyncJs = WebAutomationScripts.buildSyncSingleOfflineCardScript(
+            queueId = 7L,
+            cardId = "0026889900",
+            targetOrActiveUrl = "https://paluzz.com/check-in-out"
+        )
+        assertTrue(paluzzSyncJs.contains("\"https://api.paluzz.com/api\""))
     }
 }

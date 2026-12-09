@@ -39,6 +39,8 @@ object LanConstants {
 
     const val DEFAULT_TARGET_URL = "https://dontrahs.com"
     const val DONTRA_TARGET_URL = "https://dontrahs.com"
+    const val DIEMDANH_TARGET_URL = "https://diemdanhhs.com"
+    const val PALUZZ_TARGET_URL = "https://paluzz.com"
     const val DEFAULT_GITHUB_REPO = "danhhoa20005/cardreader"
     const val DEFAULT_COUNTDOWN_SECONDS = 30
     const val DEFAULT_DEVICE_NAME = "TV Box Đón Trả"
@@ -514,27 +516,65 @@ class AppConfigStore(context: Context) {
                 }
             }
         }
-        fun migrateLegacyDontraUrl(rawUrl: String): String {
-            val trimmed = rawUrl.trim()
-            if (trimmed.isEmpty() || trimmed.contains("diemdanhhs.com", ignoreCase = true)) {
+        /**
+         * Chuẩn hóa địa chỉ trang Web đích, giữ mặc định là Đón Trả (`https://dontrahs.com`)
+         * và hỗ trợ đầy đủ `https://diemdanhhs.com`, `https://paluzz.com` cũng như tên miền tùy chỉnh.
+         */
+        fun normalizeTargetUrl(rawUrl: String): String {
+            val trimmed = rawUrl.trim().trimEnd('/')
+            if (trimmed.isEmpty()) {
                 return LanConstants.DEFAULT_TARGET_URL
             }
-            return if (trimmed.startsWith("http://", ignoreCase = true) ||
-                trimmed.startsWith("https://", ignoreCase = true)
-            ) {
-                trimmed
-            } else {
-                "https://$trimmed"
+            val lower = trimmed.lowercase(Locale.ROOT)
+            return when {
+                lower == "dontrahs.com" || lower == "www.dontrahs.com" ||
+                    lower == "http://dontrahs.com" || lower == "https://dontrahs.com" ||
+                    lower == "http://www.dontrahs.com" || lower == "https://www.dontrahs.com" ->
+                    LanConstants.DONTRA_TARGET_URL
+
+                lower == "diemdanhhs.com" || lower == "www.diemdanhhs.com" ||
+                    lower == "http://diemdanhhs.com" || lower == "https://diemdanhhs.com" ||
+                    lower == "http://www.diemdanhhs.com" || lower == "https://www.diemdanhhs.com" ->
+                    LanConstants.DIEMDANH_TARGET_URL
+
+                lower == "paluzz.com" || lower == "www.paluzz.com" ||
+                    lower == "http://paluzz.com" || lower == "https://paluzz.com" ||
+                    lower == "http://www.paluzz.com" || lower == "https://www.paluzz.com" ->
+                    LanConstants.PALUZZ_TARGET_URL
+
+                trimmed.startsWith("http://", ignoreCase = true) ||
+                    trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+
+                else -> "https://$trimmed"
             }
         }
 
-        fun migrateLegacyDontraRoute(route: String): String {
-            return when (route.trim()) {
-                "/tin-hieu-diem-danh" -> "/tin-hieu-don-tra"
-                "/danh-sach-diem-danh" -> "/danh-sach-don-tra"
-                "/trang-thai-diem-danh" -> "/trang-thai-don-tra"
-                "/quy-dinh-diem-danh" -> "/quy-dinh-don-tra"
-                else -> route.trim()
+        /**
+         * Ánh xạ thông minh đường dẫn con khi chuyển đổi qua lại giữa 3 hệ thống
+         * (`dontrahs.com`, `diemdanhhs.com`, `paluzz.com`) để không bao giờ rơi vào trang `/404`.
+         */
+        fun normalizeRouteForDomain(targetUrl: String, route: String): String {
+            val clean = route.trim()
+            if (clean.isEmpty()) return ""
+            val lowerTarget = targetUrl.lowercase(Locale.ROOT)
+            return when {
+                lowerTarget.contains("dontrahs.com") -> when (clean) {
+                    "/tin-hieu-diem-danh" -> "/tin-hieu-don-tra"
+                    "/danh-sach-diem-danh" -> "/danh-sach-don-tra"
+                    "/trang-thai-diem-danh" -> "/trang-thai-don-tra"
+                    "/quy-dinh-diem-danh" -> "/quy-dinh-don-tra"
+                    "/tin-hieu-toan-don-vi" -> "/tin-hieu-toan-truong"
+                    else -> clean
+                }
+                lowerTarget.contains("paluzz.com") -> when (clean) {
+                    "/tin-hieu-toan-truong" -> "/tin-hieu-toan-don-vi"
+                    else -> clean
+                }
+                lowerTarget.contains("diemdanhhs.com") -> when (clean) {
+                    "/tin-hieu-toan-don-vi" -> "/tin-hieu-toan-truong"
+                    else -> clean
+                }
+                else -> clean
             }
         }
     }
@@ -564,15 +604,16 @@ class AppConfigStore(context: Context) {
         val deviceId = ensurePersistentDeviceId()
         val rawUrl = (prefs.getString(LanConstants.KEY_TARGET_URL, LanConstants.DEFAULT_TARGET_URL)
             ?: LanConstants.DEFAULT_TARGET_URL).trim()
-        val normalizedUrl = migrateLegacyDontraUrl(rawUrl)
+        val normalizedUrl = normalizeTargetUrl(rawUrl)
         val countdown = prefs.getInt(
             LanConstants.KEY_COUNTDOWN_SECONDS,
             LanConstants.DEFAULT_COUNTDOWN_SECONDS
         ).coerceIn(3, 300)
 
         val storedAutoRoute = prefs.getString(LanConstants.KEY_AUTO_ROUTE, null)
-        val migratedAutoRoute = migrateLegacyDontraRoute(
-            when {
+        val migratedAutoRoute = normalizeRouteForDomain(
+            targetUrl = normalizedUrl,
+            route = when {
                 storedAutoRoute != null -> storedAutoRoute.trim()
                 prefs.getBoolean(LanConstants.KEY_LEGACY_AUTO_CHECKIN, false) -> "/check-in-out"
                 else -> ""
@@ -604,13 +645,13 @@ class AppConfigStore(context: Context) {
         val resolvedDeviceId = LanHostIdentity.normalizeDeviceId(config.deviceId).ifEmpty {
             ensurePersistentDeviceId()
         }
-        val sanitizedUrl = migrateLegacyDontraUrl(config.targetUrl)
+        val sanitizedUrl = normalizeTargetUrl(config.targetUrl)
         val sanitizedAlias = LanHostIdentity.slugifyDnsPart(config.mdnsAlias)
         val sanitized = config.copy(
             username = config.username.trim(),
             password = config.password.trim(),
             targetUrl = sanitizedUrl,
-            autoRouteAfterLogin = migrateLegacyDontraRoute(config.autoRouteAfterLogin),
+            autoRouteAfterLogin = normalizeRouteForDomain(sanitizedUrl, config.autoRouteAfterLogin),
             countdownSeconds = config.countdownSeconds.coerceIn(3, 300),
             deviceName = config.deviceName.trim().ifEmpty { LanConstants.DEFAULT_DEVICE_NAME },
             adminPin = config.adminPin.trim(),

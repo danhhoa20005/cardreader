@@ -62,6 +62,59 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:text="Hệ thống Web (mặc định: Đón Trả)"
+                android:textColor="#94A3B8"
+                android:textSize="12sp"
+                android:layout_marginBottom="6dp" />
+
+            <RadioGroup
+                android:id="@+id/rgSystemDomain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:background="#0F172A"
+                android:paddingHorizontal="8dp"
+                android:layout_marginBottom="14dp">
+
+                <RadioButton
+                    android:id="@+id/rbDomainDontra"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:checked="true"
+                    android:text="Đón Trả"
+                    android:textColor="#F8FAFC"
+                    android:textSize="12sp"
+                    android:buttonTint="#38BDF8" />
+
+                <RadioButton
+                    android:id="@+id/rbDomainDiemdanh"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:text="Điểm Danh"
+                    android:textColor="#F8FAFC"
+                    android:textSize="12sp"
+                    android:buttonTint="#38BDF8" />
+
+                <RadioButton
+                    android:id="@+id/rbDomainPaluzz"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:text="PALUZZ"
+                    android:textColor="#F8FAFC"
+                    android:textSize="12sp"
+                    android:buttonTint="#38BDF8" />
+
+            </RadioGroup>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:text="Tên đăng nhập"
                 android:textColor="#94A3B8"
                 android:textSize="12sp"

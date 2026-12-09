@@ -700,17 +700,21 @@ class WebViewActivity : FragmentActivity() {
     private fun isTargetDomain(url: String): Boolean {
         if (url.isBlank() || url == "about:blank") return false
         val targetHost = try {
-            Uri.parse(activeConfig.targetUrl).host?.lowercase().orEmpty()
+            Uri.parse(activeConfig.targetUrl).host?.lowercase(Locale.ROOT)?.removePrefix("www.").orEmpty()
         } catch (_: Exception) {
             ""
         }
         val currentHost = try {
-            Uri.parse(url).host?.lowercase().orEmpty()
+            Uri.parse(url).host?.lowercase(Locale.ROOT)?.removePrefix("www.").orEmpty()
         } catch (_: Exception) {
             ""
         }
-        return url.contains("dontrahs.com", ignoreCase = true) ||
-            (targetHost.isNotEmpty() && currentHost.contains(targetHost))
+        if (targetHost.isNotEmpty()) {
+            return currentHost == targetHost || currentHost.endsWith(".$targetHost")
+        }
+        return currentHost.contains("dontrahs.com") ||
+            currentHost.contains("diemdanhhs.com") ||
+            currentHost.contains("paluzz.com")
     }
 
     private fun hasRawInternetCapability(): Boolean {
@@ -912,7 +916,11 @@ class WebViewActivity : FragmentActivity() {
             syncProgressNote = "Đang cập nhật thẻ ${maskCardId(nextCard.cardId)} (quẹt lúc ${formatEpochTime(nextCard.capturedAtEpochMs)}) — còn $pendingCount lượt..."
         )
         webView.evaluateJavascript(
-            WebAutomationScripts.buildSyncSingleOfflineCardScript(nextCard.queueId, nextCard.cardId),
+            WebAutomationScripts.buildSyncSingleOfflineCardScript(
+                queueId = nextCard.queueId,
+                cardId = nextCard.cardId,
+                targetOrActiveUrl = webView.url?.takeIf { it.isNotBlank() } ?: activeConfig.targetUrl
+            ),
             null
         )
     }
@@ -1184,6 +1192,9 @@ class WebViewActivity : FragmentActivity() {
     fun applyNewConfigAndRelogin(newConfig: AppConfig) {
         val targetChanged = newConfig.targetUrl != activeConfig.targetUrl
         activeConfig = newConfig
+        if (targetChanged) {
+            lastKnownGoodUrl = activeConfig.targetUrl
+        }
         showBriefLanHint()
         if (!hasRawInternetCapability()) {
             isInternetOnline = false

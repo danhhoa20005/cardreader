@@ -1,18 +1,64 @@
 /**
- * Giao diện Web Điều Khiển TV Box Điểm Danh qua mạng LAN (http://diemdanh.local:8686)
- * Thiết kế tối giản, dễ hiểu, 100% offline-first, chống XSS tuyệt đối.
+ * Giao diện Web Điều Khiển TV Box Từ Xa qua mạng LAN (http://dontra.local:8686)
+ * Thiết kế trực quan, dễ dùng, dễ hiểu cho nhà trường • 100% hoạt động nội bộ kể cả khi mất Internet.
  */
 (function () {
   'use strict';
 
   const DEFAULT_PORT = 8686;
+  const DEFAULT_DOMAIN = 'https://dontrahs.com';
   const THEME_KEY = 'cr_simple_theme';
   const PIN_STORE_KEY = 'cr_simple_pins';
+
+  const DOMAIN_PROFILES = {
+    'https://dontrahs.com': {
+      shortName: 'Đón Trả',
+      hostLabel: 'dontrahs.com',
+      openButtonLabel: 'Mở màn hình Đón Trả',
+      cardTitle: 'Chọn Trang Hiển Thị — Đón Trả (dontrahs.com)',
+      routes: [
+        { path: '/check-in-out', label: 'Quẹt thẻ Đón / Trả', desc: 'Màn hình chính chờ học sinh quẹt thẻ ở cổng', main: true },
+        { path: '/tin-hieu-toan-truong', label: 'Tín hiệu toàn trường', desc: 'Bảng hiển thị trực tiếp học sinh toàn trường', main: false },
+        { path: '/tin-hieu-don-tra', label: 'Tín hiệu đón trả', desc: 'Theo dõi thông báo đón trả theo lớp', main: false },
+        { path: '/danh-sach-don-tra', label: 'Danh sách đón trả', desc: 'Danh sách học sinh đã quẹt thẻ hôm nay', main: false },
+        { path: '/trang-thai-don-tra', label: 'Trạng thái đón trả', desc: 'Tổng hợp sĩ số đã đến / đã về', main: false },
+        { path: '/', label: 'Trang chủ', desc: 'Giao diện trang chủ gốc của hệ thống', main: false }
+      ]
+    },
+    'https://diemdanhhs.com': {
+      shortName: 'Điểm Danh',
+      hostLabel: 'diemdanhhs.com',
+      openButtonLabel: 'Mở màn hình Điểm Danh',
+      cardTitle: 'Chọn Trang Hiển Thị — Điểm Danh (diemdanhhs.com)',
+      routes: [
+        { path: '/check-in-out', label: 'Quẹt thẻ Điểm danh', desc: 'Màn hình chính chờ học sinh quẹt thẻ ở cổng', main: true },
+        { path: '/tin-hieu-toan-truong', label: 'Tín hiệu toàn trường', desc: 'Bảng hiển thị trực tiếp học sinh toàn trường', main: false },
+        { path: '/tin-hieu-diem-danh', label: 'Tín hiệu điểm danh', desc: 'Theo dõi tín hiệu điểm danh theo lớp', main: false },
+        { path: '/danh-sach-diem-danh', label: 'Danh sách điểm danh', desc: 'Danh sách học sinh đã điểm danh hôm nay', main: false },
+        { path: '/trang-thai-diem-danh', label: 'Trạng thái điểm danh', desc: 'Tổng hợp sĩ số có mặt / vắng', main: false },
+        { path: '/', label: 'Trang chủ', desc: 'Giao diện trang chủ gốc của hệ thống', main: false }
+      ]
+    },
+    'https://paluzz.com': {
+      shortName: 'PALUZZ',
+      hostLabel: 'paluzz.com',
+      openButtonLabel: 'Mở màn hình PALUZZ',
+      cardTitle: 'Chọn Trang Hiển Thị — PALUZZ (paluzz.com)',
+      routes: [
+        { path: '/check-in-out', label: 'Quẹt thẻ PALUZZ', desc: 'Màn hình chính chờ quẹt thẻ điểm danh', main: true },
+        { path: '/tin-hieu-toan-don-vi', label: 'Tín hiệu toàn đơn vị', desc: 'Bảng hiển thị trực tiếp toàn trường / đơn vị', main: false },
+        { path: '/tin-hieu-diem-danh', label: 'Tín hiệu điểm danh', desc: 'Theo dõi tín hiệu điểm danh theo lớp / nhóm', main: false },
+        { path: '/danh-sach-diem-danh', label: 'Danh sách điểm danh', desc: 'Danh sách đã quẹt thẻ trong ngày', main: false },
+        { path: '/trang-thai-diem-danh', label: 'Trạng thái điểm danh', desc: 'Tổng hợp trạng thái chuyên cần', main: false },
+        { path: '/', label: 'Trang chủ', desc: 'Giao diện trang chủ gốc PALUZZ', main: false }
+      ]
+    }
+  };
 
   const state = {
     activeTab: 'control',
     selfDeviceId: '',
-    selectedPeerKey: '', // '' = chính máy đang mở, hoặc deviceId / ip:port của máy khác
+    selectedPeerKey: '',
     peers: [],
     pinsByDevice: loadStoredPins(),
     pendingRetryAfterPin: null,
@@ -31,6 +77,19 @@
 
   function $(id) {
     return document.getElementById(id);
+  }
+
+  function detectDomainPreset(rawUrl) {
+    const lower = String(rawUrl || '').trim().toLowerCase();
+    if (!lower || lower.indexOf('dontrahs.com') >= 0) return 'https://dontrahs.com';
+    if (lower.indexOf('diemdanhhs.com') >= 0) return 'https://diemdanhhs.com';
+    if (lower.indexOf('paluzz.com') >= 0) return 'https://paluzz.com';
+    return 'custom';
+  }
+
+  function getActiveDomainProfile(targetUrl) {
+    const key = detectDomainPreset(targetUrl);
+    return DOMAIN_PROFILES[key] || DOMAIN_PROFILES[DEFAULT_DOMAIN];
   }
 
   function loadStoredPins() {
@@ -75,20 +134,35 @@
     box.appendChild(item);
     setTimeout(function () {
       if (item.parentNode) item.parentNode.removeChild(item);
-    }, 3200);
+    }, 3400);
+  }
+
+  async function withButtonBusy(buttonEl, busyText, asyncTask) {
+    if (!buttonEl) return asyncTask();
+    const originalDisabled = buttonEl.disabled;
+    const textTarget = buttonEl.querySelector('span:last-child') || buttonEl;
+    const originalText = textTarget.textContent;
+    buttonEl.disabled = true;
+    if (busyText) textTarget.textContent = busyText;
+    try {
+      return await asyncTask();
+    } finally {
+      buttonEl.disabled = originalDisabled;
+      if (busyText) textTarget.textContent = originalText;
+    }
   }
 
   // =========================================================================
-  // Giao diện Sáng / Tối & Chuyển Tab
+  // Giao diện Sáng / Tối & Chuyển Ngăn (Tab)
   // =========================================================================
 
   function applyTheme(theme) {
     const clean = theme === 'light' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', clean);
     const label = $('themeLabel');
-    if (label) label.textContent = clean === 'dark' ? 'Sáng' : 'Tối';
+    if (label) label.textContent = clean === 'dark' ? 'Nền sáng' : 'Nền tối';
     const meta = $('metaThemeColor');
-    if (meta) meta.setAttribute('content', clean === 'dark' ? '#0F172A' : '#FFFFFF');
+    if (meta) meta.setAttribute('content', clean === 'dark' ? '#0B1120' : '#EEF2F7');
     try {
       localStorage.setItem(THEME_KEY, clean);
     } catch (_) {}
@@ -164,6 +238,109 @@
   }
 
   // =========================================================================
+  // Hiển thị danh sách màn hình theo từng hệ thống (Đón Trả / Điểm Danh / PALUZZ)
+  // =========================================================================
+
+  function renderDomainRoutesAndOptions(targetUrl, currentUrl, autoRoute, isWebViewActive) {
+    const presetKey = detectDomainPreset(targetUrl);
+    const profile = getActiveDomainProfile(targetUrl);
+
+    const titleEl = $('routeCardTitle');
+    if (titleEl) {
+      titleEl.textContent = presetKey === 'custom'
+        ? ('Chọn Trang Hiển Thị — ' + (targetUrl || DEFAULT_DOMAIN))
+        : profile.cardTitle;
+    }
+
+    const openLabelEl = $('btnPrimaryOpenTvLabel');
+    if (openLabelEl) {
+      openLabelEl.textContent = presetKey === 'custom' ? 'Mở màn hình Web' : profile.openButtonLabel;
+    }
+
+    const sysBadge = $('tvSystemBadge');
+    if (sysBadge) {
+      sysBadge.textContent = presetKey === 'custom'
+        ? ('Web: ' + (targetUrl || DEFAULT_DOMAIN))
+        : ('Hệ thống: ' + profile.shortName + ' (' + profile.hostLabel + ')');
+    }
+
+    const domainBtns = document.querySelectorAll('[data-domain]');
+    for (let i = 0; i < domainBtns.length; i++) {
+      const db = domainBtns[i];
+      db.classList.toggle('is-active', db.getAttribute('data-domain') === presetKey);
+    }
+
+    const grid = $('routeGrid');
+    if (grid && grid.getAttribute('data-rendered-domain') !== presetKey) {
+      grid.setAttribute('data-rendered-domain', presetKey);
+      grid.textContent = '';
+      profile.routes.forEach(function (item) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'route-btn' + (item.main ? ' route-btn-main' : '');
+        btn.setAttribute('data-route', item.path);
+
+        const copyWrap = document.createElement('div');
+        copyWrap.className = 'route-copy';
+
+        const spanTitle = document.createElement('span');
+        spanTitle.className = 'route-title';
+        spanTitle.textContent = item.label;
+
+        const spanDesc = document.createElement('span');
+        spanDesc.className = 'route-desc';
+        spanDesc.textContent = item.desc;
+
+        copyWrap.appendChild(spanTitle);
+        copyWrap.appendChild(spanDesc);
+
+        const spanState = document.createElement('span');
+        spanState.className = 'route-state';
+        spanState.setAttribute('data-route-tag', item.path);
+
+        btn.appendChild(copyWrap);
+        btn.appendChild(spanState);
+        grid.appendChild(btn);
+      });
+    }
+
+    const currentPath = extractPathname(currentUrl);
+    const routeBtns = document.querySelectorAll('[data-route]');
+    for (let i = 0; i < routeBtns.length; i++) {
+      const btn = routeBtns[i];
+      const r = btn.getAttribute('data-route');
+      const isCurrent = isWebViewActive && currentPath === r;
+      btn.classList.toggle('is-current', isCurrent);
+      const tagEl = btn.querySelector('[data-route-tag]');
+      if (tagEl) {
+        tagEl.textContent = isCurrent ? 'Đang mở trên TV' : (autoRoute === r ? 'Mở mặc định' : '');
+      }
+    }
+  }
+
+  function syncAutoRouteSelectOptions(targetUrl, selectedRoute) {
+    const sel = $('cfgAutoRoute');
+    if (!sel) return;
+    const presetKey = detectDomainPreset(targetUrl);
+    const profile = getActiveDomainProfile(targetUrl);
+    if (sel.getAttribute('data-rendered-domain') !== presetKey) {
+      sel.setAttribute('data-rendered-domain', presetKey);
+      sel.textContent = '';
+      const defOpt = document.createElement('option');
+      defOpt.value = '';
+      defOpt.textContent = 'Trang mặc định của hệ thống';
+      sel.appendChild(defOpt);
+      profile.routes.forEach(function (item) {
+        const opt = document.createElement('option');
+        opt.value = item.path;
+        opt.textContent = item.label + ' (' + item.path + ')';
+        sel.appendChild(opt);
+      });
+    }
+    sel.value = selectedRoute || '';
+  }
+
+  // =========================================================================
   // Đồng bộ Trạng thái (/api/status) & Ảnh màn hình (/api/screenshot)
   // =========================================================================
 
@@ -199,11 +376,12 @@
       txt.textContent = 'Mất kết nối LAN';
       return;
     }
-    pill.className = 'status-pill is-online';
     if (net && net.internetConnected === false) {
-      txt.textContent = 'LAN OK • Mất Internet';
+      pill.className = 'status-pill is-warn';
+      txt.textContent = 'LAN bình thường • Đang mất Internet (Vẫn nhận thẻ)';
     } else {
-      txt.textContent = 'Đang kết nối';
+      pill.className = 'status-pill is-online';
+      txt.textContent = 'Đang trực tuyến';
     }
   }
 
@@ -220,53 +398,63 @@
       state.selfDeviceId = app.deviceId;
     }
 
-    // Header
+    const effectiveTargetUrl = cfg.targetUrl || DEFAULT_DOMAIN;
+    const profile = getActiveDomainProfile(effectiveTargetUrl);
+
+    // Thanh đầu trang
     $('headerDeviceName').textContent = app.deviceName || cfg.deviceName || 'TV Box Đón Trả';
     $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '1.0');
     const ip = Array.isArray(data.lanIps) && data.lanIps.length > 0 ? data.lanIps[0] : '';
-    const host = data.hostname || 'diemdanh.local';
+    const host = data.hostname || 'dontra.local';
     $('headerAddress').textContent = ip ? (host + ':' + port + ' • IP: ' + ip + ':' + port) : (host + ':' + port);
 
     $('btnPinUnlock').hidden = !app.pinRequired;
 
-    // Thông báo có bản cập nhật mới
+    // Nhắc nhở thân thiện khi máy mới chưa cài tài khoản
+    const hasCredentials = !!(cfg.username && cfg.hasPassword);
+    const callout = $('firstRunCallout');
+    if (callout) {
+      callout.hidden = hasCredentials;
+    }
+
+    // Thông báo bản cập nhật mới
     const hasNewOta = !!upd.updateAvailable;
     $('btnUpdateNotice').hidden = !hasNewOta;
     $('tabUpdateDot').hidden = !hasNewOta;
 
-    // Trạng thái TV ở Tab 1
+    // Trạng thái TV ở Ngăn 1
     const screenBadge = $('tvScreenBadge');
     if (app.currentScreen === 'WEBVIEW') {
-      screenBadge.textContent = 'Màn hình: Đón trả';
+      screenBadge.textContent = 'TV đang mở: ' + profile.shortName;
       screenBadge.className = 'tag tag-ok';
     } else if (app.currentScreen === 'MAIN') {
       const rem = Number(app.countdownRemaining) || 0;
-      screenBadge.textContent = rem > 0 ? ('Màn hình Cài đặt (' + rem + 's)') : 'Màn hình: Cài đặt';
+      screenBadge.textContent = rem > 0 ? ('TV ở màn Cài đặt (tự mở sau ' + rem + 's)') : 'TV ở màn Cài đặt';
       screenBadge.className = 'tag tag-warn';
     } else {
-      screenBadge.textContent = 'Đang chạy nền';
+      screenBadge.textContent = 'Ứng dụng đang ở nền';
       screenBadge.className = 'tag';
     }
 
     const loginBadge = $('tvLoginBadge');
     if (web.loginState === 'LOGGED_IN') {
-      loginBadge.textContent = 'Tài khoản: ' + (web.loggedInUser || cfg.username || 'Đã đăng nhập');
+      loginBadge.textContent = 'Đã đăng nhập: ' + (web.loggedInUser || cfg.username || 'Thành công');
       loginBadge.className = 'tag tag-ok';
     } else if (web.loginState === 'LOGGING_IN') {
       loginBadge.textContent = 'Đang tự động đăng nhập...';
       loginBadge.className = 'tag tag-warn';
     } else if (web.loginState === 'LOGIN_ERROR') {
-      loginBadge.textContent = 'Lỗi đăng nhập';
+      loginBadge.textContent = 'Sai thông tin đăng nhập';
       loginBadge.className = 'tag tag-err';
     } else {
-      loginBadge.textContent = cfg.username ? ('Tài khoản: ' + cfg.username) : 'Chưa đặt tài khoản';
+      loginBadge.textContent = cfg.username ? ('Tài khoản cài đặt: ' + cfg.username) : 'Chưa cài tài khoản';
       loginBadge.className = 'tag';
     }
 
     const scannerBadge = $('tvScannerBadge');
     const scannerCount = Number(web.usbScannersCount) || 0;
     if (scannerCount > 0) {
-      scannerBadge.textContent = 'Đầu đọc USB: ' + scannerCount + ' máy';
+      scannerBadge.textContent = 'Máy quét USB: ' + scannerCount + ' đầu đọc sẵn sàng';
       scannerBadge.hidden = false;
     } else {
       scannerBadge.hidden = true;
@@ -275,7 +463,7 @@
     const offlineBadge = $('tvOfflineQueueBadge');
     const pendingCards = Number(web.offlinePendingCards) || 0;
     if (pendingCards > 0) {
-      offlineBadge.textContent = 'Lưu tạm chờ mạng: ' + pendingCards + ' thẻ';
+      offlineBadge.textContent = 'Lưu tạm chờ mạng: ' + pendingCards + ' lượt thẻ';
       offlineBadge.hidden = false;
     } else {
       offlineBadge.hidden = true;
@@ -289,21 +477,15 @@
       errBox.hidden = true;
     }
 
-    // Đánh dấu Trang đang mở trên TV
-    const currentPath = extractPathname(web.currentUrl);
-    const routeBtns = document.querySelectorAll('[data-route]');
-    for (let i = 0; i < routeBtns.length; i++) {
-      const btn = routeBtns[i];
-      const r = btn.getAttribute('data-route');
-      const isCurrent = app.currentScreen === 'WEBVIEW' && currentPath === r;
-      btn.classList.toggle('is-current', isCurrent);
-      const tagEl = btn.querySelector('[data-route-tag]');
-      if (tagEl) {
-        tagEl.textContent = isCurrent ? 'Đang mở' : (cfg.autoRouteAfterLogin === r ? 'Mặc định' : '');
-      }
-    }
+    // Đồng bộ 3 hệ thống & danh sách màn hình
+    renderDomainRoutesAndOptions(
+      effectiveTargetUrl,
+      web.currentUrl,
+      cfg.autoRouteAfterLogin || '',
+      app.currentScreen === 'WEBVIEW'
+    );
 
-    // Đánh dấu mức cỡ chữ TV
+    // Đánh dấu cỡ chữ TV
     const zoom = Number(web.zoomPercent) || 100;
     const zoomBtns = document.querySelectorAll('[data-zoom]');
     for (let i = 0; i < zoomBtns.length; i++) {
@@ -312,27 +494,28 @@
       zb.classList.toggle('is-active', Math.abs(zoom - zv) <= 8);
     }
 
-    // Điền form Cài đặt (chỉ khi người dùng không đang sửa)
+    // Điền form Cài đặt ở Ngăn 2 (không ghi đè khi người dùng đang gõ)
     if (!state.isSettingsDirty) {
       $('cfgUsername').value = cfg.username || '';
       $('cfgDeviceName').value = cfg.deviceName || '';
       $('cfgCountdown').value = cfg.countdownSeconds || 30;
-      $('cfgTargetUrl').value = cfg.targetUrl || 'https://dontrahs.com';
-      $('cfgAutoRoute').value = cfg.autoRouteAfterLogin || '';
+      $('cfgTargetUrl').value = effectiveTargetUrl;
+      const presetSelect = $('cfgDomainPreset');
+      if (presetSelect) {
+        presetSelect.value = detectDomainPreset(effectiveTargetUrl);
+      }
+      syncAutoRouteSelectOptions(effectiveTargetUrl, cfg.autoRouteAfterLogin || '');
       $('chkKioskWatchdog').checked = cfg.kioskWatchdogEnabled !== false;
     }
     $('savedPassTag').hidden = !cfg.hasPassword;
     $('cfgPassword').placeholder = cfg.hasPassword
-      ? 'Đang có mật khẩu — để trống nếu giữ nguyên'
+      ? 'Đang lưu mật khẩu — bỏ trống nếu không muốn đổi'
       : 'Nhập mật khẩu đăng nhập...';
     $('pinHintText').textContent = cfg.hasPin
-      ? 'Đang bật khóa Mã PIN bảo vệ trang điều khiển.'
-      : 'Hiện không khóa mã PIN.';
+      ? 'Đang bật khóa Mã PIN bảo vệ trang điều khiển này.'
+      : 'Hiện không đặt khóa mã PIN.';
 
-    // Khu vực Cập nhật GitHub
     renderUpdateSection(upd, cfg);
-
-    // Nhật ký
     renderLogs(data.logs || []);
   }
 
@@ -349,7 +532,7 @@
   function renderUpdateSection(upd, cfg) {
     $('otaCurrentVer').textContent = 'v' + (upd.currentVersion || '1.0');
     $('otaLatestVer').textContent = upd.latestVersion || '—';
-    $('otaMessage').textContent = upd.message || 'Bấm "Kiểm tra bản mới" để xem phiên bản mới trên GitHub.';
+    $('otaMessage').textContent = upd.message || 'Bấm "Kiểm tra bản mới" để xem phiên bản mới nhất trên GitHub.';
     $('chkAutoInstallOta').checked = !!cfg.autoInstallUpdate;
 
     if (!state.isOtaRepoDirty) {
@@ -369,22 +552,22 @@
       installBtn.disabled = false;
       installBtn.textContent = 'Tải & Cập nhật (' + (upd.latestVersion || '') + ')';
     } else if (status === 'DOWNLOADING') {
-      tag.textContent = 'Đang tải...';
+      tag.textContent = 'Đang tải về...';
       tag.className = 'tag tag-warn';
       installBtn.disabled = true;
       installBtn.textContent = 'Đang tải ' + (upd.downloadProgress || 0) + '%';
     } else if (status === 'READY_TO_INSTALL' || status === 'INSTALLING' || status === 'NEEDS_PERMISSION') {
-      tag.textContent = 'Chờ xác nhận trên TV';
+      tag.textContent = 'Đang cài trên TV';
       tag.className = 'tag tag-warn';
       installBtn.disabled = false;
-      installBtn.textContent = 'Cài đặt ngay';
+      installBtn.textContent = 'Xác nhận cài đặt';
     } else if (status === 'UP_TO_DATE') {
-      tag.textContent = 'Mới nhất';
+      tag.textContent = 'Đã mới nhất';
       tag.className = 'tag tag-ok';
       installBtn.disabled = !upd.apkDownloadUrl;
-      installBtn.textContent = upd.apkDownloadUrl ? 'Cài đặt lại bản này' : 'Đã là bản mới nhất';
+      installBtn.textContent = upd.apkDownloadUrl ? 'Cài đặt lại bản này' : 'Đang ở bản mới nhất';
     } else if (status === 'ERROR') {
-      tag.textContent = 'Lỗi';
+      tag.textContent = 'Cần kiểm tra lại';
       tag.className = 'tag tag-err';
       installBtn.disabled = !upd.apkDownloadUrl;
       installBtn.textContent = 'Tải & Cập nhật ngay';
@@ -401,7 +584,7 @@
       const pct = Math.max(0, Math.min(100, Number(upd.downloadProgress) || 0));
       $('otaProgressFill').style.width = pct + '%';
       $('otaPercentLabel').textContent = pct + '%';
-      $('otaFileLabel').textContent = upd.apkFileName || 'Đang tải gói APK...';
+      $('otaFileLabel').textContent = upd.apkFileName || 'Đang tải gói cài đặt APK...';
     } else {
       progWrap.hidden = true;
     }
@@ -427,7 +610,7 @@
     if (!logs.length) {
       const empty = document.createElement('div');
       empty.className = 'hint';
-      empty.textContent = 'Chưa có nhật ký nào.';
+      empty.textContent = 'Chưa có nhật ký hoạt động nào trong phiên hiện tại.';
       list.appendChild(empty);
       return;
     }
@@ -471,7 +654,9 @@
       } else {
         img.hidden = true;
         empty.hidden = false;
-        $('previewEmptyText').textContent = 'TV Box đang ở chế độ nền. Bấm "Mở Đón Trả" để bật lên màn hình.';
+        const prof = getActiveDomainProfile((state.currentConfig || {}).targetUrl);
+        $('previewEmptyText').textContent =
+          'Ứng dụng trên TV Box đang chạy nền. Bấm "' + prof.openButtonLabel + '" bên dưới để hiển thị toàn màn hình trên TV.';
       }
     } catch (_) {
     } finally {
@@ -508,7 +693,6 @@
     const peerList = $('peerList');
     const batchRow = $('batchQuickRow');
 
-    // Chỉ hiện thanh chọn máy trên đầu trang khi thực sự có từ 2 TV Box trở lên!
     if (peers.length >= 2) {
       multiBar.hidden = false;
       batchRow.hidden = false;
@@ -519,7 +703,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'device-chip' + (active ? ' is-active' : '');
-        btn.textContent = (peer.deviceName || peer.ip || 'TV Box') + (peer.online === false ? ' (Offline)' : '');
+        btn.textContent = (peer.deviceName || peer.ip || 'TV Box') + (peer.online === false ? ' (Mất kết nối)' : '');
         btn.addEventListener('click', function () {
           selectPeer(key, peer.deviceName);
         });
@@ -535,7 +719,7 @@
     if (!peers.length) {
       const empty = document.createElement('p');
       empty.className = 'hint';
-      empty.textContent = 'Đang kết nối 1 TV Box hiện tại.';
+      empty.textContent = 'Đang kết nối trực tiếp với TV Box hiện tại. Nếu trường có lắp thêm các TV Box khác cùng mạng LAN, bấm "Dò tìm máy" để hiển thị chung tại đây.';
       peerList.appendChild(empty);
       return;
     }
@@ -550,11 +734,11 @@
       const info = document.createElement('div');
       const title = document.createElement('div');
       title.className = 'peer-name';
-      title.textContent = (peer.deviceName || 'TV Box') + (peer.isSelf ? ' (Máy này)' : '');
+      title.textContent = (peer.deviceName || 'TV Box') + (peer.isSelf ? ' (Máy đang truy cập)' : '');
       const meta = document.createElement('div');
       meta.className = 'peer-meta';
       meta.textContent = (peer.ip || 'LAN') + ':' + (peer.port || DEFAULT_PORT) +
-        (peer.online === false ? ' • Mất kết nối' : ' • Trực tuyến');
+        (peer.online === false ? ' • Tạm ngắt kết nối' : ' • Đang hoạt động');
       info.appendChild(title);
       info.appendChild(meta);
 
@@ -564,7 +748,7 @@
       const pickBtn = document.createElement('button');
       pickBtn.type = 'button';
       pickBtn.className = 'btn btn-sm ' + (active ? 'btn-primary' : 'btn-secondary');
-      pickBtn.textContent = active ? 'Đang chọn' : 'Chọn máy';
+      pickBtn.textContent = active ? 'Đang điều khiển' : 'Điều khiển máy này';
       pickBtn.addEventListener('click', function () {
         selectPeer(key, peer.deviceName);
       });
@@ -573,8 +757,8 @@
       if (peer.manual && !peer.isSelf) {
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
-        delBtn.className = 'btn btn-sm btn-ghost';
-        delBtn.textContent = 'Xóa';
+        delBtn.className = 'btn btn-sm btn-outline';
+        delBtn.textContent = 'Bỏ';
         delBtn.addEventListener('click', async function () {
           const res = await apiPost('/api/peers/remove', { target: key });
           if (res) {
@@ -599,7 +783,7 @@
     renderPeersUi();
     fetchStatus();
     fetchScreenshot();
-    showToast('Đang điều khiển: ' + (name || 'TV Box đã chọn'), false);
+    showToast('Đã chuyển sang điều khiển: ' + (name || 'TV Box đã chọn'), false);
   }
 
   // =========================================================================
@@ -626,7 +810,6 @@
   // =========================================================================
 
   function bindEvents() {
-    // Đổi giao diện Sáng / Tối
     $('btnThemeToggle').addEventListener('click', function () {
       const cur = document.documentElement.getAttribute('data-theme');
       applyTheme(cur === 'light' ? 'dark' : 'light');
@@ -640,7 +823,16 @@
       openPinModal(null);
     });
 
-    // 3 Tab chính
+    const btnSetup = $('btnGoSetupAccount');
+    if (btnSetup) {
+      btnSetup.addEventListener('click', function () {
+        switchTab('settings');
+        setTimeout(function () {
+          $('cfgUsername').focus();
+        }, 60);
+      });
+    }
+
     const tabBtns = document.querySelectorAll('.nav-tab');
     for (let i = 0; i < tabBtns.length; i++) {
       tabBtns[i].addEventListener('click', function () {
@@ -648,7 +840,7 @@
       });
     }
 
-    // Chạm trực tiếp vào ảnh màn hình TV
+    // Chạm trực tiếp vào khung hình TV
     const chkTap = $('chkTapToClick');
     const previewBox = $('previewBox');
     chkTap.addEventListener('change', function () {
@@ -676,7 +868,7 @@
       $('previewRippleLayer').appendChild(ripple);
       setTimeout(function () {
         if (ripple.parentNode) ripple.parentNode.removeChild(ripple);
-      }, 600);
+      }, 500);
 
       await apiPost('/api/action', { action: 'tap', payload: { nx: nx, ny: ny } });
       setTimeout(fetchScreenshot, 480);
@@ -686,31 +878,77 @@
     const actionBtns = document.querySelectorAll('[data-action]');
     for (let i = 0; i < actionBtns.length; i++) {
       actionBtns[i].addEventListener('click', function () {
-        const act = this.getAttribute('data-action');
+        const btnEl = this;
+        const act = btnEl.getAttribute('data-action');
+        if (act === 'connect_now') {
+          const cfg = state.currentConfig || {};
+          if (!cfg.username || !cfg.hasPassword) {
+            switchTab('settings');
+            setTimeout(function () { $('cfgUsername').focus(); }, 60);
+            showToast('Hãy nhập Tên đăng nhập và Mật khẩu trước khi mở màn hình TV.', false);
+            return;
+          }
+        }
+        const run = function () {
+          return withButtonBusy(btnEl, 'Đang xử lý...', async function () {
+            const res = await apiPost('/api/action', { action: act }, run);
+            if (res) {
+              showToast(res.message || 'Đã gửi lệnh tới TV Box.', false);
+              setTimeout(fetchStatus, 350);
+              setTimeout(fetchScreenshot, 700);
+            }
+          });
+        };
+        run();
+      });
+    }
+
+    // Chuyển nhanh giữa 3 hệ thống Web (Đón Trả mặc định / Điểm Danh / PALUZZ) trên Ngăn 1
+    const domainBtns = document.querySelectorAll('[data-domain]');
+    for (let i = 0; i < domainBtns.length; i++) {
+      domainBtns[i].addEventListener('click', function () {
+        const nextDomain = this.getAttribute('data-domain') || DEFAULT_DOMAIN;
+        const cfg = state.currentConfig || {};
+        const hasCreds = !!(cfg.username && cfg.hasPassword);
         const run = async function () {
-          const res = await apiPost('/api/action', { action: act }, run);
+          const res = await apiPost('/api/config', {
+            targetUrl: nextDomain,
+            keepExistingPassword: true,
+            connectNow: hasCreds
+          }, run);
           if (res) {
-            showToast(res.message || 'Đã thực hiện lệnh trên TV Box.', false);
-            setTimeout(fetchStatus, 350);
-            setTimeout(fetchScreenshot, 700);
+            const prof = DOMAIN_PROFILES[nextDomain] || DOMAIN_PROFILES[DEFAULT_DOMAIN];
+            showToast(
+              hasCreds
+                ? ('Đã chuyển TV Box sang hệ thống ' + prof.shortName + ' (' + prof.hostLabel + ').')
+                : ('Đã chọn hệ thống ' + prof.shortName + ' — hãy nhập tài khoản để đăng nhập.'),
+              false
+            );
+            state.isSettingsDirty = false;
+            fetchStatus();
+            setTimeout(fetchScreenshot, 1100);
           }
         };
         run();
       });
     }
 
-    // Chọn màn hình hiển thị trên TV (tự chuyển ngay + lưu làm trang mở mặc định)
-    const routeBtns = document.querySelectorAll('[data-route]');
-    for (let i = 0; i < routeBtns.length; i++) {
-      routeBtns[i].addEventListener('click', function () {
-        const route = this.getAttribute('data-route');
+    // Chọn trang hiển thị trên TV
+    const routeGrid = $('routeGrid');
+    if (routeGrid) {
+      routeGrid.addEventListener('click', function (ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-route]') : null;
+        if (!btn) return;
+        const route = btn.getAttribute('data-route');
+        const titleEl = btn.querySelector('.route-title');
+        const friendlyName = titleEl ? titleEl.textContent : route;
         const run = async function () {
           const res = await apiPost('/api/web/navigate', {
             route: route,
             saveAsDefault: true
           }, run);
           if (res) {
-            showToast('Đã mở màn hình ' + route + ' trên TV.', false);
+            showToast('Đã mở "' + friendlyName + '" trên màn hình TV.', false);
             fetchStatus();
             setTimeout(fetchScreenshot, 900);
           }
@@ -719,7 +957,7 @@
       });
     }
 
-    // Quẹt thẻ từ xa
+    // Quẹt thẻ kiểm tra từ xa
     $('cardScanForm').addEventListener('submit', function (ev) {
       ev.preventDefault();
       const input = $('cardCodeInput');
@@ -728,14 +966,17 @@
         input.focus();
         return;
       }
-      const run = async function () {
-        const res = await apiPost('/api/card-scan', { cardCode: code, submit: true }, run);
-        if (res) {
-          input.value = '';
-          input.focus();
-          showToast('Đã gửi mã thẻ lên TV Box.', false);
-          setTimeout(fetchScreenshot, 600);
-        }
+      const sendBtn = $('btnSendCard');
+      const run = function () {
+        return withButtonBusy(sendBtn, 'Đang gửi...', async function () {
+          const res = await apiPost('/api/card-scan', { cardCode: code, submit: true }, run);
+          if (res) {
+            input.value = '';
+            input.focus();
+            showToast(res.message || 'Đã gửi mã thẻ tới TV Box.', false);
+            setTimeout(fetchScreenshot, 600);
+          }
+        });
       };
       run();
     });
@@ -780,8 +1021,17 @@
       });
     }
 
-    // Tab 2: Tài khoản & Cài đặt
-    const dirtyIds = ['cfgUsername', 'cfgPassword', 'cfgDeviceName', 'cfgCountdown', 'cfgTargetUrl', 'cfgAutoRoute', 'chkKioskWatchdog'];
+    // Ngăn 2: Tài khoản & Cài đặt
+    const dirtyIds = [
+      'cfgDomainPreset',
+      'cfgUsername',
+      'cfgPassword',
+      'cfgDeviceName',
+      'cfgCountdown',
+      'cfgTargetUrl',
+      'cfgAutoRoute',
+      'chkKioskWatchdog'
+    ];
     dirtyIds.forEach(function (id) {
       const el = $(id);
       if (el) {
@@ -794,6 +1044,24 @@
       }
     });
 
+    const presetSelect = $('cfgDomainPreset');
+    if (presetSelect) {
+      presetSelect.addEventListener('change', function () {
+        if (this.value !== 'custom') {
+          $('cfgTargetUrl').value = this.value;
+          syncAutoRouteSelectOptions(this.value, $('cfgAutoRoute').value);
+        }
+      });
+    }
+
+    $('cfgTargetUrl').addEventListener('input', function () {
+      const detected = detectDomainPreset(this.value);
+      if (presetSelect) {
+        presetSelect.value = detected;
+      }
+      syncAutoRouteSelectOptions(this.value, $('cfgAutoRoute').value);
+    });
+
     $('btnTogglePass').addEventListener('click', function () {
       const pw = $('cfgPassword');
       const isPw = pw.type === 'password';
@@ -801,46 +1069,53 @@
       this.textContent = isPw ? 'Ẩn' : 'Hiện';
     });
 
-    async function submitSettings(connectNow) {
+    async function submitSettings(connectNow, triggerBtn) {
+      const presetVal = $('cfgDomainPreset') ? $('cfgDomainPreset').value : '';
+      const rawTarget = $('cfgTargetUrl').value.trim();
+      const chosenTarget = (presetVal && presetVal !== 'custom')
+        ? presetVal
+        : (rawTarget || DEFAULT_DOMAIN);
       const payload = {
         username: $('cfgUsername').value.trim(),
         password: $('cfgPassword').value,
         keepExistingPassword: true,
         deviceName: $('cfgDeviceName').value.trim(),
         countdownSeconds: Number($('cfgCountdown').value) || 30,
-        targetUrl: $('cfgTargetUrl').value.trim() || 'https://dontrahs.com',
+        targetUrl: chosenTarget,
         autoRouteAfterLogin: $('cfgAutoRoute').value,
         kioskWatchdogEnabled: $('chkKioskWatchdog').checked,
         connectNow: connectNow
       };
-      const res = await apiPost('/api/config', payload, function () {
-        submitSettings(connectNow);
-      });
-      if (res) {
-        $('cfgPassword').value = '';
-        state.isSettingsDirty = false;
-        showToast(res.message || 'Đã lưu cài đặt thành công.', false);
-        fetchStatus();
-        fetchPeers();
-        if (connectNow) {
-          switchTab('control');
+      await withButtonBusy(triggerBtn, 'Đang lưu...', async function () {
+        const res = await apiPost('/api/config', payload, function () {
+          submitSettings(connectNow, triggerBtn);
+        });
+        if (res) {
+          $('cfgPassword').value = '';
+          state.isSettingsDirty = false;
+          showToast(res.message || 'Đã lưu cài đặt thành công.', false);
+          fetchStatus();
+          fetchPeers();
+          if (connectNow) {
+            switchTab('control');
+          }
         }
-      }
+      });
     }
 
     $('settingsForm').addEventListener('submit', function (ev) {
       ev.preventDefault();
-      submitSettings(true);
+      submitSettings(true, $('btnSaveAndConnect'));
     });
 
     $('btnSaveOnly').addEventListener('click', function () {
-      submitSettings(false);
+      submitSettings(false, $('btnSaveOnly'));
     });
 
     $('btnSetPin').addEventListener('click', function () {
       const newPin = $('cfgNewPin').value.trim();
       if (!newPin) {
-        showToast('Hãy nhập mã PIN mới trước khi bấm Đặt PIN.', true);
+        showToast('Hãy nhập mã PIN muốn đặt vào ô trước khi bấm Đặt PIN.', true);
         return;
       }
       const run = async function () {
@@ -848,7 +1123,7 @@
         if (res) {
           setActivePin(newPin);
           $('cfgNewPin').value = '';
-          showToast('Đã bật khóa Mã PIN thành công.', false);
+          showToast('Đã bật khóa Mã PIN bảo vệ.', false);
           fetchStatus();
         }
       };
@@ -861,33 +1136,36 @@
         if (res) {
           setActivePin('');
           $('cfgNewPin').value = '';
-          showToast('Đã gỡ bỏ khóa Mã PIN.', false);
+          showToast('Đã gỡ khóa Mã PIN.', false);
           fetchStatus();
         }
       };
       run();
     });
 
-    // Tab 3: Cập nhật GitHub & Quản lý LAN
+    // Ngăn 3: Cập nhật GitHub & Quản lý LAN
     $('otaRepoInput').addEventListener('input', function () {
       state.isOtaRepoDirty = true;
     });
 
     $('btnCheckUpdate').addEventListener('click', function () {
+      const btn = this;
       const repo = $('otaRepoInput').value.trim();
       const token = $('otaTokenInput').value.trim();
-      const run = async function () {
-        const res = await apiPost('/api/update/check', {
-          githubRepo: repo,
-          githubToken: token,
-          keepExistingGithubToken: true
-        }, run);
-        if (res) {
-          state.isOtaRepoDirty = false;
-          $('otaTokenInput').value = '';
-          showToast(res.message || 'Đang kiểm tra bản mới trên GitHub...', false);
-          setTimeout(fetchStatus, 900);
-        }
+      const run = function () {
+        return withButtonBusy(btn, 'Đang kiểm tra...', async function () {
+          const res = await apiPost('/api/update/check', {
+            githubRepo: repo,
+            githubToken: token,
+            keepExistingGithubToken: true
+          }, run);
+          if (res) {
+            state.isOtaRepoDirty = false;
+            $('otaTokenInput').value = '';
+            showToast(res.message || 'Đang kiểm tra bản mới trên GitHub...', false);
+            setTimeout(fetchStatus, 900);
+          }
+        });
       };
       run();
     });
@@ -914,7 +1192,7 @@
           keepExistingPassword: true
         }, run);
         if (res) {
-          showToast(enabled ? 'Đã bật tự động cập nhật OTA.' : 'Đã tắt tự động cập nhật OTA.', false);
+          showToast(enabled ? 'Đã bật tự động cập nhật từ GitHub.' : 'Đã tắt tự động cập nhật.', false);
         }
       };
       run();
@@ -933,19 +1211,22 @@
         if (res) {
           state.isOtaRepoDirty = false;
           $('otaTokenInput').value = '';
-          showToast('Đã lưu nguồn cập nhật GitHub.', false);
+          showToast('Đã lưu địa chỉ kho nguồn GitHub.', false);
           fetchStatus();
         }
       };
       run();
     });
 
-    $('btnScanPeers').addEventListener('click', async function () {
-      const res = await apiPost('/api/peers/scan', {});
-      if (res) {
-        showToast('Đang quét tìm TV Box trong mạng LAN...', false);
-        setTimeout(fetchPeers, 1200);
-      }
+    $('btnScanPeers').addEventListener('click', function () {
+      const btn = this;
+      return withButtonBusy(btn, 'Đang dò tìm...', async function () {
+        const res = await apiPost('/api/peers/scan', {});
+        if (res) {
+          showToast('Đang dò tìm các TV Box trong cùng mạng LAN...', false);
+          setTimeout(fetchPeers, 1200);
+        }
+      });
     });
 
     $('addPeerForm').addEventListener('submit', async function (ev) {
@@ -956,7 +1237,7 @@
       const res = await apiPost('/api/peers/manual', { address: addr });
       if (res) {
         input.value = '';
-        showToast(res.message || 'Đã thêm TV Box.', false);
+        showToast(res.message || 'Đã thêm TV Box vào danh sách.', false);
         fetchPeers();
       }
     });
@@ -972,7 +1253,7 @@
         payload: { action: actionName }
       });
       if (res) {
-        showToast(res.message || 'Đã gửi lệnh cho tất cả TV Box.', false);
+        showToast(res.message || 'Đã gửi lệnh đồng loạt tới tất cả TV Box.', false);
       }
     }
 
@@ -1007,7 +1288,7 @@
       if (typeof retry === 'function') {
         retry();
       } else {
-        showToast('Đã lưu mã PIN cho phiên làm việc này.', false);
+        showToast('Đã mở khóa Mã PIN cho phiên điều khiển này.', false);
       }
     });
   }
@@ -1017,10 +1298,14 @@
   // =========================================================================
 
   function init() {
-    let savedTheme = 'dark';
+    let savedTheme = '';
     try {
-      savedTheme = localStorage.getItem(THEME_KEY) || 'dark';
+      savedTheme = localStorage.getItem(THEME_KEY) || '';
     } catch (_) {}
+    if (!savedTheme) {
+      const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+      savedTheme = prefersLight ? 'light' : 'dark';
+    }
     applyTheme(savedTheme);
     bindEvents();
 

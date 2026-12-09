@@ -336,15 +336,22 @@ object WebAutomationScripts {
     """.trimIndent()
 
     /**
-     * Đồng bộ bù 1 mã thẻ đã ghi nhận lúc mất mạng trực tiếp lên API `https://api.dontrahs.com/api/check-in-out/<cardId>`
-     * bằng đúng `accessToken` phiên hiện tại của trường và báo kết quả xác nhận (ACK) về Android.
+     * Đồng bộ bù 1 mã thẻ đã ghi nhận lúc mất mạng trực tiếp lên API tương ứng của hệ thống đang chọn
+     * (`api.dontrahs.com`, `api.diemdanhhs.com` hoặc `api.paluzz.com`) bằng đúng `accessToken` phiên hiện tại
+     * và báo kết quả xác nhận (ACK) về Android.
      */
-    fun buildSyncSingleOfflineCardScript(queueId: Long, cardId: String): String {
+    fun buildSyncSingleOfflineCardScript(
+        queueId: Long,
+        cardId: String,
+        targetOrActiveUrl: String = "https://dontrahs.com"
+    ): String {
         val safeCardId = JSONObject.quote(cardId)
+        val safeFallbackApiBase = JSONObject.quote(RfidScannerBuffer.resolveApiBaseUrl(targetOrActiveUrl))
         return """
             (function() {
                 const qId = "$queueId";
                 const code = $safeCardId;
+                const fallbackApiBase = $safeFallbackApiBase;
                 function report(outcome, httpStatus, msg) {
                     try {
                         if (window.CardReaderBridge && typeof window.CardReaderBridge.onOfflineSyncResult === 'function') {
@@ -359,6 +366,14 @@ object WebAutomationScripts {
                     } catch (_) {}
                 }
 
+                function resolveDomainApiBase() {
+                    const host = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
+                    if (host.includes('paluzz.com')) return 'https://api.paluzz.com/api';
+                    if (host.includes('diemdanhhs.com')) return 'https://api.diemdanhhs.com/api';
+                    if (host.includes('dontrahs.com')) return 'https://api.dontrahs.com/api';
+                    return fallbackApiBase;
+                }
+
                 (async function() {
                     let token = '';
                     try {
@@ -371,7 +386,7 @@ object WebAutomationScripts {
                     }
 
                     const fetcher = window.__cardReaderRawFetch || window.fetch.bind(window);
-                    const endpoint = 'https://api.dontrahs.com/api/check-in-out/' + encodeURIComponent(code);
+                    const endpoint = resolveDomainApiBase().replace(/\/+$/, '') + '/check-in-out/' + encodeURIComponent(code);
                     try {
                         const resp = await fetcher(endpoint, {
                             method: 'POST',

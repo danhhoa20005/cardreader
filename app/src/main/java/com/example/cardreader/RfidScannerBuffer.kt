@@ -416,7 +416,12 @@ class RfidScannerBuffer(
         }
 
         fun resolveApiBaseUrl(targetOrActiveUrl: String): String {
-            return "https://api.dontrahs.com/api"
+            val lower = targetOrActiveUrl.lowercase(Locale.ROOT)
+            return when {
+                lower.contains("paluzz.com") -> "https://api.paluzz.com/api"
+                lower.contains("diemdanhhs.com") -> "https://api.diemdanhhs.com/api"
+                else -> "https://api.dontrahs.com/api"
+            }
         }
     }
 }

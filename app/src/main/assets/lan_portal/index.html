@@ -3,17 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta id="metaThemeColor" name="theme-color" content="#0F172A">
-  <title>Điều Khiển TV Box Đón Trả</title>
+  <meta id="metaThemeColor" name="theme-color" content="#0B1120">
+  <title>Điều Khiển TV Box Từ Xa</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <!-- Cảnh báo khi mất kết nối mạng LAN tới TV Box -->
   <div id="offlineBanner" class="offline-banner" hidden role="alert">
-    <span id="offlineBannerText">Mất kết nối tới TV Box. Đang tự động kết nối lại...</span>
+    <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+      <line x1="12" y1="9" x2="12" y2="13"></line>
+      <line x1="12" y1="17" x2="12.01" y2="17"></line>
+    </svg>
+    <span id="offlineBannerText">Mất kết nối mạng nội bộ tới TV Box — Đang tự động kết nối lại...</span>
   </div>
 
-  <!-- Thanh đầu trang gọn 1 dòng -->
+  <!-- Thanh đầu trang rõ ràng, dễ nhìn trên cả điện thoại và máy tính -->
   <header class="topbar">
     <div class="topbar-main">
       <div class="brand">
@@ -24,51 +29,78 @@
             <line x1="12" y1="17" x2="12" y2="21"></line>
           </svg>
         </div>
-        <div>
+        <div class="brand-text">
           <div class="brand-row">
             <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
-            <span id="headerVersion" class="badge-ver">v1.0.13</span>
+            <span id="headerVersion" class="badge-ver">v1.0.19</span>
           </div>
-          <p id="headerAddress" class="brand-sub">diemdanh.local:8686</p>
+          <p id="headerAddress" class="brand-sub">dontra.local:8686</p>
         </div>
       </div>
 
       <div class="topbar-right">
         <span id="netStatusBadge" class="status-pill is-online">
-          <span class="dot"></span>
+          <span class="dot" aria-hidden="true"></span>
           <span id="netStatusText">Đang kết nối</span>
         </span>
 
         <button id="btnUpdateNotice" type="button" class="btn btn-sm btn-accent" hidden>
-          Có bản mới
+          <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+            <path d="M12 3v12"></path>
+            <path d="M7 10l5 5 5-5"></path>
+            <path d="M5 21h14"></path>
+          </svg>
+          <span>Có bản mới</span>
         </button>
 
         <button id="btnPinUnlock" type="button" class="btn btn-sm btn-outline" hidden>
-          🔒 Mã PIN
+          <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+          </svg>
+          <span>Mã PIN</span>
         </button>
 
-        <button id="btnThemeToggle" type="button" class="btn btn-sm btn-ghost" title="Đổi nền Sáng / Tối">
-          <span id="themeLabel">Sáng</span>
+        <button id="btnThemeToggle" type="button" class="btn btn-sm btn-outline" title="Chuyển giao diện Sáng / Tối">
+          <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+          <span id="themeLabel">Nền sáng</span>
         </button>
       </div>
     </div>
 
-    <!-- Chỉ tự động hiện khi trong mạng LAN có từ 2 TV Box trở lên -->
+    <!-- Thanh chuyển nhanh khi trường lắp từ 2 TV Box trở lên trong cùng mạng LAN -->
     <div id="multiBoxBar" class="multibox-bar" hidden>
-      <span class="multibox-label">Chọn TV Box:</span>
+      <span class="multibox-label">Đang chọn máy:</span>
       <div id="deviceChipList" class="chip-list"></div>
     </div>
 
-    <!-- 3 Tab chính cực gọn, dễ hiểu -->
-    <nav class="nav-tabs" role="tablist" aria-label="Menu chính">
+    <!-- 3 ngăn chức năng rõ ràng theo đúng nhu cầu sử dụng -->
+    <nav class="nav-tabs" role="tablist" aria-label="Chức năng điều khiển">
       <button type="button" role="tab" class="nav-tab is-active" data-tab="control" aria-selected="true">
-        Điều Khiển TV
+        <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="13" rx="2"></rect>
+          <path d="M8 21h8M12 17v4"></path>
+        </svg>
+        <span>Điều Khiển TV</span>
       </button>
       <button type="button" role="tab" class="nav-tab" data-tab="settings" aria-selected="false">
-        Tài Khoản &amp; Cài Đặt
+        <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+          <circle cx="12" cy="8" r="4"></circle>
+          <path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"></path>
+        </svg>
+        <span>Tài Khoản &amp; Cài Đặt</span>
       </button>
       <button type="button" role="tab" class="nav-tab" data-tab="system" aria-selected="false">
-        Cập Nhật &amp; Hệ Thống
+        <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+          <path d="M21 12a9 9 0 0 1-15.3 6.36L3 16"></path>
+          <path d="M3 12a9 9 0 0 1 15.3-6.36L21 8"></path>
+          <polyline points="21 3 21 8 16 8"></polyline>
+          <polyline points="3 21 3 16 8 16"></polyline>
+        </svg>
+        <span>Cập Nhật &amp; Nhiều Máy</span>
         <span id="tabUpdateDot" class="dot-notify" hidden></span>
       </button>
     </nav>
@@ -76,36 +108,51 @@
 
   <main class="container">
     <!-- ================================================================
-         TAB 1: ĐIỀU KHIỂN TV (MẶC ĐỊNH)
+         NGĂN 1: ĐIỀU KHIỂN MÀN HÌNH TV (DÙNG HÀNG NGÀY)
          ================================================================ -->
-    <section id="tab-control" class="tab-panel is-active">
+    <section id="tab-control" class="tab-panel">
+      <!-- Hướng dẫn thân thiện khi lắp máy lần đầu chưa nhập tài khoản -->
+      <div id="firstRunCallout" class="callout-setup" hidden>
+        <div class="callout-body">
+          <strong>TV Box này chưa được cài tài khoản đăng nhập</strong>
+          <p>Nhập tài khoản một lần duy nhất để TV Box tự động đăng nhập mỗi khi bật điện.</p>
+        </div>
+        <button id="btnGoSetupAccount" type="button" class="btn btn-primary">
+          Thiết lập tài khoản ngay
+        </button>
+      </div>
+
       <div class="grid-2">
-        <!-- Cột 1: Màn hình TV & 4 nút chính -->
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Màn Hình TV Hiện Tại</h2>
+        <!-- Cột trái: Xem trực tiếp màn hình TV & 4 thao tác chính -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Hình Ảnh Trực Tiếp Trên TV</h2>
+              <p class="panel-sub">Tự động làm mới mỗi 2,5 giây từ TV Box</p>
+            </div>
             <div class="head-controls">
-              <label class="toggle" for="chkTapToClick">
+              <label class="toggle" for="chkTapToClick" title="Bật để chạm vào hình bên dưới giống như bấm chuột trên TV">
                 <input id="chkTapToClick" type="checkbox">
-                <span class="toggle-slider"></span>
-                <span class="toggle-text">Chạm ảnh để bấm TV</span>
+                <span class="toggle-slider" aria-hidden="true"></span>
+                <span class="toggle-text">Chạm hình để bấm TV</span>
               </label>
-              <button id="btnRefreshScreen" type="button" class="btn btn-sm btn-ghost">Làm mới</button>
+              <button id="btnRefreshScreen" type="button" class="btn btn-sm btn-outline">Làm mới ảnh</button>
             </div>
           </div>
 
-          <!-- Khung ảnh TV 16:9 -->
+          <!-- Khung màn hình TV tỉ lệ 16:9 -->
           <div id="previewBox" class="preview-box">
-            <img id="previewImg" class="preview-img" alt="Màn hình TV Box" draggable="false" hidden>
+            <img id="previewImg" class="preview-img" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Crect width='160' height='90' fill='%23050811'/%3E%3C/svg%3E" alt="Hình chụp trực tiếp màn hình TV Box" draggable="false" hidden>
             <div id="previewRippleLayer" class="ripple-layer" aria-hidden="true"></div>
             <div id="previewPlaceholder" class="preview-empty">
-              <p id="previewEmptyText">Đang tải hình màn hình TV...</p>
+              <p id="previewEmptyText">Đang tải hình ảnh từ TV Box...</p>
             </div>
           </div>
 
-          <!-- Trạng thái ngắn gọn 1 dòng -->
-          <div class="status-bar">
-            <span id="tvScreenBadge" class="tag">Đang kiểm tra</span>
+          <!-- Dải thông tin trạng thái đọc hiểu ngay trong 2 giây -->
+          <div class="status-bar" aria-live="polite">
+            <span id="tvSystemBadge" class="tag tag-info">Hệ thống: Đón Trả</span>
+            <span id="tvScreenBadge" class="tag">Đang kiểm tra...</span>
             <span id="tvLoginBadge" class="tag">Chưa rõ tài khoản</span>
             <span id="tvScannerBadge" class="tag tag-ok" hidden></span>
             <span id="tvOfflineQueueBadge" class="tag tag-warn" hidden></span>
@@ -113,108 +160,180 @@
 
           <div id="tvErrorBox" class="alert-error" hidden></div>
 
-          <!-- 4 nút điều khiển cơ bản -->
+          <!-- 4 nút điều khiển rõ nghĩa nhất -->
           <div class="btn-grid-2">
-            <button type="button" class="btn btn-primary" data-action="connect_now">
-              ▶ Mở Đón Trả
+            <button id="btnPrimaryOpenTv" type="button" class="btn btn-primary" data-action="connect_now">
+              <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4"></polygon>
+              </svg>
+              <span id="btnPrimaryOpenTvLabel">Mở màn hình Đón Trả</span>
             </button>
             <button type="button" class="btn btn-secondary" data-action="relogin">
-              ↻ Đăng nhập lại
+              <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                <polyline points="10 17 15 12 10 7"></polyline>
+                <line x1="15" y1="12" x2="3" y2="12"></line>
+              </svg>
+              <span>Đăng nhập lại</span>
             </button>
             <button type="button" class="btn btn-secondary" data-action="reload">
-              ⟳ Tải lại trang
+              <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+                <polyline points="21 3 21 9 15 9"></polyline>
+              </svg>
+              <span>Tải lại trang Web</span>
             </button>
             <button type="button" class="btn btn-secondary" data-action="open_settings">
-              ⚙ Về màn Cài đặt TV
+              <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+              <span>Về màn Cài đặt trên TV</span>
             </button>
           </div>
         </div>
 
-        <!-- Cột 2: Chọn trang trên TV (dontrahs.com) & Quẹt thẻ nhanh -->
+        <!-- Cột phải: Chọn Hệ thống Web, Chọn trang hiển thị & Quẹt thẻ kiểm tra -->
         <div class="stack">
-          <div class="card">
-            <div class="card-head">
-              <h2 class="card-title">Chọn Màn Hình Đón Trả (dontrahs.com)</h2>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 id="routeCardTitle" class="panel-title">Chọn Trang Hiển Thị Trên TV</h2>
+                <p id="routeCardSubtitle" class="panel-sub">Bấm vào trang nào, TV sẽ mở ngay trang đó và nhớ làm mặc định</p>
+              </div>
             </div>
 
-            <div class="route-grid">
+            <!-- Bước 1: Chọn Hệ thống Web (Mặc định là Đón Trả dontrahs.com) -->
+            <div class="domain-switcher-wrap">
+              <span class="field-caption">Hệ thống đang dùng:</span>
+              <div id="domainPresetBar" class="segmented segmented-full" role="group" aria-label="Chọn hệ thống Web">
+                <button type="button" class="seg-btn is-active" data-domain="https://dontrahs.com">
+                  <span class="seg-name">Đón Trả</span>
+                  <span class="seg-host">dontrahs.com • Mặc định</span>
+                </button>
+                <button type="button" class="seg-btn" data-domain="https://diemdanhhs.com">
+                  <span class="seg-name">Điểm Danh</span>
+                  <span class="seg-host">diemdanhhs.com</span>
+                </button>
+                <button type="button" class="seg-btn" data-domain="https://paluzz.com">
+                  <span class="seg-name">PALUZZ</span>
+                  <span class="seg-host">paluzz.com</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Bước 2: Lưới chọn trang hiển thị kèm chú thích dễ hiểu -->
+            <div id="routeGrid" class="route-grid">
               <button type="button" class="route-btn route-btn-main" data-route="/check-in-out">
-                <span class="route-title">💳 Quẹt thẻ Đón / Trả</span>
+                <div class="route-copy">
+                  <span class="route-title">Quẹt thẻ Đón / Trả</span>
+                  <span class="route-desc">Màn hình chính chờ học sinh quẹt thẻ ở cổng</span>
+                </div>
                 <span class="route-state" data-route-tag="/check-in-out"></span>
               </button>
 
               <button type="button" class="route-btn" data-route="/tin-hieu-toan-truong">
-                <span class="route-title">📡 Tín hiệu toàn trường</span>
+                <div class="route-copy">
+                  <span class="route-title">Tín hiệu toàn trường</span>
+                  <span class="route-desc">Bảng trực tiếp toàn trường</span>
+                </div>
                 <span class="route-state" data-route-tag="/tin-hieu-toan-truong"></span>
               </button>
 
               <button type="button" class="route-btn" data-route="/tin-hieu-don-tra">
-                <span class="route-title">🔔 Tín hiệu đón trả</span>
+                <div class="route-copy">
+                  <span class="route-title">Tín hiệu đón trả</span>
+                  <span class="route-desc">Thông báo đón trả theo lớp</span>
+                </div>
                 <span class="route-state" data-route-tag="/tin-hieu-don-tra"></span>
               </button>
 
               <button type="button" class="route-btn" data-route="/danh-sach-don-tra">
-                <span class="route-title">📋 Danh sách đón trả</span>
+                <div class="route-copy">
+                  <span class="route-title">Danh sách đón trả</span>
+                  <span class="route-desc"> Học sinh đã quẹt hôm nay</span>
+                </div>
                 <span class="route-state" data-route-tag="/danh-sach-don-tra"></span>
               </button>
 
               <button type="button" class="route-btn" data-route="/trang-thai-don-tra">
-                <span class="route-title">📊 Trạng thái đón trả</span>
+                <div class="route-copy">
+                  <span class="route-title">Trạng thái đón trả</span>
+                  <span class="route-desc">Tổng hợp sĩ số đến / về</span>
+                </div>
                 <span class="route-state" data-route-tag="/trang-thai-don-tra"></span>
               </button>
 
               <button type="button" class="route-btn" data-route="/">
-                <span class="route-title">🏠 Trang chủ</span>
+                <div class="route-copy">
+                  <span class="route-title">Trang chủ</span>
+                  <span class="route-desc">Giao diện trang chủ gốc</span>
+                </div>
                 <span class="route-state" data-route-tag="/"></span>
               </button>
             </div>
           </div>
 
-          <!-- Quẹt thẻ nhanh -->
-          <div class="card">
-            <h2 class="card-title mb-sm">Quẹt Thẻ Từ Xa</h2>
+          <!-- Quẹt thẻ kiểm tra từ xa & Bàn phím điều hướng TV -->
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Quẹt Thẻ Thử Từ Xa</h2>
+                <p class="panel-sub">Nhập mã thẻ để gửi thử lên TV Box mà không cần ra cổng quẹt thẻ vật lý</p>
+              </div>
+            </div>
+
             <form id="cardScanForm" class="row-form" autocomplete="off">
               <input
                 id="cardCodeInput"
                 type="text"
                 class="input"
-                placeholder="Nhập mã thẻ học sinh..."
+                placeholder="Nhập mã thẻ học sinh (VD: 0012345678)..."
+                aria-label="Mã thẻ học sinh"
                 spellcheck="false"
               >
-              <button id="btnSendCard" type="submit" class="btn btn-primary">Quẹt thẻ</button>
+              <button id="btnSendCard" type="submit" class="btn btn-primary">Gửi mã thẻ</button>
             </form>
 
-            <!-- Bàn phím điều hướng TV thu gọn (chỉ mở khi cần) -->
+            <!-- Điều khiển Remote TV & cỡ chữ thu gọn để giao diện luôn thoáng -->
             <details class="fold mt-md">
-              <summary class="fold-title">Phím điều hướng TV &amp; Cỡ chữ</summary>
+              <summary class="fold-title">Mở bàn phím điều hướng TV &amp; chỉnh cỡ chữ hiển thị</summary>
               <div class="fold-body">
                 <div class="remote-wrap">
-                  <div class="dpad">
+                  <div class="dpad" role="group" aria-label="Phím điều hướng TV">
                     <span></span>
-                    <button type="button" class="btn btn-secondary dpad-key" data-key="UP">▲</button>
+                    <button type="button" class="btn btn-secondary dpad-key" data-key="UP" aria-label="Lên">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                    </button>
                     <span></span>
-                    <button type="button" class="btn btn-secondary dpad-key" data-key="LEFT">◀</button>
+                    <button type="button" class="btn btn-secondary dpad-key" data-key="LEFT" aria-label="Trái">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    </button>
                     <button type="button" class="btn btn-primary dpad-key" data-key="ENTER">OK</button>
-                    <button type="button" class="btn btn-secondary dpad-key" data-key="RIGHT">▶</button>
+                    <button type="button" class="btn btn-secondary dpad-key" data-key="RIGHT" aria-label="Phải">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </button>
                     <span></span>
-                    <button type="button" class="btn btn-secondary dpad-key" data-key="DOWN">▼</button>
+                    <button type="button" class="btn btn-secondary dpad-key" data-key="DOWN" aria-label="Xuống">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
                     <span></span>
                   </div>
 
                   <div class="remote-extra">
                     <div class="btn-grid-2">
-                      <button type="button" class="btn btn-secondary btn-sm" data-key="BACK">↩ Quay lại</button>
-                      <button type="button" class="btn btn-secondary btn-sm" data-scroll="-350">↑ Cuộn lên</button>
-                      <button type="button" class="btn btn-secondary btn-sm" data-action="back">← Trang trước</button>
-                      <button type="button" class="btn btn-secondary btn-sm" data-scroll="350">↓ Cuộn xuống</button>
+                      <button type="button" class="btn btn-secondary btn-sm" data-key="BACK">Phím Quay lại</button>
+                      <button type="button" class="btn btn-secondary btn-sm" data-scroll="-350">Cuộn trang lên</button>
+                      <button type="button" class="btn btn-secondary btn-sm" data-action="back">Lùi trang Web</button>
+                      <button type="button" class="btn btn-secondary btn-sm" data-scroll="350">Cuộn trang xuống</button>
                     </div>
 
                     <div class="zoom-row">
-                      <span class="muted-label">Cỡ hiển thị TV:</span>
-                      <div class="segmented">
+                      <span class="muted-label">Cỡ chữ trên TV:</span>
+                      <div class="segmented" role="group" aria-label="Cỡ chữ trên TV">
                         <button type="button" class="seg-btn" data-zoom="85">Nhỏ</button>
                         <button type="button" class="seg-btn is-active" data-zoom="100">Chuẩn</button>
-                        <button type="button" class="seg-btn" data-zoom="120">To</button>
+                        <button type="button" class="seg-btn" data-zoom="120">Lớn</button>
                       </div>
                     </div>
                   </div>
@@ -227,55 +346,76 @@
     </section>
 
     <!-- ================================================================
-         TAB 2: TÀI KHOẢN & CÀI ĐẶT
+         NGĂN 2: TÀI KHOẢN & CÀI ĐẶT (GỌN, DỄ HIỂU CHO NGƯỜI MỚI)
          ================================================================ -->
     <section id="tab-settings" class="tab-panel" hidden>
-      <div class="card card-narrow">
-        <div class="card-head">
-          <h2 class="card-title">Tài Khoản Đón Trả Trên TV Box</h2>
-          <span id="savedPassTag" class="tag tag-ok" hidden>Đã có mật khẩu</span>
+      <div class="panel panel-narrow">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Tài Khoản &amp; Cài Đặt TV Box</h2>
+            <p class="panel-sub">Cài một lần duy nhất — TV Box sẽ tự nhớ và tự đăng nhập kể cả khi mất điện bật lại</p>
+          </div>
+          <span id="savedPassTag" class="tag tag-ok" hidden>Đã lưu mật khẩu</span>
         </div>
 
         <form id="settingsForm" class="form-stack" autocomplete="off">
+          <div class="field">
+            <label for="cfgDomainPreset" class="label">1. Chọn hệ thống Web của trường</label>
+            <select id="cfgDomainPreset" class="input">
+              <option value="https://dontrahs.com">Đón Trả Học Sinh — dontrahs.com (Mặc định)</option>
+              <option value="https://diemdanhhs.com">Điểm Danh Học Sinh — diemdanhhs.com</option>
+              <option value="https://paluzz.com">PALUZZ Quản Lý Điểm Danh — paluzz.com</option>
+              <option value="custom">Địa chỉ trang Web riêng khác (nhập ở mục nâng cao)</option>
+            </select>
+          </div>
+
           <div class="form-grid-2">
             <div class="field">
-              <label for="cfgUsername" class="label">Tên đăng nhập</label>
-              <input id="cfgUsername" type="text" class="input" placeholder="Nhập tài khoản...">
+              <label for="cfgUsername" class="label">2. Tên đăng nhập</label>
+              <input id="cfgUsername" type="text" class="input" placeholder="Nhập tài khoản trường...">
             </div>
 
             <div class="field">
-              <label for="cfgPassword" class="label">Mật khẩu</label>
+              <label for="cfgPassword" class="label">3. Mật khẩu</label>
               <div class="input-action-wrap">
-                <input id="cfgPassword" type="password" class="input" placeholder="Để trống nếu giữ nguyên">
-                <button id="btnTogglePass" type="button" class="btn-eye" title="Hiện / Ẩn mật khẩu">Hiện</button>
+                <input id="cfgPassword" type="password" class="input" placeholder="Nhập mật khẩu...">
+                <button id="btnTogglePass" type="button" class="btn-eye">Hiện</button>
               </div>
             </div>
           </div>
 
           <div class="form-grid-2">
             <div class="field">
-              <label for="cfgDeviceName" class="label">Tên gọi TV Box (dễ phân biệt)</label>
+              <label for="cfgDeviceName" class="label">4. Đặt tên TV Box (để dễ phân biệt)</label>
               <input id="cfgDeviceName" type="text" class="input" placeholder="VD: TV Box Cổng Chính">
             </div>
 
             <div class="field">
-              <label for="cfgCountdown" class="label">Chờ tự mở khi bật TV (giây)</label>
-              <input id="cfgCountdown" type="number" min="3" max="300" class="input" value="30">
+              <label for="cfgAutoRoute" class="label">5. Màn hình tự mở sau khi đăng nhập</label>
+              <select id="cfgAutoRoute" class="input">
+                <option value="">Trang mặc định của hệ thống</option>
+                <option value="/check-in-out">Quẹt thẻ Đón / Trả (/check-in-out)</option>
+                <option value="/tin-hieu-toan-truong">Tín hiệu toàn trường (/tin-hieu-toan-truong)</option>
+                <option value="/tin-hieu-don-tra">Tín hiệu đón trả (/tin-hieu-don-tra)</option>
+                <option value="/danh-sach-don-tra">Danh sách đón trả (/danh-sach-don-tra)</option>
+                <option value="/trang-thai-don-tra">Trạng thái đón trả (/trang-thai-don-tra)</option>
+                <option value="/">Trang chủ (/)</option>
+              </select>
             </div>
           </div>
 
           <div class="form-actions">
             <button id="btnSaveAndConnect" type="submit" class="btn btn-primary btn-lg">
-              Lưu &amp; Đăng Nhập Ngay Trên TV
+              Lưu &amp; Mở Ngay Trên TV
             </button>
-            <button id="btnSaveOnly" type="button" class="btn btn-secondary">
-              Chỉ lưu
+            <button id="btnSaveOnly" type="button" class="btn btn-secondary btn-lg">
+              Chỉ lưu cài đặt
             </button>
           </div>
 
-          <!-- Tùy chọn nâng cao cất gọn -->
+          <!-- Tùy chọn kỹ thuật nâng cao thu gọn để không làm rối mắt giáo viên / bảo vệ -->
           <details class="fold">
-            <summary class="fold-title">Tùy chọn nâng cao (Link web, Mã PIN khóa trang, Xóa bộ nhớ tạm)</summary>
+            <summary class="fold-title">Tùy chọn nâng cao (Khóa mã PIN, Tự bật lại khi bấm nhầm Home, Link tùy chỉnh)</summary>
             <div class="fold-body form-stack">
               <div class="form-grid-2">
                 <div class="field">
@@ -284,37 +424,29 @@
                 </div>
 
                 <div class="field">
-                  <label for="cfgAutoRoute" class="label">Trang tự mở sau khi đăng nhập</label>
-                  <select id="cfgAutoRoute" class="input">
-                    <option value="">Mặc định</option>
-                    <option value="/check-in-out">Quẹt thẻ Đón / Trả (/check-in-out)</option>
-                    <option value="/tin-hieu-toan-truong">Tín hiệu toàn trường</option>
-                    <option value="/tin-hieu-don-tra">Tín hiệu đón trả</option>
-                    <option value="/danh-sach-don-tra">Danh sách đón trả</option>
-                    <option value="/trang-thai-don-tra">Trạng thái đón trả</option>
-                    <option value="/">Trang chủ</option>
-                  </select>
+                  <label for="cfgCountdown" class="label">Thời gian chờ ở màn hình Cài đặt (giây)</label>
+                  <input id="cfgCountdown" type="number" min="3" max="300" class="input" value="30">
                 </div>
               </div>
 
               <div class="field">
-                <label for="cfgNewPin" class="label">Đặt Mã PIN bảo vệ trang điều khiển LAN (tùy chọn)</label>
+                <label for="cfgNewPin" class="label">Khóa trang điều khiển LAN bằng Mã PIN (tùy chọn)</label>
                 <div class="row-form">
-                  <input id="cfgNewPin" type="password" class="input" placeholder="Nhập mã PIN mới...">
+                  <input id="cfgNewPin" type="password" class="input" placeholder="Nhập mã PIN mới (VD: 1234)...">
                   <button id="btnSetPin" type="button" class="btn btn-secondary">Đặt PIN</button>
-                  <button id="btnClearPin" type="button" class="btn btn-ghost">Bỏ khóa PIN</button>
+                  <button id="btnClearPin" type="button" class="btn btn-outline">Bỏ khóa</button>
                 </div>
-                <p id="pinHintText" class="hint">Hiện không khóa mã PIN.</p>
+                <p id="pinHintText" class="hint">Hiện không đặt khóa mã PIN.</p>
               </div>
 
               <label class="checkbox-row" for="chkKioskWatchdog">
                 <input id="chkKioskWatchdog" type="checkbox" checked>
-                <span>Tự bật lại màn hình Đón Trả sau 18s nếu bấm nhầm nút Home trên Remote TV</span>
+                <span>Tự động đưa màn hình nhận thẻ nổi lên lại sau 18 giây nếu có người bấm nhầm nút Home trên điều khiển TV</span>
               </label>
 
               <div class="btn-grid-2">
                 <button type="button" class="btn btn-secondary" data-action="hard_reload">
-                  Xóa Cache &amp; Tải lại Web
+                  Xóa bộ nhớ tạm &amp; Tải lại Web
                 </button>
                 <button type="button" class="btn btn-danger" data-action="logout_web">
                   Đăng xuất tài khoản trên TV
@@ -327,35 +459,37 @@
     </section>
 
     <!-- ================================================================
-         TAB 3: CẬP NHẬT & HỆ THỐNG
+         NGĂN 3: CẬP NHẬT PHẦN MỀM & QUẢN LÝ NHIỀU TV BOX
          ================================================================ -->
     <section id="tab-system" class="tab-panel" hidden>
       <div class="grid-2">
-        <!-- Cột 1: Cập nhật phần mềm qua GitHub -->
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Cập Nhật Phần Mềm (GitHub)</h2>
+        <!-- Cột trái: Cập nhật phần mềm từ GitHub -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Cập Nhật Ứng Dụng Qua GitHub</h2>
+              <p class="panel-sub">Tải và cài phiên bản mới trực tiếp cho TV Box qua mạng</p>
+            </div>
             <span id="otaStatusTag" class="tag">Sẵn sàng</span>
           </div>
 
           <div class="version-compare">
             <div class="ver-box">
-              <span class="muted-label">Đang dùng</span>
-              <strong id="otaCurrentVer" class="ver-num">v1.0.12</strong>
+              <span class="muted-label">Phiên bản trên máy</span>
+              <strong id="otaCurrentVer" class="ver-num">v1.0.19</strong>
             </div>
-            <span class="ver-arrow">→</span>
+            <span class="ver-arrow" aria-hidden="true">→</span>
             <div class="ver-box">
               <span class="muted-label">Mới nhất trên GitHub</span>
               <strong id="otaLatestVer" class="ver-num">—</strong>
             </div>
           </div>
 
-          <p id="otaMessage" class="ota-msg">Bấm "Kiểm tra bản mới" để xem bản phát hành mới nhất từ GitHub.</p>
+          <p id="otaMessage" class="ota-msg">Bấm "Kiểm tra bản mới" để kiểm tra bản phát hành mới nhất trên GitHub.</p>
 
-          <!-- Thanh tiến trình tải APK -->
           <div id="otaProgressWrap" class="progress-wrap" hidden>
             <div class="progress-info">
-              <span id="otaFileLabel">Đang tải gói cập nhật...</span>
+              <span id="otaFileLabel">Đang tải gói cài đặt APK...</span>
               <strong id="otaPercentLabel">0%</strong>
             </div>
             <div class="progress-bar">
@@ -376,56 +510,59 @@
 
           <label class="checkbox-row mt-md" for="chkAutoInstallOta">
             <input id="chkAutoInstallOta" type="checkbox">
-            <span>Tự động tải &amp; cài đặt khi có bản mới trên GitHub</span>
+            <span>Tự động tải và cài đặt khi có phiên bản mới trên GitHub</span>
           </label>
 
           <details class="fold mt-md">
-            <summary class="fold-title">Đổi nguồn GitHub Repository</summary>
+            <summary class="fold-title">Đổi kho nguồn GitHub (chỉ dành cho kỹ thuật viên)</summary>
             <div class="fold-body form-stack">
               <div class="field">
-                <label for="otaRepoInput" class="label">GitHub Repo (owner/repo hoặc link APK)</label>
+                <label for="otaRepoInput" class="label">Địa chỉ GitHub Repo (owner/repo hoặc link APK)</label>
                 <input id="otaRepoInput" type="text" class="input" placeholder="danhhoa20005/cardreader">
               </div>
               <div class="field">
-                <label for="otaTokenInput" class="label">GitHub Token (chỉ cần nếu Repo ẩn Private)</label>
-                <input id="otaTokenInput" type="password" class="input" placeholder="Để trống nếu Repo công khai">
+                <label for="otaTokenInput" class="label">GitHub Token (bỏ trống nếu kho công khai)</label>
+                <input id="otaTokenInput" type="password" class="input" placeholder="Bỏ trống nếu không dùng kho ẩn">
               </div>
-              <button id="btnSaveOtaRepo" type="button" class="btn btn-secondary btn-sm">Lưu nguồn cập nhật</button>
+              <button id="btnSaveOtaRepo" type="button" class="btn btn-secondary btn-sm">Lưu nguồn GitHub</button>
             </div>
           </details>
         </div>
 
-        <!-- Cột 2: Các TV Box trong cùng mạng LAN & Nhật ký -->
+        <!-- Cột phải: Quản lý nhiều TV Box trong cùng mạng LAN & Nhật ký -->
         <div class="stack">
-          <div class="card">
-            <div class="card-head">
-              <h2 class="card-title">Các TV Box Trong Mạng LAN</h2>
-              <button id="btnScanPeers" type="button" class="btn btn-sm btn-secondary">Quét tìm Box</button>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Các TV Box Trong Cùng Mạng LAN</h2>
+                <p class="panel-sub">Tự động nhận diện tất cả TV Box lắp tại các cổng trong trường</p>
+              </div>
+              <button id="btnScanPeers" type="button" class="btn btn-sm btn-secondary">Dò tìm máy</button>
             </div>
 
             <div id="peerList" class="peer-list"></div>
 
             <form id="addPeerForm" class="row-form mt-sm" autocomplete="off">
-              <input id="addPeerInput" type="text" class="input" placeholder="Thêm TV Box bằng IP (VD: 192.168.1.50)">
-              <button type="submit" class="btn btn-secondary">Thêm</button>
+              <input id="addPeerInput" type="text" class="input" placeholder="Thêm thủ công bằng IP (VD: 192.168.1.50)" aria-label="Địa chỉ IP TV Box">
+              <button type="submit" class="btn btn-secondary">Thêm máy</button>
             </form>
 
             <div id="batchQuickRow" class="batch-row" hidden>
               <button id="btnBatchOpenAll" type="button" class="btn btn-sm btn-secondary">
-                ▶ Mở Đón Trả tất cả máy
+                Mở màn hình tất cả máy
               </button>
-              <button id="btnBatchReloadAll" type="button" class="btn btn-sm btn-ghost">
-                ⟳ Tải lại tất cả máy
+              <button id="btnBatchReloadAll" type="button" class="btn btn-sm btn-outline">
+                Tải lại tất cả máy
               </button>
             </div>
           </div>
 
-          <details class="card fold-card">
-            <summary class="fold-title">Nhật ký hoạt động gần đây</summary>
+          <details class="panel fold-panel">
+            <summary class="fold-title">Xem nhật ký hoạt động của TV Box</summary>
             <div class="fold-body">
               <div class="log-head">
-                <span class="muted-label">Tự động cập nhật từ TV Box</span>
-                <button id="btnClearLogs" type="button" class="btn btn-sm btn-ghost">Xóa nhật ký</button>
+                <span class="muted-label">Cập nhật trực tiếp từ bộ nhớ TV Box</span>
+                <button id="btnClearLogs" type="button" class="btn btn-sm btn-outline">Xóa nhật ký</button>
               </div>
               <div id="logList" class="log-list"></div>
             </div>
@@ -435,23 +572,23 @@
     </section>
   </main>
 
-  <!-- Hộp thoại nhập Mã PIN (chỉ bật khi TV Box có đặt khóa PIN) -->
+  <!-- Hộp thoại mở khóa PIN (chỉ hiện khi TV Box đang bật khóa bảo vệ) -->
   <div id="pinModal" class="modal-backdrop" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
-      <h3 id="pinModalTitle" class="card-title">Nhập Mã PIN Quản Trị</h3>
-      <p id="pinModalDesc" class="hint mt-xs">TV Box này đang bật khóa PIN bảo vệ.</p>
+      <h3 id="pinModalTitle" class="panel-title">Nhập Mã PIN Bảo Vệ</h3>
+      <p id="pinModalDesc" class="hint mt-xs">TV Box này đang đặt mã PIN để tránh người lạ đổi cài đặt.</p>
       <form id="pinModalForm" class="form-stack mt-sm">
-        <input id="pinModalInput" type="password" class="input" placeholder="Nhập mã PIN..." autocomplete="off">
-        <p id="pinModalError" class="text-error" hidden>Mã PIN chưa đúng, vui lòng thử lại.</p>
+        <input id="pinModalInput" type="password" class="input" placeholder="Nhập mã PIN..." autocomplete="off" aria-label="Mã PIN quản trị">
+        <p id="pinModalError" class="text-error" hidden>Vui lòng nhập mã PIN hợp lệ.</p>
         <div class="btn-grid-2">
-          <button id="btnCancelPinModal" type="button" class="btn btn-ghost">Đóng</button>
-          <button type="submit" class="btn btn-primary">Xác nhận</button>
+          <button id="btnCancelPinModal" type="button" class="btn btn-outline">Đóng</button>
+          <button type="submit" class="btn btn-primary">Mở khóa</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Thông báo nổi ngắn gọn góc dưới -->
+  <!-- Khung thông báo kết quả thao tác -->
   <div id="toastBox" class="toast-box" aria-live="polite"></div>
 
   <script src="./app.js"></script>
