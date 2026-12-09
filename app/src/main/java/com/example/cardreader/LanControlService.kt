@@ -22,6 +22,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -37,6 +40,7 @@ import com.example.cardreader.lan.LanHttpServer
 import com.example.cardreader.lan.LanPeerDiscovery
 import com.example.cardreader.lan.MdnsResponder
 import com.example.cardreader.lan.NetworkUtils
+import com.example.cardreader.lan.ScreenType
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -94,7 +98,9 @@ class LanControlService : Service(), LanCommandDispatcher {
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var cpuWakeLock: PowerManager.WakeLock? = null
     private var hasAutoCheckedUpdateOnBoot = false
+    private var selfHealTickCounter = 0
 
     private val periodicUpdateCheckRunnable = object : Runnable {
         override fun run() {
@@ -109,20 +115,58 @@ class LanControlService : Service(), LanCommandDispatcher {
         }
     }
 
+    /**
+     * Kiosk Watchdog (18 giây): Nếu bảo vệ hoặc học sinh vô tình bấm nhầm nút Home trên Remote TV làm ứng dụng bị ẩn xuống nền,
+     * tự động đưa màn hình Đón Trả nổi trở lại toàn màn hình (không can thiệp khi đang mở Cài đặt quyền hệ thống hoặc cài đặt APK).
+     */
+    private val kioskWatchdogRunnable = object : Runnable {
+        override fun run() {
+            try {
+                checkAndRestoreKioskForegroundIfNeeded()
+            } catch (_: Throwable) {
+            } finally {
+                mainHandler.postDelayed(this, 4_000L)
+            }
+        }
+    }
+
+    /**
+     * Bộ tự phục hồi phần cứng 30 giây/lần ("Cắm và Chạy Mãi Luôn"):
+     * - Duy trì khóa thức CPU (`PARTIAL_WAKE_LOCK`) và khóa Wi-Fi độ trễ thấp kể cả khi tắt màn hình Tivi ban đêm.
+     * - Tự động mở lại cổng HTTP `:8686`, mDNS và UDP Discovery nếu driver mạng LAN/Wi-Fi trên Box bị reset.
+     * - Tự dọn các file APK cập nhật cũ trong bộ nhớ tạm để bộ nhớ 8GB của TV Box không bao giờ bị đầy.
+     */
+    private val hardwareSelfHealRunnable = object : Runnable {
+        override fun run() {
+            try {
+                performHardwareAndDaemonSelfHeal()
+            } catch (_: Throwable) {
+            } finally {
+                mainHandler.postDelayed(this, 30_000L)
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         configStore = AppConfigStore(this)
         githubUpdater = getUpdater(this)
+        if (AppStateHub.getScreenType() == ScreenType.BACKGROUND && AppStateHub.backgroundEnteredAtElapsedMs <= 0L) {
+            AppStateHub.backgroundEnteredAtElapsedMs = SystemClock.elapsedRealtime()
+        }
         startForegroundSafely()
-        acquireWifiHighPerfLock()
+        acquireHardwareKeepAliveLocks()
         startServers()
         registerLanNetworkMonitor()
         scheduleInitialUpdateCheckIfConfigured()
         mainHandler.postDelayed(periodicUpdateCheckRunnable, PERIODIC_OTA_CHECK_MS)
+        mainHandler.postDelayed(kioskWatchdogRunnable, 6_000L)
+        mainHandler.postDelayed(hardwareSelfHealRunnable, 30_000L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForegroundSafely()
+        acquireHardwareKeepAliveLocks()
         if (httpServer?.isRunning() != true ||
             mdnsResponder?.isRunning() != true ||
             peerDiscovery?.isRunning() != true
@@ -132,6 +176,12 @@ class LanControlService : Service(), LanCommandDispatcher {
             refreshNetworkStateAndAnnounce()
         }
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        // Nếu ai đó mở danh sách đa nhiệm trên Android Box và vuốt đóng ứng dụng, tự hẹn lịch bật lại sau 2 giây
+        CardReaderApp.scheduleSelfHealBroadcast(this, delayMs = 2_000L)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -217,9 +267,26 @@ class LanControlService : Service(), LanCommandDispatcher {
         }
     }
 
-    private fun acquireWifiHighPerfLock() {
+    private fun acquireHardwareKeepAliveLocks() {
+        try {
+            val pm = applicationContext.getSystemService(POWER_SERVICE) as? PowerManager
+            if (pm != null) {
+                val wl = cpuWakeLock ?: pm.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "CardReader:HardwareAlwaysOnWakeLock"
+                ).apply {
+                    setReferenceCounted(false)
+                    cpuWakeLock = this
+                }
+                // Gia hạn 10 phút mỗi chu kỳ 30 giây để giữ CPU & cổng USB luôn thức kể cả khi tắt màn hình Tivi ban đêm
+                wl.acquire(10L * 60L * 1000L)
+            }
+        } catch (_: Exception) {
+        }
+
         try {
             val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager ?: return
+            if (wifiLock?.isHeld == true) return
             val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 WifiManager.WIFI_MODE_FULL_LOW_LATENCY
             } else {
@@ -231,6 +298,30 @@ class LanControlService : Service(), LanCommandDispatcher {
                 acquire()
             }
         } catch (_: Exception) {
+        }
+    }
+
+    private fun performHardwareAndDaemonSelfHeal() {
+        acquireHardwareKeepAliveLocks()
+
+        if (httpServer?.isRunning() != true ||
+            mdnsResponder?.isRunning() != true ||
+            peerDiscovery?.isRunning() != true
+        ) {
+            AppStateHub.log("WARN", "Phát hiện dịch vụ mạng nội bộ bị gián đoạn — đang tự động khởi tạo lại...")
+            startServers()
+        }
+
+        // Mỗi ~1 giờ (120 chu kỳ * 30s) kiểm tra và dọn file APK tạm đã cũ nếu không có tiến trình cài đặt nào đang chạy
+        selfHealTickCounter++
+        if (selfHealTickCounter == 1 || selfHealTickCounter % 120 == 0) {
+            val updateStatus = AppStateHub.getUpdateSnapshot().status
+            if (updateStatus == com.example.cardreader.lan.UpdateStatus.IDLE ||
+                updateStatus == com.example.cardreader.lan.UpdateStatus.UP_TO_DATE ||
+                updateStatus == com.example.cardreader.lan.UpdateStatus.ERROR
+            ) {
+                KioskReliabilityPolicy.cleanupStaleCachedApks(cacheDir)
+            }
         }
     }
 
@@ -721,9 +812,62 @@ class LanControlService : Service(), LanCommandDispatcher {
         return result as T
     }
 
+    private fun checkAndRestoreKioskForegroundIfNeeded() {
+        val bgStart = AppStateHub.backgroundEnteredAtElapsedMs
+        if (bgStart <= 0L) return
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val bgDuration = nowElapsed - bgStart
+        val cfg = configStore.load()
+        val updateSnap = AppStateHub.getUpdateSnapshot()
+
+        val shouldRestore = KioskReliabilityPolicy.shouldTriggerKioskReturnToForeground(
+            watchdogEnabled = cfg.kioskWatchdogEnabled,
+            currentScreen = AppStateHub.getScreenType(),
+            backgroundDurationMs = bgDuration,
+            updateStatus = updateSnap.status,
+            systemFlowPauseUntilElapsedMs = AppStateHub.systemFlowPauseUntilElapsedMs,
+            nowElapsedMs = nowElapsed
+        )
+        if (!shouldRestore) return
+
+        // Trên Android 10+, cần quyền SYSTEM_ALERT_WINDOW để bật Activity từ nền ổn định
+        if (!Settings.canDrawOverlays(this)) return
+
+        // Đặt lại mốc chờ để tránh gọi lặp liên tiếp trong lúc Activity đang khởi tạo
+        AppStateHub.backgroundEnteredAtElapsedMs = nowElapsed
+
+        // Luôn ưu tiên đưa thẳng về màn hình nhận thẻ Đón Trả (kể cả khi đang mất mạng chạy chế độ Ngoại tuyến)
+        val preferWebView = cfg.hasCredentials
+
+        val restoreIntent = if (preferWebView) {
+            Intent(this, WebViewActivity::class.java).apply {
+                putExtra("username", cfg.username)
+                putExtra("password", cfg.password)
+                putExtra("kiosk_watchdog_restore", true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            }
+        } else {
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            }
+        }
+
+        try {
+            startActivity(restoreIntent)
+            AppStateHub.log(
+                "INFO",
+                "Kiosk Watchdog: Ứng dụng bị ẩn ra nền >18s (bấm nhầm Home) — đã tự động mở lại toàn màn hình."
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         mainHandler.removeCallbacks(periodicUpdateCheckRunnable)
+        mainHandler.removeCallbacks(kioskWatchdogRunnable)
+        mainHandler.removeCallbacks(hardwareSelfHealRunnable)
         connectivityManager?.let { cm ->
             networkCallback?.let { cb ->
                 try {
@@ -739,6 +883,12 @@ class LanControlService : Service(), LanCommandDispatcher {
         try {
             if (wifiLock?.isHeld == true) {
                 wifiLock?.release()
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            if (cpuWakeLock?.isHeld == true) {
+                cpuWakeLock?.release()
             }
         } catch (_: Exception) {
         }

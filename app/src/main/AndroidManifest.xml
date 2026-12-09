@@ -23,6 +23,9 @@
     <uses-feature
         android:name="android.hardware.wifi"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
 
     <application
         android:name=".CardReaderApp"
@@ -37,7 +40,7 @@
         <activity
             android:name=".MainActivity"
             android:banner="@drawable/tv_banner"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape">
@@ -51,7 +54,7 @@
 
         <activity
             android:name=".WebViewActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density"
             android:exported="false"
             android:launchMode="singleTask"
             android:screenOrientation="landscape" />
@@ -60,7 +63,8 @@
             android:name=".LanControlService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="lan_http_and_mdns_kiosk_control_server_for_android_tv_box" />
@@ -90,10 +94,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.intent.action.BOOT" />
+                <action android:name="com.example.cardreader.ACTION_SELF_HEAL_RESTART" />
 
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>

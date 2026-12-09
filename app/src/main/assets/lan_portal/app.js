@@ -272,6 +272,15 @@
       scannerBadge.hidden = true;
     }
 
+    const offlineBadge = $('tvOfflineQueueBadge');
+    const pendingCards = Number(web.offlinePendingCards) || 0;
+    if (pendingCards > 0) {
+      offlineBadge.textContent = 'Lưu tạm chờ mạng: ' + pendingCards + ' thẻ';
+      offlineBadge.hidden = false;
+    } else {
+      offlineBadge.hidden = true;
+    }
+
     const errBox = $('tvErrorBox');
     if (web.lastError) {
       errBox.textContent = web.lastError;
@@ -310,6 +319,7 @@
       $('cfgCountdown').value = cfg.countdownSeconds || 30;
       $('cfgTargetUrl').value = cfg.targetUrl || 'https://dontrahs.com';
       $('cfgAutoRoute').value = cfg.autoRouteAfterLogin || '';
+      $('chkKioskWatchdog').checked = cfg.kioskWatchdogEnabled !== false;
     }
     $('savedPassTag').hidden = !cfg.hasPassword;
     $('cfgPassword').placeholder = cfg.hasPassword
@@ -771,11 +781,14 @@
     }
 
     // Tab 2: Tài khoản & Cài đặt
-    const dirtyIds = ['cfgUsername', 'cfgPassword', 'cfgDeviceName', 'cfgCountdown', 'cfgTargetUrl', 'cfgAutoRoute'];
+    const dirtyIds = ['cfgUsername', 'cfgPassword', 'cfgDeviceName', 'cfgCountdown', 'cfgTargetUrl', 'cfgAutoRoute', 'chkKioskWatchdog'];
     dirtyIds.forEach(function (id) {
       const el = $(id);
       if (el) {
         el.addEventListener('input', function () {
+          state.isSettingsDirty = true;
+        });
+        el.addEventListener('change', function () {
           state.isSettingsDirty = true;
         });
       }
@@ -797,6 +810,7 @@
         countdownSeconds: Number($('cfgCountdown').value) || 30,
         targetUrl: $('cfgTargetUrl').value.trim() || 'https://dontrahs.com',
         autoRouteAfterLogin: $('cfgAutoRoute').value,
+        kioskWatchdogEnabled: $('chkKioskWatchdog').checked,
         connectNow: connectNow
       };
       const res = await apiPost('/api/config', payload, function () {

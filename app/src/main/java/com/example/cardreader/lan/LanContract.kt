@@ -60,6 +60,7 @@ object LanConstants {
     const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
     const val KEY_AUTO_INSTALL_UPDATE = "auto_install_update"
     const val KEY_DISMISSED_UPDATE_VERSION = "dismissed_update_version"
+    const val KEY_KIOSK_WATCHDOG_ENABLED = "kiosk_watchdog_enabled"
     const val KEY_LEGACY_AUTO_CHECKIN = "auto_checkin_page"
 
     const val HEADER_TARGET_PEER = "x-target-peer"
@@ -204,7 +205,8 @@ data class AppConfig(
     val autoInstallUpdate: Boolean = false,
     val dismissedUpdateVersion: String = "",
     val deviceId: String = "",
-    val mdnsAlias: String = ""
+    val mdnsAlias: String = "",
+    val kioskWatchdogEnabled: Boolean = true
 ) {
     val hasCredentials: Boolean
         get() = username.isNotBlank() && password.isNotBlank()
@@ -403,7 +405,8 @@ data class WebViewSnapshot(
     val loggedInUser: String = "",
     val lastError: String = "",
     val zoomPercent: Int = 100,
-    val usbScannersCount: Int = 0
+    val usbScannersCount: Int = 0,
+    val offlinePendingCards: Int = 0
 )
 
 data class NetworkSnapshot(
@@ -592,7 +595,8 @@ class AppConfigStore(context: Context) {
             autoInstallUpdate = prefs.getBoolean(LanConstants.KEY_AUTO_INSTALL_UPDATE, false),
             dismissedUpdateVersion = (prefs.getString(LanConstants.KEY_DISMISSED_UPDATE_VERSION, "") ?: "").trim(),
             deviceId = deviceId,
-            mdnsAlias = LanHostIdentity.slugifyDnsPart(prefs.getString(LanConstants.KEY_MDNS_ALIAS, "") ?: "")
+            mdnsAlias = LanHostIdentity.slugifyDnsPart(prefs.getString(LanConstants.KEY_MDNS_ALIAS, "") ?: ""),
+            kioskWatchdogEnabled = prefs.getBoolean(LanConstants.KEY_KIOSK_WATCHDOG_ENABLED, true)
         )
     }
 
@@ -633,6 +637,7 @@ class AppConfigStore(context: Context) {
             .putString(LanConstants.KEY_DISMISSED_UPDATE_VERSION, sanitized.dismissedUpdateVersion)
             .putString(LanConstants.KEY_DEVICE_ID, sanitized.deviceId)
             .putString(LanConstants.KEY_MDNS_ALIAS, sanitized.mdnsAlias)
+            .putBoolean(LanConstants.KEY_KIOSK_WATCHDOG_ENABLED, sanitized.kioskWatchdogEnabled)
             .apply()
 
         notifyListeners(sanitized)
@@ -688,6 +693,19 @@ object AppStateHub {
     @Volatile
     var isSharedHostnameCoordinator: Boolean = true
 
+    @Volatile
+    var backgroundEnteredAtElapsedMs: Long = 0L
+
+    @Volatile
+    var lastForegroundScreen: ScreenType = ScreenType.MAIN
+
+    @Volatile
+    var systemFlowPauseUntilElapsedMs: Long = 0L
+
+    fun pauseKioskWatchdogForSystemFlow(durationMs: Long = 90_000L) {
+        systemFlowPauseUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + durationMs
+    }
+
     private val logs = ConcurrentLinkedDeque<LogEntry>()
     private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
 
@@ -712,9 +730,16 @@ object AppStateHub {
         if (activity != null) {
             activeActivityRef.set(WeakReference(activity))
             screenRef.set(screenType)
+            if (screenType != ScreenType.BACKGROUND) {
+                lastForegroundScreen = screenType
+            }
+            backgroundEnteredAtElapsedMs = 0L
         } else {
             activeActivityRef.set(null)
             screenRef.set(ScreenType.BACKGROUND)
+            if (backgroundEnteredAtElapsedMs == 0L) {
+                backgroundEnteredAtElapsedMs = android.os.SystemClock.elapsedRealtime()
+            }
         }
         notifyStateChanged()
     }
@@ -724,6 +749,7 @@ object AppStateHub {
         if (current === activity) {
             activeActivityRef.set(null)
             screenRef.set(ScreenType.BACKGROUND)
+            backgroundEnteredAtElapsedMs = android.os.SystemClock.elapsedRealtime()
             notifyStateChanged()
         }
     }
@@ -1101,6 +1127,7 @@ object AppStateHub {
                     put("autoCheckUpdate", config.autoCheckUpdate)
                     put("autoInstallUpdate", config.autoInstallUpdate)
                     put("dismissedUpdateVersion", config.dismissedUpdateVersion)
+                    put("kioskWatchdogEnabled", config.kioskWatchdogEnabled)
                 }
             )
 
@@ -1116,6 +1143,7 @@ object AppStateHub {
                     put("lastError", web.lastError)
                     put("zoomPercent", web.zoomPercent)
                     put("usbScannersCount", web.usbScannersCount)
+                    put("offlinePendingCards", web.offlinePendingCards)
                 }
             )
 

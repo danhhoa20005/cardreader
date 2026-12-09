@@ -21,13 +21,13 @@
             android:id="@+id/tvStatusBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="#1E40AF"
+            android:gravity="center"
+            android:padding="10dp"
             android:text=""
             android:textColor="#FFFFFF"
             android:textSize="14sp"
             android:textStyle="bold"
-            android:background="#1E40AF"
-            android:padding="10dp"
-            android:gravity="center"
             android:visibility="gone" />
 
         <WebView
@@ -36,6 +36,85 @@
             android:layout_height="match_parent"
             android:focusable="true"
             android:focusableInTouchMode="true" />
+
+    </LinearLayout>
+
+    <!-- Nền che trang lỗi trắng của trình duyệt khi bật TV Box lúc chưa có mạng Internet -->
+    <View
+        android:id="@+id/viewOfflineFullBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#0F172A"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone" />
+
+    <!-- Bảng Ghi Nhận Quẹt Thẻ Ngoại Tuyến & Trạng Thái Đồng Bộ Bù -->
+    <LinearLayout
+        android:id="@+id/cardOfflineRecorder"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="52dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginStart="16dp"
+        android:background="#F20F172A"
+        android:clickable="false"
+        android:focusable="false"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvOfflineModeTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="📡 CHẾ ĐỘ QUẸT THẺ NGOẠI TUYẾN (MẤT MẠNG)"
+            android:textColor="#FBBF24"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvOfflineModeSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Máy quét thẻ vẫn hoạt động bình thường — Mọi lượt quẹt được lưu an toàn và tự cập nhật lên hệ thống ngay khi có mạng."
+            android:textColor="#CBD5E1"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvOfflineLatestScan"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="#1E293B"
+            android:padding="12dp"
+            android:text="Sẵn sàng nhận thẻ học sinh từ đầu đọc USB..."
+            android:textColor="#34D399"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvOfflineQueueSummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Đang lưu chờ cập nhật: 0 lượt thẻ"
+            android:textColor="#38BDF8"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvOfflineRecentList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingExtra="3dp"
+            android:text=""
+            android:textColor="#E2E8F0"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
     </LinearLayout>
 
@@ -49,7 +128,7 @@
         android:background="#CC0F172A"
         android:paddingHorizontal="12dp"
         android:paddingVertical="6dp"
-        android:text="LAN: http://diemdanh.local:8686"
+        android:text="LAN: http://dontra.local:8686"
         android:textColor="#E2E8F0"
         android:textSize="11sp" />
 

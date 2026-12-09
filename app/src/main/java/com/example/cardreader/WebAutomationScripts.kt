@@ -280,6 +280,129 @@ object WebAutomationScripts {
         })();
     """.trimIndent()
 
+    /**
+     * Bắt ngay tình huống mạng Internet vừa đứt ngầm (Wi-Fi vẫn còn sóng tới Router nhưng đứt cáp quang WAN
+     * nên Android chưa kịp báo mất mạng): nếu lệnh `POST /api/check-in-out/<cardId>` của trang Web bị lỗi mạng
+     * hoặc lỗi máy chủ 502/503/504, chuyển ngay mã thẻ đó về `CardReaderBridge.onOnlineScanNetworkFailed(cardId)`
+     * để ghi nhận vào kho Offline, đảm bảo không mất dù chỉ 1 lượt quẹt đầu tiên!
+     */
+    fun buildOfflineFetchGuardScript(): String = """
+        (function() {
+            if (window.__cardReaderFetchGuardInstalled || typeof window.fetch !== 'function') return;
+            window.__cardReaderFetchGuardInstalled = true;
+            const rawFetch = window.fetch.bind(window);
+            window.__cardReaderRawFetch = rawFetch;
+
+            function extractCheckInCardId(input, init) {
+                try {
+                    const url = typeof input === 'string' ? input : (input && input.url ? String(input.url) : '');
+                    const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                    if (method !== 'POST') return '';
+                    const marker = '/api/check-in-out/';
+                    const idx = url.indexOf(marker);
+                    if (idx < 0) return '';
+                    const tail = url.substring(idx + marker.length).split('?')[0].split('#')[0].replace(/\/+$/, '');
+                    if (!tail || tail === 'ma-the') return '';
+                    return decodeURIComponent(tail);
+                } catch (_) {
+                    return '';
+                }
+            }
+
+            window.fetch = function(input, init) {
+                const cardId = extractCheckInCardId(input, init);
+                const promise = rawFetch(input, init);
+                if (!cardId) return promise;
+
+                return promise.then(function(resp) {
+                    if (resp && (resp.status === 502 || resp.status === 503 || resp.status === 504)) {
+                        try {
+                            if (window.CardReaderBridge && typeof window.CardReaderBridge.onOnlineScanNetworkFailed === 'function') {
+                                window.CardReaderBridge.onOnlineScanNetworkFailed(cardId);
+                            }
+                        } catch (_) {}
+                    }
+                    return resp;
+                }, function(err) {
+                    try {
+                        if (window.CardReaderBridge && typeof window.CardReaderBridge.onOnlineScanNetworkFailed === 'function') {
+                            window.CardReaderBridge.onOnlineScanNetworkFailed(cardId);
+                        }
+                    } catch (_) {}
+                    throw err;
+                });
+            };
+        })();
+    """.trimIndent()
+
+    /**
+     * Đồng bộ bù 1 mã thẻ đã ghi nhận lúc mất mạng trực tiếp lên API `https://api.dontrahs.com/api/check-in-out/<cardId>`
+     * bằng đúng `accessToken` phiên hiện tại của trường và báo kết quả xác nhận (ACK) về Android.
+     */
+    fun buildSyncSingleOfflineCardScript(queueId: Long, cardId: String): String {
+        val safeCardId = JSONObject.quote(cardId)
+        return """
+            (function() {
+                const qId = "$queueId";
+                const code = $safeCardId;
+                function report(outcome, httpStatus, msg) {
+                    try {
+                        if (window.CardReaderBridge && typeof window.CardReaderBridge.onOfflineSyncResult === 'function') {
+                            window.CardReaderBridge.onOfflineSyncResult(
+                                qId,
+                                code,
+                                String(outcome || ''),
+                                Number(httpStatus || 0),
+                                String(msg || '')
+                            );
+                        }
+                    } catch (_) {}
+                }
+
+                (async function() {
+                    let token = '';
+                    try {
+                        token = localStorage.getItem('accessToken') || '';
+                    } catch (_) {}
+
+                    if (!token) {
+                        report('NEED_LOGIN', 401, 'Chưa có phiên đăng nhập');
+                        return;
+                    }
+
+                    const fetcher = window.__cardReaderRawFetch || window.fetch.bind(window);
+                    const endpoint = 'https://api.dontrahs.com/api/check-in-out/' + encodeURIComponent(code);
+                    try {
+                        const resp = await fetcher(endpoint, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': 'Bearer ' + token
+                            }
+                        });
+                        let serverMsg = '';
+                        try {
+                            const body = await resp.json();
+                            if (body) {
+                                serverMsg = body.message || body.error || '';
+                            }
+                        } catch (_) {}
+
+                        if (resp.status === 401 || resp.status === 403) {
+                            report('NEED_LOGIN', resp.status, serverMsg);
+                        } else if (resp.status >= 500) {
+                            report('RETRY_LATER', resp.status, serverMsg);
+                        } else {
+                            report('SYNCED', resp.status, serverMsg);
+                        }
+                    } catch (err) {
+                        report('NETWORK_ERROR', 0, err && err.message ? err.message : 'Network error');
+                    }
+                })();
+            })();
+        """.trimIndent()
+    }
+
     fun buildCardScanScript(cardCode: String, submit: Boolean): String {
         val safeCode = JSONObject.quote(cardCode)
         val submitLiteral = if (submit) "true" else "false"

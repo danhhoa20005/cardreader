@@ -1361,6 +1361,7 @@ class LanHttpServer(
         } else {
             currentConfig.dismissedUpdateVersion
         }
+        val kioskWatchdogEnabled = body.optBoolean("kioskWatchdogEnabled", currentConfig.kioskWatchdogEnabled)
         val connectNow = body.optBoolean("connectNow", body.optBoolean("applyAndConnect", false))
 
         val updatedConfig = AppConfig(
@@ -1377,7 +1378,8 @@ class LanHttpServer(
             autoInstallUpdate = autoInstallUpdate,
             dismissedUpdateVersion = dismissedUpdateVersion,
             deviceId = currentConfig.deviceId,
-            mdnsAlias = mdnsAlias
+            mdnsAlias = mdnsAlias,
+            kioskWatchdogEnabled = kioskWatchdogEnabled
         )
 
         val result = dispatcher.onConfigUpdated(updatedConfig, connectNow)

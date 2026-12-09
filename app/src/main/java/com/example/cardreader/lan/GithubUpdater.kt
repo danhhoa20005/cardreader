@@ -607,6 +607,7 @@ class GithubUpdater(
             AppStateHub.log("WARN", msg)
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    AppStateHub.pauseKioskWatchdogForSystemFlow()
                     val permIntent = Intent(
                         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:${appContext.packageName}")

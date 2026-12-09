@@ -108,6 +108,7 @@
             <span id="tvScreenBadge" class="tag">Đang kiểm tra</span>
             <span id="tvLoginBadge" class="tag">Chưa rõ tài khoản</span>
             <span id="tvScannerBadge" class="tag tag-ok" hidden></span>
+            <span id="tvOfflineQueueBadge" class="tag tag-warn" hidden></span>
           </div>
 
           <div id="tvErrorBox" class="alert-error" hidden></div>
@@ -305,6 +306,11 @@
                 </div>
                 <p id="pinHintText" class="hint">Hiện không khóa mã PIN.</p>
               </div>
+
+              <label class="checkbox-row" for="chkKioskWatchdog">
+                <input id="chkKioskWatchdog" type="checkbox" checked>
+                <span>Tự bật lại màn hình Đón Trả sau 18s nếu bấm nhầm nút Home trên Remote TV</span>
+              </label>
 
               <div class="btn-grid-2">
                 <button type="button" class="btn btn-secondary" data-action="hard_reload">

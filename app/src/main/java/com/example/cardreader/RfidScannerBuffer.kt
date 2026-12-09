@@ -125,7 +125,11 @@ class RfidScannerBuffer(
             }
         }
 
-        val slot = if (deviceId == DEFAULT_DEVICE_ID) 1 else nextSlotNumber++
+        val slot = if (deviceId == DEFAULT_DEVICE_ID) {
+            1
+        } else {
+            allocateStableSlotNumberLocked()
+        }
         val created = DeviceBufferState(
             deviceId = deviceId,
             slotNumber = slot,
@@ -133,6 +137,32 @@ class RfidScannerBuffer(
         )
         perDeviceBuffers[deviceId] = created
         return created
+    }
+
+    /**
+     * Cấp phát số thứ tự khe máy quét nhỏ nhất đang trống (`#1..#N`) dựa trên các thiết bị đang kết nối thực tế.
+     * Đảm bảo khi TV Box chạy nhiều năm liền, dù USB Hub bị sụt áp hay rút/cắm lại hàng nghìn lần
+     * thì 4–5 máy quét ở cổng trường vẫn luôn giữ đúng nhãn `#1..#5` thay vì tăng vọt lên `#100+`.
+     */
+    private fun allocateStableSlotNumberLocked(): Int {
+        // Dọn các bản ghi thiết bị đã rút ra từ trước và không còn ký tự treo để tái sử dụng lại slot đẹp #1..#N
+        val disconnectedIdleKeys = perDeviceBuffers.entries
+            .filter { it.key != DEFAULT_DEVICE_ID && !it.value.connected && it.value.chars.isEmpty() }
+            .map { it.key }
+        for (k in disconnectedIdleKeys) {
+            perDeviceBuffers.remove(k)
+        }
+
+        val usedSlots = perDeviceBuffers.values
+            .filter { it.deviceId != DEFAULT_DEVICE_ID && it.connected }
+            .map { it.slotNumber }
+            .toHashSet()
+        var candidate = 1
+        while (usedSlots.contains(candidate)) {
+            candidate++
+        }
+        nextSlotNumber = maxOf(nextSlotNumber, candidate + 1)
+        return candidate
     }
 
     /**

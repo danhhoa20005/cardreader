@@ -8,9 +8,14 @@ import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Bundle
 import android.os.CountDownTimer
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -27,9 +32,10 @@ import com.example.cardreader.lan.UpdateStatus
 
 /**
  * Màn hình 1 (`MainActivity`):
- * - Giữ trọn vẹn 100% luồng tính năng gốc (Muted Dark UI, focus mặc định vào nút 'Lưu và Kết Nối',
- *   xin quyền Overlay để tự khởi động cùng Box, đếm ngược 30s phụ thuộc mạng Internet, tự hủy đếm ngược khi sửa chữ).
- * - Bổ sung hiển thị cổng điều khiển LAN `http://diemdanh.local:8686` (kèm IP + QR) và nút Cập nhật ứng dụng qua GitHub.
+ * - Giữ trọn vẹn luồng cấu hình tài khoản, cổng điều khiển LAN `http://dontra.local:8686` (kèm IP + QR)
+ *   và nút Cập nhật ứng dụng qua GitHub.
+ * - Hỗ trợ vận hành ngay cả khi khởi động TV Box lúc mất mạng: vẫn tự đếm ngược vào chế độ Quẹt Thẻ Ngoại Tuyến,
+ *   và nếu học sinh quẹt thẻ USB ngay trong lúc đang đếm ngược thì ghi nhận luôn mã thẻ đầu tiên rồi mở thẳng màn hình Đón Trả.
  */
 class MainActivity : FragmentActivity() {
 
@@ -50,6 +56,10 @@ class MainActivity : FragmentActivity() {
     private lateinit var btnGithubUpdate: Button
 
     private lateinit var configStore: AppConfigStore
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val earlyScannerBuffer = RfidScannerBuffer()
+    private var isEarlyFlushScheduled = false
+
     private var countDownTimer: CountDownTimer? = null
     private var isUserInteracting = false
     private var isProgrammaticUpdate = false
@@ -59,6 +69,25 @@ class MainActivity : FragmentActivity() {
 
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val earlyScannerIdleFlushRunnable = object : Runnable {
+        override fun run() {
+            isEarlyFlushScheduled = false
+            if (isFinishing || isDestroyed) return
+            val flushed = earlyScannerBuffer.flushIdleDevices(
+                nowEventTimeMs = SystemClock.uptimeMillis(),
+                idleThresholdMs = 145L
+            )
+            if (flushed.isNotEmpty()) {
+                for (scan in flushed) {
+                    recordEarlyCardScanAndEnterKiosk(scan)
+                }
+            } else if (earlyScannerBuffer.hasAnyPendingChars()) {
+                isEarlyFlushScheduled = true
+                mainHandler.postDelayed(this, 145L)
+            }
+        }
+    }
 
     private val configListener: (AppConfig) -> Unit = { updatedConfig ->
         runOnUiThread {
@@ -78,8 +107,19 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Giữ màn hình sáng 24/7 cho Android TV Box
+        // Giữ màn hình sáng 24/7 & tự vượt qua màn hình chờ/khóa của Android TV Box sau khi mất điện
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+            )
+        }
         setContentView(R.layout.activity_main)
 
         LanControlService.ensureStarted(this)
@@ -95,6 +135,7 @@ class MainActivity : FragmentActivity() {
         // Giữ đúng hành vi xin quyền SYSTEM_ALERT_WINDOW của bản gốc để tự bật lên khi boot trên Android 10+
         if (!Settings.canDrawOverlays(this)) {
             try {
+                AppStateHub.pauseKioskWatchdogForSystemFlow()
                 val overlayIntent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:$packageName")
@@ -168,6 +209,20 @@ class MainActivity : FragmentActivity() {
         etPassword.addTextChangedListener(textWatcher)
         etGithubRepo.addTextChangedListener(textWatcher)
 
+        // Bắt phím máy quét thẻ USB ngay cả khi nút Lưu đang giữ focus (không để Enter của máy quét biến thành click nút làm rơi mã thẻ)
+        val scannerKeyInterceptor = View.OnKeyListener { _, _, event ->
+            if (event != null && shouldInterceptEarlyScannerKey(event)) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    handleEarlyScannerKeyDown(event)
+                }
+                true
+            } else {
+                false
+            }
+        }
+        btnSaveAndConnect.setOnKeyListener(scannerKeyInterceptor)
+        btnGithubUpdate.setOnKeyListener(scannerKeyInterceptor)
+
         btnSaveAndConnect.setOnClickListener {
             val user = etUsername.text.toString().trim()
             val pass = etPassword.text.toString().trim()
@@ -225,6 +280,8 @@ class MainActivity : FragmentActivity() {
         val config = configStore.load()
         populateFieldsSafely(config)
 
+        val pendingOffline = OfflineCardQueue.getInstance(this).size()
+
         if (config.hasCredentials) {
             tvCountdown.visibility = View.VISIBLE
 
@@ -232,7 +289,8 @@ class MainActivity : FragmentActivity() {
                 tvWarning.text = loginError
                 tvWarning.visibility = View.VISIBLE
             } else if (!isNetworkConnected) {
-                tvWarning.text = "⚠️ Mất kết nối mạng. Vui lòng kiểm tra lại kết nối internet."
+                val pendingNote = if (pendingOffline > 0) " (đang lưu $pendingOffline thẻ chờ gửi)" else ""
+                tvWarning.text = "📡 Đang mất Internet$pendingNote — Vẫn tự mở chế độ Quẹt Thẻ Ngoại Tuyến và tự cập nhật khi có mạng."
                 tvWarning.visibility = View.VISIBLE
             } else {
                 tvWarning.visibility = View.GONE
@@ -241,18 +299,16 @@ class MainActivity : FragmentActivity() {
             if (pauseAutoCountdown) {
                 stopCountdown(paused = true)
                 tvCountdown.text = "Đang tạm dừng tự động chuyển màn hình theo lệnh từ LAN."
-            } else if (isNetworkConnected) {
-                startCountdown(config.username, config.password, config.countdownSeconds)
             } else {
-                stopCountdown(paused = true)
-                tvCountdown.text = "Đang chờ kết nối internet để đếm ngược..."
+                // Vẫn đếm ngược vào màn hình nhận thẻ kể cả khi đang mất mạng!
+                startCountdown(config.username, config.password, config.countdownSeconds)
             }
         } else {
             stopCountdown(paused = false)
             if (!loginError.isNullOrEmpty()) {
                 tvWarning.text = loginError
             } else if (!isNetworkConnected) {
-                tvWarning.text = "⚠️ Mất kết nối mạng. Vui lòng kiểm tra lại kết nối internet."
+                tvWarning.text = "⚠️ Mất kết nối mạng và chưa có tài khoản. Vui lòng nhập Tên đăng nhập và Mật khẩu."
             } else {
                 tvWarning.text = "⚠️ Cảnh báo: Chưa có thông tin đăng nhập. Vui lòng nhập Tên đăng nhập và Mật khẩu để tiếp tục."
             }
@@ -280,8 +336,10 @@ class MainActivity : FragmentActivity() {
 
     private fun applyRemoteConfigToUi(updatedConfig: AppConfig) {
         populateFieldsSafely(updatedConfig)
-        if (updatedConfig.hasCredentials && isNetworkConnected && !isUserInteracting && !pauseAutoCountdown) {
-            tvWarning.visibility = View.GONE
+        if (updatedConfig.hasCredentials && !isUserInteracting && !pauseAutoCountdown) {
+            if (isNetworkConnected) {
+                tvWarning.visibility = View.GONE
+            }
             tvCountdown.visibility = View.VISIBLE
             startCountdown(updatedConfig.username, updatedConfig.password, updatedConfig.countdownSeconds)
         }
@@ -297,10 +355,10 @@ class MainActivity : FragmentActivity() {
         val ipUrl = if (!primaryIp.isNullOrEmpty()) "http://$primaryIp:${AppStateHub.httpPort}" else ""
         val uniqueUrl = "http://${cfg.uniqueFqdn}:${AppStateHub.httpPort}"
 
-        tvDeviceTitle.text = if (cfg.deviceName.isNotBlank() && cfg.deviceName != "TV Box Điểm Danh") {
-            "Điểm Danh — ${cfg.deviceName}"
+        tvDeviceTitle.text = if (cfg.deviceName.isNotBlank() && cfg.deviceName != "TV Box Đón Trả") {
+            "Đón Trả — ${cfg.deviceName}"
         } else {
-            "Hệ Thống Điểm Danh Học Sinh"
+            "Hệ Thống Đón Trả Học Sinh"
         }
 
         tvLanDomainUrl.text = domainUrl
@@ -388,11 +446,11 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     isNetworkConnected = true
-                    if (tvWarning.text.toString().contains("Mất kết nối mạng")) {
+                    if (tvWarning.text.toString().contains("Internet") || tvWarning.text.toString().contains("Mất kết nối mạng")) {
                         tvWarning.visibility = View.GONE
                     }
                     val cfg = configStore.load()
-                    if (cfg.hasCredentials && !isUserInteracting && !pauseAutoCountdown) {
+                    if (cfg.hasCredentials && !isUserInteracting && !pauseAutoCountdown && countDownTimer == null) {
                         tvCountdown.visibility = View.VISIBLE
                         startCountdown(cfg.username, cfg.password, cfg.countdownSeconds)
                     }
@@ -404,10 +462,17 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     isNetworkConnected = false
-                    tvWarning.text = "⚠️ Mất kết nối mạng. Vui lòng kiểm tra lại kết nối internet."
-                    tvWarning.visibility = View.VISIBLE
-                    stopCountdown(paused = true)
-                    tvCountdown.text = "Đã tạm dừng đếm ngược (Mất kết nối mạng)..."
+                    val cfg = configStore.load()
+                    if (cfg.hasCredentials) {
+                        tvWarning.text = "📡 Đang mất Internet — Vẫn tự mở chế độ Quẹt Thẻ Ngoại Tuyến và tự cập nhật khi có mạng."
+                        tvWarning.visibility = View.VISIBLE
+                        if (!isUserInteracting && !pauseAutoCountdown && countDownTimer == null) {
+                            startCountdown(cfg.username, cfg.password, cfg.countdownSeconds)
+                        }
+                    } else {
+                        tvWarning.text = "⚠️ Mất kết nối mạng. Vui lòng nhập tài khoản để dùng chế độ Ngoại tuyến."
+                        tvWarning.visibility = View.VISIBLE
+                    }
                 }
             }
         }
@@ -422,7 +487,6 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun startCountdown(user: String, pass: String, countdownSeconds: Int = 30) {
-        if (!isNetworkConnected) return
         stopCountdown(paused = false)
         val durationMs = countdownSeconds.coerceIn(3, 300) * 1000L
         AppStateHub.countdownRemainingSeconds = countdownSeconds
@@ -432,13 +496,17 @@ class MainActivity : FragmentActivity() {
             override fun onTick(millisUntilFinished: Long) {
                 val seconds = (millisUntilFinished / 1000L).toInt()
                 AppStateHub.countdownRemainingSeconds = seconds
-                tvCountdown.text = "Tự động chuyển sang màn hình 2 sau ${seconds}s..."
+                tvCountdown.text = if (isNetworkConnected) {
+                    "Tự động mở màn hình Đón Trả sau ${seconds}s (hoặc quẹt thẻ ngay)..."
+                } else {
+                    "📡 Mất mạng — Tự động mở Chế độ Quẹt Thẻ Ngoại Tuyến sau ${seconds}s (hoặc quẹt thẻ ngay)..."
+                }
             }
 
             override fun onFinish() {
                 AppStateHub.countdownRemainingSeconds = 0
                 countDownTimer = null
-                if (!isFinishing && !isDestroyed && isNetworkConnected) {
+                if (!isFinishing && !isDestroyed) {
                     val current = configStore.load()
                     configStore.save(current.copy(username = user, password = pass))
                     navigateToWebView(user, pass)
@@ -456,6 +524,116 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun shouldInterceptEarlyScannerKey(event: KeyEvent): Boolean {
+        val devId = event.deviceId
+        if (devId <= 0) return false
+        if (etUsername.hasFocus() || etPassword.hasFocus() || etGithubRepo.hasFocus()) return false
+        if (!configStore.load().hasCredentials) return false
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
+
+        val dev = InputDevice.getDevice(devId)
+        if (dev?.isVirtual == true) return false
+
+        val keyCode = event.keyCode
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_HOME,
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE -> return false
+        }
+
+        val isTerminator = keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+            keyCode == KeyEvent.KEYCODE_TAB
+        if (isTerminator || keyCode == KeyEvent.KEYCODE_DEL) {
+            return earlyScannerBuffer.hasPendingChars(devId)
+        }
+        if (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT ||
+            keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT ||
+            keyCode == KeyEvent.KEYCODE_CAPS_LOCK
+        ) {
+            return true
+        }
+        val unicode = event.unicodeChar
+        val ch = if (unicode > 0) unicode.toChar() else null
+        return ch != null && RfidScannerBuffer.isAllowedCardChar(ch)
+    }
+
+    private fun handleEarlyScannerKeyDown(event: KeyEvent) {
+        val devId = event.deviceId
+        val keyCode = event.keyCode
+        val isTerminator = keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+            keyCode == KeyEvent.KEYCODE_TAB
+        val isBackspace = keyCode == KeyEvent.KEYCODE_DEL
+        val unicode = event.unicodeChar
+        val keyChar = if (unicode > 0) unicode.toChar() else null
+        val devName = InputDevice.getDevice(devId)?.name.orEmpty()
+
+        val completedScan = earlyScannerBuffer.onDeviceKey(
+            deviceId = devId,
+            deviceName = devName,
+            keyChar = keyChar,
+            isTerminator = isTerminator,
+            isBackspace = isBackspace,
+            eventTimeMs = event.eventTime
+        )
+        if (completedScan != null) {
+            recordEarlyCardScanAndEnterKiosk(completedScan)
+            return
+        }
+        if (!isEarlyFlushScheduled && earlyScannerBuffer.hasAnyPendingChars()) {
+            isEarlyFlushScheduled = true
+            mainHandler.postDelayed(earlyScannerIdleFlushRunnable, 155L)
+        }
+    }
+
+    private fun recordEarlyCardScanAndEnterKiosk(scan: DemuxedCardScan) {
+        val cfg = configStore.load()
+        if (!cfg.hasCredentials) return
+        val nowEpoch = System.currentTimeMillis()
+        val count = OfflineCardQueue.getInstance(this).enqueue(
+            PendingOfflineCard(
+                cardId = scan.cardId,
+                scannerSlot = scan.scannerSlot,
+                scannerLabel = scan.scannerLabel,
+                deviceId = scan.deviceId,
+                capturedAtEpochMs = nowEpoch
+            ),
+            nowEpochMs = nowEpoch
+        )
+        AppStateHub.updateWebView { it.copy(offlinePendingCards = count) }
+        val masked = if (scan.cardId.length > 4) "***${scan.cardId.takeLast(4)}" else scan.cardId
+        AppStateHub.log(
+            "INFO",
+            "Nhận quẹt thẻ sớm ($masked) tại màn hình chờ — đã ghi nhận vào hàng đợi và mở ngay màn hình Đón Trả."
+        )
+        stopCountdown(paused = false)
+        navigateToWebView(cfg.username, cfg.password)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (event != null && shouldInterceptEarlyScannerKey(event)) {
+            handleEarlyScannerKeyDown(event)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (event != null && shouldInterceptEarlyScannerKey(event)) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
     private fun navigateToWebView(user: String, pass: String) {
         val intent = Intent(this, WebViewActivity::class.java).apply {
             putExtra("username", user)
@@ -467,6 +645,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        mainHandler.removeCallbacksAndMessages(null)
         stopCountdown(paused = false)
         AppConfigStore.removeListener(configListener)
         AppStateHub.removeStateListener(hubStateListener)

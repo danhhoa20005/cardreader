@@ -1190,4 +1190,307 @@ class LanSystemTest {
         demux.onUsbDeviceRemoved(16)
         assertEquals(5, demux.getDetectedScannerCount())
     }
+
+    @Test
+    fun nightly3AmMaintenanceSchedule_computesExactNext3AmDelayAcrossTimeBoundaries() {
+        val tz = java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+
+        fun epochAt(hour: Int, minute: Int, second: Int = 0): Long {
+            return java.util.Calendar.getInstance(tz).apply {
+                set(2026, java.util.Calendar.DECEMBER, 10, hour, minute, second)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+
+        // Lúc 02:00:00 sáng -> còn đúng 1 giờ (3.600.000 ms) nữa tới 03:00 sáng cùng ngày
+        val delayFrom2Am = KioskReliabilityPolicy.computeDelayUntilNextNightlyRefreshMs(
+            nowWallClockMs = epochAt(2, 0, 0),
+            timeZone = tz
+        )
+        assertEquals(3_600_000L, delayFrom2Am)
+
+        // Đúng 03:00:00 sáng vừa chạy xong -> phải lập lịch sang 03:00 sáng ngày hôm sau (~24 giờ), không bị lặp tức thì
+        val delayAtExact3Am = KioskReliabilityPolicy.computeDelayUntilNextNightlyRefreshMs(
+            nowWallClockMs = epochAt(3, 0, 0),
+            timeZone = tz
+        )
+        assertEquals(24L * 3_600_000L, delayAtExact3Am)
+
+        // Lúc 10:30:00 sáng -> còn 16 giờ 30 phút tới 03:00 sáng hôm sau
+        val delayFrom1030Am = KioskReliabilityPolicy.computeDelayUntilNextNightlyRefreshMs(
+            nowWallClockMs = epochAt(10, 30, 0),
+            timeZone = tz
+        )
+        assertEquals(16L * 3_600_000L + 30L * 60_000L, delayFrom1030Am)
+    }
+
+    @Test
+    fun offlineCardQueue_persistsDeduplicatesPrunesExpiredAndDrainsFifoOnReconnect() {
+        val backingStorage = AtomicReference("[]")
+        val baseTime = 1_700_000_000_000L
+
+        val queue = OfflineCardQueue(
+            storageReader = backingStorage::get,
+            storageWriter = backingStorage::set,
+            maxCapacity = 50,
+            duplicateWindowMs = 15_000L,
+            retentionMs = 2 * 3_600_000L
+        )
+
+        // 1. Thẻ cũ từ hôm qua (> 2 giờ trước) khi nạp vào phải bị dọn sạch tự động
+        queue.enqueue(
+            PendingOfflineCard("0000111199", 1, "Máy quét #1", 10, baseTime - 3 * 3_600_000L),
+            nowEpochMs = baseTime - 3 * 3_600_000L
+        )
+        assertEquals("Thẻ cũ quá 2 giờ phải bị lọc bỏ khi có phiên mới", 0, queue.size(nowEpochMs = baseTime))
+
+        // 2. Rớt mạng 20 giây giờ cao điểm: 3 học sinh quẹt thẻ liên tiếp trên các đầu đọc USB
+        assertEquals(
+            1,
+            queue.enqueue(PendingOfflineCard("0026001001", 1, "Máy quét #1", 11, baseTime), nowEpochMs = baseTime)
+        )
+        // Học sinh 1 sốt ruột quẹt lại cùng thẻ sau 4 giây (< 15s) -> không được lưu trùng 2 lần!
+        assertEquals(
+            1,
+            queue.enqueue(PendingOfflineCard("0026001001", 2, "Máy quét #2", 12, baseTime + 4_000L), nowEpochMs = baseTime + 4_000L)
+        )
+        assertEquals(
+            2,
+            queue.enqueue(PendingOfflineCard("0026001002", 2, "Máy quét #2", 12, baseTime + 5_000L), nowEpochMs = baseTime + 5_000L)
+        )
+        assertEquals(
+            3,
+            queue.enqueue(PendingOfflineCard("0026001003", 3, "Máy quét #3", 13, baseTime + 8_000L), nowEpochMs = baseTime + 8_000L)
+        )
+
+        // 3. Mô phỏng ứng dụng/WebView khởi tạo lại từ bộ nhớ JSON bền vững -> vẫn bảo toàn nguyên vẹn 3 thẻ
+        val restoredQueue = OfflineCardQueue(
+            storageReader = backingStorage::get,
+            storageWriter = backingStorage::set
+        )
+        assertEquals(3, restoredQueue.size(nowEpochMs = baseTime + 12_000L))
+
+        // 4. Khi có mạng Internet trở lại sau 15 giây -> rút toàn bộ theo đúng thứ tự FIFO để đẩy bù lên Web
+        val drained = restoredQueue.drainValidCards(nowEpochMs = baseTime + 15_000L)
+        assertEquals(listOf("0026001001", "0026001002", "0026001003"), drained.map { it.cardId })
+        assertEquals("Kho lưu tạm phải rỗng sau khi đã rút gửi bù", 0, restoredQueue.size(nowEpochMs = baseTime + 15_000L))
+        assertEquals("[]", backingStorage.get())
+    }
+
+    @Test
+    fun kioskWatchdogAndRenderCrashGuard_restoresAfterHomePressAndRespectsSystemFlows() {
+        // 1. Vừa bấm nhầm nút Home được 10 giây (< 18s) -> chưa kéo lại vội
+        assertFalse(
+            KioskReliabilityPolicy.shouldTriggerKioskReturnToForeground(
+                watchdogEnabled = true,
+                currentScreen = com.example.cardreader.lan.ScreenType.BACKGROUND,
+                backgroundDurationMs = 10_000L,
+                updateStatus = com.example.cardreader.lan.UpdateStatus.IDLE,
+                systemFlowPauseUntilElapsedMs = 0L,
+                nowElapsedMs = 50_000L
+            )
+        )
+
+        // 2. Bị ẩn ra màn hình chính Android TV đủ 18 giây và không vướng cài đặt hệ thống -> KÍCH HOẠT kéo App nổi lên lại!
+        assertTrue(
+            KioskReliabilityPolicy.shouldTriggerKioskReturnToForeground(
+                watchdogEnabled = true,
+                currentScreen = com.example.cardreader.lan.ScreenType.BACKGROUND,
+                backgroundDurationMs = 18_500L,
+                updateStatus = com.example.cardreader.lan.UpdateStatus.IDLE,
+                systemFlowPauseUntilElapsedMs = 0L,
+                nowElapsedMs = 58_500L
+            )
+        )
+
+        // 3. Đang mở màn hình Cài đặt hệ thống cấp quyền Overlay / cài đặt cập nhật APK -> TUYỆT ĐỐI KHÔNG cướp màn hình!
+        assertFalse(
+            KioskReliabilityPolicy.shouldTriggerKioskReturnToForeground(
+                watchdogEnabled = true,
+                currentScreen = com.example.cardreader.lan.ScreenType.BACKGROUND,
+                backgroundDurationMs = 25_000L,
+                updateStatus = com.example.cardreader.lan.UpdateStatus.IDLE,
+                systemFlowPauseUntilElapsedMs = 120_000L,
+                nowElapsedMs = 70_000L
+            )
+        )
+        assertFalse(
+            KioskReliabilityPolicy.shouldTriggerKioskReturnToForeground(
+                watchdogEnabled = true,
+                currentScreen = com.example.cardreader.lan.ScreenType.BACKGROUND,
+                backgroundDurationMs = 25_000L,
+                updateStatus = com.example.cardreader.lan.UpdateStatus.INSTALLING,
+                systemFlowPauseUntilElapsedMs = 0L,
+                nowElapsedMs = 70_000L
+            )
+        )
+
+        // 4. Khi quản trị viên chủ động tắt Kiosk Watchdog từ Web LAN -> không tự bật lại
+        assertFalse(
+            KioskReliabilityPolicy.shouldTriggerKioskReturnToForeground(
+                watchdogEnabled = false,
+                currentScreen = com.example.cardreader.lan.ScreenType.BACKGROUND,
+                backgroundDurationMs = 60_000L,
+                updateStatus = com.example.cardreader.lan.UpdateStatus.IDLE,
+                systemFlowPauseUntilElapsedMs = 0L,
+                nowElapsedMs = 100_000L
+            )
+        )
+
+        // 5. RenderCrashGuard cho phép tái tạo WebView tại chỗ tối đa 4 lần/60s, lần thứ 5 chuyển sang recreate Activity an toàn
+        val guard = RenderCrashGuard(maxRecoveriesInWindow = 4, windowMs = 60_000L)
+        assertTrue(guard.recordCrashAndAllowInPlaceRebuild(1_000L))
+        assertTrue(guard.recordCrashAndAllowInPlaceRebuild(5_000L))
+        assertTrue(guard.recordCrashAndAllowInPlaceRebuild(10_000L))
+        assertTrue(guard.recordCrashAndAllowInPlaceRebuild(20_000L))
+        assertFalse("Crash lần thứ 5 liên tiếp trong 60s phải chặn rebuild lặp vô hạn", guard.recordCrashAndAllowInPlaceRebuild(30_000L))
+        // Sau khi qua cửa sổ 60s thì cho phép khôi phục tại chỗ trở lại
+        assertTrue(guard.recordCrashAndAllowInPlaceRebuild(95_000L))
+    }
+
+    @Test
+    fun offlineStoreAndForward_supportsAckTransactionMidSyncOutageAndMorningAfternoonScans() {
+        val backingJson = AtomicReference("[]")
+        val morning7Am = 1_700_100_000_000L
+        val afternoon430Pm = morning7Am + (9L * 3_600_000L + 30L * 60_000L) // Mất mạng kéo dài 9 tiếng rưỡi cả ngày học
+
+        val queue = OfflineCardQueue(
+            storageReader = backingJson::get,
+            storageWriter = backingJson::set
+        )
+
+        // 1. Buổi sáng 07:00 mất mạng: Học sinh A và B quẹt thẻ đến trường
+        assertEquals(1, queue.enqueue(PendingOfflineCard("0026990001", 1, "Máy quét #1", 11, morning7Am), morning7Am))
+        assertEquals(2, queue.enqueue(PendingOfflineCard("0026990002", 2, "Máy quét #2", 12, morning7Am + 2_000L), morning7Am + 2_000L))
+
+        // 2. Buổi chiều 16:30 vẫn chưa có mạng: Học sinh A quẹt thẻ ra về -> phải được ghi nhận thêm lượt Trả (không bị coi là trùng)!
+        assertEquals(
+            3,
+            queue.enqueue(PendingOfflineCard("0026990001", 1, "Máy quét #1", 11, afternoon430Pm), afternoon430Pm)
+        )
+
+        // Danh sách hiển thị trên màn hình TV xếp lượt mới nhất lên đầu
+        val recentForTv = queue.recentCards(limit = 5, nowEpochMs = afternoon430Pm + 1_000L)
+        assertEquals(3, recentForTv.size)
+        assertEquals(afternoon430Pm, recentForTv[0].capturedAtEpochMs)
+        assertEquals("0026990001", recentForTv[0].cardId)
+
+        // 3. Có mạng lúc 16:40: Bắt đầu đồng bộ từng thẻ theo giao dịch ACK
+        val firstPeek = queue.peekFirstValidCard(nowEpochMs = afternoon430Pm + 600_000L)
+        assertNotNull(firstPeek)
+        assertEquals("0026990001", firstPeek!!.cardId)
+        assertEquals(morning7Am, firstPeek.capturedAtEpochMs)
+        // Khi chưa gọi ackCardSynced thì thẻ vẫn còn nguyên trên đĩa (3 thẻ)
+        assertEquals(3, queue.size(nowEpochMs = afternoon430Pm + 600_000L))
+
+        // Server xác nhận đã nhận thẻ đầu tiên -> xóa đúng thẻ #1, còn 2 thẻ
+        assertEquals(2, queue.ackCardSynced(firstPeek.queueId, firstPeek.cardId))
+
+        // Đang chuẩn bị gửi thẻ thứ 2 thì rớt mạng hoặc mất điện TV Box -> khởi động lại từ JSON
+        val secondPeekBeforeDrop = queue.peekFirstValidCard(nowEpochMs = afternoon430Pm + 601_000L)
+        assertEquals("0026990002", secondPeekBeforeDrop!!.cardId)
+
+        val rebootedQueue = OfflineCardQueue(
+            storageReader = backingJson::get,
+            storageWriter = backingJson::set
+        )
+        assertEquals("Rớt mạng giữa chừng phải bảo toàn nguyên vẹn 2 thẻ chưa ACK", 2, rebootedQueue.size(afternoon430Pm + 605_000L))
+
+        // Mạng ổn định lại -> tiếp tục gửi nốt thẻ #2 và thẻ #3 (lượt Trả buổi chiều của Học sinh A)
+        val resumeCard2 = rebootedQueue.peekFirstValidCard(afternoon430Pm + 610_000L)!!
+        assertEquals("0026990002", resumeCard2.cardId)
+        assertEquals(1, rebootedQueue.ackCardSynced(resumeCard2.queueId, resumeCard2.cardId))
+
+        val resumeCard3 = rebootedQueue.peekFirstValidCard(afternoon430Pm + 611_000L)!!
+        assertEquals("0026990001", resumeCard3.cardId)
+        assertEquals(afternoon430Pm, resumeCard3.capturedAtEpochMs)
+        assertEquals(0, rebootedQueue.ackCardSynced(resumeCard3.queueId, resumeCard3.cardId))
+        assertEquals("[]", backingJson.get())
+
+        // Kiểm tra kịch bản JS bắt lỗi fetch & đồng bộ bù
+        val guardJs = WebAutomationScripts.buildOfflineFetchGuardScript()
+        assertTrue(guardJs.contains("/api/check-in-out/"))
+        assertTrue(guardJs.contains("onOnlineScanNetworkFailed"))
+
+        val syncJs = WebAutomationScripts.buildSyncSingleOfflineCardScript(99L, "0026990001")
+        assertTrue(syncJs.contains("https://api.dontrahs.com/api/check-in-out/"))
+        assertTrue(syncJs.contains("onOfflineSyncResult"))
+    }
+
+    @Test
+    fun hardwarePlugAndRunForever_handlesRtc1970PowerCutUsbHubResetAndCacheCleanup() {
+        // 1. Mô phỏng Android TV Box không có pin CMOS bị mất điện rồi có điện lại lúc chưa có Internet:
+        // Đồng hồ hệ thống bị reset về năm 1970 (epoch = 45.000 ms), học sinh vẫn quẹt thẻ bình thường!
+        val storage = AtomicReference("[]")
+        val queue = OfflineCardQueue(storageReader = storage::get, storageWriter = storage::set)
+
+        assertEquals(1, queue.enqueue(PendingOfflineCard("0026770001", 1, "Máy quét #1", 10, 45_000L), nowEpochMs = 45_000L))
+        // Quẹt lặp cùng thẻ sau 3 giây lúc đồng hồ 1970 -> vẫn chống trùng chính xác
+        assertEquals(1, queue.enqueue(PendingOfflineCard("0026770001", 1, "Máy quét #1", 10, 48_000L), nowEpochMs = 48_000L))
+        assertEquals(2, queue.enqueue(PendingOfflineCard("0026770002", 2, "Máy quét #2", 11, 50_000L), nowEpochMs = 50_000L))
+        assertEquals(3, queue.enqueue(PendingOfflineCard("0026770003", 3, "Máy quét #3", 12, 53_000L), nowEpochMs = 53_000L))
+
+        // Khi đồng hồ vẫn ở năm 1970, lịch làm mới 03:00 sáng phải hoãn 30 phút chờ NTP thay vì chạy nhầm
+        assertEquals(30L * 60_000L, KioskReliabilityPolicy.computeDelayUntilNextNightlyRefreshMs(nowWallClockMs = 60_000L))
+
+        // 2 phút sau có mạng Internet -> Android NTP nhảy vọt đồng hồ 56 năm lên năm 2026!
+        val ntpSynced2026Ms = 1_796_780_000_000L
+        queue.onSystemClockSynced(nowEpochMs = ntpSynced2026Ms)
+
+        // Toàn bộ 3 thẻ vừa quẹt lúc đồng hồ 1970 phải được bảo toàn 100%, tuyệt đối không bị xóa nhầm là "quá hạn 56 năm"!
+        assertEquals("Nhảy giờ NTP từ 1970 lên 2026 không được làm rơi bất kỳ thẻ nào", 3, queue.size(ntpSynced2026Ms + 5_000L))
+        val firstSynced = queue.peekFirstValidCard(ntpSynced2026Ms + 5_000L)
+        assertNotNull(firstSynced)
+        assertEquals("0026770001", firstSynced!!.cardId)
+        assertEquals(ntpSynced2026Ms, firstSynced.capturedAtEpochMs)
+
+        // 2. Mô phỏng USB Hub 5 cổng bị sụt áp/rút cắm lại 25 đợt liên tiếp trong nhiều tháng chạy 24/7
+        val demux = RfidScannerBuffer()
+        var nextKernelDeviceId = 10
+        var eventClock = 1_000L
+        for (cycle in 1..25) {
+            val waveIds = (1..5).map { nextKernelDeviceId++ }
+            for ((idx, devId) in waveIds.withIndex()) {
+                val code = "0026${cycle.toString().padStart(2, '0')}000${idx + 1}"
+                for (ch in code) {
+                    demux.onDeviceKey(devId, "USB RFID Reader", ch, isTerminator = false, eventTimeMs = eventClock)
+                    eventClock += 2L
+                }
+                val scan = demux.onDeviceKey(devId, "USB RFID Reader", null, isTerminator = true, eventTimeMs = eventClock)
+                assertNotNull(scan)
+                eventClock += 10L
+            }
+            if (cycle < 25) {
+                // Giả lập sụt áp USB Hub làm 5 đầu đọc ngắt kết nối trước khi nhận ID mới ở đợt sau
+                for (devId in waveIds) {
+                    demux.onUsbDeviceRemoved(devId)
+                }
+            }
+        }
+
+        // Sau 25 lần reset USB Hub (125 lần cấp deviceId mới), 5 đầu đọc đang cắm vẫn giữ đúng số thứ tự #1..#5!
+        val activeSlots = demux.getScannersSnapshot().filter { it.connected }.map { it.slotNumber }.sorted()
+        assertEquals(listOf(1, 2, 3, 4, 5), activeSlots)
+        assertEquals(5, demux.getDetectedScannerCount())
+
+        // 3. Kiểm tra tự động dọn rác file APK cập nhật cũ để không làm đầy bộ nhớ 8GB của TV Box
+        val tempCache = kotlin.io.path.createTempDirectory("tvbox_cache_test").toFile()
+        try {
+            val otaDir = java.io.File(tempCache, "ota_updates").apply { mkdirs() }
+            val oldApk = java.io.File(otaDir, "update_old.apk").apply {
+                writeBytes(ByteArray(1024))
+                setLastModified(System.currentTimeMillis() - 12L * 3600_000L)
+            }
+            val freshApk = java.io.File(otaDir, "update_fresh.apk").apply {
+                writeBytes(ByteArray(1024))
+                setLastModified(System.currentTimeMillis())
+            }
+            val deleted = KioskReliabilityPolicy.cleanupStaleCachedApks(tempCache, maxAgeMs = 6L * 3600_000L)
+            assertEquals(1, deleted)
+            assertFalse("File APK cũ quá 6 giờ phải được dọn sạch", oldApk.exists())
+            assertTrue("File APK mới vừa tải chưa cài phải được giữ nguyên", freshApk.exists())
+        } finally {
+            tempCache.deleteRecursively()
+        }
+    }
 }
