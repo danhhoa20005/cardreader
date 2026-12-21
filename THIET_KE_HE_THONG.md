@@ -72,3 +72,14 @@ Vì cả `cardreader` và `paluzz` đều chạy trực tiếp trên **Android T
 | **2. Qua Localhost LAN (Độc lập 100%)** | `http://dontra.local:8686` hoặc `http://<IP-Box>:8686` (tự gom nhóm & chọn nhiều Box trong LAN) | `http://<IP-Box>:8080` — giao diện 5 phân khu đầy đủ (Màn hình TV, Máy chấm, Nhân sự, Nhật ký, Hệ thống) |
 | **3. Qua Web Tổng (`:9090` / Internet)** | Xem ảnh TV mượt (`Image.decode()`), chạm click TV, quẹt thẻ thử, đổi cấu hình chờ, mở giao diện `:8686` gốc từ xa | Xem ảnh TV mượt, chạm click TV, quét/nối Hikvision & FK, đẩy nhân sự, mở full giao diện `:8080` gốc từ xa |
 | **4. Đồng bộ 2 chiều & Chống sập** | Sửa ở Localhost `:8686` hoặc trên TV → tự cập nhật ngược lên Web Tổng; Web Tổng tắt thì Box vẫn chạy 24/7 | Sửa ở Localhost `:8080` hoặc trên TV → tự cập nhật ngược lên Web Tổng; Web Tổng tắt thì Box vẫn chấm 24/7 |
+
+---
+
+## 4. Quy Trình WebSocket 2 Chiều Khép Kín Toàn Hệ Thống (4 Kênh Thời Gian Thực + Dự Phòng HTTP)
+
+Toàn bộ luồng sự kiện (quẹt thẻ USB, chấm khuôn mặt Hikvision, chấm vân tay FK, chạm điều khiển TV, đổi cấu hình) vận hành xuyên suốt bằng **4 kênh WebSocket RFC 6455 hai chiều** với độ trễ `< 150ms` (tự động chuyển sang HTTP nếu mạng trung gian chặn WS):
+
+1. **`ws://<IP-Box>:8686/ws` (trên App TV Box `cardreader`)**: Máy chủ WebSocket nhúng trực tiếp trong `LanHttpServer.kt` đẩy tức thì `live_push` (`status` + `peers`) ngay khi có thẻ quẹt hoặc đổi trạng thái, đồng thời nhận lệnh 2 chiều `api_req` ⇄ `api_res`.
+2. **`ws://<IP-Box>:8080/ws` (trên App TV Box `paluzz`)**: Máy chủ WebSocket nhúng trực tiếp trong `LocalWebConsoleServer.kt` xác thực token, đẩy tức thì lượt chấm công mới và nhận lệnh RPC `api_req` ⇄ `api_res`.
+3. **`ws://<Web-Tổng>:9090/ws/device` (từ cả 2 App TV Box về Web Tổng)**: Kết nối WebSocket bền vững có Ping/Pong 15s, đẩy tức thì trạng thái mới ngay khi phát sinh sự kiện phần cứng trên Box (debounce `150–240ms`), truyền khung hình TV trực tiếp và nhận lệnh từ xa.
+4. **`ws://<Web-Tổng>:9090/ws/admin` & `/remote-console/:deviceId/ws` (từ Trình duyệt Quản trị tới Web Tổng & xuyên vào Localhost Box)**: Thực thi lệnh điều khiển 2 chiều `admin_cmd` ⇄ `admin_cmd_res` không cần mở kết nối HTTP mới, đồng thời nối thông WebSocket của giao diện Localhost gốc khi mở từ xa qua đường hầm `/remote-console/:deviceId/`.

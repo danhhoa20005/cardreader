@@ -1562,10 +1562,70 @@ function broadcastAdminOverview() {
 }
 
 function broadcastDeviceUpdateToAdmins(dev) {
-  if (adminSockets.size === 0 || !dev) return;
-  const sanitized = sanitizeDeviceForAdmin(dev);
-  for (const ws of adminSockets) {
-    ws.sendJson({ type: 'device_updated', device: sanitized });
+  if (!dev) return;
+  if (adminSockets.size > 0) {
+    const sanitized = sanitizeDeviceForAdmin(dev);
+    for (const ws of adminSockets) {
+      ws.sendJson({ type: 'device_updated', device: sanitized });
+    }
+  }
+  pushLiveUpdateToRemoteConsoleSockets(dev.deviceId);
+}
+
+const remoteConsoleWsClients = new Map(); // deviceId -> Set<RawWebSocketConnection>
+
+async function sendProxyJsonToDevice(deviceId, method, subPath, queryStr, bodyObj) {
+  const ws = deviceSockets.get(deviceId);
+  if (!ws || ws.closed) return null;
+  const reqId = `prx_${Date.now()}_${randomToken(5)}`;
+  const bodyBuf = bodyObj ? Buffer.from(JSON.stringify(bodyObj), 'utf8') : Buffer.alloc(0);
+  const reply = await new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingWebProxyWaiters.delete(reqId);
+      resolve(null);
+    }, 10000);
+    pendingWebProxyWaiters.set(reqId, { resolve, timer });
+    ws.sendJson({
+      type: 'web_proxy_req',
+      reqId,
+      method,
+      path: subPath,
+      query: queryStr || '',
+      headers: bodyBuf.length > 0 ? { 'content-type': 'application/json; charset=utf-8' } : {},
+      bodyBase64: bodyBuf.length > 0 ? bodyBuf.toString('base64') : ''
+    });
+  });
+  if (!reply) return null;
+  let parsed = null;
+  try {
+    parsed = JSON.parse(reply.bodyBuf.toString('utf8'));
+  } catch (_) {}
+  return { statusCode: Number(reply.statusCode) || 200, json: parsed };
+}
+
+async function pushLiveUpdateToRemoteConsoleSockets(deviceId) {
+  const clients = remoteConsoleWsClients.get(deviceId);
+  if (!clients || clients.size === 0) return;
+  const dev = db.devices[deviceId];
+  if (!dev) return;
+  const isPaluzz = isPaluzzCategory(dev.deviceCategory);
+  const stRes = await sendProxyJsonToDevice(deviceId, 'GET', '/api/status', '', null);
+  if (!stRes || !stRes.json) return;
+  if (isPaluzz) {
+    for (const cws of clients) {
+      if (!cws.closed) cws.sendJson({ type: 'status', data: stRes.json });
+    }
+  } else {
+    const prRes = await sendProxyJsonToDevice(deviceId, 'GET', '/api/peers', '', null);
+    for (const cws of clients) {
+      if (!cws.closed) {
+        cws.sendJson({
+          type: 'live_push',
+          status: stRes.json,
+          peers: (prRes && prRes.json) ? prRes.json : undefined
+        });
+      }
+    }
   }
 }
 
@@ -2346,6 +2406,10 @@ async function handleHttpRequest(req, res) {
         `function rw(u){return (typeof u==='string'&&u.indexOf('/api/')===0)?(BASE+u):u;}` +
         `var of=window.fetch;window.fetch=function(i,init){return of.call(this,rw(i),init);};` +
         `var oo=window.open;window.open=function(u,t,f){return oo.call(this,rw(u),t,f);};` +
+        `if(window.WebSocket){var OWS=window.WebSocket;window.WebSocket=function(url,pr){` +
+        `try{var s=String(url||'');var u=new URL(s,location.href);if(u.pathname==='/ws'||u.pathname==='/api/ws'){u.pathname=BASE+'/ws';s=u.toString();}}catch(_){}` +
+        `return pr!==undefined?new OWS(s,pr):new OWS(s);};window.WebSocket.prototype=OWS.prototype;` +
+        `window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;}` +
         `var d=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');` +
         `if(d&&d.set){Object.defineProperty(HTMLImageElement.prototype,'src',{get:d.get,set:function(v){d.set.call(this,rw(v));}});}` +
         `document.addEventListener('DOMContentLoaded',function(){` +
@@ -2404,11 +2468,13 @@ function handleWebSocketUpgrade(req, socket) {
     adminSockets.add(ws);
     ws.sendJson({ type: 'overview', data: buildAdminOverviewPayload() });
 
-    ws.onMessage = (raw) => {
+    ws.onMessage = async (raw) => {
       if (typeof raw !== 'string') return;
       try {
         const msg = JSON.parse(raw);
-        if (msg.type === 'watch_device' && msg.deviceId) {
+        if (msg.type === 'ping') {
+          ws.sendJson({ type: 'pong', ts: Date.now() });
+        } else if (msg.type === 'watch_device' && msg.deviceId) {
           const id = String(msg.deviceId);
           watchScreenUntil.set(id, Date.now() + 14000);
           const devWs = deviceSockets.get(id);
@@ -2417,11 +2483,92 @@ function handleWebSocketUpgrade(req, socket) {
           }
         } else if (msg.type === 'unwatch_device' && msg.deviceId) {
           watchScreenUntil.delete(String(msg.deviceId));
+        } else if (msg.type === 'admin_cmd' && msg.deviceId && msg.reqId) {
+          // Thực thi lệnh điều khiển 2 chiều trực tiếp qua WebSocket (/ws/admin -> /ws/device -> TV Box -> ACK)
+          const id = String(msg.deviceId);
+          const dev = db.devices[id];
+          if (!dev) {
+            ws.sendJson({ type: 'admin_cmd_res', reqId: msg.reqId, result: { ok: false, message: 'Không tìm thấy thiết bị.' } });
+            return;
+          }
+          const cmdType = String(msg.commandType || 'action');
+          const payload = msg.payload || {};
+          const result = await dispatchCommandToDevice(dev, cmdType, payload, {
+            waitMs: 4800,
+            queueIfOffline: msg.queueIfOffline !== false
+          });
+          if (wsConnectedFor(id)) {
+            const devWs = deviceSockets.get(id);
+            setTimeout(() => {
+              if (devWs && !devWs.closed && isScreenWatched(id)) {
+                devWs.sendJson({ type: 'capture_screenshot_now', watchDurationMs: 12000 });
+              }
+            }, 600);
+          }
+          ws.sendJson({ type: 'admin_cmd_res', reqId: msg.reqId, result });
         }
       } catch (_) {}
     };
     ws.onClose = () => {
       adminSockets.delete(ws);
+    };
+    return;
+  }
+
+  // Cầu nối WebSocket trực tiếp xuyên Internet khi mở Giao Diện Localhost Từ Xa (/remote-console/:deviceId/ws)
+  const remoteWsMatch = pathname.match(/^\/remote-console\/([^/]+)\/ws$/i);
+  if (remoteWsMatch) {
+    const sess = extractAdminSession(req);
+    if (!sess) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    const deviceId = decodeURIComponent(remoteWsMatch[1]);
+    const dev = db.devices[deviceId];
+    if (!dev || !wsConnectedFor(deviceId)) {
+      socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    const ws = acceptWebSocketUpgrade(req, socket, 'remote_console');
+    if (!ws) return;
+    if (!remoteConsoleWsClients.has(deviceId)) remoteConsoleWsClients.set(deviceId, new Set());
+    remoteConsoleWsClients.get(deviceId).add(ws);
+
+    // Đẩy ngay bản chụp trạng thái đầu tiên qua đường hầm WebSocket
+    pushLiveUpdateToRemoteConsoleSockets(deviceId).catch(() => {});
+
+    ws.onMessage = async (raw) => {
+      if (typeof raw !== 'string') return;
+      try {
+        const msg = JSON.parse(raw);
+        if (msg.type === 'ping') {
+          ws.sendJson({ type: 'pong', ts: Date.now() });
+        } else if (msg.type === 'refresh') {
+          await pushLiveUpdateToRemoteConsoleSockets(deviceId);
+        } else if (msg.type === 'api_req' && msg.reqId && msg.path) {
+          const method = String(msg.method || 'POST').toUpperCase();
+          const bodyObj = msg.payload !== undefined ? msg.payload : (msg.body !== undefined ? msg.body : {});
+          const reply = await sendProxyJsonToDevice(deviceId, method, String(msg.path), String(msg.query || ''), method === 'GET' ? null : bodyObj);
+          ws.sendJson({
+            type: 'api_res',
+            reqId: msg.reqId,
+            statusCode: reply ? reply.statusCode : 504,
+            data: (reply && reply.json) ? reply.json : { ok: false, message: 'TV Box không phản hồi kịp.' }
+          });
+          if (method === 'POST') {
+            setTimeout(() => { pushLiveUpdateToRemoteConsoleSockets(deviceId).catch(() => {}); }, 250);
+          }
+        }
+      } catch (_) {}
+    };
+    ws.onClose = () => {
+      const set = remoteConsoleWsClients.get(deviceId);
+      if (set) {
+        set.delete(ws);
+        if (set.size === 0) remoteConsoleWsClients.delete(deviceId);
+      }
     };
     return;
   }
@@ -3995,6 +4142,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         ccUserFilter: '',
         formDirtyForDevice: '',
         ws: null,
+        wsCmdSeq: 1,
+        wsCmdWaiters: {},
         shotTimer: null,
         lastBlobUrl: '',
         isFetchingShot: false,
@@ -4080,7 +4229,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         state.ws = ws;
 
         ws.onopen = function () {
-          $('wsLiveBadge').textContent = 'Kết nối thời gian thực';
+          $('wsLiveBadge').textContent = '⚡ WebSocket 2 Chiều';
           $('wsLiveBadge').className = 'tag tag-ok';
           if (state.selectedDeviceId && state.mainTab === 'fleet') {
             ws.send(JSON.stringify({ type: 'watch_device', deviceId: state.selectedDeviceId }));
@@ -4089,6 +4238,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         ws.onmessage = function (ev) {
           try {
             const msg = JSON.parse(ev.data);
+            if (msg.type === 'admin_cmd_res' && msg.reqId && state.wsCmdWaiters[msg.reqId]) {
+              const waiter = state.wsCmdWaiters[msg.reqId];
+              clearTimeout(waiter.timer);
+              delete state.wsCmdWaiters[msg.reqId];
+              waiter.resolve(msg.result || { ok: false, message: 'Không có phản hồi' });
+              return;
+            }
             if (msg.type === 'overview' && msg.data) {
               applyOverview(msg.data);
             } else if (msg.type === 'device_updated' && msg.device) {
@@ -4099,7 +4255,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           } catch (_) {}
         };
         ws.onclose = function () {
-          $('wsLiveBadge').textContent = 'Đang nối lại...';
+          Object.keys(state.wsCmdWaiters).forEach(function (k) {
+            clearTimeout(state.wsCmdWaiters[k].timer);
+            state.wsCmdWaiters[k].resolve(undefined);
+          });
+          state.wsCmdWaiters = {};
+          $('wsLiveBadge').textContent = 'Đang nối lại WS...';
           $('wsLiveBadge').className = 'tag tag-warn';
           if (!$('appView').hidden) {
             setTimeout(connectAdminWebSocket, 2500);
@@ -5287,10 +5448,48 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
       }
 
+      function sendCommandOverAdminWs(deviceId, commandType, payload) {
+        return new Promise(function (resolve) {
+          if (!state.ws || state.ws.readyState !== 1) {
+            resolve(undefined);
+            return;
+          }
+          const reqId = 'adm_cmd_' + (state.wsCmdSeq++) + '_' + Date.now();
+          const timer = setTimeout(function () {
+            delete state.wsCmdWaiters[reqId];
+            resolve(undefined);
+          }, 5600);
+          state.wsCmdWaiters[reqId] = { resolve: resolve, timer: timer };
+          try {
+            state.ws.send(JSON.stringify({
+              type: 'admin_cmd',
+              reqId: reqId,
+              deviceId: deviceId,
+              commandType: commandType,
+              payload: payload
+            }));
+          } catch (_) {
+            clearTimeout(timer);
+            delete state.wsCmdWaiters[reqId];
+            resolve(undefined);
+          }
+        });
+      }
+
       async function sendDeviceCommand(commandType, payload) {
         const dev = getSelectedDevice();
         if (!dev) return;
-        const res = await api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/command', {
+        let res = await sendCommandOverAdminWs(dev.deviceId, commandType, payload);
+        if (res !== undefined) {
+          if (!res || res.ok === false) {
+            toast((res && res.message) || 'Thiết bị báo lỗi khi thực thi lệnh.', true);
+            return;
+          }
+          toast(res.message || 'Đã thực thi lệnh qua WebSocket.');
+          setTimeout(fetchLiveScreenshot, 650);
+          return;
+        }
+        res = await api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/command', {
           commandType: commandType,
           payload: payload
         });
