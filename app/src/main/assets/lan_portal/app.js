@@ -77,6 +77,8 @@
     isOtaRepoDirty: false,
     currentConfig: null,
     currentUpdate: null,
+    currentStatus: null,
+    pendingQueryDevice: '',
     lastLogSignature: '',
     lastPeersSignature: '',
     ws: null,
@@ -525,6 +527,7 @@
     const central = data.central || {};
     const port = data.port || DEFAULT_PORT;
 
+    state.currentStatus = data;
     state.currentConfig = cfg;
     state.currentUpdate = upd;
     if (!state.selfDeviceId && app.deviceId && !state.selectedPeerKey) {
@@ -675,6 +678,9 @@
 
     renderUpdateSection(upd, cfg);
     renderLogs(data.logs || []);
+    if (!state.peers.length) {
+      renderPeersUi();
+    }
   }
 
   function extractPathname(urlStr) {
@@ -1013,8 +1019,50 @@
     chkEl.indeterminate = checkedCount > 0 && checkedCount < onlineCr.length;
   }
 
+  function getEffectivePeersList() {
+    if (state.peers && state.peers.length > 0) return state.peers;
+    const st = state.currentStatus;
+    if (!st) return [];
+    const app = st.app || {};
+    const cfg = st.config || {};
+    const net = st.network || {};
+    const web = st.webview || {};
+    const ip = Array.isArray(st.lanIps) && st.lanIps.length > 0 ? st.lanIps[0] : '';
+    return [{
+      deviceId: app.deviceId || state.selfDeviceId || 'self',
+      deviceName: app.deviceName || cfg.deviceName || 'TV Box Đón Trả',
+      schoolGroup: cfg.schoolGroup || '',
+      ip: ip,
+      port: st.port || DEFAULT_PORT,
+      appType: 'CARDREADER',
+      controllableInline: true,
+      targetUrl: cfg.targetUrl || DEFAULT_DOMAIN,
+      loggedInUser: web.loggedInUser || cfg.username || '',
+      versionName: app.versionName || '1.0',
+      transport: net.transport || 'LAN',
+      online: true,
+      isSelf: true
+    }];
+  }
+
   function renderPeersUi() {
-    const peers = state.peers;
+    const peers = getEffectivePeersList();
+    if (state.pendingQueryDevice && state.peers.length > 0) {
+      const qDev = state.pendingQueryDevice.toLowerCase();
+      state.pendingQueryDevice = '';
+      const matched = state.peers.find(function (p) {
+        return !isPaluzzPeer(p) && (
+          String(p.deviceId || '').toLowerCase() === qDev ||
+          String(p.ip || '').toLowerCase() === qDev ||
+          String(getPeerRoutingKey(p)).toLowerCase() === qDev
+        );
+      });
+      if (matched && !matched.isSelf) {
+        state.selectedPeerKey = getPeerRoutingKey(matched);
+        fetchStatus();
+        fetchScreenshot();
+      }
+    }
     const chipList = $('deviceChipList');
     const peerList = $('peerList');
     const batchRow = $('batchQuickRow');
@@ -2200,18 +2248,18 @@
     if (btnTreeCollapseAll) {
       btnTreeCollapseAll.addEventListener('click', function () {
         const nextCollapsed = {};
-        const nodes = document.querySelectorAll('.tree-branch-card, .tree-lan-node');
-        if (nodes.length > 0) {
-          state.peers.forEach(function (p) {
-            const subnet = resolvePeerLanSubnet(p);
-            const grp = resolvePeerGroup(p);
-            const rootKeys = ['lan:' + subnet, 'lan:' + subnet + '::' + grp];
-            rootKeys.forEach(function (rk) {
-              nextCollapsed[rk + '|host:' + resolvePeerHostKey(p)] = true;
-              nextCollapsed[rk + '|sw:' + resolvePeerSoftwareMeta(p).key] = true;
-            });
-          });
-        }
+        const list = getEffectivePeersList();
+        const grpMap = {};
+        list.forEach(function (p) { grpMap[resolvePeerGroup(p)] = true; });
+        const grpKeys = Object.keys(grpMap);
+        const multiGrp = grpKeys.length > 1 || (grpKeys.length === 1 && grpKeys[0] !== 'Chưa phân nhóm');
+        list.forEach(function (p) {
+          const subnet = resolvePeerLanSubnet(p);
+          const grp = resolvePeerGroup(p);
+          const rk = 'lan:' + (multiGrp ? (subnet + '::' + grp) : subnet);
+          nextCollapsed[rk + '|host:' + resolvePeerHostKey(p)] = true;
+          nextCollapsed[rk + '|sw:' + resolvePeerSoftwareMeta(p).key] = true;
+        });
         state.collapsedTreeNodes = nextCollapsed;
         renderPeersUi();
       });
@@ -2364,6 +2412,11 @@
       const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
       savedTheme = prefersLight ? 'light' : 'dark';
     }
+    try {
+      const sp = new URLSearchParams(location.search || '');
+      const qd = (sp.get('device') || '').trim();
+      if (qd) state.pendingQueryDevice = qd;
+    } catch (_) {}
     applyTheme(savedTheme);
     bindEvents();
 

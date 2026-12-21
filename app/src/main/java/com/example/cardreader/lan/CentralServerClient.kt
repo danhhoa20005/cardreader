@@ -680,9 +680,10 @@ class CentralServerClient(
         val cfg = configProvider()
         val web = AppStateHub.getWebViewSnapshot()
         val net = AppStateHub.getNetworkSnapshot()
+        val upd = AppStateHub.getUpdateSnapshot()
         val topLogTs = AppStateHub.getLogs().firstOrNull()?.timestampMs ?: 0L
         // Loại trừ centralState để không gây vòng lặp tự kích hoạt
-        val sig = "${AppStateHub.getScreenType().name}|${web.loginState.name}|${web.currentUrl}|${web.usbScannersCount}|${web.offlinePendingCards}|${net.internetConnected}|$topLogTs|${cfg.deviceName}|${cfg.schoolGroup}|${cfg.username}|${cfg.targetUrl}"
+        val sig = "${AppStateHub.getScreenType().name}|${web.loginState.name}|${web.currentUrl}|${web.usbScannersCount}|${web.offlinePendingCards}|${net.internetConnected}|${upd.status.name}|${upd.downloadProgress / 5}|${upd.latestVersion}|$topLogTs|${cfg.deviceName}|${cfg.schoolGroup}|${cfg.username}|${cfg.targetUrl}|${cfg.autoInstallUpdate}"
         if (sig == lastLiveStateSig) return
         lastLiveStateSig = sig
         if (!livePushScheduled.compareAndSet(false, true)) return

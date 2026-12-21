@@ -1,7 +1,7 @@
 {
-  "versionCode": 10025,
-  "versionName": "1.0.25",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.25/CardReader_v1.0.25_LAN_8686.apk",
-  "sha256": "202c3891a4ffd5bd11ad0605348cc48f98c4592a6f5170667cbb522a1f3175a8",
-  "notes": "Tự động cập nhật OTA từ GitHub mặc định (đọc song song releases/version.json + GitHub Releases API mỗi 20 phút và ngay khi có mạng lại, xác minh SHA-256, tự cài âm thầm qua Device Owner / Root), cấu trúc Nhánh Cây LAN 3 tầng và WebSocket 2 chiều."
+  "versionCode": 10026,
+  "versionName": "1.0.26",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.26/CardReader_v1.0.26_LAN_8686.apk",
+  "sha256": "fbd8d4492089ae87bb3fc9e0491c2e7d74ffab61fc1c2180a37d69ea7ff58c20",
+  "notes": "Hoàn thiện rà soát v1.0.26: chống nuốt phím khi gõ Tên TV Box / Nhóm Trường bằng bàn phím USB, đồng bộ trực tiếp tiến trình tải OTA theo thời gian thực qua WebSocket lên Web Tổng, hiển thị tức thì Nhánh Cây LAN 3 tầng và tự động cập nhật OTA từ GitHub."
 }

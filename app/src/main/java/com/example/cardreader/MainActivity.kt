@@ -561,6 +561,21 @@ class MainActivity : FragmentActivity() {
                 btnGithubUpdate.isEnabled = false
                 btnGithubUpdate.text = "Đang Tải APK (${upd.downloadProgress}%)..."
             }
+            UpdateStatus.READY_TO_INSTALL -> {
+                tvUpdateStatus.setTextColor(0xFF34D399.toInt())
+                btnGithubUpdate.isEnabled = true
+                btnGithubUpdate.text = "Cài Đặt Bản Mới Ngay"
+            }
+            UpdateStatus.INSTALLING -> {
+                tvUpdateStatus.setTextColor(0xFFFBBF24.toInt())
+                btnGithubUpdate.isEnabled = false
+                btnGithubUpdate.text = "Đang Cài Đặt Bản Mới..."
+            }
+            UpdateStatus.NEEDS_PERMISSION -> {
+                tvUpdateStatus.setTextColor(0xFFFBBF24.toInt())
+                btnGithubUpdate.isEnabled = true
+                btnGithubUpdate.text = "Cấp Quyền & Cài Đặt"
+            }
             UpdateStatus.ERROR -> {
                 tvUpdateStatus.setTextColor(0xFFFCA5A5.toInt())
                 btnGithubUpdate.isEnabled = true
@@ -670,7 +685,14 @@ class MainActivity : FragmentActivity() {
     private fun shouldInterceptEarlyScannerKey(event: KeyEvent): Boolean {
         val devId = event.deviceId
         if (devId <= 0) return false
-        if (etUsername.hasFocus() || etPassword.hasFocus() || etCentralServerUrl.hasFocus() || etGithubRepo.hasFocus()) return false
+        if (
+            etUsername.hasFocus() ||
+            etPassword.hasFocus() ||
+            etDeviceName.hasFocus() ||
+            etSchoolGroup.hasFocus() ||
+            etCentralServerUrl.hasFocus() ||
+            etGithubRepo.hasFocus()
+        ) return false
         if (!configStore.load().hasCredentials) return false
         if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
 
