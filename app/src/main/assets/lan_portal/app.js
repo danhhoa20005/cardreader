@@ -61,6 +61,8 @@
     selectedPeerKey: '',
     peers: [],
     lanGroupFilter: 'ALL',
+    lanTreeMode: 'HOST_SOFTWARE',
+    collapsedTreeNodes: {},
     lanPeerSearch: '',
     checkedPeerTargets: {},
     hasInitializedPeerChecks: false,
@@ -859,8 +861,90 @@
     return 'Chưa phân nhóm';
   }
 
+  function isPaluzzPeer(peer) {
+    if (!peer) return false;
+    return String(peer.appType || '').toUpperCase() === 'PALUZZ' || peer.controllableInline === false;
+  }
+
+  function isControllableCardReaderPeer(peer) {
+    return !!(peer && !isPaluzzPeer(peer));
+  }
+
+  function resolvePeerLanSubnet(peer) {
+    if (peer && peer.lanSubnet) return peer.lanSubnet;
+    const ip = String((peer && peer.ip) || '').trim();
+    const parts = ip.split('.');
+    if (parts.length === 4) {
+      return parts[0] + '.' + parts[1] + '.' + parts[2] + '.0/24';
+    }
+    return 'Mạng LAN nội bộ';
+  }
+
+  function resolvePeerHostKey(peer) {
+    const ip = String((peer && peer.ip) || '').trim();
+    if (ip) return ip;
+    return (peer && (peer.hostNodeKey || peer.deviceId)) || 'local-box';
+  }
+
+  function resolvePeerSoftwareMeta(peer) {
+    if (isPaluzzPeer(peer)) {
+      const lbl = String(peer.softwareLabel || '').trim() || 'Paluzz Chấm Công • Cầu nối 24/7';
+      return {
+        key: String(peer.softwareKey || 'PALUZZ_ATTENDANCE'),
+        family: 'PALUZZ',
+        icon: '🟩',
+        badgeText: 'Paluzz :' + (peer.port || 8080),
+        branchTitle: '🟩 ' + lbl + ' (cổng :' + (peer.port || 8080) + ')',
+        leafTitle: lbl
+      };
+    }
+    const target = String((peer && peer.targetUrl) || DEFAULT_DOMAIN);
+    const preset = detectDomainPreset(target);
+    const prof = getActiveDomainProfile(target);
+    const port = (peer && peer.port) || DEFAULT_PORT;
+    if (preset === 'https://diemdanhhs.com') {
+      return {
+        key: 'CR_DIEMDANH',
+        family: 'CARDREADER',
+        icon: '🟦',
+        badgeText: 'CardReader :' + port,
+        branchTitle: '🟦 Phần mềm Điểm Danh (CardReader • diemdanhhs.com)',
+        leafTitle: 'CardReader • Điểm Danh (diemdanhhs.com)'
+      };
+    }
+    if (preset === 'https://paluzz.com') {
+      return {
+        key: 'CR_PALUZZ_WEB',
+        family: 'CARDREADER',
+        icon: '🟦',
+        badgeText: 'CardReader :' + port,
+        branchTitle: '🟦 Phần mềm PALUZZ Web (CardReader • paluzz.com)',
+        leafTitle: 'CardReader • PALUZZ Web (paluzz.com)'
+      };
+    }
+    if (preset === 'custom') {
+      return {
+        key: 'CR_CUSTOM_' + target,
+        family: 'CARDREADER',
+        icon: '🟦',
+        badgeText: 'CardReader :' + port,
+        branchTitle: '🟦 Phần mềm Web Riêng (CardReader • ' + target + ')',
+        leafTitle: 'CardReader • Web (' + target + ')'
+      };
+    }
+    return {
+      key: 'CR_DONTRA',
+      family: 'CARDREADER',
+      icon: '🟦',
+      badgeText: 'CardReader :' + port,
+      branchTitle: '🟦 Phần mềm Đón Trả (CardReader • ' + prof.hostLabel + ')',
+      leafTitle: 'CardReader • Đón Trả (' + prof.hostLabel + ')'
+    };
+  }
+
   function formatShortPeerChipLabel(peer, duplicateNameCount, hasMultipleGroups) {
-    const baseName = peer.deviceName || 'TV Box';
+    const sw = resolvePeerSoftwareMeta(peer);
+    const baseName = peer.deviceName || (isPaluzzPeer(peer) ? 'Box Chấm Công' : 'TV Box');
     const explicitGroup = String((peer && peer.schoolGroup) || '').trim();
     const groupPrefix = (hasMultipleGroups && explicitGroup && baseName.toLowerCase().indexOf(explicitGroup.toLowerCase()) < 0)
       ? ('[' + explicitGroup + '] ')
@@ -868,10 +952,10 @@
     const ip = peer.ip || '';
     const lastOctet = ip.indexOf('.') >= 0 ? ('.' + ip.split('.').pop()) : ip;
     const portNote = (peer.port && peer.port !== DEFAULT_PORT) ? (':' + peer.port) : '';
-    const needIpTag = duplicateNameCount > 1 || !peer.deviceName || !peer.isSelf;
+    const needIpTag = duplicateNameCount > 1 || !peer.deviceName || !peer.isSelf || isPaluzzPeer(peer);
     const ipSuffix = (needIpTag && lastOctet) ? (' (' + lastOctet + portNote + ')') : '';
     const roleSuffix = peer.isSelf ? ' • Máy này' : (peer.online === false ? ' • Tạm ngắt' : '');
-    return groupPrefix + baseName + ipSuffix + roleSuffix;
+    return sw.icon + ' ' + groupPrefix + baseName + ipSuffix + roleSuffix;
   }
 
   async function fetchPeers() {
@@ -910,6 +994,25 @@
     });
   }
 
+  function applyCascadingCheckboxState(chkEl, crPeersInNode) {
+    const onlineCr = crPeersInNode.filter(function (p) {
+      return p.online !== false && isControllableCardReaderPeer(p);
+    });
+    if (!onlineCr.length) {
+      chkEl.checked = false;
+      chkEl.indeterminate = false;
+      chkEl.disabled = true;
+      return;
+    }
+    chkEl.disabled = false;
+    let checkedCount = 0;
+    onlineCr.forEach(function (p) {
+      if (state.checkedPeerTargets[getPeerBatchTargetKey(p)]) checkedCount++;
+    });
+    chkEl.checked = checkedCount === onlineCr.length;
+    chkEl.indeterminate = checkedCount > 0 && checkedCount < onlineCr.length;
+  }
+
   function renderPeersUi() {
     const peers = state.peers;
     const chipList = $('deviceChipList');
@@ -921,49 +1024,71 @@
     const applyAllRow = $('applyAllBoxesRow');
     const applyAllLabel = $('applyAllBoxesLabel');
 
-    const onlineCount = peers.filter(function (p) { return p.online !== false; }).length || 1;
-    const totalCount = Math.max(peers.length, 1);
+    const onlineSoftwareCount = peers.filter(function (p) { return p.online !== false; }).length || 1;
+    const onlineCardReaderPeers = peers.filter(function (p) {
+      return p.online !== false && isControllableCardReaderPeer(p);
+    });
+    const onlineHostSet = {};
+    peers.forEach(function (p) {
+      if (p.online !== false) {
+        onlineHostSet[resolvePeerHostKey(p)] = true;
+      }
+    });
+    const onlineHostCount = Math.max(Object.keys(onlineHostSet).length, 1);
 
     if (tabPeerCount) {
-      tabPeerCount.textContent = String(onlineCount);
+      tabPeerCount.textContent = String(onlineSoftwareCount);
     }
     if (fleetScanDot) {
       fleetScanDot.classList.toggle('is-scanning', !!state.isScanningPeers);
     }
     if (fleetCountLabel) {
+      const treeSummary = onlineHostCount + ' máy • ' + onlineSoftwareCount + ' phần mềm';
       if (state.isScanningPeers) {
-        fleetCountLabel.textContent = 'Đang dò LAN (' + onlineCount + ' máy)...';
+        fleetCountLabel.textContent = 'Đang dò LAN (' + treeSummary + ')...';
       } else {
-        fleetCountLabel.textContent = 'Thiết bị LAN: ' + onlineCount + ' máy';
+        fleetCountLabel.textContent = '🌳 Cây LAN: ' + treeSummary;
       }
     }
 
     if (batchRow) {
-      batchRow.hidden = peers.length < 2;
+      batchRow.hidden = onlineCardReaderPeers.length < 2;
     }
     if (applyAllRow) {
-      applyAllRow.hidden = onlineCount < 2;
-      if (applyAllLabel && onlineCount >= 2) {
+      applyAllRow.hidden = onlineCardReaderPeers.length < 2;
+      if (applyAllLabel && onlineCardReaderPeers.length >= 2) {
         applyAllLabel.textContent =
           'Áp dụng cùng Tài khoản & Hệ thống Web này cho toàn bộ ' +
-          onlineCount +
-          ' TV Box đang trực tuyến trong mạng LAN (giữ nguyên tên riêng từng máy)';
+          onlineCardReaderPeers.length +
+          ' phần mềm CardReader đang trực tuyến trong mạng LAN (giữ nguyên tên riêng từng máy)';
       }
     }
 
-    // Đếm tên trùng & tổng hợp nhóm phân loại
+    const modeBtns = document.querySelectorAll('[data-tree-mode]');
+    for (let i = 0; i < modeBtns.length; i++) {
+      const mb = modeBtns[i];
+      mb.classList.toggle('is-active', mb.getAttribute('data-tree-mode') === state.lanTreeMode);
+    }
+
+    // Đếm tên trùng & tổng hợp nhóm phân loại / dòng phần mềm
     const nameCounts = {};
     const groupCounts = {};
+    let crFamilyCount = 0;
+    let pzFamilyCount = 0;
     peers.forEach(function (p) {
       const n = (p.deviceName || 'TV Box').trim().toLowerCase();
       nameCounts[n] = (nameCounts[n] || 0) + 1;
       const g = resolvePeerGroup(p);
       groupCounts[g] = (groupCounts[g] || 0) + 1;
-      const bKey = getPeerBatchTargetKey(p);
-      if (!state.hasInitializedPeerChecks && p.online !== false) {
-        state.checkedPeerTargets[bKey] = true;
-      } else if (!(bKey in state.checkedPeerTargets) && !state.hasInitializedPeerChecks) {
-        state.checkedPeerTargets[bKey] = false;
+      if (isPaluzzPeer(p)) pzFamilyCount++;
+      else crFamilyCount++;
+      if (isControllableCardReaderPeer(p)) {
+        const bKey = getPeerBatchTargetKey(p);
+        if (!state.hasInitializedPeerChecks && p.online !== false) {
+          state.checkedPeerTargets[bKey] = true;
+        } else if (!(bKey in state.checkedPeerTargets) && !state.hasInitializedPeerChecks) {
+          state.checkedPeerTargets[bKey] = false;
+        }
       }
     });
     if (peers.length > 0 && !state.hasInitializedPeerChecks) {
@@ -972,7 +1097,12 @@
 
     const distinctGroups = Object.keys(groupCounts);
     const hasMultipleGroups = distinctGroups.length > 1 || (distinctGroups.length === 1 && distinctGroups[0] !== 'Chưa phân nhóm');
-    if (state.lanGroupFilter !== 'ALL' && !groupCounts[state.lanGroupFilter]) {
+    if (
+      state.lanGroupFilter !== 'ALL' &&
+      state.lanGroupFilter !== '__APP_CR__' &&
+      state.lanGroupFilter !== '__APP_PZ__' &&
+      !groupCounts[state.lanGroupFilter]
+    ) {
       state.lanGroupFilter = 'ALL';
     }
 
@@ -985,22 +1115,24 @@
         const dot = document.createElement('span');
         dot.className = 'chip-dot';
         const txt = document.createElement('span');
-        txt.textContent = ($('headerDeviceName').textContent || 'TV Box') + ' • Máy này';
+        txt.textContent = '🟦 ' + ($('headerDeviceName').textContent || 'TV Box') + ' • Máy này';
         selfChip.appendChild(dot);
         selfChip.appendChild(txt);
         chipList.appendChild(selfChip);
       } else {
         peers.forEach(function (peer) {
+          const isPz = isPaluzzPeer(peer);
           const key = getPeerRoutingKey(peer);
-          const active = state.selectedPeerKey === key;
+          const active = !isPz && state.selectedPeerKey === key;
           const nKey = (peer.deviceName || 'TV Box').trim().toLowerCase();
           const pGroup = resolvePeerGroup(peer);
+          const swMeta = resolvePeerSoftwareMeta(peer);
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'device-chip' + (active ? ' is-active' : '');
-          btn.title = (peer.deviceName || 'TV Box') +
+          btn.title = swMeta.leafTitle + ' trên ' + (peer.deviceName || 'TV Box') +
             (pGroup !== 'Chưa phân nhóm' ? (' [' + pGroup + ']') : '') +
-            ' — ' + (peer.ip || 'LAN') + ':' + (peer.port || DEFAULT_PORT);
+            ' — ' + (peer.ip || 'LAN') + ':' + (peer.port || (isPz ? 8080 : DEFAULT_PORT));
 
           const dot = document.createElement('span');
           dot.className = 'chip-dot' + (peer.online === false ? ' is-off' : '');
@@ -1010,6 +1142,14 @@
           btn.appendChild(dot);
           btn.appendChild(labelSpan);
           btn.addEventListener('click', function () {
+            if (isPz) {
+              const directUrl = peer.directIpUrl || (peer.ip ? ('http://' + peer.ip + ':' + (peer.port || 8080)) : '');
+              if (directUrl) {
+                window.open(directUrl, '_blank', 'noopener');
+                showToast('Đang mở phần mềm Paluzz Chấm Công tại ' + directUrl, false);
+              }
+              return;
+            }
             selectPeer(key, peer.deviceName || peer.ip);
           });
           chipList.appendChild(btn);
@@ -1017,32 +1157,36 @@
       }
     }
 
-    const classifyBar = $('peerClassifyBar');
     const groupChipRow = $('peerGroupChipRow');
-    if (classifyBar) {
-      classifyBar.hidden = peers.length < 2;
-    }
-    if (groupChipRow && peers.length >= 2) {
+    if (groupChipRow) {
       groupChipRow.textContent = '';
-      const makeChip = function (label, val) {
-        const c = document.createElement('button');
-        c.type = 'button';
-        c.className = 'peer-group-chip' + (state.lanGroupFilter === val ? ' is-active' : '');
-        c.textContent = label;
-        c.addEventListener('click', function () {
-          state.lanGroupFilter = val;
-          renderPeersUi();
+      if (peers.length >= 2 || pzFamilyCount > 0 || hasMultipleGroups) {
+        const makeChip = function (label, val) {
+          const c = document.createElement('button');
+          c.type = 'button';
+          c.className = 'peer-group-chip' + (state.lanGroupFilter === val ? ' is-active' : '');
+          c.textContent = label;
+          c.addEventListener('click', function () {
+            state.lanGroupFilter = val;
+            renderPeersUi();
+          });
+          groupChipRow.appendChild(c);
+        };
+        makeChip('🌳 Tất cả nhánh (' + peers.length + ')', 'ALL');
+        if (crFamilyCount > 0 && pzFamilyCount > 0) {
+          makeChip('🟦 CardReader (' + crFamilyCount + ')', '__APP_CR__');
+          makeChip('🟩 Paluzz Chấm Công (' + pzFamilyCount + ')', '__APP_PZ__');
+        }
+        distinctGroups.sort(function (a, b) {
+          if (a === 'Chưa phân nhóm') return 1;
+          if (b === 'Chưa phân nhóm') return -1;
+          return a.localeCompare(b, 'vi');
+        }).forEach(function (gName) {
+          if (distinctGroups.length > 1 || gName !== 'Chưa phân nhóm') {
+            makeChip('📁 ' + gName + ' (' + groupCounts[gName] + ')', gName);
+          }
         });
-        groupChipRow.appendChild(c);
-      };
-      makeChip('Tất cả nhóm (' + peers.length + ')', 'ALL');
-      distinctGroups.sort(function (a, b) {
-        if (a === 'Chưa phân nhóm') return 1;
-        if (b === 'Chưa phân nhóm') return -1;
-        return a.localeCompare(b, 'vi');
-      }).forEach(function (gName) {
-        makeChip(gName + ' (' + groupCounts[gName] + ')', gName);
-      });
+      }
     }
 
     updateLanBatchSelectionSummary();
@@ -1051,20 +1195,27 @@
     const peersSig = JSON.stringify([
       state.selectedPeerKey,
       state.lanGroupFilter,
+      state.lanTreeMode,
+      state.collapsedTreeNodes,
       state.lanPeerSearch,
       state.checkedPeerTargets,
       peers.map(function (p) {
-        return [p.deviceId, p.deviceName, p.schoolGroup, p.ip, p.port, p.online, p.versionName, p.loggedInUser, p.isSelf];
+        return [
+          p.deviceId, p.deviceName, p.schoolGroup, p.ip, p.port, p.online,
+          p.versionName, p.loggedInUser, p.isSelf, p.appType, p.softwareKey,
+          p.softwareLabel, p.targetUrl, p.attendanceRunning, p.terminalsConnected, p.terminalsTotal
+        ];
       })
     ]);
     if (state.lastPeersSignature === peersSig) return;
     state.lastPeersSignature = peersSig;
     const prevPeerScroll = peerList.scrollTop;
     peerList.textContent = '';
+
     if (!peers.length) {
       const empty = document.createElement('p');
       empty.className = 'hint';
-      empty.textContent = 'Đang kết nối với TV Box hiện tại. Bấm "Dò tìm máy ngay" hoặc nhập địa chỉ IP nếu trường có nhiều TV Box cắm cùng mạng.';
+      empty.textContent = 'Đang dựng nhánh cây mạng LAN của TV Box hiện tại. Bấm "Dò mạng LAN" hoặc nhập địa chỉ IP nếu trường có nhiều máy và phần mềm.';
       peerList.appendChild(empty);
       return;
     }
@@ -1072,9 +1223,22 @@
     const q = (state.lanPeerSearch || '').trim().toLowerCase();
     const filteredPeers = peers.filter(function (peer) {
       const g = resolvePeerGroup(peer);
-      if (state.lanGroupFilter !== 'ALL' && g !== state.lanGroupFilter) return false;
+      if (state.lanGroupFilter === '__APP_CR__' && isPaluzzPeer(peer)) return false;
+      if (state.lanGroupFilter === '__APP_PZ__' && !isPaluzzPeer(peer)) return false;
+      if (
+        state.lanGroupFilter !== 'ALL' &&
+        state.lanGroupFilter !== '__APP_CR__' &&
+        state.lanGroupFilter !== '__APP_PZ__' &&
+        g !== state.lanGroupFilter
+      ) {
+        return false;
+      }
       if (q) {
-        const hay = [peer.deviceName, g, peer.ip, peer.loggedInUser, peer.deviceId].join(' ').toLowerCase();
+        const sw = resolvePeerSoftwareMeta(peer);
+        const hay = [
+          peer.deviceName, g, peer.ip, peer.port, peer.loggedInUser,
+          peer.deviceId, sw.leafTitle, sw.badgeText, resolvePeerLanSubnet(peer)
+        ].join(' ').toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -1083,138 +1247,399 @@
     if (!filteredPeers.length) {
       const noMatch = document.createElement('p');
       noMatch.className = 'hint';
-      noMatch.textContent = 'Không có TV Box nào khớp với nhóm / tên đang tìm.';
+      noMatch.textContent = 'Không có nhánh máy hay phần mềm nào khớp với bộ lọc đang chọn.';
       peerList.appendChild(noMatch);
       return;
     }
 
-    const groupedBuckets = {};
+    // Tầng 1 của Cây: Gom theo Mạng LAN (Subnet /24 + Nhóm nếu có nhiều nhóm)
+    const lanRootsMap = {};
     filteredPeers.forEach(function (p) {
-      const g = resolvePeerGroup(p);
-      if (!groupedBuckets[g]) groupedBuckets[g] = [];
-      groupedBuckets[g].push(p);
-    });
-    const bucketNames = Object.keys(groupedBuckets).sort(function (a, b) {
-      if (a === 'Chưa phân nhóm') return 1;
-      if (b === 'Chưa phân nhóm') return -1;
-      return a.localeCompare(b, 'vi');
-    });
-
-    bucketNames.forEach(function (gName) {
-      const bucket = groupedBuckets[gName];
-      if (hasMultipleGroups || peers.length >= 2) {
-        const hdr = document.createElement('div');
-        hdr.className = 'peer-group-header';
-        const leftTxt = document.createElement('span');
-        leftTxt.textContent = '📁 ' + gName + ' (' + bucket.length + ' máy)';
-        hdr.appendChild(leftTxt);
-        if (peers.length >= 2) {
-          const pickGrpBtn = document.createElement('button');
-          pickGrpBtn.type = 'button';
-          pickGrpBtn.className = 'btn btn-sm btn-outline';
-          pickGrpBtn.textContent = '☑ Chọn nhóm này';
-          pickGrpBtn.addEventListener('click', function () {
-            bucket.forEach(function (bp) {
-              if (bp.online !== false) {
-                state.checkedPeerTargets[getPeerBatchTargetKey(bp)] = true;
-              }
-            });
-            renderPeersUi();
-          });
-          hdr.appendChild(pickGrpBtn);
-        }
-        peerList.appendChild(hdr);
+      const subnet = resolvePeerLanSubnet(p);
+      const grp = resolvePeerGroup(p);
+      const rootKey = hasMultipleGroups ? (subnet + '::' + grp) : subnet;
+      if (!lanRootsMap[rootKey]) {
+        lanRootsMap[rootKey] = {
+          key: 'lan:' + rootKey,
+          subnet: subnet,
+          groupName: grp,
+          title: hasMultipleGroups && grp !== 'Chưa phân nhóm'
+            ? ('🌐 Mạng ' + subnet + ' • 📁 ' + grp)
+            : ('🌐 Mạng LAN ' + subnet),
+          peers: []
+        };
       }
+      lanRootsMap[rootKey].peers.push(p);
+    });
 
-      bucket.forEach(function (peer) {
-        const key = getPeerRoutingKey(peer);
-        const batchKey = getPeerBatchTargetKey(peer);
-        const active = state.selectedPeerKey === key;
-        const pGroup = resolvePeerGroup(peer);
+    const lanRoots = Object.keys(lanRootsMap).map(function (k) { return lanRootsMap[k]; }).sort(function (a, b) {
+      return a.title.localeCompare(b.title, 'vi');
+    });
 
-        const row = document.createElement('div');
-        row.className = 'peer-item' + (active ? ' is-selected' : '');
+    lanRoots.forEach(function (lanRoot) {
+      const rootPeers = lanRoot.peers;
+      const rootHostsSet = {};
+      const rootSwSet = {};
+      rootPeers.forEach(function (rp) {
+        rootHostsSet[resolvePeerHostKey(rp)] = true;
+        rootSwSet[resolvePeerSoftwareMeta(rp).key] = true;
+      });
+      const rootHostCount = Object.keys(rootHostsSet).length;
+      const rootOnlineCount = rootPeers.filter(function (rp) { return rp.online !== false; }).length;
+      const isRootOpen = !state.collapsedTreeNodes[lanRoot.key];
 
-        const leftWrap = document.createElement('div');
-        leftWrap.className = 'peer-check-wrap';
+      const rootEl = document.createElement('div');
+      rootEl.className = 'tree-lan-node' + (isRootOpen ? ' is-open' : '');
+      rootEl.setAttribute('role', 'treeitem');
+      rootEl.setAttribute('aria-expanded', isRootOpen ? 'true' : 'false');
 
-        if (peers.length >= 2) {
-          const chk = document.createElement('input');
-          chk.type = 'checkbox';
-          chk.checked = !!state.checkedPeerTargets[batchKey];
-          chk.title = 'Tích chọn ' + (peer.deviceName || 'TV Box') + ' để gửi lệnh hàng loạt';
-          chk.addEventListener('change', function () {
-            state.checkedPeerTargets[batchKey] = chk.checked;
-            updateLanBatchSelectionSummary();
-          });
-          leftWrap.appendChild(chk);
-        }
+      const rootHdr = document.createElement('div');
+      rootHdr.className = 'tree-lan-header';
 
-        const info = document.createElement('div');
-        const title = document.createElement('div');
-        title.className = 'peer-name';
-        title.textContent = (peer.deviceName || 'TV Box') + (peer.isSelf ? ' (Máy đang mở trực tiếp)' : '');
-        if (pGroup !== 'Chưa phân nhóm') {
-          const gBadge = document.createElement('span');
-          gBadge.className = 'peer-group-tag';
-          gBadge.textContent = pGroup;
-          title.appendChild(gBadge);
-        }
+      const rootLeft = document.createElement('div');
+      rootLeft.className = 'tree-header-left';
 
-        const meta = document.createElement('div');
-        meta.className = 'peer-meta';
-        const verText = peer.versionName ? (' • v' + peer.versionName) : '';
-        const userText = peer.loggedInUser ? (' • TK: ' + peer.loggedInUser) : '';
-        meta.textContent = (peer.ip || 'LAN') + ':' + (peer.port || DEFAULT_PORT) +
-          (peer.online === false ? ' • Tạm ngắt kết nối' : ' • Đang trực tuyến') +
-          verText + userText;
-        info.appendChild(title);
-        info.appendChild(meta);
-        leftWrap.appendChild(info);
+      const rootCaret = document.createElement('span');
+      rootCaret.className = 'tree-caret';
+      rootCaret.textContent = isRootOpen ? '▾' : '▸';
+      rootLeft.appendChild(rootCaret);
 
-        const actions = document.createElement('div');
-        actions.className = 'peer-actions';
-
-        const pickBtn = document.createElement('button');
-        pickBtn.type = 'button';
-        pickBtn.className = 'btn btn-sm ' + (active ? 'btn-primary' : 'btn-secondary');
-        pickBtn.textContent = active ? 'Đang điều khiển' : 'Điều khiển máy này';
-        pickBtn.addEventListener('click', function () {
-          selectPeer(key, peer.deviceName || peer.ip);
-          if (state.activeTab === 'system') {
-            switchTab('control');
-          }
+      if (onlineCardReaderPeers.length >= 2) {
+        const rootChk = document.createElement('input');
+        rootChk.type = 'checkbox';
+        rootChk.className = 'tree-chk';
+        rootChk.title = 'Tích chọn / bỏ chọn toàn bộ nhánh mạng LAN này';
+        applyCascadingCheckboxState(rootChk, rootPeers);
+        rootChk.addEventListener('click', function (ev) {
+          ev.stopPropagation();
         });
-        actions.appendChild(pickBtn);
-
-        if (!peer.isSelf && (peer.manualAdded || peer.manual || peer.online === false)) {
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'btn btn-sm btn-outline';
-          delBtn.textContent = 'Bỏ';
-          delBtn.addEventListener('click', async function () {
-            const res = await apiPost('/api/peers/remove', { target: key });
-            if (res) {
-              if (state.selectedPeerKey === key) state.selectedPeerKey = '';
-              delete state.checkedPeerTargets[batchKey];
-              fetchPeers();
-              fetchStatus();
+        rootChk.addEventListener('change', function () {
+          rootPeers.forEach(function (rp) {
+            if (rp.online !== false && isControllableCardReaderPeer(rp)) {
+              state.checkedPeerTargets[getPeerBatchTargetKey(rp)] = rootChk.checked;
             }
           });
-          actions.appendChild(delBtn);
+          state.lastPeersSignature = '';
+          renderPeersUi();
+        });
+        rootLeft.appendChild(rootChk);
+      }
+
+      const rootTitleWrap = document.createElement('div');
+      const rootTitle = document.createElement('div');
+      rootTitle.className = 'tree-node-title';
+      rootTitle.textContent = lanRoot.title;
+      const rootSub = document.createElement('div');
+      rootSub.className = 'tree-node-sub';
+      rootSub.textContent = rootHostCount + ' máy TV Box • ' +
+        rootPeers.length + ' tiến trình (' + Object.keys(rootSwSet).length + ' loại phần mềm) • ' +
+        rootOnlineCount + '/' + rootPeers.length + ' trực tuyến';
+      rootTitleWrap.appendChild(rootTitle);
+      rootTitleWrap.appendChild(rootSub);
+      rootLeft.appendChild(rootTitleWrap);
+
+      const rootRight = document.createElement('span');
+      rootRight.className = 'tree-count-pill';
+      rootRight.textContent = rootHostCount + ' máy • ' + rootPeers.length + ' PM';
+
+      rootHdr.appendChild(rootLeft);
+      rootHdr.appendChild(rootRight);
+      rootHdr.addEventListener('click', function () {
+        state.collapsedTreeNodes[lanRoot.key] = isRootOpen;
+        renderPeersUi();
+      });
+      rootEl.appendChild(rootHdr);
+
+      if (isRootOpen) {
+        const childrenWrap = document.createElement('div');
+        childrenWrap.className = 'tree-children';
+
+        // Tầng 2 của Cây: Theo Máy (IP) -> Phần mềm, HOẶC theo Phần mềm -> Máy (IP)
+        const branches = [];
+        if (state.lanTreeMode === 'SOFTWARE_HOST') {
+          const swMap = {};
+          rootPeers.forEach(function (rp) {
+            const sw = resolvePeerSoftwareMeta(rp);
+            if (!swMap[sw.key]) {
+              swMap[sw.key] = {
+                key: lanRoot.key + '|sw:' + sw.key,
+                title: sw.branchTitle,
+                sub: sw.family === 'PALUZZ'
+                  ? 'Cầu nối máy chấm công khuôn mặt Hikvision & vân tay FK'
+                  : 'Ứng dụng quẹt thẻ USB hiển thị trực tiếp trên TV Box',
+                badge: '',
+                peers: []
+              };
+            }
+            swMap[sw.key].peers.push(rp);
+          });
+          Object.keys(swMap).sort().forEach(function (sk) {
+            const b = swMap[sk];
+            b.badge = b.peers.length + ' máy';
+            branches.push(b);
+          });
+        } else {
+          const hostMap = {};
+          rootPeers.forEach(function (rp) {
+            const hKey = resolvePeerHostKey(rp);
+            if (!hostMap[hKey]) {
+              hostMap[hKey] = {
+                key: lanRoot.key + '|host:' + hKey,
+                ip: rp.ip || 'LAN',
+                hasSelf: false,
+                primaryName: '',
+                transport: rp.transport || 'LAN',
+                peers: []
+              };
+            }
+            if (rp.isSelf) hostMap[hKey].hasSelf = true;
+            if (!hostMap[hKey].primaryName && rp.deviceName) {
+              hostMap[hKey].primaryName = rp.deviceName;
+            }
+            if (!isPaluzzPeer(rp) && rp.deviceName) {
+              hostMap[hKey].primaryName = rp.deviceName;
+            }
+            hostMap[hKey].peers.push(rp);
+          });
+          Object.keys(hostMap).sort(function (a, b) {
+            if (hostMap[a].hasSelf !== hostMap[b].hasSelf) return hostMap[a].hasSelf ? -1 : 1;
+            return a.localeCompare(b, 'vi');
+          }).forEach(function (hk) {
+            const h = hostMap[hk];
+            const anyOnline = h.peers.some(function (x) { return x.online !== false; });
+            branches.push({
+              key: h.key,
+              title: '📺 Máy ' + (h.primaryName || h.ip) + (h.ip ? (' (' + h.ip + ')') : ''),
+              sub: (h.hasSelf ? 'Máy đang mở trực tiếp • ' : '') +
+                (anyOnline ? 'Đang kết nối LAN' : 'Tạm ngắt kết nối') +
+                ' • Cài ' + h.peers.length + ' phần mềm',
+              badge: h.peers.length + ' phần mềm',
+              hasSelf: h.hasSelf,
+              peers: h.peers
+            });
+          });
         }
 
-        row.appendChild(leftWrap);
-        row.appendChild(actions);
-        peerList.appendChild(row);
-      });
+        branches.forEach(function (branch) {
+          const isBranchOpen = !state.collapsedTreeNodes[branch.key];
+          const branchItem = document.createElement('div');
+          branchItem.className = 'tree-branch-item';
+
+          const branchCard = document.createElement('div');
+          branchCard.className = 'tree-branch-card' + (isBranchOpen ? ' is-open' : '');
+
+          const branchHdr = document.createElement('div');
+          branchHdr.className = 'tree-branch-header';
+
+          const bLeft = document.createElement('div');
+          bLeft.className = 'tree-header-left';
+
+          const bCaret = document.createElement('span');
+          bCaret.className = 'tree-caret';
+          bCaret.textContent = isBranchOpen ? '▾' : '▸';
+          bLeft.appendChild(bCaret);
+
+          if (onlineCardReaderPeers.length >= 2) {
+            const bChk = document.createElement('input');
+            bChk.type = 'checkbox';
+            bChk.className = 'tree-chk';
+            bChk.title = 'Tích chọn / bỏ chọn nhánh này';
+            applyCascadingCheckboxState(bChk, branch.peers);
+            bChk.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+            });
+            bChk.addEventListener('change', function () {
+              branch.peers.forEach(function (bp) {
+                if (bp.online !== false && isControllableCardReaderPeer(bp)) {
+                  state.checkedPeerTargets[getPeerBatchTargetKey(bp)] = bChk.checked;
+                }
+              });
+              state.lastPeersSignature = '';
+              renderPeersUi();
+            });
+            bLeft.appendChild(bChk);
+          }
+
+          const bTitleBox = document.createElement('div');
+          const bTitle = document.createElement('div');
+          bTitle.className = 'tree-node-title';
+          bTitle.textContent = branch.title;
+          if (branch.hasSelf) {
+            const selfTag = document.createElement('span');
+            selfTag.className = 'sw-badge is-self';
+            selfTag.style.marginLeft = '6px';
+            selfTag.textContent = 'Máy này';
+            bTitle.appendChild(selfTag);
+          }
+          const bSub = document.createElement('div');
+          bSub.className = 'tree-node-sub';
+          bSub.textContent = branch.sub;
+          bTitleBox.appendChild(bTitle);
+          bTitleBox.appendChild(bSub);
+          bLeft.appendChild(bTitleBox);
+
+          const bBadge = document.createElement('span');
+          bBadge.className = 'tree-count-pill';
+          bBadge.textContent = branch.badge;
+
+          branchHdr.appendChild(bLeft);
+          branchHdr.appendChild(bBadge);
+          branchHdr.addEventListener('click', function () {
+            state.collapsedTreeNodes[branch.key] = isBranchOpen;
+            renderPeersUi();
+          });
+          branchCard.appendChild(branchHdr);
+
+          if (isBranchOpen) {
+            const leavesWrap = document.createElement('div');
+            leavesWrap.className = 'tree-leaves';
+
+            branch.peers.forEach(function (peer) {
+              const isPz = isPaluzzPeer(peer);
+              const sw = resolvePeerSoftwareMeta(peer);
+              const key = getPeerRoutingKey(peer);
+              const batchKey = getPeerBatchTargetKey(peer);
+              const active = !isPz && state.selectedPeerKey === key;
+              const pGroup = resolvePeerGroup(peer);
+
+              const leaf = document.createElement('div');
+              leaf.className = 'tree-leaf' + (active ? ' is-selected' : '') + (isPz ? ' is-paluzz' : '');
+
+              const leftWrap = document.createElement('div');
+              leftWrap.className = 'peer-check-wrap';
+
+              if (onlineCardReaderPeers.length >= 2 && !isPz) {
+                const chk = document.createElement('input');
+                chk.type = 'checkbox';
+                chk.checked = !!state.checkedPeerTargets[batchKey];
+                chk.disabled = peer.online === false;
+                chk.title = 'Tích chọn ' + (peer.deviceName || 'TV Box') + ' (' + sw.leafTitle + ')';
+                chk.addEventListener('change', function () {
+                  state.checkedPeerTargets[batchKey] = chk.checked;
+                  state.lastPeersSignature = '';
+                  renderPeersUi();
+                });
+                leftWrap.appendChild(chk);
+              }
+
+              const info = document.createElement('div');
+              const title = document.createElement('div');
+              title.className = 'peer-name';
+
+              const swBadge = document.createElement('span');
+              swBadge.className = 'sw-badge ' + (isPz ? 'is-pz' : 'is-cr');
+              swBadge.style.marginRight = '6px';
+              swBadge.textContent = sw.icon + ' ' + sw.badgeText;
+              title.appendChild(swBadge);
+
+              const mainLabel = document.createElement('span');
+              mainLabel.textContent = state.lanTreeMode === 'SOFTWARE_HOST'
+                ? ('📺 ' + (peer.deviceName || 'TV Box') + (peer.isSelf ? ' (Máy đang mở)' : ''))
+                : sw.leafTitle;
+              title.appendChild(mainLabel);
+
+              if (pGroup !== 'Chưa phân nhóm' && !hasMultipleGroups) {
+                const gBadge = document.createElement('span');
+                gBadge.className = 'peer-group-tag';
+                gBadge.textContent = pGroup;
+                title.appendChild(gBadge);
+              }
+
+              const meta = document.createElement('div');
+              meta.className = 'peer-meta';
+              const endpointTxt = (peer.ip || 'LAN') + ':' + (peer.port || (isPz ? 8080 : DEFAULT_PORT));
+              const verText = peer.versionName ? (' • v' + peer.versionName) : '';
+              const userText = peer.loggedInUser ? (' • TK: ' + peer.loggedInUser) : '';
+              if (isPz) {
+                const runTxt = peer.online === false
+                  ? ' • Tạm ngắt'
+                  : (peer.attendanceRunning ? ' • TRỰC 24/7' : ' • Đang chờ trực');
+                const termTxt = ' • Máy chấm: ' + (peer.terminalsConnected || 0) + '/' + (peer.terminalsTotal || 0);
+                meta.textContent = endpointTxt + runTxt + termTxt + verText + userText;
+              } else {
+                const hostExtra = state.lanTreeMode === 'HOST_SOFTWARE' && peer.deviceName
+                  ? (' • Tên: ' + peer.deviceName)
+                  : '';
+                meta.textContent = endpointTxt +
+                  (peer.online === false ? ' • Tạm ngắt kết nối' : ' • Trực tuyến') +
+                  hostExtra + verText + userText;
+              }
+
+              info.appendChild(title);
+              info.appendChild(meta);
+              leftWrap.appendChild(info);
+
+              const actions = document.createElement('div');
+              actions.className = 'peer-actions';
+
+              if (isPz) {
+                const openPzBtn = document.createElement('button');
+                openPzBtn.type = 'button';
+                openPzBtn.className = 'btn btn-sm btn-accent';
+                openPzBtn.textContent = '↗ Mở phần mềm :' + (peer.port || 8080);
+                openPzBtn.addEventListener('click', function () {
+                  const url = peer.directIpUrl || (peer.ip ? ('http://' + peer.ip + ':' + (peer.port || 8080)) : '');
+                  if (url) {
+                    window.open(url, '_blank', 'noopener');
+                  } else {
+                    showToast('Chưa xác định được IP LAN của phần mềm Paluzz này.', true);
+                  }
+                });
+                actions.appendChild(openPzBtn);
+              } else {
+                const pickBtn = document.createElement('button');
+                pickBtn.type = 'button';
+                pickBtn.className = 'btn btn-sm ' + (active ? 'btn-primary' : 'btn-secondary');
+                pickBtn.textContent = active ? 'Đang điều khiển' : 'Điều khiển nhánh này';
+                pickBtn.addEventListener('click', function () {
+                  selectPeer(key, (peer.deviceName || peer.ip) + ' (' + sw.leafTitle + ')');
+                  if (state.activeTab === 'system') {
+                    switchTab('control');
+                  }
+                });
+                actions.appendChild(pickBtn);
+              }
+
+              if (!peer.isSelf && (peer.manualAdded || peer.manual || peer.online === false)) {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'btn btn-sm btn-outline';
+                delBtn.textContent = 'Bỏ';
+                delBtn.addEventListener('click', async function () {
+                  const res = await apiPost('/api/peers/remove', { target: key || peer.deviceId });
+                  if (res) {
+                    if (state.selectedPeerKey === key) state.selectedPeerKey = '';
+                    delete state.checkedPeerTargets[batchKey];
+                    fetchPeers();
+                    fetchStatus();
+                  }
+                });
+                actions.appendChild(delBtn);
+              }
+
+              leaf.appendChild(leftWrap);
+              leaf.appendChild(actions);
+              leavesWrap.appendChild(leaf);
+            });
+
+            branchCard.appendChild(leavesWrap);
+          }
+
+          branchItem.appendChild(branchCard);
+          childrenWrap.appendChild(branchItem);
+        });
+
+        rootEl.appendChild(childrenWrap);
+      }
+
+      peerList.appendChild(rootEl);
     });
     peerList.scrollTop = prevPeerScroll;
   }
 
   function getCheckedLanPeers() {
     return state.peers.filter(function (p) {
-      return p.online !== false && !!state.checkedPeerTargets[getPeerBatchTargetKey(p)];
+      return p.online !== false && isControllableCardReaderPeer(p) && !!state.checkedPeerTargets[getPeerBatchTargetKey(p)];
     });
   }
 
@@ -1583,7 +2008,7 @@
           if (applyToAllBoxes) {
             const otherTargets = state.peers
               .filter(function (p) {
-                return p.online !== false && getPeerRoutingKey(p) !== state.selectedPeerKey;
+                return p.online !== false && isControllableCardReaderPeer(p) && getPeerRoutingKey(p) !== state.selectedPeerKey;
               })
               .map(function (p) {
                 return p.isSelf ? 'self' : getPeerRoutingKey(p);
@@ -1755,6 +2180,43 @@
       }
     });
 
+    const treeModeBtns = document.querySelectorAll('[data-tree-mode]');
+    for (let i = 0; i < treeModeBtns.length; i++) {
+      treeModeBtns[i].addEventListener('click', function () {
+        state.lanTreeMode = this.getAttribute('data-tree-mode') || 'HOST_SOFTWARE';
+        renderPeersUi();
+      });
+    }
+
+    const btnTreeExpandAll = $('btnTreeExpandAll');
+    if (btnTreeExpandAll) {
+      btnTreeExpandAll.addEventListener('click', function () {
+        state.collapsedTreeNodes = {};
+        renderPeersUi();
+      });
+    }
+
+    const btnTreeCollapseAll = $('btnTreeCollapseAll');
+    if (btnTreeCollapseAll) {
+      btnTreeCollapseAll.addEventListener('click', function () {
+        const nextCollapsed = {};
+        const nodes = document.querySelectorAll('.tree-branch-card, .tree-lan-node');
+        if (nodes.length > 0) {
+          state.peers.forEach(function (p) {
+            const subnet = resolvePeerLanSubnet(p);
+            const grp = resolvePeerGroup(p);
+            const rootKeys = ['lan:' + subnet, 'lan:' + subnet + '::' + grp];
+            rootKeys.forEach(function (rk) {
+              nextCollapsed[rk + '|host:' + resolvePeerHostKey(p)] = true;
+              nextCollapsed[rk + '|sw:' + resolvePeerSoftwareMeta(p).key] = true;
+            });
+          });
+        }
+        state.collapsedTreeNodes = nextCollapsed;
+        renderPeersUi();
+      });
+    }
+
     const peerSearchEl = $('peerSearchInput');
     if (peerSearchEl) {
       peerSearchEl.addEventListener('input', function () {
@@ -1767,13 +2229,18 @@
     if (btnLanSelectAll) {
       btnLanSelectAll.addEventListener('click', function () {
         state.peers.forEach(function (p) {
-          if (p.online !== false) {
+          if (p.online !== false && isControllableCardReaderPeer(p)) {
             const g = resolvePeerGroup(p);
-            if (state.lanGroupFilter === 'ALL' || g === state.lanGroupFilter) {
+            if (
+              state.lanGroupFilter === 'ALL' ||
+              state.lanGroupFilter === '__APP_CR__' ||
+              g === state.lanGroupFilter
+            ) {
               state.checkedPeerTargets[getPeerBatchTargetKey(p)] = true;
             }
           }
         });
+        state.lastPeersSignature = '';
         renderPeersUi();
       });
     }

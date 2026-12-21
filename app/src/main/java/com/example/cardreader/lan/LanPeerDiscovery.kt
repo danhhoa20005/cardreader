@@ -420,58 +420,71 @@ class LanPeerDiscovery(
         )
 
         val (ip, port) = resolved
+        val hasExplicitPort = cleanInput.removePrefix("http://").removePrefix("HTTP://").contains(':')
         val selfIps = NetworkUtils.getLanIpv4Addresses().toSet()
-        if (ip in selfIps && port == AppStateHub.httpPort) {
+        if (hasExplicitPort && ip in selfIps && port == AppStateHub.httpPort) {
             return CommandResult(
                 ok = false,
-                message = "Địa chỉ $ip:$port chính là TV Box hiện tại."
+                message = "Địa chỉ $ip:$port chính là phần mềm CardReader hiện tại."
             )
         }
 
-        val hasExplicitPort = cleanInput.removePrefix("http://").removePrefix("HTTP://").contains(':')
-        val candidatePorts = if (hasExplicitPort) {
-            intArrayOf(port)
-        } else {
-            intArrayOf(port) + LanConstants.DISCOVERY_CANDIDATE_PORTS.filter { it != port }.toIntArray()
-        }
-
-        var probed: PeerDeviceInfo? = null
-        var matchedPort = port
-        for (tryPort in candidatePorts) {
-            if (ip in selfIps && tryPort == AppStateHub.httpPort) continue
-            val candidate = LanPeerProxy.probePeerIdentity(
+        val discoveredOnHost = ArrayList<PeerDeviceInfo>(2)
+        if (hasExplicitPort) {
+            LanPeerProxy.probePeerIdentity(
                 ip = ip,
-                port = tryPort,
+                port = port,
                 manualAdded = true,
                 timeoutMs = MANUAL_PROBE_TIMEOUT_MS,
                 allowLoopback = false
-            )
-            if (candidate != null) {
-                probed = candidate
-                matchedPort = tryPort
-                break
+            )?.let { discoveredOnHost.add(it.copy(ip = ip, port = port, manualAdded = true, online = true)) }
+        } else {
+            val crPorts = intArrayOf(LanConstants.DEFAULT_HTTP_PORT, 8888, 8386, 18080)
+            for (tryPort in crPorts) {
+                if (ip in selfIps && tryPort == AppStateHub.httpPort) continue
+                val candidate = LanPeerProxy.probePeerIdentity(
+                    ip = ip,
+                    port = tryPort,
+                    manualAdded = true,
+                    timeoutMs = MANUAL_PROBE_TIMEOUT_MS,
+                    allowLoopback = false
+                )
+                if (candidate != null) {
+                    discoveredOnHost.add(candidate.copy(ip = ip, port = tryPort, manualAdded = true, online = true))
+                    break
+                }
+            }
+            if (!(ip in selfIps && AppStateHub.httpPort == 8080)) {
+                LanPeerProxy.probePeerIdentity(
+                    ip = ip,
+                    port = 8080,
+                    manualAdded = true,
+                    timeoutMs = MANUAL_PROBE_TIMEOUT_MS,
+                    allowLoopback = false
+                )?.let { discoveredOnHost.add(it.copy(ip = ip, port = 8080, manualAdded = true, online = true)) }
             }
         }
 
-        if (probed == null) {
+        if (discoveredOnHost.isEmpty()) {
             return CommandResult(
                 ok = false,
-                message = "Không tìm thấy dịch vụ CardReader tại $ip (đã thử các cổng 8686, 8888, 8386, 8080). Vui lòng kiểm tra TV Box đích đang bật và cắm cùng mạng LAN."
+                message = "Không tìm thấy phần mềm CardReader (:8686) hay Paluzz (:8080) tại $ip. Vui lòng kiểm tra TV Box đích đang bật và cắm cùng mạng LAN."
             )
         }
 
-        val canonicalEndpoint = "$ip:$matchedPort"
-        manualEndpoints.add(canonicalEndpoint)
+        for (savedPeer in discoveredOnHost) {
+            manualEndpoints.add("${savedPeer.ip}:${savedPeer.port}")
+            upsertProbedPeerWithCollisionGuard(savedPeer)
+        }
         persistManualEndpointsSafe()
-
-        val savedPeer = probed.copy(ip = ip, port = matchedPort, manualAdded = true, online = true)
-        upsertProbedPeerWithCollisionGuard(savedPeer)
         checkAndNotifyCoordinatorChange()
 
+        val firstSaved = discoveredOnHost.first()
+        val swSummary = discoveredOnHost.joinToString(", ") { "${it.resolvedSoftwareLabel} (:${it.port})" }
         return CommandResult(
             ok = true,
-            message = "Đã thêm TV Box \"${savedPeer.deviceName}\" ($canonicalEndpoint) vào danh sách quản lý.",
-            data = savedPeer.toJson()
+            message = "Đã thêm máy $ip với ${discoveredOnHost.size} phần mềm ($swSummary) vào nhánh cây LAN.",
+            data = firstSaved.toJson()
         )
     }
 
@@ -879,10 +892,11 @@ class LanPeerDiscovery(
         }
 
         val isManualIp = manualEndpoints.contains(ip)
-        var hostConfirmedAlive = isKnownNeighborOrManual || isManualIp
+        var hostConfirmedAlive = isKnownNeighborOrManual || isManualIp || (ip in selfIpSet)
+        var cardReaderFoundOnHost = ip in selfIpSet
 
-        // 1. Thử cổng chính 8686 trước
-        if (!(ip in selfIpSet && AppStateHub.httpPort == LanConstants.DEFAULT_HTTP_PORT)) {
+        // 1. Thử cổng chính 8686 của phần mềm CardReader trước
+        if (!cardReaderFoundOnHost && !(ip in selfIpSet && AppStateHub.httpPort == LanConstants.DEFAULT_HTTP_PORT)) {
             when (fastCheckTcpPort(ip, LanConstants.DEFAULT_HTTP_PORT, TCP_PRIMARY_CONNECT_TIMEOUT_MS)) {
                 TcpProbeState.OPEN -> {
                     hostConfirmedAlive = true
@@ -894,7 +908,7 @@ class LanPeerDiscovery(
                         allowLoopback = false
                     )?.let {
                         found.add(it)
-                        return found
+                        cardReaderFoundOnHost = true
                     }
                 }
                 TcpProbeState.REFUSED_HOST_ALIVE -> {
@@ -904,8 +918,8 @@ class LanPeerDiscovery(
             }
         }
 
-        // 2. Luôn thử thêm cổng 8888 (bản v1.0.6 - v1.0.10) để tương thích hoàn toàn khi trường nâng cấp dần từng TV Box
-        if (!(ip in selfIpSet && AppStateHub.httpPort == 8888)) {
+        // 2. Thử thêm cổng 8888 (bản v1.0.6 - v1.0.10) nếu chưa thấy cổng 8686 trên IP này
+        if (!cardReaderFoundOnHost && !(ip in selfIpSet && AppStateHub.httpPort == 8888)) {
             when (fastCheckTcpPort(ip, 8888, TCP_LEGACY_CONNECT_TIMEOUT_MS)) {
                 TcpProbeState.OPEN -> {
                     hostConfirmedAlive = true
@@ -917,7 +931,7 @@ class LanPeerDiscovery(
                         allowLoopback = false
                     )?.let {
                         found.add(it)
-                        return found
+                        cardReaderFoundOnHost = true
                     }
                 }
                 TcpProbeState.REFUSED_HOST_ALIVE -> {
@@ -927,10 +941,10 @@ class LanPeerDiscovery(
             }
         }
 
-        // 3. Nếu phát hiện IP này có thiết bị đang sống trên Switch, kiểm tra nốt các cổng dự phòng (8386, 8080, 18080) chỉ mất vài mili-giây
-        if (hostConfirmedAlive) {
+        // 3. Nếu thiết bị đang sống mà chưa thấy CardReader ở 8686/8888, kiểm tra cổng dự phòng CardReader (8386, 18080)
+        if (hostConfirmedAlive && !cardReaderFoundOnHost) {
             for (altPort in LanConstants.DISCOVERY_CANDIDATE_PORTS) {
-                if (altPort == LanConstants.DEFAULT_HTTP_PORT || altPort == 8888) continue
+                if (altPort == LanConstants.DEFAULT_HTTP_PORT || altPort == 8888 || altPort == 8080) continue
                 if (ip in selfIpSet && AppStateHub.httpPort == altPort) continue
                 if (fastCheckTcpPort(ip, altPort, TCP_LEGACY_CONNECT_TIMEOUT_MS) == TcpProbeState.OPEN) {
                     LanPeerProxy.probePeerIdentity(
@@ -941,8 +955,25 @@ class LanPeerDiscovery(
                         allowLoopback = false
                     )?.let {
                         found.add(it)
-                        return found
+                        cardReaderFoundOnHost = true
+                        break
                     }
+                }
+            }
+        }
+
+        // 4. Luôn kiểm tra đồng thời cổng 8080 (phần mềm Paluzz Chấm Công chạy trên cùng máy IP hoặc máy riêng trong cùng mạng LAN)
+        if (!(ip in selfIpSet && AppStateHub.httpPort == 8080)) {
+            val paluzzProbeTimeout = if (hostConfirmedAlive) TCP_LEGACY_CONNECT_TIMEOUT_MS else 120
+            if (fastCheckTcpPort(ip, 8080, paluzzProbeTimeout) == TcpProbeState.OPEN) {
+                LanPeerProxy.probePeerIdentity(
+                    ip = ip,
+                    port = 8080,
+                    manualAdded = isManualIp || manualEndpoints.contains("$ip:8080"),
+                    timeoutMs = HTTP_IDENTITY_PROBE_TIMEOUT_MS,
+                    allowLoopback = false
+                )?.let {
+                    found.add(it)
                 }
             }
         }
@@ -973,6 +1004,7 @@ class LanPeerDiscovery(
                 }
             }
         }
+        hostSweepIps.addAll(localIps)
         hostSweepIps.addAll(arpNeighbors)
         for (candidateIp in NetworkUtils.enumerateActiveSubnetHostIps()) {
             hostSweepIps.add(candidateIp)

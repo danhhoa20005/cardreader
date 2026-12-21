@@ -6,6 +6,8 @@ import com.example.cardreader.lan.CommandResult
 import com.example.cardreader.lan.LanCommandDispatcher
 import com.example.cardreader.lan.LanHttpServer
 import com.example.cardreader.lan.MdnsPacketCodec
+import com.example.cardreader.lan.NetworkSnapshot
+import com.example.cardreader.lan.PeerDeviceInfo
 import com.example.cardreader.lan.QrCodeHelper
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -2260,5 +2262,106 @@ class LanSystemTest {
             try { rawSocket?.close() } catch (_: Throwable) {}
             server.stop()
         }
+    }
+
+    @Test
+    fun lanTree_groupsMultipleMachinesAndMultipleSoftwaresOnSameLanAndSameHostIp() {
+        AppStateHub.clearRemotePeersForTest()
+        AppStateHub.deviceId = "crself01"
+        AppStateHub.httpPort = 8686
+        AppStateHub.updateNetwork {
+            NetworkSnapshot(
+                lanConnected = true,
+                internetConnected = true,
+                transport = "ETHERNET",
+                lanIps = listOf("192.168.1.50"),
+                mdnsRunning = true,
+                httpRunning = true
+            )
+        }
+
+        val selfCfg = AppConfig(
+            deviceId = "crself01",
+            deviceName = "Cổng Chính 1",
+            schoolGroup = "MN Thần Khê",
+            targetUrl = "https://dontrahs.com"
+        )
+
+        // 1. Cùng chiếc TV Box 192.168.1.50 chạy song song thêm phần mềm Paluzz Chấm Công cổng :8080
+        val sameHostPaluzzJson = JSONObject()
+            .put("ok", true)
+            .put("app", "Paluzz")
+            .put("appType", "PALUZZ")
+            .put("softwareKey", "PALUZZ_DONTRA")
+            .put("softwareLabel", "Paluzz Chấm Công • Đón trả HS")
+            .put("deviceId", "crself01")
+            .put("deviceName", "Cổng Chính 1")
+            .put("schoolGroup", "MN Thần Khê")
+            .put("ip", "192.168.1.50")
+            .put("port", 8080)
+            .put("attendanceRunning", true)
+            .put("terminalsConnected", 2)
+            .put("terminalsTotal", 2)
+            .put("versionName", "2.15.0")
+
+        val paluzzOnSameBox = PeerDeviceInfo.fromIdentityJson(
+            json = sameHostPaluzzJson,
+            fallbackIp = "192.168.1.50",
+            fallbackPort = 8080
+        )!!
+        assertEquals("PALUZZ", paluzzOnSameBox.appType)
+        assertFalse(paluzzOnSameBox.controllableInline)
+        assertEquals("192.168.1.0/24", paluzzOnSameBox.lanSubnet)
+        assertEquals("192.168.1.50", paluzzOnSameBox.hostNodeKey)
+        AppStateHub.upsertPeer(paluzzOnSameBox)
+
+        // 2. Máy lân cận 192.168.1.51 chạy CardReader hệ thống Điểm Danh (diemdanhhs.com)
+        val neighborCrJson = JSONObject()
+            .put("ok", true)
+            .put("app", "CardReader")
+            .put("deviceId", "crbox02")
+            .put("deviceName", "Cổng Phụ 2")
+            .put("schoolGroup", "MN Thần Khê")
+            .put("ip", "192.168.1.51")
+            .put("port", 8686)
+            .put("targetUrl", "https://diemdanhhs.com")
+            .put("versionName", "1.0.24")
+
+        val neighborCr = PeerDeviceInfo.fromIdentityJson(
+            json = neighborCrJson,
+            fallbackIp = "192.168.1.51",
+            fallbackPort = 8686
+        )!!
+        assertEquals("CARDREADER", neighborCr.appType)
+        assertTrue(neighborCr.controllableInline)
+        assertEquals("CARDREADER_DIEMDANH", neighborCr.resolvedSoftwareKey)
+        AppStateHub.upsertPeer(neighborCr)
+
+        // 3. Máy lân cận 192.168.1.40 (IP nhỏ hơn máy hiện tại!) nhưng chỉ chạy Paluzz :8080 -> không được giành quyền diemdanh.local của CardReader!
+        val lowerIpPaluzz = PeerDeviceInfo.fromIdentityJson(
+            json = JSONObject()
+                .put("ok", true)
+                .put("app", "Paluzz")
+                .put("deviceId", "pzbox00")
+                .put("deviceName", "Phòng Bảo Vệ")
+                .put("ip", "192.168.1.40")
+                .put("port", 8080),
+            fallbackIp = "192.168.1.40",
+            fallbackPort = 8080
+        )!!
+        AppStateHub.upsertPeer(lowerIpPaluzz)
+
+        val snapshot = AppStateHub.getPeersSnapshot(selfCfg)
+        assertEquals(4, snapshot.size)
+
+        val sameHostProcesses = snapshot.filter { it.hostNodeKey == "192.168.1.50" }
+        assertEquals("Máy 192.168.1.50 phải giữ nguyên vẹn cả 2 nhánh phần mềm CardReader :8686 và Paluzz :8080", 2, sameHostProcesses.size)
+        assertTrue(sameHostProcesses.any { it.appType == "CARDREADER" && it.port == 8686 && it.isSelf })
+        assertTrue(sameHostProcesses.any { it.appType == "PALUZZ" && it.port == 8080 && !it.isSelf })
+
+        // Máy giữ diemdanh.local phải là crself01 (192.168.1.50), không phải Paluzz ở 192.168.1.40
+        val coordinators = snapshot.filter { it.isCoordinator }
+        assertEquals(1, coordinators.size)
+        assertEquals("crself01", coordinators.first().deviceId)
     }
 }

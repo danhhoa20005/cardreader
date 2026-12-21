@@ -802,7 +802,10 @@ object LanPeerProxy {
 
     private fun isValidCardReaderPayload(json: JSONObject): Boolean {
         if (json.optBoolean("ok", false)) {
-            if (json.optString("app", "") == "CardReader") return true
+            val appStr = json.optString("app", "")
+            val appTypeStr = json.optString("appType", "")
+            if (appStr.equals("CardReader", ignoreCase = true) || appTypeStr.equals("CARDREADER", ignoreCase = true)) return true
+            if (appStr.equals("Paluzz", ignoreCase = true) || appTypeStr.equals("PALUZZ", ignoreCase = true)) return true
             if (json.optJSONObject("webview") != null && json.optJSONObject("config") != null) return true
         }
         // Nhận diện cấu trúc /api/status của các TV Box phiên bản cũ v1.0.0 - v1.0.7

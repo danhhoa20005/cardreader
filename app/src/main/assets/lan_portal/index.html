@@ -78,9 +78,9 @@
     <!-- Thanh danh sách TV Box trong mạng LAN (Luôn hiển thị để chuyển máy / dò tìm ngay ở mọi ngăn) -->
     <div id="multiBoxBar" class="multibox-bar" aria-label="Danh sách thiết bị TV Box trong mạng LAN">
       <div class="multibox-left">
-        <button id="btnFleetJump" type="button" class="fleet-pill" title="Mở quản lý tất cả TV Box trong mạng LAN">
+        <button id="btnFleetJump" type="button" class="fleet-pill" title="Mở sơ đồ nhánh cây các máy và phần mềm trong mạng LAN">
           <span id="fleetScanDot" class="fleet-dot" aria-hidden="true"></span>
-          <span id="fleetCountLabel">Thiết bị LAN: 1 máy</span>
+          <span id="fleetCountLabel">Cây LAN: 1 máy • 1 phần mềm</span>
         </button>
         <div id="deviceChipList" class="chip-list" role="group" aria-label="Chọn TV Box cần điều khiển"></div>
       </div>
@@ -121,7 +121,7 @@
           <line x1="6" y1="6" x2="6.01" y2="6"></line>
           <line x1="6" y1="18" x2="6.01" y2="18"></line>
         </svg>
-        <span>Nhiều TV Box &amp; Cập Nhật</span>
+        <span>Cây Máy &amp; Phần Mềm LAN</span>
         <span id="tabPeerCount" class="tab-count">1</span>
         <span id="tabUpdateDot" class="dot-notify" hidden></span>
       </button>
@@ -500,22 +500,39 @@
          ================================================================ -->
     <section id="tab-system" class="tab-panel" hidden>
       <div class="grid-2">
-        <!-- Cột trái: Quản lý nhiều TV Box trong cùng mạng LAN / Switch -->
+        <!-- Cột trái: Cây phân cấp Mạng LAN -> Máy (IP) -> Phần mềm -->
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Các TV Box Trong Cùng Mạng LAN</h2>
-              <p id="peerSectionSub" class="panel-sub">Tự động nhận diện tất cả TV Box cắm chung Switch / Wi-Fi (hỗ trợ cả cổng 8686 và bản cũ 8888)</p>
+              <h2 class="panel-title">Cây Thiết Bị &amp; Phần Mềm Trong Mạng LAN</h2>
+              <p id="peerSectionSub" class="panel-sub">Chia tách rõ theo nhánh cây: Mạng LAN ▸ Máy TV Box (IP) ▸ Phần mềm đang chạy (CardReader :8686 &amp; Paluzz :8080)</p>
             </div>
-            <button id="btnScanPeers" type="button" class="btn btn-sm btn-primary">Dò tìm máy ngay</button>
+            <button id="btnScanPeers" type="button" class="btn btn-sm btn-primary">Dò mạng LAN</button>
           </div>
 
-          <div id="peerClassifyBar" class="peer-classify-bar" hidden>
-            <input id="peerSearchInput" type="search" class="input input-sm" placeholder="Tìm theo tên TV Box, nhóm, IP..." aria-label="Tìm TV Box theo tên">
-            <div id="peerGroupChipRow" class="peer-group-chips" role="group" aria-label="Lọc theo nhóm phân loại"></div>
+          <div id="peerTreeToolbar" class="tree-toolbar">
+            <div class="tree-mode-row">
+              <div class="segmented tree-mode-seg" role="group" aria-label="Kiểu hiển thị nhánh cây LAN">
+                <button type="button" class="seg-btn is-active" data-tree-mode="HOST_SOFTWARE">
+                  <span class="seg-name">🖥 Nhánh Máy (IP) ▸ Phần Mềm</span>
+                </button>
+                <button type="button" class="seg-btn" data-tree-mode="SOFTWARE_HOST">
+                  <span class="seg-name">🧩 Nhánh Phần Mềm ▸ Các Máy</span>
+                </button>
+              </div>
+              <div class="tree-fold-btns">
+                <button id="btnTreeExpandAll" type="button" class="btn btn-sm btn-outline" title="Mở rộng toàn bộ nhánh cây">Mở hết</button>
+                <button id="btnTreeCollapseAll" type="button" class="btn btn-sm btn-outline" title="Thu gọn các nhánh con">Thu gọn</button>
+              </div>
+            </div>
+
+            <div id="peerClassifyBar" class="peer-classify-bar">
+              <input id="peerSearchInput" type="search" class="input input-sm" placeholder="🔍 Tìm nhánh cây theo tên máy, phần mềm, nhóm, IP..." aria-label="Tìm theo tên máy hoặc phần mềm">
+              <div id="peerGroupChipRow" class="peer-group-chips" role="group" aria-label="Lọc theo nhóm hoặc phần mềm"></div>
+            </div>
           </div>
 
-          <div id="peerList" class="peer-list"></div>
+          <div id="peerList" class="lan-tree-root" role="tree" aria-label="Cây thiết bị và phần mềm trong mạng LAN"></div>
 
           <form id="addPeerForm" class="row-form mt-md" autocomplete="off">
             <input id="addPeerInput" type="text" class="input" placeholder="Nhập IP TV Box nếu khác dải mạng (VD: 192.168.1.50)" aria-label="Địa chỉ IP TV Box">

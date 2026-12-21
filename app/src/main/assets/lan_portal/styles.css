@@ -1245,7 +1245,264 @@ html[data-theme="light"] .brand-icon {
   flex-shrink: 0;
 }
 
-/* Danh sách TV Box trong LAN & Nhật ký */
+/* Cấu trúc Nhánh Cây Mạng LAN (Mạng LAN -> Máy IP -> Phần mềm) */
+.tree-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.tree-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tree-mode-seg {
+  flex: 1 1 280px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.tree-fold-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.lan-tree-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tree-lan-node {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.tree-lan-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  flex-wrap: wrap;
+}
+
+.tree-lan-node.is-open > .tree-lan-header {
+  border-bottom-color: var(--border);
+}
+
+.tree-lan-header:hover,
+.tree-branch-header:hover {
+  background: var(--surface-hover);
+}
+
+.tree-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.tree-caret {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.tree-chk {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tree-node-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-node-sub {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Đường kẻ nhánh cây (│, ├─, └─) */
+.tree-children {
+  position: relative;
+  margin-left: 19px;
+  padding: 8px 10px 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tree-children::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 16px;
+  width: 1.5px;
+  background: var(--border-strong);
+}
+
+.tree-branch-item {
+  position: relative;
+}
+
+.tree-branch-item::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 18px;
+  width: 14px;
+  height: 1.5px;
+  background: var(--border-strong);
+}
+
+.tree-branch-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.tree-branch-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  cursor: pointer;
+  user-select: none;
+  flex-wrap: wrap;
+}
+
+.tree-branch-card.is-open > .tree-branch-header {
+  border-bottom: 1px dashed var(--border);
+}
+
+.tree-leaves {
+  position: relative;
+  margin-left: 18px;
+  padding: 7px 9px 9px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tree-leaves::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 16px;
+  width: 1.5px;
+  background: var(--border);
+}
+
+.tree-leaf {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.tree-leaf::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 50%;
+  width: 13px;
+  height: 1.5px;
+  background: var(--border);
+}
+
+.tree-leaf.is-selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.tree-leaf.is-paluzz {
+  border-style: solid;
+}
+
+.sw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.sw-badge.is-cr {
+  background: var(--info-bg);
+  border: 1px solid var(--info-border);
+  color: var(--info-text);
+}
+
+.sw-badge.is-pz {
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
+}
+
+.sw-badge.is-self {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+}
+
 .peer-list {
   display: flex;
   flex-direction: column;

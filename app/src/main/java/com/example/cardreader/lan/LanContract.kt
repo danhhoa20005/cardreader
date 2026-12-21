@@ -256,10 +256,43 @@ data class PeerDeviceInfo(
     val versionName: String = LanConstants.APP_VERSION_NAME,
     val pinRequired: Boolean = false,
     val uptimeSeconds: Long = 0L,
-    val lastSeenMs: Long = System.currentTimeMillis()
+    val lastSeenMs: Long = System.currentTimeMillis(),
+    val appType: String = "CARDREADER",
+    val softwareKey: String = "",
+    val softwareLabel: String = "",
+    val attendanceRunning: Boolean = false,
+    val terminalsConnected: Int = 0,
+    val terminalsTotal: Int = 0,
+    val totalCheckInsToday: Int = 0
 ) {
     val endpoint: String
         get() = if (ip.isNotBlank()) "$ip:$port" else ""
+
+    val isPaluzzApp: Boolean
+        get() = appType.equals("PALUZZ", ignoreCase = true)
+
+    val controllableInline: Boolean
+        get() = !isPaluzzApp
+
+    val lanSubnet: String
+        get() = extractIpv4Subnet24(ip)
+
+    val hostNodeKey: String
+        get() = ip.trim().ifEmpty { deviceId }
+
+    val resolvedSoftwareKey: String
+        get() {
+            if (softwareKey.isNotBlank()) return softwareKey
+            if (isPaluzzApp) return "PALUZZ_ATTENDANCE"
+            return detectCardReaderSoftwareProfile(targetUrl).first
+        }
+
+    val resolvedSoftwareLabel: String
+        get() {
+            if (softwareLabel.isNotBlank()) return softwareLabel
+            if (isPaluzzApp) return "Paluzz • Cầu nối Máy chấm công"
+            return detectCardReaderSoftwareProfile(targetUrl).second
+        }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("deviceId", deviceId)
@@ -267,6 +300,12 @@ data class PeerDeviceInfo(
         put("ip", ip)
         put("port", port)
         put("endpoint", endpoint)
+        put("lanSubnet", lanSubnet)
+        put("hostNodeKey", hostNodeKey)
+        put("appType", if (isPaluzzApp) "PALUZZ" else "CARDREADER")
+        put("softwareKey", resolvedSoftwareKey)
+        put("softwareLabel", resolvedSoftwareLabel)
+        put("controllableInline", controllableInline)
         put("uniqueHostname", uniqueHostname)
         put("schoolGroup", schoolGroup)
         put("directIpUrl", if (ip.isNotBlank()) "http://$ip:$port" else "")
@@ -286,10 +325,39 @@ data class PeerDeviceInfo(
         put("versionName", versionName)
         put("pinRequired", pinRequired)
         put("uptimeSeconds", uptimeSeconds)
+        put("attendanceRunning", attendanceRunning)
+        put("terminalsConnected", terminalsConnected)
+        put("terminalsTotal", terminalsTotal)
+        put("totalCheckInsToday", totalCheckInsToday)
         put("lastSeenMs", lastSeenMs)
     }
 
     companion object {
+        fun extractIpv4Subnet24(rawIp: String): String {
+            val clean = rawIp.trim()
+            val parts = clean.split('.')
+            if (parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }) {
+                return "${parts[0]}.${parts[1]}.${parts[2]}.0/24"
+            }
+            return "Mạng LAN nội bộ"
+        }
+
+        fun detectCardReaderSoftwareProfile(rawTargetUrl: String): Pair<String, String> {
+            val lower = rawTargetUrl.trim().lowercase(Locale.ROOT)
+            return when {
+                lower.isEmpty() || lower.contains("dontrahs.com") ->
+                    "CARDREADER_DONTRA" to "CardReader • Đón Trả (dontrahs.com)"
+                lower.contains("diemdanhhs.com") ->
+                    "CARDREADER_DIEMDANH" to "CardReader • Điểm Danh (diemdanhhs.com)"
+                lower.contains("paluzz.com") ->
+                    "CARDREADER_PALUZZ_WEB" to "CardReader • PALUZZ Web (paluzz.com)"
+                else -> {
+                    val host = lower.removePrefix("https://").removePrefix("http://").substringBefore('/')
+                    "CARDREADER_CUSTOM" to "CardReader • Web ($host)"
+                }
+            }
+        }
+
         fun fromIdentityJson(
             json: JSONObject,
             fallbackIp: String,
@@ -369,15 +437,39 @@ data class PeerDeviceInfo(
                     if (legacyWebSession?.optBoolean("loggedIn", false) == true) "LOGGED_IN" else "IDLE"
                 }
 
+            val rawAppStr = json.optString("appType", "").trim()
+                .ifEmpty { json.optString("app", "").trim() }
+            val isPaluzz = rawAppStr.equals("PALUZZ", ignoreCase = true) ||
+                json.optString("deviceCategory", "").equals("PALUZZ_BOX", ignoreCase = true)
+            val resolvedAppType = if (isPaluzz) "PALUZZ" else "CARDREADER"
+            val modeLabel = json.optString("modeLabel", "").trim().ifEmpty { json.optString("mode", "").trim() }
+            val resolvedTargetUrl = json.optString("targetUrl", "")
+                .ifEmpty { cfgObj?.optString("targetUrl", LanConstants.DEFAULT_TARGET_URL) ?: LanConstants.DEFAULT_TARGET_URL }
+            val resolvedSwKey = json.optString("softwareKey", "").trim().ifEmpty {
+                if (isPaluzz) {
+                    val m = json.optString("mode", "PALUZZ").trim().uppercase(Locale.ROOT).ifEmpty { "PALUZZ" }
+                    "PALUZZ_$m"
+                } else {
+                    detectCardReaderSoftwareProfile(resolvedTargetUrl).first
+                }
+            }
+            val resolvedSwLabel = json.optString("softwareLabel", "").trim().ifEmpty {
+                if (isPaluzz) {
+                    if (modeLabel.isNotEmpty()) "Paluzz Chấm Công • $modeLabel" else "Paluzz • Cầu nối Máy chấm công"
+                } else {
+                    detectCardReaderSoftwareProfile(resolvedTargetUrl).second
+                }
+            }
+
             return PeerDeviceInfo(
-                deviceId = resolvedId,
+                deviceId = if (isPaluzz && !resolvedId.startsWith("paluzz-")) "paluzz-$resolvedId" else resolvedId,
                 deviceName = deviceName,
                 ip = ip,
                 port = port,
                 uniqueHostname = uniqueHost,
                 schoolGroup = schoolGroup,
                 isSelf = false,
-                isCoordinator = json.optBoolean("isCoordinator", false),
+                isCoordinator = !isPaluzz && json.optBoolean("isCoordinator", false),
                 online = true,
                 manualAdded = manualAdded,
                 transport = json.optString("transport", "").ifEmpty { netObj?.optString("transport", "LAN") ?: "LAN" },
@@ -387,13 +479,12 @@ data class PeerDeviceInfo(
                     netObj?.optBoolean("internetConnected", true) ?: true
                 },
                 currentScreen = json.optString("currentScreen", "")
-                    .ifEmpty { appObj?.optString("currentScreen", "WEBVIEW") ?: "WEBVIEW" },
+                    .ifEmpty { appObj?.optString("currentScreen", if (isPaluzz) "ATTENDANCE_24_7" else "WEBVIEW") ?: "WEBVIEW" },
                 loginState = rawLoginState,
                 loggedInUser = resolvedLoggedUser,
                 currentUrl = resolvedCurrentUrl,
                 autoRouteAfterLogin = resolvedAutoRoute,
-                targetUrl = json.optString("targetUrl", "")
-                    .ifEmpty { cfgObj?.optString("targetUrl", LanConstants.DEFAULT_TARGET_URL) ?: LanConstants.DEFAULT_TARGET_URL },
+                targetUrl = resolvedTargetUrl,
                 versionName = legacyVer
                     .ifEmpty { appObj?.optString("versionName", LanConstants.APP_VERSION_NAME) ?: LanConstants.APP_VERSION_NAME },
                 pinRequired = resolvedPinReq,
@@ -402,7 +493,14 @@ data class PeerDeviceInfo(
                 } else {
                     appObj?.optLong("uptimeSeconds", 0L) ?: 0L
                 },
-                lastSeenMs = nowMs
+                lastSeenMs = nowMs,
+                appType = resolvedAppType,
+                softwareKey = resolvedSwKey,
+                softwareLabel = resolvedSwLabel,
+                attendanceRunning = json.optBoolean("attendanceRunning", false),
+                terminalsConnected = json.optInt("terminalsConnected", json.optInt("fkTerminalsConnected", 0)),
+                terminalsTotal = json.optInt("terminalsTotal", json.optInt("fkTerminalsTotal", 0)),
+                totalCheckInsToday = json.optInt("totalCheckInsToday", 0)
             )
         }
     }
@@ -1140,9 +1238,9 @@ object AppStateHub {
         allCandidates.add(selfPeer)
         allCandidates.addAll(activePeers)
 
-        // Bầu chọn máy đại diện duy nhất giữ tên miền chung diemdanh.local trong các máy đang Online có IP hợp lệ
+        // Bầu chọn máy đại diện duy nhất giữ tên miền chung diemdanh.local trong các máy CardReader đang Online có IP hợp lệ
         val coordinatorDeviceId = allCandidates
-            .filter { it.online && it.ip.isNotBlank() }
+            .filter { !it.isPaluzzApp && it.online && it.ip.isNotBlank() }
             .minWithOrNull(
                 compareBy<PeerDeviceInfo> { if (it.transport.equals("ETHERNET", ignoreCase = true)) 0 else 1 }
                     .thenBy { NetworkUtils.ipv4SortKey(it.ip) }
@@ -1152,11 +1250,12 @@ object AppStateHub {
         isSharedHostnameCoordinator = (coordinatorDeviceId == selfPeer.deviceId)
 
         return allCandidates
-            .map { item -> item.copy(isCoordinator = item.deviceId == coordinatorDeviceId && item.online) }
+            .map { item -> item.copy(isCoordinator = !item.isPaluzzApp && item.deviceId == coordinatorDeviceId && item.online) }
             .sortedWith(
                 compareByDescending<PeerDeviceInfo> { it.isSelf }
                     .thenByDescending { it.online }
                     .thenBy { NetworkUtils.ipv4SortKey(it.ip) }
+                    .thenBy { if (it.isPaluzzApp) 1 else 0 }
                     .thenBy { it.deviceName.lowercase(Locale.ROOT) }
             )
     }
@@ -1171,6 +1270,9 @@ object AppStateHub {
         return JSONObject().apply {
             put("ok", true)
             put("app", "CardReader")
+            put("appType", "CARDREADER")
+            put("softwareKey", selfInfo.resolvedSoftwareKey)
+            put("softwareLabel", selfInfo.resolvedSoftwareLabel)
             put("protocol", 2)
             put("deviceId", selfInfo.deviceId)
             put("deviceName", selfInfo.deviceName)
