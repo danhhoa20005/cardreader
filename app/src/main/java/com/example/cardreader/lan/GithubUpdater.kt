@@ -1,6 +1,7 @@
 package com.example.cardreader.lan
 
 import android.app.PendingIntent
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
@@ -19,6 +20,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,7 +42,8 @@ data class ParsedGithubRelease(
     val apkBrowserDownloadUrl: String,
     val apkApiAssetUrl: String,
     val apkSizeBytes: Long,
-    val isNewer: Boolean
+    val isNewer: Boolean,
+    val sha256: String = ""
 )
 
 /**
@@ -112,12 +115,14 @@ object GithubReleaseParser {
     fun parseReleaseJson(jsonText: String, currentVersion: String): ParsedGithubRelease {
         val root = JSONObject(jsonText)
         val rawTag = root.optString("tag_name", "").trim()
+            .ifEmpty { root.optString("versionName", "").trim() }
             .ifEmpty { root.optString("version", "").trim() }
         val normalizedTag = rawTag.ifEmpty { "latest" }
         val title = root.optString("name", "").trim().ifEmpty { "Bản phát hành $normalizedTag" }
         val notes = root.optString("body", "").trim()
             .ifEmpty { root.optString("notes", "").trim() }
         val publishedAt = root.optString("published_at", "").trim()
+        val sha256 = root.optString("sha256", "").trim().lowercase(Locale.ROOT)
 
         var apkName = ""
         var browserUrl = ""
@@ -162,7 +167,8 @@ object GithubReleaseParser {
             apkBrowserDownloadUrl = browserUrl,
             apkApiAssetUrl = apiAssetUrl,
             apkSizeBytes = apkSize,
-            isNewer = newer
+            isNewer = newer,
+            sha256 = sha256
         )
     }
 
@@ -229,6 +235,26 @@ class GithubUpdater(
 
     @Volatile
     private var pendingInstallFile: File? = null
+
+    @Volatile
+    private var lastAutoCheckAtMs: Long = 0L
+
+    private val rootSuPaths = listOf(
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/su/bin/su",
+        "/system/su/bin/su"
+    )
+
+    fun triggerAutoCheckIfDue(minIntervalMs: Long = 10L * 60L * 1000L) {
+        val cfg = configStore.load()
+        if (!cfg.autoCheckUpdate || cfg.githubRepo.isBlank()) return
+        val now = System.currentTimeMillis()
+        if (lastAutoCheckAtMs > 0L && (now - lastAutoCheckAtMs) < minIntervalMs) return
+        lastAutoCheckAtMs = now
+        triggerCheckAsync(backgroundAutoCheck = true)
+    }
 
     init {
         val installedVer = resolveInstalledVersionName()
@@ -405,8 +431,35 @@ class GithubUpdater(
                 }
 
                 is GithubTargetSpec.RepoReleaseApi -> {
-                    val jsonText = fetchTextWithRedirects(spec.apiUrl, githubToken, acceptJson = true)
-                    GithubReleaseParser.parseReleaseJson(jsonText, currentVersion)
+                    val rawManifestUrl =
+                        "https://raw.githubusercontent.com/${spec.repoSlug}/main/releases/version.json?t=${System.currentTimeMillis() / 60_000L}"
+                    val fromManifest = if (githubToken.isEmpty()) {
+                        try {
+                            val rawText = fetchTextWithRedirects(rawManifestUrl, "", acceptJson = false)
+                            GithubReleaseParser.parseReleaseJson(rawText, currentVersion)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    val fromApi = try {
+                        val apiText = fetchTextWithRedirects(spec.apiUrl, githubToken, acceptJson = true)
+                        GithubReleaseParser.parseReleaseJson(apiText, currentVersion)
+                    } catch (apiErr: Exception) {
+                        if (fromManifest != null) null else throw apiErr
+                    }
+                    when {
+                        fromManifest != null && fromApi != null -> {
+                            if (GithubReleaseParser.isNewerVersion(fromApi.versionTag, fromManifest.versionTag)) {
+                                fromApi
+                            } else {
+                                fromManifest
+                            }
+                        }
+                        fromManifest != null -> fromManifest
+                        else -> fromApi!!
+                    }
                 }
             }
 
@@ -562,6 +615,26 @@ class GithubUpdater(
                 tempFile.delete()
                 throw IllegalStateException("Gói APK tải về bị lỗi cấu trúc hoặc chưa hoàn chỉnh.")
             }
+            if (!archiveInfo.packageName.isNullOrBlank() && archiveInfo.packageName != appContext.packageName) {
+                tempFile.delete()
+                throw IllegalStateException("Từ chối cài đặt: gói APK (${archiveInfo.packageName}) không khớp ứng dụng hiện tại.")
+            }
+            if (release.sha256.length == 64) {
+                val digest = MessageDigest.getInstance("SHA-256")
+                FileInputStream(tempFile).use { fis ->
+                    val buf = ByteArray(32 * 1024)
+                    while (true) {
+                        val n = fis.read(buf)
+                        if (n <= 0) break
+                        digest.update(buf, 0, n)
+                    }
+                }
+                val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualSha.equals(release.sha256, ignoreCase = true)) {
+                    tempFile.delete()
+                    throw IllegalStateException("Mã kiểm tra toàn vẹn SHA-256 không khớp — đã hủy cài đặt để bảo vệ TV Box.")
+                }
+            }
 
             if (finalApkFile.exists()) {
                 finalApkFile.delete()
@@ -577,10 +650,15 @@ class GithubUpdater(
                     downloadProgress = 100,
                     downloadedBytes = finalApkFile.length(),
                     apkSizeBytes = finalApkFile.length(),
-                    message = "Đã tải xong ${release.apkFileName} (${finalApkFile.length() / 1024} KB). Đang mở trình cài đặt..."
+                    message = "Đã tải xong ${release.apkFileName} (${finalApkFile.length() / 1024} KB). Đang tự động cài đặt..."
                 )
             }
             AppStateHub.log("SUCCESS", "Đã tải hoàn tất APK ${release.versionTag} (${finalApkFile.length() / 1024} KB).")
+
+            // Tầng 1: Tự cài đè âm thầm 100% nếu TV Box có quyền Root `su` (phổ biến trên Android TV Box trường học)
+            if (trySilentInstallViaRootSu(finalApkFile, release.versionTag)) {
+                return
+            }
 
             mainHandler.post {
                 initiateApkInstallOnUiThread(finalApkFile)
@@ -597,8 +675,53 @@ class GithubUpdater(
         }
     }
 
+    private fun isDeviceOwnerApp(): Boolean {
+        return try {
+            val dpm = appContext.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            dpm?.isDeviceOwnerApp(appContext.packageName) == true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun hasRootSuBinary(): Boolean {
+        return rootSuPaths.any { path ->
+            try {
+                val f = File(path)
+                f.exists() && f.canExecute()
+            } catch (_: Throwable) {
+                false
+            }
+        }
+    }
+
+    private fun trySilentInstallViaRootSu(apkFile: File, versionTag: String): Boolean {
+        if (!hasRootSuBinary()) return false
+        return try {
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = UpdateStatus.INSTALLING,
+                    message = "Đang tự động cài đè âm thầm bản $versionTag trên TV Box (Root)..."
+                )
+            }
+            val safePath = apkFile.absolutePath.replace("'", "'\\''")
+            val cmd = "cp '$safePath' /data/local/tmp/cardreader_ota.apk && pm install -r -g /data/local/tmp/cardreader_ota.apk && rm -f /data/local/tmp/cardreader_ota.apk"
+            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
+            val code = proc.waitFor()
+            if (code == 0) {
+                AppStateHub.log("SUCCESS", "Đã tự động cài đặt âm thầm bản $versionTag thành công (Root) — ứng dụng tự khởi động lại!")
+                true
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun initiateApkInstallOnUiThread(apkFile: File) {
-        if (!canInstallUnknownSources()) {
+        // Nếu ứng dụng là Device Owner, PackageInstaller cài đè 100% âm thầm mà không cần bật quyền nguồn không xác định
+        if (!isDeviceOwnerApp() && !canInstallUnknownSources()) {
             pendingInstallFile = apkFile
             val msg = "Cần cấp quyền 'Cài đặt ứng dụng không rõ nguồn gốc' trên màn hình TV Box để hoàn tất cập nhật."
             AppStateHub.updateGithubState {
@@ -624,6 +747,7 @@ class GithubUpdater(
             return
         }
 
+        AppStateHub.pauseKioskWatchdogForSystemFlow()
         launchPackageInstaller(apkFile)
     }
 

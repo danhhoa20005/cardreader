@@ -3,6 +3,7 @@ package com.example.cardreader
 import com.example.cardreader.lan.AppConfig
 import com.example.cardreader.lan.AppStateHub
 import com.example.cardreader.lan.CommandResult
+import com.example.cardreader.lan.GithubReleaseParser
 import com.example.cardreader.lan.LanCommandDispatcher
 import com.example.cardreader.lan.LanHttpServer
 import com.example.cardreader.lan.MdnsPacketCodec
@@ -945,7 +946,7 @@ class LanSystemTest {
                 deviceName = "TV Box Trung Tâm v1.0.10"
             )
         )
-        assertFalse("Mặc định autoInstallUpdate phải TẮT (không bắt buộc tự cài đặt)", hubCfgRef.get().autoInstallUpdate)
+        assertTrue("Mặc định autoInstallUpdate bật sẵn để tự động cập nhật từ GitHub (vẫn có thể tắt thủ công nếu muốn)", hubCfgRef.get().autoInstallUpdate)
 
         val discoveredLegacyPeer = com.example.cardreader.lan.LanPeerProxy.probePeerIdentity(
             ip = "127.0.0.1",
@@ -2363,5 +2364,30 @@ class LanSystemTest {
         val coordinators = snapshot.filter { it.isCoordinator }
         assertEquals(1, coordinators.size)
         assertEquals("crself01", coordinators.first().deviceId)
+    }
+
+    @Test
+    fun githubAutoUpdate_defaultsToAutoInstallAndParsesVersionJsonWithSha256() {
+        val defaultCfg = AppConfig()
+        assertTrue("autoCheckUpdate phải bật mặc định", defaultCfg.autoCheckUpdate)
+        assertTrue("autoInstallUpdate phải bật mặc định để TV Box tự cập nhật từ GitHub", defaultCfg.autoInstallUpdate)
+
+        val manifestJson = """
+            {
+              "versionCode": 10025,
+              "versionName": "1.0.25",
+              "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.25/CardReader_v1.0.25_LAN_8686.apk",
+              "sha256": "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0",
+              "notes": "Tự động cập nhật OTA từ GitHub"
+            }
+        """.trimIndent()
+        val parsed = GithubReleaseParser.parseReleaseJson(manifestJson, "1.0.24")
+        assertTrue(parsed.isNewer)
+        assertEquals("1.0.25", parsed.versionTag)
+        assertEquals("CardReader_v1.0.25_LAN_8686.apk", parsed.apkFileName)
+        assertEquals(
+            "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0",
+            parsed.sha256
+        )
     }
 }

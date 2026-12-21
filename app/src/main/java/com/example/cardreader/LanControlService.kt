@@ -59,7 +59,7 @@ class LanControlService : Service(), LanCommandDispatcher {
     companion object {
         private const val CHANNEL_ID = "lan_control_server_channel"
         private const val NOTIFICATION_ID = 8686
-        private const val PERIODIC_OTA_CHECK_MS = 6L * 60L * 60L * 1000L // Kiểm tra ngầm mỗi 6 giờ (không bắt buộc cài)
+        private const val PERIODIC_OTA_CHECK_MS = 20L * 60L * 1000L // Tự động kiểm tra bản mới trên GitHub mỗi 20 phút
 
         @Volatile
         private var sharedUpdater: GithubUpdater? = null
@@ -479,13 +479,18 @@ class LanControlService : Service(), LanCommandDispatcher {
     private fun refreshNetworkStateAndAnnounce() {
         val httpOk = httpServer?.isRunning() == true
         val mdnsOk = mdnsResponder?.isRunning() == true
-        val prevIps = AppStateHub.getNetworkSnapshot().lanIps
+        val prevSnap = AppStateHub.getNetworkSnapshot()
+        val prevIps = prevSnap.lanIps
+        val prevInternet = prevSnap.internetConnected
         val updated = NetworkUtils.inspectConnectivity(
             context = this,
             mdnsRunning = mdnsOk,
             httpRunning = httpOk
         )
         AppStateHub.updateNetwork { updated }
+        if (!prevInternet && updated.internetConnected) {
+            mainHandler.postDelayed({ githubUpdater.triggerAutoCheckIfDue() }, 3_000L)
+        }
         val ipChanged = updated.lanIps != prevIps && updated.lanIps.isNotEmpty()
         if (ipChanged) {
             AppStateHub.log(

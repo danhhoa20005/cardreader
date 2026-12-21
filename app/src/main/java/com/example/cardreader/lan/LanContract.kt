@@ -63,6 +63,7 @@ object LanConstants {
     const val KEY_GITHUB_TOKEN = "github_token"
     const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
     const val KEY_AUTO_INSTALL_UPDATE = "auto_install_update"
+    const val KEY_AUTO_INSTALL_V2_DEFAULTED = "auto_install_update_v2_defaulted"
     const val KEY_DISMISSED_UPDATE_VERSION = "dismissed_update_version"
     const val KEY_KIOSK_WATCHDOG_ENABLED = "kiosk_watchdog_enabled"
     const val KEY_CENTRAL_SERVER_URL = "central_server_url"
@@ -212,7 +213,7 @@ data class AppConfig(
     val githubRepo: String = LanConstants.DEFAULT_GITHUB_REPO,
     val githubToken: String = "",
     val autoCheckUpdate: Boolean = true,
-    val autoInstallUpdate: Boolean = false,
+    val autoInstallUpdate: Boolean = true,
     val dismissedUpdateVersion: String = "",
     val deviceId: String = "",
     val mdnsAlias: String = "",
@@ -832,6 +833,16 @@ class AppConfigStore(context: Context) {
             }
         )
 
+        val resolvedAutoInstall = if (!prefs.getBoolean(LanConstants.KEY_AUTO_INSTALL_V2_DEFAULTED, false)) {
+            prefs.edit()
+                .putBoolean(LanConstants.KEY_AUTO_INSTALL_UPDATE, true)
+                .putBoolean(LanConstants.KEY_AUTO_INSTALL_V2_DEFAULTED, true)
+                .apply()
+            true
+        } else {
+            prefs.getBoolean(LanConstants.KEY_AUTO_INSTALL_UPDATE, true)
+        }
+
         return AppConfig(
             username = (prefs.getString(LanConstants.KEY_USERNAME, "") ?: "").trim(),
             password = (prefs.getString(LanConstants.KEY_PASSWORD, "") ?: "").trim(),
@@ -845,7 +856,7 @@ class AppConfigStore(context: Context) {
                 ?: LanConstants.DEFAULT_GITHUB_REPO).trim().ifEmpty { LanConstants.DEFAULT_GITHUB_REPO },
             githubToken = (prefs.getString(LanConstants.KEY_GITHUB_TOKEN, "") ?: "").trim(),
             autoCheckUpdate = prefs.getBoolean(LanConstants.KEY_AUTO_CHECK_UPDATE, true),
-            autoInstallUpdate = prefs.getBoolean(LanConstants.KEY_AUTO_INSTALL_UPDATE, false),
+            autoInstallUpdate = resolvedAutoInstall,
             dismissedUpdateVersion = (prefs.getString(LanConstants.KEY_DISMISSED_UPDATE_VERSION, "") ?: "").trim(),
             deviceId = deviceId,
             mdnsAlias = LanHostIdentity.slugifyDnsPart(prefs.getString(LanConstants.KEY_MDNS_ALIAS, "") ?: ""),
@@ -893,6 +904,7 @@ class AppConfigStore(context: Context) {
             .putString(LanConstants.KEY_GITHUB_TOKEN, sanitized.githubToken)
             .putBoolean(LanConstants.KEY_AUTO_CHECK_UPDATE, sanitized.autoCheckUpdate)
             .putBoolean(LanConstants.KEY_AUTO_INSTALL_UPDATE, sanitized.autoInstallUpdate)
+            .putBoolean(LanConstants.KEY_AUTO_INSTALL_V2_DEFAULTED, true)
             .putString(LanConstants.KEY_DISMISSED_UPDATE_VERSION, sanitized.dismissedUpdateVersion)
             .putString(LanConstants.KEY_DEVICE_ID, sanitized.deviceId)
             .putString(LanConstants.KEY_MDNS_ALIAS, sanitized.mdnsAlias)
