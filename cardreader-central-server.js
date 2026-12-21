@@ -34,7 +34,7 @@ const os = require('node:os');
 const dgram = require('node:dgram');
 const { spawn } = require('node:child_process');
 
-const SERVER_VERSION = '1.0.26';
+const SERVER_VERSION = '1.0.27';
 const OTA_RESTART_EXIT_CODE = 75;
 const DEFAULT_PORT = Number(process.env.PORT || 9090);
 const BIND_HOST = process.env.HOST || '0.0.0.0';
@@ -570,6 +570,15 @@ function cleanExpiredSessions() {
   for (const [ip, rl] of loginRateLimit.entries()) {
     if (rl.resetAtMs <= now) loginRateLimit.delete(ip);
   }
+  for (const [devId, until] of watchScreenUntil.entries()) {
+    if (until <= now) watchScreenUntil.delete(devId);
+  }
+  // Giải phóng ảnh chụp JPEG trong RAM cho các thiết bị đã ngừng mở xem quá 15 phút (giữ RAM Server nhẹ < 60MB suốt cả năm)
+  for (const [devId, shot] of screenshotCache.entries()) {
+    if ((now - (shot.capturedAtMs || 0)) > 15 * 60 * 1000 && !isScreenWatched(devId, now)) {
+      screenshotCache.delete(devId);
+    }
+  }
 }
 setInterval(cleanExpiredSessions, 60000).unref();
 
@@ -623,6 +632,9 @@ class RawWebSocketConnection {
     this.socket = socket;
     this.role = role;
     this.deviceId = '';
+    this.clientIp = '';
+    this.reportedLanIp = '';
+    this.lastFrameAtMs = Date.now();
     this.isAlive = true;
     this.closed = false;
     this.recvBuffer = Buffer.alloc(0);
@@ -730,6 +742,7 @@ class RawWebSocketConnection {
       }
 
       this.isAlive = true;
+      this.lastFrameAtMs = Date.now();
       if (opcode === 0x08) {
         this.close();
         return;
@@ -1155,10 +1168,64 @@ function buildDesiredConfigPayloadForDevice(dev) {
   return payload;
 }
 
-function ingestDeviceSyncPayload(body, clientIp) {
+function detectCloneCollisionWithLiveSocket(rawId, incomingLanIp, incomingClientIp, currentWs, rawCategory) {
+  const liveWs = deviceSockets.get(rawId);
+  if (!liveWs || liveWs.closed || liveWs === currentWs) return null;
+  const ageMs = Date.now() - (liveWs.lastFrameAtMs || 0);
+  if (ageMs > 22000) return null;
+
+  const cleanInLan = String(incomingLanIp || '').trim();
+  const cleanLiveLan = String(liveWs.reportedLanIp || '').trim();
+  const cleanInWan = String(incomingClientIp || '').trim();
+  const cleanLiveWan = String(liveWs.clientIp || '').trim();
+
+  const differentLanOnSameOrDifferentWan = Boolean(cleanInLan && cleanLiveLan && cleanInLan !== cleanLiveLan);
+  const differentWanWithoutLanMatch = Boolean(!cleanInLan && cleanInWan && cleanLiveWan && cleanInWan !== cleanLiveWan);
+
+  if (!differentLanOnSameOrDifferentWan && !differentWanWithoutLanMatch) {
+    return null;
+  }
+
+  const isPaluzz = isPaluzzCategory(rawCategory || (db.devices[rawId] && db.devices[rawId].deviceCategory));
+  let newDeviceId = '';
+  for (let i = 0; i < 10; i++) {
+    const cand = isPaluzz ? ('paluzz_' + randomToken(6)) : randomToken(3);
+    if (!db.devices[cand] && cand !== rawId) {
+      newDeviceId = cand;
+      break;
+    }
+  }
+  if (!newDeviceId) {
+    newDeviceId = isPaluzz ? ('paluzz_' + randomToken(6)) : ('bx' + randomToken(2));
+  }
+  console.warn(
+    `[Clone Guard] Phát hiện 2 TV Box đang chạy đồng thời cùng mã '${rawId}' ` +
+    `(${cleanInLan || cleanInWan} vs ${cleanLiveLan || cleanLiveWan}) -> Tự tách bản sao sang mã mới '${newDeviceId}'!`
+  );
+  return newDeviceId;
+}
+
+function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
   const rawId = String(body.deviceId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
   if (!rawId || rawId.length < 4) {
     return { status: 400, json: { ok: false, error: 'INVALID_DEVICE_ID', message: 'Thiếu mã định danh thiết bị hợp lệ.' } };
+  }
+
+  const incomingLanIp = String((body.status && body.status.lanIp) || body.lanIp || '').trim();
+  const incomingCategoryHint = body.deviceCategory || (body.status && body.status.deviceCategory);
+  const reassignedCloneId = detectCloneCollisionWithLiveSocket(rawId, incomingLanIp, clientIp, sourceWs, incomingCategoryHint);
+  if (reassignedCloneId) {
+    return {
+      status: 200,
+      cloneCollision: true,
+      reassignedDeviceId: reassignedCloneId,
+      json: {
+        ok: true,
+        reassignedDeviceId: reassignedCloneId,
+        reason: 'CLONE_COLLISION_DETECTED',
+        message: `Phát hiện xung đột mã thiết bị nhân bản (${rawId}) — tự động tách sang ${reassignedCloneId}.`
+      }
+    };
   }
 
   let dev = db.devices[rawId];
@@ -2043,6 +2110,135 @@ async function handleHttpRequest(req, res) {
       return;
     }
 
+    if (method === 'GET' && pathname === '/api/admin/backup/export') {
+      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const snapshot = {
+        app: 'CardReaderCentralServer',
+        backupVersion: 1,
+        serverVersion: SERVER_VERSION,
+        exportedAtMs: Date.now(),
+        settings: db.settings,
+        devices: db.devices
+      };
+      const buf = Buffer.from(JSON.stringify(snapshot, null, 2), 'utf8');
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store',
+        'Content-Disposition': `attachment; filename="chamcongbox_webtong_backup_${stamp}.json"`
+      });
+      res.end(buf);
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/backup/import') {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const incoming = (body.backup && typeof body.backup === 'object') ? body.backup : body;
+      const incomingDevs = (incoming.devices && typeof incoming.devices === 'object') ? incoming.devices : null;
+      const incomingSettings = (incoming.settings && typeof incoming.settings === 'object') ? incoming.settings : null;
+      if (!incomingDevs && !incomingSettings) {
+        sendJson(res, 400, { ok: false, message: 'Tệp sao lưu Web Tổng không hợp lệ (thiếu danh sách devices/settings).' });
+        return;
+      }
+      try {
+        if (fs.existsSync(DB_FILE)) {
+          fs.copyFileSync(DB_FILE, `${DB_FILE}.pre-restore.bak`);
+        }
+      } catch (_) {}
+
+      const mode = String(body.mode || 'merge').toLowerCase();
+      let importedCount = 0;
+      if (incomingSettings && body.restoreSettings !== false) {
+        db.settings = {
+          ...db.settings,
+          ...incomingSettings
+        };
+      }
+      if (incomingDevs) {
+        if (mode === 'replace') {
+          db.devices = {};
+        }
+        for (const [rawId, rawDev] of Object.entries(incomingDevs)) {
+          const cleanId = String(rawId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+          if (!cleanId || cleanId.length < 4 || !rawDev || typeof rawDev !== 'object') continue;
+          const existing = db.devices[cleanId];
+          if (!existing || mode === 'replace') {
+            db.devices[cleanId] = {
+              ...rawDev,
+              deviceId: cleanId,
+              pendingCommands: Array.isArray(rawDev.pendingCommands) ? rawDev.pendingCommands.slice(0, 30) : []
+            };
+          } else {
+            db.devices[cleanId] = {
+              ...existing,
+              schoolGroup: rawDev.schoolGroup || existing.schoolGroup || '',
+              customTag: rawDev.customTag || existing.customTag || '',
+              notes: rawDev.notes || existing.notes || '',
+              deviceName: rawDev.deviceName || existing.deviceName,
+              desiredConfig: {
+                ...(rawDev.desiredConfig || {}),
+                ...(existing.desiredConfig || {})
+              }
+            };
+          }
+          importedCount++;
+        }
+      }
+      saveDatabaseNow();
+      broadcastAdminOverview();
+      sendJson(res, 200, {
+        ok: true,
+        importedCount,
+        message: `Đã khôi phục thành công ${importedCount} thiết bị vào Web Tổng (đã tự tạo bản an toàn .pre-restore.bak).`,
+        overview: buildAdminOverviewPayload()
+      });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/devices/export-csv') {
+      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const list = buildAdminOverviewPayload().devices || [];
+      const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [
+        '\uFEFFSTT,Phan_Loai,Ten_Thiet_Bi,Nhom_Truong_Co_Quan,Nhan_Vi_Tri,Trang_Thai,IP_LAN,Cong_LAN,IP_WAN,Ma_Ghep_Noi,Tai_Khoan,He_Thong_Che_Do,Phien_Ban,Phan_Cung_Ket_Noi,Cho_Dong_Bo,Ghi_Chu'
+      ];
+      list.forEach((d, idx) => {
+        const isPz = isPaluzzCategory(d.deviceCategory);
+        const catLbl = isPz ? 'paluzz (May Cham Cong)' : 'cardreader (Quet The USB)';
+        const sysLbl = isPz ? (d.modeLabel || d.mode || 'PALUZZ') : ((d.config && d.config.targetUrl) || '');
+        const hwLbl = isPz ? `${d.fkTerminalsConnected || 0}/${d.fkTerminalsTotal || 0} may cham` : `${d.usbScannersCount || 0} dau doc USB`;
+        const pend = isPz ? (d.pendingCheckInCount || 0) : (d.offlinePendingCards || 0);
+        lines.push([
+          idx + 1,
+          csvEsc(catLbl),
+          csvEsc(d.deviceName),
+          csvEsc(d.schoolGroup),
+          csvEsc(d.customTag),
+          csvEsc(d.online ? 'Truc tuyen' : 'Ngoai tuyen'),
+          csvEsc(d.lanIp),
+          d.lanPort || (isPz ? 8080 : 8686),
+          csvEsc(d.publicIp),
+          csvEsc(d.pairingCode),
+          csvEsc((d.config && d.config.username) || d.loggedInUser || ''),
+          csvEsc(sysLbl),
+          csvEsc(d.versionName),
+          csvEsc(hwLbl),
+          pend,
+          csvEsc(d.notes)
+        ].join(','));
+      });
+      const csvBuf = Buffer.from(lines.join('\r\n') + '\r\n', 'utf8');
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Length': csvBuf.length,
+        'Cache-Control': 'no-store',
+        'Content-Disposition': `attachment; filename="danh_sach_tvbox_${stamp}.csv"`
+      });
+      res.end(csvBuf);
+      return;
+    }
+
     if (method === 'POST' && pathname === '/api/admin/pair') {
       const body = await readJsonBody(req, res);
       if (!body) return;
@@ -2503,7 +2699,8 @@ async function handleHttpRequest(req, res) {
         `var BASE=${JSON.stringify(basePrefix)};` +
         `try{localStorage.setItem('cc_console_token','central_proxy_trusted');}catch(_){}` +
         `function rw(u){return (typeof u==='string'&&u.indexOf('/api/')===0)?(BASE+u):u;}` +
-        `var of=window.fetch;window.fetch=function(i,init){return of.call(this,rw(i),init);};` +
+        `function rwIn(i){if(typeof i==='string')return rw(i);if(i&&typeof i.url==='string'){try{var u=new URL(i.url,location.href);if(u.origin===location.origin&&u.pathname.indexOf('/api/')===0)return new Request(BASE+u.pathname+u.search,i);}catch(_){}}return i;}` +
+        `var of=window.fetch;window.fetch=function(i,init){return of.call(this,rwIn(i),init);};` +
         `var oo=window.open;window.open=function(u,t,f){return oo.call(this,rw(u),t,f);};` +
         `if(window.WebSocket){var OWS=window.WebSocket;window.WebSocket=function(url,pr){` +
         `try{var s=String(url||'');var u=new URL(s,location.href);if(u.pathname==='/ws'||u.pathname==='/api/ws'){u.pathname=BASE+'/ws';s=u.toString();}}catch(_){}` +
@@ -2650,7 +2847,12 @@ function handleWebSocketUpgrade(req, socket) {
           const method = String(msg.method || 'POST').toUpperCase();
           const bodyObj = msg.payload !== undefined ? msg.payload : (msg.body !== undefined ? msg.body : {});
           const extraHdrs = msg.pin ? { 'x-admin-pin': String(msg.pin) } : {};
-          const reply = await sendProxyJsonToDevice(deviceId, method, String(msg.path), String(msg.query || ''), method === 'GET' ? null : bodyObj, extraHdrs);
+          const rawRpcPath = String(msg.path);
+          const qIdx = rawRpcPath.indexOf('?');
+          const cleanRpcPath = qIdx >= 0 ? rawRpcPath.slice(0, qIdx) : rawRpcPath;
+          const inlineQuery = qIdx >= 0 ? rawRpcPath.slice(qIdx + 1) : '';
+          const mergedQuery = [inlineQuery, String(msg.query || '')].filter(Boolean).join('&');
+          const reply = await sendProxyJsonToDevice(deviceId, method, cleanRpcPath, mergedQuery, method === 'GET' ? null : bodyObj, extraHdrs);
           ws.sendJson({
             type: 'api_res',
             reqId: msg.reqId,
@@ -2682,7 +2884,16 @@ function handleWebSocketUpgrade(req, socket) {
       try {
         const msg = JSON.parse(raw);
         if (msg.type === 'hello' || msg.type === 'sync') {
-          const outcome = ingestDeviceSyncPayload(msg, clientIp);
+          const outcome = ingestDeviceSyncPayload(msg, clientIp, ws);
+          if (outcome.cloneCollision && outcome.reassignedDeviceId) {
+            ws.sendJson({
+              type: 'rotate_device_id',
+              newDeviceId: outcome.reassignedDeviceId,
+              reason: 'CLONE_COLLISION_DETECTED'
+            });
+            setTimeout(() => ws.close(), 120);
+            return;
+          }
           if (outcome.status !== 200 || !outcome.device) {
             ws.sendJson({ type: 'auth_error', ...(outcome.json || {}) });
             ws.close();
@@ -2695,6 +2906,8 @@ function handleWebSocketUpgrade(req, socket) {
             prevWs.close();
           }
           ws.deviceId = dev.deviceId;
+          ws.clientIp = clientIp;
+          ws.reportedLanIp = String((msg.status && msg.status.lanIp) || '').trim();
           deviceSockets.set(dev.deviceId, ws);
           ws.sendJson({ type: 'sync_reply', ...outcome.json });
           broadcastDeviceUpdateToAdmins(dev);
@@ -3515,6 +3728,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               </button>
             </div>
 
+            <!-- Tầng 1B: Bộ lọc nhanh Trạng thái Sức khỏe & Cảnh báo -->
+            <div id="healthFilterBar" class="chip-strip" style="margin:0 0 6px">
+              <button type="button" class="filter-chip is-active" data-health-filter="ALL">Tất cả</button>
+              <button type="button" class="filter-chip" data-health-filter="ONLINE">🟢 Online</button>
+              <button type="button" class="filter-chip" data-health-filter="OFFLINE">🔴 Offline</button>
+              <button type="button" class="filter-chip" data-health-filter="ALERT">⚠ Cần chú ý <span id="healthAlertCountTxt">(0)</span></button>
+            </div>
+
             <!-- Tầng 2: Dải nút Chia chọn nhanh theo Tên Nhóm / Phân loại -->
             <div class="label" style="font-size:0.73rem;margin-top:4px">Chọn nhanh theo Nhóm / Phân loại tên:</div>
             <div id="groupChipsBar" class="chip-strip"></div>
@@ -3732,6 +3953,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   </div>
 
                   <div class="btn-grid-2" style="margin-top:12px">
+                    <button type="button" class="btn btn-accent btn-sm" data-dev-action="sync_offline_now">🔄 Đẩy Bù Thẻ Offline Ngay</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-dev-action="clear_ram_soft">🧹 Dọn RAM Mượt (Giữ Phiên)</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-dev-action="hard_reload">Xóa Cache &amp; Tải lại</button>
                     <button type="button" class="btn btn-danger btn-sm" data-dev-action="logout_web">Đăng xuất Web trên TV</button>
                   </div>
@@ -4007,6 +4230,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <div class="btn-grid-2" style="margin-bottom:18px">
               <button id="btnBatchConnectAll" type="button" class="btn btn-primary">Mở màn hình Đón Trả các máy đã chọn</button>
               <button id="btnBatchReloadAll" type="button" class="btn btn-secondary">Tải lại trang Web các máy đã chọn</button>
+              <button id="btnBatchSyncOfflineAll" type="button" class="btn btn-accent">🔄 Đẩy bù thẻ Offline các máy đã chọn</button>
+              <button id="btnBatchClearRamAll" type="button" class="btn btn-secondary">🧹 Dọn RAM mượt các máy đã chọn</button>
               <button id="btnBatchCheckOtaAll" type="button" class="btn btn-secondary">Kiểm tra OTA các máy đã chọn</button>
               <button id="btnBatchInstallOtaAll" type="button" class="btn btn-accent">Tải &amp; Cập nhật APK các máy đã chọn</button>
             </div>
@@ -4154,7 +4379,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 Tự động kiểm tra và nạp bản mới ngay khi bạn đẩy code/APK lên GitHub cho cả <strong>Web Tổng (nhánh <code>server</code>)</strong>, <strong>Box Quẹt Thẻ (<code>cardreader</code>)</strong> và <strong>Box Chấm Công (<code>paluzz</code>)</strong> — có kiểm tra cú pháp &amp; tự khôi phục chống lỗi 100%.
               </p>
               <div class="status-bar" style="margin-top:6px;margin-bottom:10px">
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v1.0.26</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v1.0.27</span>
                 <span id="srvOtaLatestVerBadge" class="tag mono">GitHub: —</span>
                 <span id="srvOtaCheckedTimeBadge" class="tag">Chưa kiểm tra</span>
               </div>
@@ -4201,6 +4426,22 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 <button id="btnDisableAutoStart" type="button" class="btn btn-outline btn-sm">Tắt Tự Khởi Động</button>
               </div>
               <p id="infoAutoStartPath" class="panel-sub mono" style="margin-top:8px;word-break:break-all"></p>
+            </div>
+
+            <div class="panel">
+              <h2 class="panel-title">Sao Lưu, Khôi Phục &amp; Xuất Báo Cáo Excel Toàn Hệ Thống</h2>
+              <p class="panel-sub" style="margin-bottom:12px">
+                Sao lưu toàn bộ danh sách TV Box, mã ghép nối, nhóm trường, nhãn vị trí &amp; cài đặt Web Tổng ra tệp <code>.json</code> (để chuyển sang máy tính mới trong 3 giây) hoặc xuất bảng kiểm kê <code>.csv</code> mở bằng Excel.
+              </p>
+              <div class="btn-grid-2" style="margin-bottom:9px">
+                <button id="btnExportCentralBackup" type="button" class="btn btn-primary btn-sm">💾 Tải Bản Sao Lưu Web Tổng (.json)</button>
+                <button id="btnExportFleetCsv" type="button" class="btn btn-accent btn-sm">📊 Xuất Bảng Thiết Bị Excel (.csv)</button>
+              </div>
+              <input id="centralBackupFileInput" type="file" accept=".json,application/json" hidden>
+              <div class="btn-grid-2">
+                <button id="btnImportCentralMerge" type="button" class="btn btn-secondary btn-sm">📂 Khôi Phục Gộp (Giữ máy hiện có)</button>
+                <button id="btnImportCentralReplace" type="button" class="btn btn-outline btn-sm">♻ Khôi Phục Toàn Phần (Thay thế)</button>
+              </div>
             </div>
 
             <div class="panel">
@@ -4357,6 +4598,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         selectedDeviceId: '',
         mainTab: 'fleet',
         categoryFilter: 'ALL',
+        healthFilter: 'ALL',
         schoolFilter: '',
         tagFilter: '',
         groupByMode: localStorage.getItem('cr_group_by_mode') || 'TREE_HOST_SW',
@@ -4772,6 +5014,28 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
       }
 
+      function getDeviceHealthAlerts(d) {
+        const alerts = [];
+        const isPz = isPaluzzBox(d);
+        if (!d.online) {
+          alerts.push('Mất kết nối');
+          return alerts;
+        }
+        const pend = isPz ? (d.pendingCheckInCount || 0) : (d.offlinePendingCards || 0);
+        if (pend > 0) alerts.push('Chờ bù ' + pend + ' lượt');
+        if (isPz) {
+          if (d.loginState === 'LOGGED_OUT') alerts.push('Chưa đăng nhập');
+          else if (!d.attendanceRunning) alerts.push('Đang dừng trực');
+          if ((d.fkTerminalsTotal || 0) > 0 && (d.fkTerminalsConnected || 0) < d.fkTerminalsTotal) {
+            alerts.push('Rớt máy chấm (' + (d.fkTerminalsConnected || 0) + '/' + d.fkTerminalsTotal + ')');
+          }
+        } else {
+          if (!d.config || !d.config.username) alerts.push('Chưa cài TK');
+        }
+        if (d.updateAvailable) alerts.push('Có bản mới ' + (d.updateLatestVersion || ''));
+        return alerts;
+      }
+
       function buildSingleDeviceCardElement(d) {
         const isPaluzz = isPaluzzBox(d);
         const card = document.createElement('div');
@@ -4854,6 +5118,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         schoolLine.textContent = '📁 ' + (d.schoolGroup || 'Chưa đặt nhóm');
         catRow.appendChild(leftBadges);
         catRow.appendChild(schoolLine);
+
+        const healthAlerts = getDeviceHealthAlerts(d);
+        if (d.online && healthAlerts.length > 0) {
+          const warnBadge = document.createElement('span');
+          warnBadge.className = 'tag tag-warn';
+          warnBadge.style.fontSize = '0.67rem';
+          warnBadge.style.padding = '1px 6px';
+          warnBadge.textContent = '⚠ ' + healthAlerts.join(' • ');
+          leftBadges.appendChild(warnBadge);
+        }
 
         const metaLine = document.createElement('div');
         metaLine.className = 'dev-meta';
@@ -4949,10 +5223,21 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       }
 
       function renderDeviceList(devices) {
+        const alertCount = devices.filter(function (d) { return getDeviceHealthAlerts(d).length > 0; }).length;
+        if ($('healthAlertCountTxt')) {
+          $('healthAlertCountTxt').textContent = '(' + alertCount + ')';
+        }
+        document.querySelectorAll('[data-health-filter]').forEach(function (b) {
+          b.classList.toggle('is-active', b.getAttribute('data-health-filter') === state.healthFilter);
+        });
+
         const q = state.searchQuery.trim().toLowerCase();
         const filtered = devices.filter(function (d) {
           const cat = isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';
           if (state.categoryFilter !== 'ALL' && cat !== state.categoryFilter) return false;
+          if (state.healthFilter === 'ONLINE' && !d.online) return false;
+          if (state.healthFilter === 'OFFLINE' && d.online) return false;
+          if (state.healthFilter === 'ALERT' && getDeviceHealthAlerts(d).length === 0) return false;
           if (state.schoolFilter && d.schoolGroup !== state.schoolFilter) return false;
           if (state.tagFilter && (d.customTag || '') !== state.tagFilter) return false;
           if (!q) return true;
@@ -6582,6 +6867,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         $('btnBatchReloadAll').addEventListener('click', function () {
           runBatchCommand('TV_BOX', 'action', { action: 'reload', payload: {} });
         });
+        if ($('btnBatchSyncOfflineAll')) {
+          $('btnBatchSyncOfflineAll').addEventListener('click', function () {
+            runBatchCommand('TV_BOX', 'action', { action: 'sync_offline_now', payload: {} });
+          });
+        }
+        if ($('btnBatchClearRamAll')) {
+          $('btnBatchClearRamAll').addEventListener('click', function () {
+            runBatchCommand('TV_BOX', 'action', { action: 'clear_ram_soft', payload: {} });
+          });
+        }
         $('btnBatchCheckOtaAll').addEventListener('click', function () {
           runBatchCommand('TV_BOX', 'update_check', {});
         });
@@ -6786,6 +7081,88 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               toast(res.message);
               setTimeout(refreshOverview, 1600);
             }
+          });
+        }
+
+        document.querySelectorAll('[data-health-filter]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.healthFilter = this.getAttribute('data-health-filter') || 'ALL';
+            if (state.overview) renderDeviceList(state.overview.devices || []);
+          });
+        });
+
+        async function downloadAdminFile(apiUrl, fallbackName) {
+          try {
+            const resp = await fetch(apiUrl, { headers: authHeaders(false) });
+            if (resp.status === 401) { showLoginView(); return; }
+            if (!resp.ok) { toast('Không tải được tệp (HTTP ' + resp.status + ').', true); return; }
+            const blob = await resp.blob();
+            const cd = resp.headers.get('content-disposition') || '';
+            const m = cd.match(/filename="([^"]+)"/i);
+            const fname = (m && m[1]) ? m[1] : fallbackName;
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+            toast('Đã tải xuống: ' + fname);
+          } catch (_) {
+            toast('Lỗi kết nối khi tải tệp.', true);
+          }
+        }
+
+        if ($('btnExportCentralBackup')) {
+          $('btnExportCentralBackup').addEventListener('click', function () {
+            downloadAdminFile('/api/admin/backup/export', 'chamcongbox_webtong_backup.json');
+          });
+        }
+        if ($('btnExportFleetCsv')) {
+          $('btnExportFleetCsv').addEventListener('click', function () {
+            downloadAdminFile('/api/admin/devices/export-csv', 'danh_sach_tvbox.csv');
+          });
+        }
+        let pendingBackupImportMode = 'merge';
+        if ($('btnImportCentralMerge') && $('centralBackupFileInput')) {
+          $('btnImportCentralMerge').addEventListener('click', function () {
+            pendingBackupImportMode = 'merge';
+            $('centralBackupFileInput').value = '';
+            $('centralBackupFileInput').click();
+          });
+        }
+        if ($('btnImportCentralReplace') && $('centralBackupFileInput')) {
+          $('btnImportCentralReplace').addEventListener('click', function () {
+            if (!window.confirm('Khôi phục toàn phần sẽ thay thế danh sách thiết bị hiện tại bằng bản sao lưu (hệ thống tự lưu bản .pre-restore.bak an toàn trước khi nạp). Tiếp tục?')) return;
+            pendingBackupImportMode = 'replace';
+            $('centralBackupFileInput').value = '';
+            $('centralBackupFileInput').click();
+          });
+        }
+        if ($('centralBackupFileInput')) {
+          $('centralBackupFileInput').addEventListener('change', function () {
+            const f = this.files && this.files[0];
+            if (!f) return;
+            const reader = new FileReader();
+            reader.onload = async function () {
+              let parsed = null;
+              try {
+                parsed = JSON.parse(String(reader.result || ''));
+              } catch (_) {
+                toast('Tệp sao lưu JSON không hợp lệ.', true);
+                return;
+              }
+              const res = await api('POST', '/api/admin/backup/import', {
+                backup: parsed,
+                mode: pendingBackupImportMode
+              });
+              if (res) {
+                toast(res.message);
+                if (res.overview) applyOverview(res.overview);
+                else refreshOverview();
+              }
+            };
+            reader.readAsText(f, 'utf-8');
           });
         }
 

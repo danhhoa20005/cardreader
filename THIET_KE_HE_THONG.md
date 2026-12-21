@@ -2,9 +2,9 @@
 
 Hệ thống **`chamcongBox`** bao gồm **2 ứng dụng cài trên Android TV Box (`.apk`)** hoạt động độc lập 24/7 tại các cổng trường / cơ quan (không dùng phần mềm cài trên PC tại điểm chấm), kết hợp cơ chế điều khiển song song qua **Localhost mạng LAN** và **Web Tổng (`Server_TrungTam`)**:
 
-1. **`cardreader/` (`cardreader-v1.0.26.apk` — `com.example.cardreader`)**: **App Android TV Box Quẹt Thẻ USB** (`dontrahs.com` / `diemdanhhs.com` / `paluzz.com`), cổng Localhost LAN + WebSocket `:8686`.
-2. **`paluzz/` (`paluzz-v2.16.1.apk` — `com.edusing.chamcongtvbox`)**: **App Android TV Box Cầu Nối Máy Chấm Công 24/7** (nối trực tiếp máy khuôn mặt Hikvision ISAPI/SADP `:80/:443` & máy vân tay/thẻ FKAttend `:5005`), cổng Localhost LAN + WebSocket `:8080`.
-3. **`Server_TrungTam/` (`cardreader-central-server.js` — `v1.0.26`)**: **Web Tổng Quản Trị Tập Trung (`:9090`)** quản lý chung cả 2 dòng Android TV Box từ xa theo cấu trúc Nhánh Cây 3 tầng, tự động cập nhật nóng từ GitHub và đồng bộ WebSocket 2 chiều với Localhost của từng Box.
+1. **`cardreader/` (`cardreader-v1.0.27.apk` — `com.example.cardreader`)**: **App Android TV Box Quẹt Thẻ USB** (`dontrahs.com` / `diemdanhhs.com` / `paluzz.com`), cổng Localhost LAN + WebSocket `:8686`.
+2. **`paluzz/` (`paluzz-v2.17.0.apk` — `com.edusing.chamcongtvbox`)**: **App Android TV Box Cầu Nối Máy Chấm Công 24/7** (nối trực tiếp máy khuôn mặt Hikvision ISAPI/SADP `:80/:443` & máy vân tay/thẻ FKAttend `:5005`), cổng Localhost LAN + WebSocket `:8080`.
+3. **`Server_TrungTam/` (`cardreader-central-server.js` — `v1.0.27`)**: **Web Tổng Quản Trị Tập Trung (`:9090`)** quản lý chung cả 2 dòng Android TV Box từ xa theo cấu trúc Nhánh Cây 3 tầng, tự tách Clone ID, Sao lưu/Khôi phục/Xuất CSV, tự động cập nhật nóng từ GitHub và đồng bộ WebSocket 2 chiều với Localhost của từng Box.
 
 ---
 
@@ -21,7 +21,7 @@ flowchart TB
         Admin <-->|"Mạng nội bộ :9090"| WebTong
     end
 
-    subgraph Box1["App Android TV Box 1 — cardreader (v1.0.26 .apk)"]
+    subgraph Box1["App Android TV Box 1 — cardreader (v1.0.27 .apk)"]
         CR["Android TV Box cài cardreader.apk<br/>Giao diện TV 16:9 + Remote D-Pad<br/>Localhost LAN :8686 (diemdanh.local:8686)"]
         USB["4–5 Đầu đọc thẻ USB HID cắm trực tiếp vào Box"]
         WebEdu["dontrahs.com / diemdanhhs.com / paluzz.com"]
@@ -31,7 +31,7 @@ flowchart TB
         LanUser1 <--> CR
     end
 
-    subgraph Box2["App Android TV Box 2 — paluzz (v2.16.1 .apk)"]
+    subgraph Box2["App Android TV Box 2 — paluzz (v2.17.0 .apk)"]
         PZ["Android TV Box cài paluzz.apk<br/>Giao diện TV 16:9 60fps + Remote D-Pad<br/>Localhost LAN 5 Phân Khu :8080"]
         Hik["Máy khuôn mặt Hikvision (:80 / :443)"]
         FK["Máy vân tay / thẻ FKAttend (:5005)"]
@@ -97,6 +97,15 @@ Toàn bộ luồng sự kiện (quẹt thẻ USB, chấm khuôn mặt Hikvision,
 
 ## 6. Cơ Chế Tự Động Cập Nhật Từ GitHub Cho Cả 3 Thành Phần (`cardreader` + `paluzz` + `Server_TrungTam`)
 
-- **`cardreader` (`v1.0.26`)**: Bật mặc định tự động tải & cài đặt (`autoInstallUpdate = true`), đọc song song `releases/version.json` (không bị giới hạn tốc độ API) và GitHub Releases API mỗi **20 phút** + ngay khi có mạng trở lại, xác minh `SHA-256` & `packageName`, tự cài đè âm thầm trên TV Box có **Device Owner / Root `su`** (hoặc mở trình cài đặt chuẩn) rồi tự bật lại màn hình Đón Trả.
-- **`paluzz` (`v2.16.1`)**: Gộp đối chiếu cả `releases/version.json` lẫn GitHub Releases API để luôn nhận bản mới hơn mỗi **20 phút** + ngay khi mạng khôi phục, xác minh `SHA-256`, tự cài âm thầm trên **Device Owner / Root `su`** hoặc hộp thoại đếm ngược 4 giây và luôn tự khởi chạy lại dịch vụ trực 24/7 sau khi cập nhật gói.
-- **`Server_TrungTam` (`v1.0.26` — nhánh `server`)**: Tự động theo dõi `server-version.json` và `cardreader-central-server.js` trên nhánh `server` mỗi **15 phút**; kiểm tra `SHA-256` và biên dịch thử cú pháp bằng `vm.Script(Module.wrap(...))` trong bộ nhớ trước khi sao lưu `.bak`, ghi nguyên tử và kích hoạt **Watchdog Hot-Restart (`0.25s`)** kèm cơ chế tự động Rollback chống lỗi 100%.
+- **`cardreader` (`v1.0.27`)**: Bật mặc định tự động tải & cài đặt (`autoInstallUpdate = true`), đọc song song `releases/version.json` và GitHub Releases API mỗi **20 phút** + ngay khi có mạng trở lại, xác minh `SHA-256` & `packageName`; tự cài đè âm thầm trên TV Box có **Device Owner / Root `su`** khi cổng trường vắng quẹt thẻ `>= 25s`, còn trên TV Box thường chỉ tải sẵn ở nền (`READY_TO_INSTALL`) để không cướp màn hình quẹt thẻ USB (kèm cứu hộ Kiosk Watchdog sau 120s).
+- **`paluzz` (`v2.17.0`)**: Gộp đối chiếu cả `releases/version.json` lẫn GitHub Releases API mỗi **20 phút** + ngay khi mạng khôi phục, xác minh `SHA-256`, tự cài âm thầm trên **Device Owner / Root `su`**, trên TV Box thường tự thu gọn về thanh thông báo sau 18s để không che bảng trực 24/7 và luôn tự khởi chạy lại dịch vụ nền sau khi cập nhật gói.
+- **`Server_TrungTam` (`v1.0.27` — nhánh `server`)**: Tự động theo dõi `server-version.json` và `cardreader-central-server.js` trên nhánh `server` mỗi **15 phút**; kiểm tra `SHA-256` và biên dịch thử cú pháp bằng `vm.Script(Module.wrap(...))` trong bộ nhớ trước khi sao lưu `.bak`, ghi nguyên tử và kích hoạt **Watchdog Hot-Restart (`0.25s`)** kèm cơ chế tự động Rollback chống lỗi 100%.
+
+---
+
+## 7. Phòng Vệ Toàn Diện Các Trường Hợp Thực Tế (`Production Edge-Case Matrix`)
+
+1. **Chống treo cổng trường do hộp thoại OTA trên TV Box không Root / Device Owner**: Tự tải sẵn ở nền không cướp focus đầu đọc thẻ USB; nếu mở hộp thoại cài đặt quá 120 giây không có người bấm Remote, Kiosk Watchdog tự đưa màn hình Đón Trả nổi lên lại.
+2. **Chống xung đột 2 TV Box nhân bản (Clone ROM / TWRP / cùng `ANDROID_ID`)**: Sinh định danh bằng mật mã ngẫu nhiên độc lập; nếu 2 Box trùng `deviceId` cùng kết nối Web Tổng từ 2 IP khác nhau, Web Tổng tự gửi lệnh `rotate_device_id` để bản sao xoay sang mã định danh & mã ghép nối độc lập.
+3. **Mất mạng Internet kéo dài / mất điện không pin CMOS (lùi giờ 1970)**: Bảo toàn tối đa 2.000 thẻ Offline không xóa nhầm thẻ trước NTP, hỗ trợ **Đẩy bù ngay 1 chạm** (`sync_offline_now`) và **Tải tệp CSV thẻ ngoại tuyến** (`/api/offline-cards/csv`) ngay qua mạng LAN.
+4. **Sao lưu, Khôi phục & Xuất báo cáo Excel toàn hệ thống**: Web Tổng hỗ trợ xuất/khôi phục `.json` (Gộp hoặc Thay thế kèm `.pre-restore.bak`) và xuất bảng kiểm kê `.csv` mở bằng Excel; `paluzz` có sao lưu mã hóa AES-256 + cảnh báo Telegram/Webhook; `cardreader` có sao lưu cấu hình bảo toàn `deviceId` riêng của máy đích.

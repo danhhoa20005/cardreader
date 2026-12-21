@@ -1,10 +1,10 @@
 {
-  "version": "1.0.26",
+  "version": "1.0.27",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "8d999b03bb500d0ee1d7eabf65c980bf2c8b62f6dd53a0ba3c2a8b7510d99628",
-  "notes": "Hoàn thiện rà soát Server v1.0.26: giữ kết nối WebSocket Ping 15s & chuyển tiếp khóa PIN cho đường hầm /remote-console/:deviceId/ws, bật hỗ trợ đường hầm cho cả CardReader & Paluzz, điều khiển bật/tắt Tự động cập nhật OTA từng máy và chuẩn hóa LF (.gitattributes) bảo toàn SHA-256."
+  "sha256": "884920a889737600b04af107147f91c591275d5d51ce2fc63c9bda7cdd89af93",
+  "notes": "Nâng cấp hoàn chỉnh Server v1.0.27: Tự động phát hiện & tách TV Box nhân bản (Clone Guard), Sao lưu / Khôi phục (Gộp hoặc Thay thế kèm .pre-restore.bak), Xuất bảng kiểm kê Excel .csv, bộ lọc cảnh báo sức khỏe thiết bị và tự động thu hồi bộ nhớ đệm ảnh."
 }

@@ -1,9 +1,9 @@
-# Web Tổng — Server Trung Tâm (`cardreader-central-server.js` — `v1.0.26`)
+# Web Tổng — Server Trung Tâm (`cardreader-central-server.js` — `v1.0.27`)
 
 Nhánh **`server`** chứa trọn bộ mã nguồn **Web Tổng (Server Trung Tâm)** độc lập (`0` thư viện ngoài, không cần `npm install`), quản lý tập trung **2 ứng dụng Android TV Box tách biệt** qua **WebSocket thời gian thực 2 chiều**:
 
-1. **`cardreader` (`TV_BOX`, nhánh `main` kho `danhhoa20005/cardreader`, `v1.0.26`)**: App Android TV Box Quẹt Thẻ USB (`:8686`).
-2. **`paluzz` (`PALUZZ_BOX`, nhánh `main` kho `danhhoa20005/paluzz`, `v2.16.1`)**: App Android TV Box Cầu Nối Máy Chấm Công Hikvision & FKAttend (`:8080`).
+1. **`cardreader` (`TV_BOX`, nhánh `main` kho `danhhoa20005/cardreader`, `v1.0.27`)**: App Android TV Box Quẹt Thẻ USB (`:8686`).
+2. **`paluzz` (`PALUZZ_BOX`, nhánh `main` kho `danhhoa20005/paluzz`, `v2.17.0`)**: App Android TV Box Cầu Nối Máy Chấm Công Hikvision & FKAttend (`:8080`).
 
 ## 1. Tải riêng nhánh `server` & Chạy ngay (1 dòng lệnh)
 
