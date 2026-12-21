@@ -2,9 +2,9 @@
 
 Hệ thống **`chamcongBox`** bao gồm **2 ứng dụng cài trên Android TV Box (`.apk`)** hoạt động độc lập 24/7 tại các cổng trường / cơ quan (không dùng phần mềm cài trên PC tại điểm chấm), kết hợp cơ chế điều khiển song song qua **Localhost mạng LAN** và **Web Tổng (`Server_TrungTam`)**:
 
-1. **`cardreader/` (`cardreader-v1.0.23.apk` — `com.example.cardreader`)**: **App Android TV Box Quẹt Thẻ USB** (`dontrahs.com` / `diemdanhhs.com` / `paluzz.com`), cổng Localhost LAN `:8686`.
-2. **`paluzz/` (`paluzz-v2.14.0.apk` — `com.edusing.chamcongtvbox`)**: **App Android TV Box Cầu Nối Máy Chấm Công 24/7** (nối trực tiếp máy khuôn mặt Hikvision ISAPI/SADP `:80/:443` & máy vân tay/thẻ FKAttend `:5005`), cổng Localhost LAN `:8080`.
-3. **`Server_TrungTam/` (`cardreader-central-server.js`)**: **Web Tổng Quản Trị Tập Trung (`:9090`)** quản lý chung cả 2 dòng Android TV Box từ xa, phân loại theo tên/nhóm và đồng bộ 2 chiều với Localhost của từng Box.
+1. **`cardreader/` (`cardreader-v1.0.26.apk` — `com.example.cardreader`)**: **App Android TV Box Quẹt Thẻ USB** (`dontrahs.com` / `diemdanhhs.com` / `paluzz.com`), cổng Localhost LAN + WebSocket `:8686`.
+2. **`paluzz/` (`paluzz-v2.16.1.apk` — `com.edusing.chamcongtvbox`)**: **App Android TV Box Cầu Nối Máy Chấm Công 24/7** (nối trực tiếp máy khuôn mặt Hikvision ISAPI/SADP `:80/:443` & máy vân tay/thẻ FKAttend `:5005`), cổng Localhost LAN + WebSocket `:8080`.
+3. **`Server_TrungTam/` (`cardreader-central-server.js` — `v1.0.26`)**: **Web Tổng Quản Trị Tập Trung (`:9090`)** quản lý chung cả 2 dòng Android TV Box từ xa theo cấu trúc Nhánh Cây 3 tầng, tự động cập nhật nóng từ GitHub và đồng bộ WebSocket 2 chiều với Localhost của từng Box.
 
 ---
 
@@ -21,8 +21,8 @@ flowchart TB
         Admin <-->|"Mạng nội bộ :9090"| WebTong
     end
 
-    subgraph Box1["App Android TV Box 1 — cardreader (v1.0.23 .apk)"]
-        CR["Android TV Box cài cardreader.apk<br/>Giao diện TV 16:9 + Remote D-Pad<br/>Localhost LAN :8686 (dontra.local:8686)"]
+    subgraph Box1["App Android TV Box 1 — cardreader (v1.0.26 .apk)"]
+        CR["Android TV Box cài cardreader.apk<br/>Giao diện TV 16:9 + Remote D-Pad<br/>Localhost LAN :8686 (diemdanh.local:8686)"]
         USB["4–5 Đầu đọc thẻ USB HID cắm trực tiếp vào Box"]
         WebEdu["dontrahs.com / diemdanhhs.com / paluzz.com"]
         LanUser1["Điều khiển qua Localhost LAN (:8686)"]
@@ -31,7 +31,7 @@ flowchart TB
         LanUser1 <--> CR
     end
 
-    subgraph Box2["App Android TV Box 2 — paluzz (v2.14.0 .apk)"]
+    subgraph Box2["App Android TV Box 2 — paluzz (v2.16.1 .apk)"]
         PZ["Android TV Box cài paluzz.apk<br/>Giao diện TV 16:9 60fps + Remote D-Pad<br/>Localhost LAN 5 Phân Khu :8080"]
         Hik["Máy khuôn mặt Hikvision (:80 / :443)"]
         FK["Máy vân tay / thẻ FKAttend (:5005)"]
