@@ -33,7 +33,9 @@ object LanConstants {
     const val DEFAULT_MDNS_FQDN = "diemdanh.local"
     const val DEFAULT_HTTP_PORT = 8686
     val FALLBACK_HTTP_PORTS = intArrayOf(8686, 8386, 18080)
+    val DISCOVERY_CANDIDATE_PORTS = intArrayOf(8686, 8888, 8386, 8080, 18080)
     const val DISCOVERY_UDP_PORT = 53540
+    const val CENTRAL_BEACON_UDP_PORT = 53541
     const val DISCOVERY_MULTICAST_GROUP = "239.255.80.80"
     const val DIEMDANH_MDNS_SERVICE_TYPE = "_diemdanh._tcp.local"
 
@@ -63,6 +65,12 @@ object LanConstants {
     const val KEY_AUTO_INSTALL_UPDATE = "auto_install_update"
     const val KEY_DISMISSED_UPDATE_VERSION = "dismissed_update_version"
     const val KEY_KIOSK_WATCHDOG_ENABLED = "kiosk_watchdog_enabled"
+    const val KEY_CENTRAL_SERVER_URL = "central_server_url"
+    const val KEY_CENTRAL_ENROLLMENT_KEY = "central_enrollment_key"
+    const val KEY_CENTRAL_DEVICE_TOKEN = "central_device_token"
+    const val KEY_CENTRAL_PAIRING_CODE = "central_pairing_code"
+    const val KEY_CENTRAL_APPLIED_REVISION = "central_applied_revision"
+    const val KEY_SCHOOL_GROUP = "school_group"
     const val KEY_LEGACY_AUTO_CHECKIN = "auto_checkin_page"
 
     const val HEADER_TARGET_PEER = "x-target-peer"
@@ -208,7 +216,10 @@ data class AppConfig(
     val dismissedUpdateVersion: String = "",
     val deviceId: String = "",
     val mdnsAlias: String = "",
-    val kioskWatchdogEnabled: Boolean = true
+    val kioskWatchdogEnabled: Boolean = true,
+    val centralServerUrl: String = "",
+    val centralEnrollmentKey: String = "",
+    val schoolGroup: String = ""
 ) {
     val hasCredentials: Boolean
         get() = username.isNotBlank() && password.isNotBlank()
@@ -229,6 +240,7 @@ data class PeerDeviceInfo(
     val ip: String,
     val port: Int = LanConstants.DEFAULT_HTTP_PORT,
     val uniqueHostname: String = "",
+    val schoolGroup: String = "",
     val isSelf: Boolean = false,
     val isCoordinator: Boolean = false,
     val online: Boolean = true,
@@ -256,6 +268,7 @@ data class PeerDeviceInfo(
         put("port", port)
         put("endpoint", endpoint)
         put("uniqueHostname", uniqueHostname)
+        put("schoolGroup", schoolGroup)
         put("directIpUrl", if (ip.isNotBlank()) "http://$ip:$port" else "")
         put("uniqueUrl", if (uniqueHostname.isNotBlank()) "http://$uniqueHostname:$port" else "")
         put("isSelf", isSelf)
@@ -326,6 +339,9 @@ data class PeerDeviceInfo(
                 .ifEmpty { json.optString("mdnsHostname", "").trim() }
                 .ifEmpty { "${LanHostIdentity.buildUniqueHostLabel(deviceName, resolvedId)}.local" }
 
+            val schoolGroup = json.optString("schoolGroup", "").trim()
+                .ifEmpty { cfgObj?.optString("schoolGroup", "")?.trim().orEmpty() }
+
             val resolvedCurrentUrl = json.optString("currentUrl", "")
                 .ifEmpty { webObj?.optString("currentUrl", "") ?: "" }
                 .ifEmpty { json.optString("activeWebUrl", "") }
@@ -359,6 +375,7 @@ data class PeerDeviceInfo(
                 ip = ip,
                 port = port,
                 uniqueHostname = uniqueHost,
+                schoolGroup = schoolGroup,
                 isSelf = false,
                 isCoordinator = json.optBoolean("isCoordinator", false),
                 online = true,
@@ -437,6 +454,19 @@ data class UpdateSnapshot(
     val message: String = ""
 )
 
+data class CentralServerSnapshot(
+    val configuredUrl: String = "",
+    val activeServerUrl: String = "",
+    val discoveredLanUrl: String = "",
+    val connected: Boolean = false,
+    val transportMode: String = "IDLE",
+    val pairingCode: String = "",
+    val approved: Boolean = true,
+    val appliedRevision: Int = 0,
+    val lastSyncTime: String = "",
+    val message: String = "Đang dò Server Trung Tâm trong LAN hoặc chờ nhập địa chỉ Server..."
+)
+
 data class CommandResult(
     val ok: Boolean,
     val message: String,
@@ -470,6 +500,8 @@ interface LanCommandDispatcher {
 interface LanPeerController {
     fun listPeers(currentConfig: AppConfig): List<PeerDeviceInfo> =
         AppStateHub.getPeersSnapshot(currentConfig)
+
+    fun onPortalPeersRequested(currentConfig: AppConfig) {}
 
     fun isScanning(): Boolean = false
 
@@ -577,6 +609,18 @@ class AppConfigStore(context: Context) {
                 else -> clean
             }
         }
+
+        fun normalizeCentralServerUrl(rawUrl: String): String {
+            val trimmed = rawUrl.trim().trimEnd('/')
+            if (trimmed.isEmpty()) return ""
+            return if (trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                trimmed
+            } else {
+                "http://$trimmed"
+            }
+        }
     }
 
     private fun generateFreshRandomDeviceId(excludeId: String = ""): String {
@@ -597,6 +641,57 @@ class AppConfigStore(context: Context) {
         val generated = generateFreshRandomDeviceId()
         prefs.edit().putString(LanConstants.KEY_DEVICE_ID, generated).apply()
         return generated
+    }
+
+    /**
+     * Khóa bí mật 192-bit riêng biệt của từng TV Box dùng để xác thực với Server Trung Tâm (tuyệt đối không lộ ra /api/status).
+     */
+    @Synchronized
+    fun getOrCreateCentralDeviceToken(): String {
+        val existing = (prefs.getString(LanConstants.KEY_CENTRAL_DEVICE_TOKEN, "") ?: "").trim()
+        if (existing.length >= 24) return existing
+        val bytes = ByteArray(24)
+        java.security.SecureRandom().nextBytes(bytes)
+        val token = bytes.joinToString("") { "%02x".format(it) }
+        prefs.edit().putString(LanConstants.KEY_CENTRAL_DEVICE_TOKEN, token).apply()
+        return token
+    }
+
+    @Synchronized
+    fun saveCentralDeviceToken(token: String) {
+        val clean = token.trim()
+        if (clean.length >= 16) {
+            prefs.edit().putString(LanConstants.KEY_CENTRAL_DEVICE_TOKEN, clean).apply()
+        }
+    }
+
+    /**
+     * Mã ghép nối 6 chữ số (VD: `482-915`) hiển thị trên TV Box để quản trị viên ngồi ở nhà nhập ghép nối nhanh.
+     */
+    @Synchronized
+    fun getOrCreateCentralPairingCode(): String {
+        val existing = (prefs.getString(LanConstants.KEY_CENTRAL_PAIRING_CODE, "") ?: "").trim()
+        if (existing.matches(Regex("\\d{3}-\\d{3}"))) return existing
+        val num = (java.security.SecureRandom().nextInt(900_000) + 100_000).toString()
+        val formatted = "${num.substring(0, 3)}-${num.substring(3)}"
+        prefs.edit().putString(LanConstants.KEY_CENTRAL_PAIRING_CODE, formatted).apply()
+        return formatted
+    }
+
+    @Synchronized
+    fun saveCentralPairingCode(code: String) {
+        val digits = code.filter { it.isDigit() }
+        if (digits.length == 6) {
+            val formatted = "${digits.substring(0, 3)}-${digits.substring(3)}"
+            prefs.edit().putString(LanConstants.KEY_CENTRAL_PAIRING_CODE, formatted).apply()
+        }
+    }
+
+    fun getCentralAppliedRevision(): Int =
+        prefs.getInt(LanConstants.KEY_CENTRAL_APPLIED_REVISION, 0).coerceAtLeast(0)
+
+    fun saveCentralAppliedRevision(revision: Int) {
+        prefs.edit().putInt(LanConstants.KEY_CENTRAL_APPLIED_REVISION, revision.coerceAtLeast(0)).apply()
     }
 
     /**
@@ -656,7 +751,10 @@ class AppConfigStore(context: Context) {
             dismissedUpdateVersion = (prefs.getString(LanConstants.KEY_DISMISSED_UPDATE_VERSION, "") ?: "").trim(),
             deviceId = deviceId,
             mdnsAlias = LanHostIdentity.slugifyDnsPart(prefs.getString(LanConstants.KEY_MDNS_ALIAS, "") ?: ""),
-            kioskWatchdogEnabled = prefs.getBoolean(LanConstants.KEY_KIOSK_WATCHDOG_ENABLED, true)
+            kioskWatchdogEnabled = prefs.getBoolean(LanConstants.KEY_KIOSK_WATCHDOG_ENABLED, true),
+            centralServerUrl = normalizeCentralServerUrl(prefs.getString(LanConstants.KEY_CENTRAL_SERVER_URL, "") ?: ""),
+            centralEnrollmentKey = (prefs.getString(LanConstants.KEY_CENTRAL_ENROLLMENT_KEY, "") ?: "").trim(),
+            schoolGroup = (prefs.getString(LanConstants.KEY_SCHOOL_GROUP, "") ?: "").trim()
         )
     }
 
@@ -678,7 +776,10 @@ class AppConfigStore(context: Context) {
             githubToken = config.githubToken.trim(),
             deviceId = resolvedDeviceId,
             mdnsAlias = sanitizedAlias,
-            dismissedUpdateVersion = config.dismissedUpdateVersion.trim()
+            dismissedUpdateVersion = config.dismissedUpdateVersion.trim(),
+            centralServerUrl = normalizeCentralServerUrl(config.centralServerUrl),
+            centralEnrollmentKey = config.centralEnrollmentKey.trim(),
+            schoolGroup = config.schoolGroup.trim()
         )
 
         prefs.edit()
@@ -698,6 +799,9 @@ class AppConfigStore(context: Context) {
             .putString(LanConstants.KEY_DEVICE_ID, sanitized.deviceId)
             .putString(LanConstants.KEY_MDNS_ALIAS, sanitized.mdnsAlias)
             .putBoolean(LanConstants.KEY_KIOSK_WATCHDOG_ENABLED, sanitized.kioskWatchdogEnabled)
+            .putString(LanConstants.KEY_CENTRAL_SERVER_URL, sanitized.centralServerUrl)
+            .putString(LanConstants.KEY_CENTRAL_ENROLLMENT_KEY, sanitized.centralEnrollmentKey)
+            .putString(LanConstants.KEY_SCHOOL_GROUP, sanitized.schoolGroup)
             .apply()
 
         notifyListeners(sanitized)
@@ -720,14 +824,15 @@ class AppConfigStore(context: Context) {
  */
 object AppStateHub {
     private const val MAX_LOGS = 150
-    private const val PEER_STALE_TIMEOUT_MS = 18_000L
-    private const val PEER_FORGET_AUTO_MS = 180_000L
+    private const val PEER_STALE_TIMEOUT_MS = 45_000L
+    private const val PEER_FORGET_AUTO_MS = 24L * 3_600_000L
     private val startedAtMs: Long = System.currentTimeMillis()
 
     private val screenRef = AtomicReference(ScreenType.BACKGROUND)
     private val webViewRef = AtomicReference(WebViewSnapshot())
     private val networkRef = AtomicReference(NetworkSnapshot())
     private val updateRef = AtomicReference(UpdateSnapshot())
+    private val centralRef = AtomicReference(CentralServerSnapshot())
     private val activeActivityRef = AtomicReference<WeakReference<Activity>?>(null)
 
     private val remotePeers = ConcurrentHashMap<String, PeerDeviceInfo>()
@@ -857,34 +962,82 @@ object AppStateHub {
 
     fun getUpdateSnapshot(): UpdateSnapshot = updateRef.get()
 
+    fun updateCentralState(transform: (CentralServerSnapshot) -> CentralServerSnapshot) {
+        var changed = false
+        while (true) {
+            val prev = centralRef.get()
+            val next = transform(prev)
+            if (next == prev) {
+                return
+            }
+            if (centralRef.compareAndSet(prev, next)) {
+                changed = true
+                break
+            }
+        }
+        if (changed) {
+            notifyStateChanged()
+        }
+    }
+
+    fun getCentralSnapshot(): CentralServerSnapshot = centralRef.get()
+
     /**
      * Cập nhật hoặc thêm một thiết bị TV Box lân cận vào danh bạ LAN thời gian thực.
+     * Tự động khử trùng mã `deviceId` nếu phát hiện nhiều TV Box cùng lô ROM nhà máy có chung `deviceId` cũ
+     * cắm vào cùng một Switch, đảm bảo không bao giờ bỏ sót hay ghi đè thiết bị.
      */
     fun upsertPeer(peer: PeerDeviceInfo) {
         val selfId = deviceId
         val selfIps = networkRef.get().lanIps.toSet()
-        if ((selfId.isNotEmpty() && peer.deviceId == selfId) ||
-            (peer.ip in selfIps && peer.port == httpPort)
-        ) {
+        if (peer.ip.isNotBlank() && peer.ip in selfIps && peer.port == httpPort) {
+            return
+        }
+        if (peer.ip.isBlank() && selfId.isNotEmpty() && peer.deviceId == selfId) {
             return
         }
 
-        // Dọn bản ghi trùng IP cũ nếu thiết bị đã đổi từ khoá tạm ip-* sang deviceId thật
-        val staleKeysWithSameEndpoint = remotePeers.entries
-            .filter { (key, existing) ->
-                key != peer.deviceId && existing.ip == peer.ip && existing.port == peer.port
-            }
-            .map { it.key }
-        for (oldKey in staleKeysWithSameEndpoint) {
-            remotePeers.remove(oldKey)
+        val rawPeerId = peer.deviceId.trim().ifEmpty {
+            "ip-${peer.ip.replace('.', '-')}-${peer.port}"
+        }
+        val collidesWithSelf = selfId.isNotEmpty() && rawPeerId.equals(selfId, ignoreCase = true)
+        val collidesWithAnotherOnlineBox = peer.ip.isNotBlank() && remotePeers.values.any { existing ->
+            existing.deviceId.equals(rawPeerId, ignoreCase = true) &&
+                (existing.ip != peer.ip || existing.port != peer.port) &&
+                existing.online &&
+                (peer.lastSeenMs - existing.lastSeenMs) < PEER_STALE_TIMEOUT_MS
         }
 
-        val previous = remotePeers[peer.deviceId]
+        val effectiveId = if ((collidesWithSelf || collidesWithAnotherOnlineBox) && peer.ip.isNotBlank()) {
+            val ipSlug = peer.ip.replace('.', '-')
+            if (peer.port == LanConstants.DEFAULT_HTTP_PORT) {
+                "$rawPeerId-$ipSlug"
+            } else {
+                "$rawPeerId-$ipSlug-${peer.port}"
+            }
+        } else {
+            rawPeerId
+        }
+
+        // Dọn bản ghi cũ của cùng một endpoint (ip:port) nếu thiết bị vừa chuyển từ khoá tạm sang deviceId mới
+        if (peer.ip.isNotBlank()) {
+            val staleKeysWithSameEndpoint = remotePeers.entries
+                .filter { (key, existing) ->
+                    key != effectiveId && existing.ip == peer.ip && existing.port == peer.port
+                }
+                .map { it.key }
+            for (oldKey in staleKeysWithSameEndpoint) {
+                remotePeers.remove(oldKey)
+            }
+        }
+
+        val previous = remotePeers[effectiveId]
         val merged = peer.copy(
+            deviceId = effectiveId,
             isSelf = false,
             manualAdded = peer.manualAdded || (previous?.manualAdded == true)
         )
-        remotePeers[peer.deviceId] = merged
+        remotePeers[effectiveId] = merged
         if (previous == null) {
             log("INFO", "Phát hiện TV Box trong LAN: ${merged.deviceName} (${merged.ip}:${merged.port}).")
             notifyStateChanged()
@@ -939,6 +1092,7 @@ object AppStateHub {
             ip = primaryIp,
             port = httpPort,
             uniqueHostname = uniqueHost,
+            schoolGroup = config.schoolGroup,
             isSelf = true,
             isCoordinator = isSharedHostnameCoordinator,
             online = true,
@@ -970,7 +1124,7 @@ object AppStateHub {
                 remotePeers.remove(key)
                 continue
             }
-            val isCurrentlyOnline = peer.online && (ageMs <= PEER_STALE_TIMEOUT_MS || peer.manualAdded && ageMs <= 45_000L)
+            val isCurrentlyOnline = peer.online && (ageMs <= PEER_STALE_TIMEOUT_MS || peer.manualAdded && ageMs <= 75_000L)
             val updatedPeer = if (peer.online != isCurrentlyOnline) {
                 val next = peer.copy(online = isCurrentlyOnline)
                 remotePeers[key] = next
@@ -1023,6 +1177,7 @@ object AppStateHub {
             put("ip", selfInfo.ip)
             put("port", selfInfo.port)
             put("uniqueHostname", selfInfo.uniqueHostname)
+            put("schoolGroup", selfInfo.schoolGroup)
             put("sharedHostname", LanConstants.DEFAULT_MDNS_FQDN)
             put("isCoordinator", selfInfo.isCoordinator)
             put("transport", selfInfo.transport)
@@ -1107,6 +1262,7 @@ object AppStateHub {
         val net = networkRef.get()
         val web = webViewRef.get()
         val upd = updateRef.get()
+        val central = centralRef.get()
         val peers = getPeersSnapshot(config)
         val selfPeer = peers.firstOrNull { it.isSelf } ?: buildSelfPeerInfo(config)
         val onlinePeerCount = peers.count { it.online }
@@ -1188,6 +1344,24 @@ object AppStateHub {
                     put("autoInstallUpdate", config.autoInstallUpdate)
                     put("dismissedUpdateVersion", config.dismissedUpdateVersion)
                     put("kioskWatchdogEnabled", config.kioskWatchdogEnabled)
+                    put("centralServerUrl", config.centralServerUrl)
+                    put("schoolGroup", config.schoolGroup)
+                }
+            )
+
+            put(
+                "central",
+                JSONObject().apply {
+                    put("configuredUrl", config.centralServerUrl)
+                    put("activeServerUrl", central.activeServerUrl)
+                    put("discoveredLanUrl", central.discoveredLanUrl)
+                    put("connected", central.connected)
+                    put("transportMode", central.transportMode)
+                    put("pairingCode", central.pairingCode)
+                    put("approved", central.approved)
+                    put("appliedRevision", central.appliedRevision)
+                    put("lastSyncTime", central.lastSyncTime)
+                    put("message", central.message)
                 }
             )
 

@@ -49,6 +49,8 @@ class MainActivity : FragmentActivity() {
     private lateinit var rbDomainPaluzz: RadioButton
     private lateinit var etUsername: EditText
     private lateinit var etPassword: EditText
+    private lateinit var etDeviceName: EditText
+    private lateinit var etSchoolGroup: EditText
     private lateinit var btnSaveAndConnect: Button
     private lateinit var tvWarning: TextView
     private lateinit var tvCountdown: TextView
@@ -57,6 +59,9 @@ class MainActivity : FragmentActivity() {
     private lateinit var tvLanDomainUrl: TextView
     private lateinit var tvLanIpUrl: TextView
     private lateinit var ivLanQr: ImageView
+    private lateinit var tvCentralTitle: TextView
+    private lateinit var tvCentralStatus: TextView
+    private lateinit var etCentralServerUrl: EditText
     private lateinit var tvVersionLabel: TextView
     private lateinit var etGithubRepo: EditText
     private lateinit var tvUpdateStatus: TextView
@@ -188,6 +193,8 @@ class MainActivity : FragmentActivity() {
         rbDomainPaluzz = findViewById(R.id.rbDomainPaluzz)
         etUsername = findViewById(R.id.etUsername)
         etPassword = findViewById(R.id.etPassword)
+        etDeviceName = findViewById(R.id.etDeviceName)
+        etSchoolGroup = findViewById(R.id.etSchoolGroup)
         btnSaveAndConnect = findViewById(R.id.btnSaveAndConnect)
         tvWarning = findViewById(R.id.tvWarning)
         tvCountdown = findViewById(R.id.tvCountdown)
@@ -196,6 +203,9 @@ class MainActivity : FragmentActivity() {
         tvLanDomainUrl = findViewById(R.id.tvLanDomainUrl)
         tvLanIpUrl = findViewById(R.id.tvLanIpUrl)
         ivLanQr = findViewById(R.id.ivLanQr)
+        tvCentralTitle = findViewById(R.id.tvCentralTitle)
+        tvCentralStatus = findViewById(R.id.tvCentralStatus)
+        etCentralServerUrl = findViewById(R.id.etCentralServerUrl)
         tvVersionLabel = findViewById(R.id.tvVersionLabel)
         etGithubRepo = findViewById(R.id.etGithubRepo)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
@@ -219,7 +229,24 @@ class MainActivity : FragmentActivity() {
 
         etUsername.addTextChangedListener(textWatcher)
         etPassword.addTextChangedListener(textWatcher)
+        etDeviceName.addTextChangedListener(textWatcher)
+        etSchoolGroup.addTextChangedListener(textWatcher)
+        etCentralServerUrl.addTextChangedListener(textWatcher)
         etGithubRepo.addTextChangedListener(textWatcher)
+
+        etCentralServerUrl.setOnEditorActionListener { _, _, _ ->
+            val rawServer = etCentralServerUrl.text.toString().trim()
+            val current = configStore.load()
+            val saved = configStore.save(current.copy(centralServerUrl = rawServer))
+            LanControlService.ensureStarted(this)
+            tvCentralStatus.text = if (saved.centralServerUrl.isNotEmpty()) {
+                "Đang kết nối tới ${saved.centralServerUrl}..."
+            } else {
+                "Đang tự động tìm máy tính Server trong cùng mạng LAN..."
+            }
+            tvCentralStatus.setTextColor(0xFF93C5FD.toInt())
+            true
+        }
 
         rgSystemDomain.setOnCheckedChangeListener { _, _ ->
             if (isProgrammaticUpdate) return@setOnCheckedChangeListener
@@ -252,7 +279,31 @@ class MainActivity : FragmentActivity() {
         btnSaveAndConnect.setOnClickListener {
             val user = etUsername.text.toString().trim()
             val pass = etPassword.text.toString().trim()
+            val devName = etDeviceName.text.toString().trim()
+            val grpName = etSchoolGroup.text.toString().trim()
+            val centralUrl = etCentralServerUrl.text.toString().trim()
             val repo = etGithubRepo.text.toString().trim()
+            val current = configStore.load()
+
+            // Cho phép kỹ thuật lưu Tên TV Box + Nhóm phân loại + Link Web Tổng ngay trên TV kể cả khi chưa biết tài khoản trường (để nạp từ nhà!)
+            val identityOrServerChanged =
+                centralUrl != current.centralServerUrl || devName != current.deviceName || grpName != current.schoolGroup
+            if ((user.isEmpty() || pass.isEmpty()) && identityOrServerChanged && (centralUrl.isNotEmpty() || devName.isNotEmpty() || grpName.isNotEmpty())) {
+                val savedServerOnly = configStore.save(
+                    current.copy(
+                        deviceName = devName.ifEmpty { current.deviceName },
+                        schoolGroup = grpName,
+                        centralServerUrl = centralUrl,
+                        githubRepo = repo.ifEmpty { current.githubRepo }
+                    )
+                )
+                LanControlService.ensureStarted(this)
+                renderLanAndUpdatePanel()
+                tvWarning.text = "✓ Đã lưu định danh TV Box (${savedServerOnly.deviceName}) & kết nối Web Tổng — có thể nạp tài khoản từ xa!"
+                tvWarning.setTextColor(0xFF6EE7B7.toInt())
+                tvWarning.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
 
             if (user.isEmpty() || pass.isEmpty()) {
                 if (user.isEmpty()) etUsername.error = "Vui lòng nhập tên đăng nhập"
@@ -260,13 +311,15 @@ class MainActivity : FragmentActivity() {
                 return@setOnClickListener
             }
 
-            val current = configStore.load()
             val resolvedDomainUrl = resolveSelectedDomainUrl(current.targetUrl)
             val saved = configStore.save(
                 current.copy(
                     username = user,
                     password = pass,
+                    deviceName = devName.ifEmpty { current.deviceName },
+                    schoolGroup = grpName,
                     targetUrl = resolvedDomainUrl,
+                    centralServerUrl = centralUrl,
                     githubRepo = repo.ifEmpty { current.githubRepo }
                 )
             )
@@ -382,6 +435,16 @@ class MainActivity : FragmentActivity() {
             if (etPassword.text.toString() != config.password) {
                 etPassword.setText(config.password)
             }
+            val cleanDevName = if (config.deviceName == LanConstants.DEFAULT_DEVICE_NAME) "" else config.deviceName
+            if (!etDeviceName.hasFocus() && etDeviceName.text.toString() != cleanDevName && !(etDeviceName.text.toString() == config.deviceName)) {
+                etDeviceName.setText(config.deviceName)
+            }
+            if (!etSchoolGroup.hasFocus() && etSchoolGroup.text.toString() != config.schoolGroup) {
+                etSchoolGroup.setText(config.schoolGroup)
+            }
+            if (!etCentralServerUrl.hasFocus() && etCentralServerUrl.text.toString() != config.centralServerUrl) {
+                etCentralServerUrl.setText(config.centralServerUrl)
+            }
             if (!etGithubRepo.hasFocus() && etGithubRepo.text.toString() != config.githubRepo) {
                 etGithubRepo.setText(config.githubRepo)
             }
@@ -411,10 +474,11 @@ class MainActivity : FragmentActivity() {
         val ipUrl = if (!primaryIp.isNullOrEmpty()) "http://$primaryIp:${AppStateHub.httpPort}" else ""
         val uniqueUrl = "http://${cfg.uniqueFqdn}:${AppStateHub.httpPort}"
 
+        val grpBadge = if (cfg.schoolGroup.isNotBlank()) " [${cfg.schoolGroup}]" else ""
         tvDeviceTitle.text = if (cfg.deviceName.isNotBlank() && cfg.deviceName != "TV Box Đón Trả") {
-            "Đón Trả — ${cfg.deviceName}"
+            "${cfg.deviceName}$grpBadge"
         } else {
-            "Hệ Thống Đón Trả Học Sinh"
+            "TV Box Quẹt Thẻ — Đón Trả Học Sinh$grpBadge"
         }
 
         tvLanDomainUrl.text = domainUrl
@@ -449,6 +513,29 @@ class MainActivity : FragmentActivity() {
             if (qrBitmap != null) {
                 ivLanQr.setImageBitmap(qrBitmap)
                 lastRenderedQrContent = qrTarget
+            }
+        }
+
+        val central = AppStateHub.getCentralSnapshot()
+        val pairingCode = central.pairingCode.ifEmpty { configStore.getOrCreateCentralPairingCode() }
+        tvCentralTitle.text = "Server Trung Tâm • Mã Box: $pairingCode"
+        if (central.connected) {
+            tvCentralStatus.text = "● Đã kết nối (${central.activeServerUrl})"
+            tvCentralStatus.setTextColor(0xFF34D399.toInt())
+        } else if (cfg.centralServerUrl.isNotEmpty() || central.discoveredLanUrl.isNotEmpty()) {
+            val target = cfg.centralServerUrl.ifEmpty { central.discoveredLanUrl }
+            tvCentralStatus.text = "● Đang kết nối tới $target..."
+            tvCentralStatus.setTextColor(0xFFFBBF24.toInt())
+        } else {
+            tvCentralStatus.text = "Tự nhận máy tính Server cùng LAN hoặc nhập link bên dưới"
+            tvCentralStatus.setTextColor(0xFF94A3B8.toInt())
+        }
+        if (!etCentralServerUrl.hasFocus() && etCentralServerUrl.text.toString() != cfg.centralServerUrl) {
+            isProgrammaticUpdate = true
+            try {
+                etCentralServerUrl.setText(cfg.centralServerUrl)
+            } finally {
+                isProgrammaticUpdate = false
             }
         }
 
@@ -583,7 +670,7 @@ class MainActivity : FragmentActivity() {
     private fun shouldInterceptEarlyScannerKey(event: KeyEvent): Boolean {
         val devId = event.deviceId
         if (devId <= 0) return false
-        if (etUsername.hasFocus() || etPassword.hasFocus() || etGithubRepo.hasFocus()) return false
+        if (etUsername.hasFocus() || etPassword.hasFocus() || etCentralServerUrl.hasFocus() || etGithubRepo.hasFocus()) return false
         if (!configStore.load().hasCredentials) return false
         if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
 

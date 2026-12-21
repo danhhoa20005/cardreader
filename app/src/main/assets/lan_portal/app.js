@@ -60,6 +60,11 @@
     selfDeviceId: '',
     selectedPeerKey: '',
     peers: [],
+    lanGroupFilter: 'ALL',
+    lanPeerSearch: '',
+    checkedPeerTargets: {},
+    hasInitializedPeerChecks: false,
+    isScanningPeers: false,
     pinsByDevice: loadStoredPins(),
     pendingRetryAfterPin: null,
     isFetchingStatus: false,
@@ -71,6 +76,7 @@
     currentConfig: null,
     currentUpdate: null,
     lastLogSignature: '',
+    lastPeersSignature: '',
     pollTimer: null,
     screenTimer: null
   };
@@ -390,6 +396,7 @@
     const cfg = data.config || {};
     const web = data.webview || {};
     const upd = data.update || {};
+    const central = data.central || {};
     const port = data.port || DEFAULT_PORT;
 
     state.currentConfig = cfg;
@@ -402,11 +409,18 @@
     const profile = getActiveDomainProfile(effectiveTargetUrl);
 
     // Thanh đầu trang
+    const isRemotePeer = !!(state.selectedPeerKey && state.selectedPeerKey !== state.selfDeviceId);
     $('headerDeviceName').textContent = app.deviceName || cfg.deviceName || 'TV Box Đón Trả';
     $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '1.0');
     const ip = Array.isArray(data.lanIps) && data.lanIps.length > 0 ? data.lanIps[0] : '';
-    const host = data.hostname || 'dontra.local';
-    $('headerAddress').textContent = ip ? (host + ':' + port + ' • IP: ' + ip + ':' + port) : (host + ':' + port);
+    const host = data.uniqueHostname || data.hostname || 'dontra.local';
+    if (isRemotePeer) {
+      $('headerAddress').textContent = ip
+        ? ('Đang điều khiển máy từ xa: ' + ip + ':' + port + ' (qua Hub LAN)')
+        : ('Đang điều khiển máy từ xa (' + state.selectedPeerKey + ')');
+    } else {
+      $('headerAddress').textContent = ip ? (host + ':' + port + ' • IP: ' + ip + ':' + port) : (host + ':' + port);
+    }
 
     $('btnPinUnlock').hidden = !app.pinRequired;
 
@@ -506,6 +520,24 @@
       }
       syncAutoRouteSelectOptions(effectiveTargetUrl, cfg.autoRouteAfterLogin || '');
       $('chkKioskWatchdog').checked = cfg.kioskWatchdogEnabled !== false;
+      if ($('cfgCentralServerUrl')) $('cfgCentralServerUrl').value = cfg.centralServerUrl || '';
+      if ($('cfgSchoolGroup')) $('cfgSchoolGroup').value = cfg.schoolGroup || '';
+    }
+    if ($('centralStatusHint')) {
+      const codeStr = central.pairingCode ? ('Mã ghép nối 6 số: ' + central.pairingCode) : 'Mã ghép nối: ---';
+      const stStr = central.connected
+        ? (' • Đã kết nối Server Trung Tâm (' + (central.activeServerUrl || '') + ')')
+        : ' • Tự nhận nếu cắm cùng mạng LAN với máy tính Server';
+      $('centralStatusHint').textContent = codeStr + stStr;
+    }
+    if ($('centralTopText') && $('centralTopBadge')) {
+      if (central.connected) {
+        $('centralTopText').textContent = '🌐 Web Tổng: Đã nối' + (central.pairingCode ? (' • Mã ' + central.pairingCode) : '');
+        $('centralTopBadge').className = 'btn btn-sm btn-secondary';
+      } else {
+        $('centralTopText').textContent = '🏠 Localhost LAN' + (central.pairingCode ? (' • Mã ' + central.pairingCode) : '');
+        $('centralTopBadge').className = 'btn btn-sm btn-outline';
+      }
     }
     $('savedPassTag').hidden = !cfg.hasPassword;
     $('cfgPassword').placeholder = cfg.hasPassword
@@ -645,12 +677,17 @@
       if (resp.status === 200) {
         const blob = await resp.blob();
         const nextUrl = URL.createObjectURL(blob);
+        const pre = new Image();
+        pre.src = nextUrl;
+        if (typeof pre.decode === 'function') {
+          await pre.decode().catch(function () {});
+        }
         const oldUrl = state.lastScreenshotUrl;
         state.lastScreenshotUrl = nextUrl;
         img.src = nextUrl;
         img.hidden = false;
         empty.hidden = true;
-        if (oldUrl) URL.revokeObjectURL(oldUrl);
+        if (oldUrl) setTimeout(function () { URL.revokeObjectURL(oldUrl); }, 120);
       } else {
         img.hidden = true;
         empty.hidden = false;
@@ -668,6 +705,51 @@
   // Quản lý Nhiều TV Box trong mạng LAN (/api/peers)
   // =========================================================================
 
+  function getPeerRoutingKey(peer) {
+    if (!peer || peer.isSelf) return '';
+    if (peer.endpoint) return peer.endpoint;
+    if (peer.ip) return peer.ip + ':' + (peer.port || DEFAULT_PORT);
+    return peer.deviceId || '';
+  }
+
+  function getPeerBatchTargetKey(peer) {
+    if (!peer || peer.isSelf) return 'self';
+    return getPeerRoutingKey(peer) || peer.deviceId || 'self';
+  }
+
+  function inferGroupFromDeviceName(rawName) {
+    const s = String(rawName || '').trim();
+    if (!s) return '';
+    const m = s.match(/^([^|\-/:–—]{2,36}?)\s*(?:\||\/|:|\s[-–—]\s)\s*(.+)$/);
+    if (!m) return '';
+    const candidate = m[1].trim();
+    if (/^(tv\s*box|box|máy|may|thiết\s*bị|thiet\s*bi)$/i.test(candidate)) return '';
+    return candidate;
+  }
+
+  function resolvePeerGroup(peer) {
+    const explicit = String((peer && peer.schoolGroup) || '').trim();
+    if (explicit) return explicit;
+    const inferred = inferGroupFromDeviceName(peer && peer.deviceName);
+    if (inferred) return inferred;
+    return 'Chưa phân nhóm';
+  }
+
+  function formatShortPeerChipLabel(peer, duplicateNameCount, hasMultipleGroups) {
+    const baseName = peer.deviceName || 'TV Box';
+    const explicitGroup = String((peer && peer.schoolGroup) || '').trim();
+    const groupPrefix = (hasMultipleGroups && explicitGroup && baseName.toLowerCase().indexOf(explicitGroup.toLowerCase()) < 0)
+      ? ('[' + explicitGroup + '] ')
+      : '';
+    const ip = peer.ip || '';
+    const lastOctet = ip.indexOf('.') >= 0 ? ('.' + ip.split('.').pop()) : ip;
+    const portNote = (peer.port && peer.port !== DEFAULT_PORT) ? (':' + peer.port) : '';
+    const needIpTag = duplicateNameCount > 1 || !peer.deviceName || !peer.isSelf;
+    const ipSuffix = (needIpTag && lastOctet) ? (' (' + lastOctet + portNote + ')') : '';
+    const roleSuffix = peer.isSelf ? ' • Máy này' : (peer.online === false ? ' • Tạm ngắt' : '');
+    return groupPrefix + baseName + ipSuffix + roleSuffix;
+  }
+
   async function fetchPeers() {
     if (state.isFetchingPeers) return;
     state.isFetchingPeers = true;
@@ -678,102 +760,351 @@
       if (data.selfDeviceId) {
         state.selfDeviceId = data.selfDeviceId;
       }
+      state.isScanningPeers = !!data.scanning;
       state.peers = Array.isArray(data.peers) ? data.peers : [];
       renderPeersUi();
+      if (state.isScanningPeers) {
+        setTimeout(fetchPeers, 1400);
+      }
     } catch (_) {
     } finally {
       state.isFetchingPeers = false;
     }
   }
 
+  async function triggerActiveLanScan(triggerBtn) {
+    return withButtonBusy(triggerBtn, 'Đang dò...', async function () {
+      const res = await apiPost('/api/peers/scan', {});
+      if (res) {
+        state.isScanningPeers = true;
+        renderPeersUi();
+        showToast('Đang quét toàn bộ Switch / mạng LAN để tìm các TV Box...', false);
+        setTimeout(fetchPeers, 800);
+        setTimeout(fetchPeers, 1900);
+        setTimeout(fetchPeers, 3400);
+      }
+    });
+  }
+
   function renderPeersUi() {
     const peers = state.peers;
-    const multiBar = $('multiBoxBar');
     const chipList = $('deviceChipList');
     const peerList = $('peerList');
     const batchRow = $('batchQuickRow');
+    const fleetCountLabel = $('fleetCountLabel');
+    const fleetScanDot = $('fleetScanDot');
+    const tabPeerCount = $('tabPeerCount');
+    const applyAllRow = $('applyAllBoxesRow');
+    const applyAllLabel = $('applyAllBoxesLabel');
 
-    if (peers.length >= 2) {
-      multiBar.hidden = false;
-      batchRow.hidden = false;
-      chipList.textContent = '';
-      peers.forEach(function (peer) {
-        const key = peer.isSelf ? '' : (peer.deviceId || (peer.ip + ':' + (peer.port || DEFAULT_PORT)));
-        const active = state.selectedPeerKey === key;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'device-chip' + (active ? ' is-active' : '');
-        btn.textContent = (peer.deviceName || peer.ip || 'TV Box') + (peer.online === false ? ' (Mất kết nối)' : '');
-        btn.addEventListener('click', function () {
-          selectPeer(key, peer.deviceName);
-        });
-        chipList.appendChild(btn);
-      });
-    } else {
-      multiBar.hidden = true;
-      batchRow.hidden = true;
+    const onlineCount = peers.filter(function (p) { return p.online !== false; }).length || 1;
+    const totalCount = Math.max(peers.length, 1);
+
+    if (tabPeerCount) {
+      tabPeerCount.textContent = String(onlineCount);
+    }
+    if (fleetScanDot) {
+      fleetScanDot.classList.toggle('is-scanning', !!state.isScanningPeers);
+    }
+    if (fleetCountLabel) {
+      if (state.isScanningPeers) {
+        fleetCountLabel.textContent = 'Đang dò LAN (' + onlineCount + ' máy)...';
+      } else {
+        fleetCountLabel.textContent = 'Thiết bị LAN: ' + onlineCount + ' máy';
+      }
     }
 
+    if (batchRow) {
+      batchRow.hidden = peers.length < 2;
+    }
+    if (applyAllRow) {
+      applyAllRow.hidden = onlineCount < 2;
+      if (applyAllLabel && onlineCount >= 2) {
+        applyAllLabel.textContent =
+          'Áp dụng cùng Tài khoản & Hệ thống Web này cho toàn bộ ' +
+          onlineCount +
+          ' TV Box đang trực tuyến trong mạng LAN (giữ nguyên tên riêng từng máy)';
+      }
+    }
+
+    // Đếm tên trùng & tổng hợp nhóm phân loại
+    const nameCounts = {};
+    const groupCounts = {};
+    peers.forEach(function (p) {
+      const n = (p.deviceName || 'TV Box').trim().toLowerCase();
+      nameCounts[n] = (nameCounts[n] || 0) + 1;
+      const g = resolvePeerGroup(p);
+      groupCounts[g] = (groupCounts[g] || 0) + 1;
+      const bKey = getPeerBatchTargetKey(p);
+      if (!state.hasInitializedPeerChecks && p.online !== false) {
+        state.checkedPeerTargets[bKey] = true;
+      } else if (!(bKey in state.checkedPeerTargets) && !state.hasInitializedPeerChecks) {
+        state.checkedPeerTargets[bKey] = false;
+      }
+    });
+    if (peers.length > 0 && !state.hasInitializedPeerChecks) {
+      state.hasInitializedPeerChecks = true;
+    }
+
+    const distinctGroups = Object.keys(groupCounts);
+    const hasMultipleGroups = distinctGroups.length > 1 || (distinctGroups.length === 1 && distinctGroups[0] !== 'Chưa phân nhóm');
+    if (state.lanGroupFilter !== 'ALL' && !groupCounts[state.lanGroupFilter]) {
+      state.lanGroupFilter = 'ALL';
+    }
+
+    if (chipList) {
+      chipList.textContent = '';
+      if (!peers.length) {
+        const selfChip = document.createElement('button');
+        selfChip.type = 'button';
+        selfChip.className = 'device-chip is-active';
+        const dot = document.createElement('span');
+        dot.className = 'chip-dot';
+        const txt = document.createElement('span');
+        txt.textContent = ($('headerDeviceName').textContent || 'TV Box') + ' • Máy này';
+        selfChip.appendChild(dot);
+        selfChip.appendChild(txt);
+        chipList.appendChild(selfChip);
+      } else {
+        peers.forEach(function (peer) {
+          const key = getPeerRoutingKey(peer);
+          const active = state.selectedPeerKey === key;
+          const nKey = (peer.deviceName || 'TV Box').trim().toLowerCase();
+          const pGroup = resolvePeerGroup(peer);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'device-chip' + (active ? ' is-active' : '');
+          btn.title = (peer.deviceName || 'TV Box') +
+            (pGroup !== 'Chưa phân nhóm' ? (' [' + pGroup + ']') : '') +
+            ' — ' + (peer.ip || 'LAN') + ':' + (peer.port || DEFAULT_PORT);
+
+          const dot = document.createElement('span');
+          dot.className = 'chip-dot' + (peer.online === false ? ' is-off' : '');
+          const labelSpan = document.createElement('span');
+          labelSpan.textContent = formatShortPeerChipLabel(peer, nameCounts[nKey] || 1, hasMultipleGroups);
+
+          btn.appendChild(dot);
+          btn.appendChild(labelSpan);
+          btn.addEventListener('click', function () {
+            selectPeer(key, peer.deviceName || peer.ip);
+          });
+          chipList.appendChild(btn);
+        });
+      }
+    }
+
+    const classifyBar = $('peerClassifyBar');
+    const groupChipRow = $('peerGroupChipRow');
+    if (classifyBar) {
+      classifyBar.hidden = peers.length < 2;
+    }
+    if (groupChipRow && peers.length >= 2) {
+      groupChipRow.textContent = '';
+      const makeChip = function (label, val) {
+        const c = document.createElement('button');
+        c.type = 'button';
+        c.className = 'peer-group-chip' + (state.lanGroupFilter === val ? ' is-active' : '');
+        c.textContent = label;
+        c.addEventListener('click', function () {
+          state.lanGroupFilter = val;
+          renderPeersUi();
+        });
+        groupChipRow.appendChild(c);
+      };
+      makeChip('Tất cả nhóm (' + peers.length + ')', 'ALL');
+      distinctGroups.sort(function (a, b) {
+        if (a === 'Chưa phân nhóm') return 1;
+        if (b === 'Chưa phân nhóm') return -1;
+        return a.localeCompare(b, 'vi');
+      }).forEach(function (gName) {
+        makeChip(gName + ' (' + groupCounts[gName] + ')', gName);
+      });
+    }
+
+    updateLanBatchSelectionSummary();
+
     if (!peerList) return;
+    const peersSig = JSON.stringify([
+      state.selectedPeerKey,
+      state.lanGroupFilter,
+      state.lanPeerSearch,
+      state.checkedPeerTargets,
+      peers.map(function (p) {
+        return [p.deviceId, p.deviceName, p.schoolGroup, p.ip, p.port, p.online, p.versionName, p.loggedInUser, p.isSelf];
+      })
+    ]);
+    if (state.lastPeersSignature === peersSig) return;
+    state.lastPeersSignature = peersSig;
+    const prevPeerScroll = peerList.scrollTop;
     peerList.textContent = '';
     if (!peers.length) {
       const empty = document.createElement('p');
       empty.className = 'hint';
-      empty.textContent = 'Đang kết nối trực tiếp với TV Box hiện tại. Nếu trường có lắp thêm các TV Box khác cùng mạng LAN, bấm "Dò tìm máy" để hiển thị chung tại đây.';
+      empty.textContent = 'Đang kết nối với TV Box hiện tại. Bấm "Dò tìm máy ngay" hoặc nhập địa chỉ IP nếu trường có nhiều TV Box cắm cùng mạng.';
       peerList.appendChild(empty);
       return;
     }
 
-    peers.forEach(function (peer) {
-      const key = peer.isSelf ? '' : (peer.deviceId || (peer.ip + ':' + (peer.port || DEFAULT_PORT)));
-      const active = state.selectedPeerKey === key;
+    const q = (state.lanPeerSearch || '').trim().toLowerCase();
+    const filteredPeers = peers.filter(function (peer) {
+      const g = resolvePeerGroup(peer);
+      if (state.lanGroupFilter !== 'ALL' && g !== state.lanGroupFilter) return false;
+      if (q) {
+        const hay = [peer.deviceName, g, peer.ip, peer.loggedInUser, peer.deviceId].join(' ').toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
 
-      const row = document.createElement('div');
-      row.className = 'peer-item' + (active ? ' is-selected' : '');
+    if (!filteredPeers.length) {
+      const noMatch = document.createElement('p');
+      noMatch.className = 'hint';
+      noMatch.textContent = 'Không có TV Box nào khớp với nhóm / tên đang tìm.';
+      peerList.appendChild(noMatch);
+      return;
+    }
 
-      const info = document.createElement('div');
-      const title = document.createElement('div');
-      title.className = 'peer-name';
-      title.textContent = (peer.deviceName || 'TV Box') + (peer.isSelf ? ' (Máy đang truy cập)' : '');
-      const meta = document.createElement('div');
-      meta.className = 'peer-meta';
-      meta.textContent = (peer.ip || 'LAN') + ':' + (peer.port || DEFAULT_PORT) +
-        (peer.online === false ? ' • Tạm ngắt kết nối' : ' • Đang hoạt động');
-      info.appendChild(title);
-      info.appendChild(meta);
+    const groupedBuckets = {};
+    filteredPeers.forEach(function (p) {
+      const g = resolvePeerGroup(p);
+      if (!groupedBuckets[g]) groupedBuckets[g] = [];
+      groupedBuckets[g].push(p);
+    });
+    const bucketNames = Object.keys(groupedBuckets).sort(function (a, b) {
+      if (a === 'Chưa phân nhóm') return 1;
+      if (b === 'Chưa phân nhóm') return -1;
+      return a.localeCompare(b, 'vi');
+    });
 
-      const actions = document.createElement('div');
-      actions.className = 'peer-actions';
-
-      const pickBtn = document.createElement('button');
-      pickBtn.type = 'button';
-      pickBtn.className = 'btn btn-sm ' + (active ? 'btn-primary' : 'btn-secondary');
-      pickBtn.textContent = active ? 'Đang điều khiển' : 'Điều khiển máy này';
-      pickBtn.addEventListener('click', function () {
-        selectPeer(key, peer.deviceName);
-      });
-      actions.appendChild(pickBtn);
-
-      if (peer.manual && !peer.isSelf) {
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'btn btn-sm btn-outline';
-        delBtn.textContent = 'Bỏ';
-        delBtn.addEventListener('click', async function () {
-          const res = await apiPost('/api/peers/remove', { target: key });
-          if (res) {
-            if (state.selectedPeerKey === key) state.selectedPeerKey = '';
-            fetchPeers();
-            fetchStatus();
-          }
-        });
-        actions.appendChild(delBtn);
+    bucketNames.forEach(function (gName) {
+      const bucket = groupedBuckets[gName];
+      if (hasMultipleGroups || peers.length >= 2) {
+        const hdr = document.createElement('div');
+        hdr.className = 'peer-group-header';
+        const leftTxt = document.createElement('span');
+        leftTxt.textContent = '📁 ' + gName + ' (' + bucket.length + ' máy)';
+        hdr.appendChild(leftTxt);
+        if (peers.length >= 2) {
+          const pickGrpBtn = document.createElement('button');
+          pickGrpBtn.type = 'button';
+          pickGrpBtn.className = 'btn btn-sm btn-outline';
+          pickGrpBtn.textContent = '☑ Chọn nhóm này';
+          pickGrpBtn.addEventListener('click', function () {
+            bucket.forEach(function (bp) {
+              if (bp.online !== false) {
+                state.checkedPeerTargets[getPeerBatchTargetKey(bp)] = true;
+              }
+            });
+            renderPeersUi();
+          });
+          hdr.appendChild(pickGrpBtn);
+        }
+        peerList.appendChild(hdr);
       }
 
-      row.appendChild(info);
-      row.appendChild(actions);
-      peerList.appendChild(row);
+      bucket.forEach(function (peer) {
+        const key = getPeerRoutingKey(peer);
+        const batchKey = getPeerBatchTargetKey(peer);
+        const active = state.selectedPeerKey === key;
+        const pGroup = resolvePeerGroup(peer);
+
+        const row = document.createElement('div');
+        row.className = 'peer-item' + (active ? ' is-selected' : '');
+
+        const leftWrap = document.createElement('div');
+        leftWrap.className = 'peer-check-wrap';
+
+        if (peers.length >= 2) {
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = !!state.checkedPeerTargets[batchKey];
+          chk.title = 'Tích chọn ' + (peer.deviceName || 'TV Box') + ' để gửi lệnh hàng loạt';
+          chk.addEventListener('change', function () {
+            state.checkedPeerTargets[batchKey] = chk.checked;
+            updateLanBatchSelectionSummary();
+          });
+          leftWrap.appendChild(chk);
+        }
+
+        const info = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'peer-name';
+        title.textContent = (peer.deviceName || 'TV Box') + (peer.isSelf ? ' (Máy đang mở trực tiếp)' : '');
+        if (pGroup !== 'Chưa phân nhóm') {
+          const gBadge = document.createElement('span');
+          gBadge.className = 'peer-group-tag';
+          gBadge.textContent = pGroup;
+          title.appendChild(gBadge);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'peer-meta';
+        const verText = peer.versionName ? (' • v' + peer.versionName) : '';
+        const userText = peer.loggedInUser ? (' • TK: ' + peer.loggedInUser) : '';
+        meta.textContent = (peer.ip || 'LAN') + ':' + (peer.port || DEFAULT_PORT) +
+          (peer.online === false ? ' • Tạm ngắt kết nối' : ' • Đang trực tuyến') +
+          verText + userText;
+        info.appendChild(title);
+        info.appendChild(meta);
+        leftWrap.appendChild(info);
+
+        const actions = document.createElement('div');
+        actions.className = 'peer-actions';
+
+        const pickBtn = document.createElement('button');
+        pickBtn.type = 'button';
+        pickBtn.className = 'btn btn-sm ' + (active ? 'btn-primary' : 'btn-secondary');
+        pickBtn.textContent = active ? 'Đang điều khiển' : 'Điều khiển máy này';
+        pickBtn.addEventListener('click', function () {
+          selectPeer(key, peer.deviceName || peer.ip);
+          if (state.activeTab === 'system') {
+            switchTab('control');
+          }
+        });
+        actions.appendChild(pickBtn);
+
+        if (!peer.isSelf && (peer.manualAdded || peer.manual || peer.online === false)) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-sm btn-outline';
+          delBtn.textContent = 'Bỏ';
+          delBtn.addEventListener('click', async function () {
+            const res = await apiPost('/api/peers/remove', { target: key });
+            if (res) {
+              if (state.selectedPeerKey === key) state.selectedPeerKey = '';
+              delete state.checkedPeerTargets[batchKey];
+              fetchPeers();
+              fetchStatus();
+            }
+          });
+          actions.appendChild(delBtn);
+        }
+
+        row.appendChild(leftWrap);
+        row.appendChild(actions);
+        peerList.appendChild(row);
+      });
     });
+    peerList.scrollTop = prevPeerScroll;
+  }
+
+  function getCheckedLanPeers() {
+    return state.peers.filter(function (p) {
+      return p.online !== false && !!state.checkedPeerTargets[getPeerBatchTargetKey(p)];
+    });
+  }
+
+  function updateLanBatchSelectionSummary() {
+    const summaryEl = $('lanBatchSelectedSummary');
+    if (!summaryEl) return;
+    const chosen = getCheckedLanPeers();
+    if (!chosen.length) {
+      summaryEl.textContent = 'Chưa tích chọn máy nào — Hãy tích chọn thiết bị theo tên ở danh sách trên';
+      return;
+    }
+    const names = chosen.map(function (p) { return p.deviceName || p.ip || 'TV Box'; });
+    const preview = names.slice(0, 4).join(', ') + (names.length > 4 ? (' (+' + (names.length - 4) + ' máy)') : '');
+    summaryEl.textContent = 'Đang tích chọn ' + chosen.length + ' máy: ' + preview;
   }
 
   function selectPeer(peerKey, name) {
@@ -822,6 +1153,31 @@
     $('btnPinUnlock').addEventListener('click', function () {
       openPinModal(null);
     });
+
+    const btnFleetJump = $('btnFleetJump');
+    if (btnFleetJump) {
+      btnFleetJump.addEventListener('click', function () {
+        switchTab('system');
+      });
+    }
+
+    const btnTopScan = $('btnTopScanPeers');
+    if (btnTopScan) {
+      btnTopScan.addEventListener('click', function () {
+        triggerActiveLanScan(this);
+      });
+    }
+
+    const btnTopAdd = $('btnTopAddPeer');
+    if (btnTopAdd) {
+      btnTopAdd.addEventListener('click', function () {
+        switchTab('system');
+        setTimeout(function () {
+          const inp = $('addPeerInput');
+          if (inp) inp.focus();
+        }, 60);
+      });
+    }
 
     const btnSetup = $('btnGoSetupAccount');
     if (btnSetup) {
@@ -1030,7 +1386,9 @@
       'cfgCountdown',
       'cfgTargetUrl',
       'cfgAutoRoute',
-      'chkKioskWatchdog'
+      'chkKioskWatchdog',
+      'cfgCentralServerUrl',
+      'cfgSchoolGroup'
     ];
     dirtyIds.forEach(function (id) {
       const el = $(id);
@@ -1084,13 +1442,51 @@
         targetUrl: chosenTarget,
         autoRouteAfterLogin: $('cfgAutoRoute').value,
         kioskWatchdogEnabled: $('chkKioskWatchdog').checked,
+        centralServerUrl: $('cfgCentralServerUrl') ? $('cfgCentralServerUrl').value.trim() : '',
+        schoolGroup: $('cfgSchoolGroup') ? $('cfgSchoolGroup').value.trim() : '',
         connectNow: connectNow
       };
+      const applyToAllBoxes = !!(
+        $('chkApplyConfigAllPeers') &&
+        !$('applyAllBoxesRow').hidden &&
+        $('chkApplyConfigAllPeers').checked
+      );
       await withButtonBusy(triggerBtn, 'Đang lưu...', async function () {
         const res = await apiPost('/api/config', payload, function () {
           submitSettings(connectNow, triggerBtn);
         });
         if (res) {
+          if (applyToAllBoxes) {
+            const otherTargets = state.peers
+              .filter(function (p) {
+                return p.online !== false && getPeerRoutingKey(p) !== state.selectedPeerKey;
+              })
+              .map(function (p) {
+                return p.isSelf ? 'self' : getPeerRoutingKey(p);
+              });
+            if (otherTargets.length > 0) {
+              const sharedPayload = {
+                username: payload.username,
+                password: payload.password,
+                keepExistingPassword: true,
+                targetUrl: payload.targetUrl,
+                autoRouteAfterLogin: payload.autoRouteAfterLogin,
+                kioskWatchdogEnabled: payload.kioskWatchdogEnabled,
+                centralServerUrl: payload.centralServerUrl,
+                schoolGroup: payload.schoolGroup,
+                connectNow: connectNow
+              };
+              const batchRes = await apiPost('/api/peers/batch', {
+                targets: otherTargets,
+                endpoint: '/api/config',
+                payload: sharedPayload,
+                pins: state.pinsByDevice
+              });
+              if (batchRes) {
+                showToast('Đã đồng bộ tài khoản sang thêm ' + (batchRes.successCount || 0) + ' TV Box trong mạng LAN.', false);
+              }
+            }
+          }
           $('cfgPassword').value = '';
           state.isSettingsDirty = false;
           showToast(res.message || 'Đã lưu cài đặt thành công.', false);
@@ -1219,14 +1615,7 @@
     });
 
     $('btnScanPeers').addEventListener('click', function () {
-      const btn = this;
-      return withButtonBusy(btn, 'Đang dò tìm...', async function () {
-        const res = await apiPost('/api/peers/scan', {});
-        if (res) {
-          showToast('Đang dò tìm các TV Box trong cùng mạng LAN...', false);
-          setTimeout(fetchPeers, 1200);
-        }
-      });
+      triggerActiveLanScan(this);
     });
 
     $('addPeerForm').addEventListener('submit', async function (ev) {
@@ -1242,28 +1631,91 @@
       }
     });
 
-    async function runBatchForAll(actionName) {
-      const targets = state.peers
-        .filter(function (p) { return p.online !== false; })
-        .map(function (p) { return p.deviceId || (p.ip + ':' + (p.port || DEFAULT_PORT)); });
-      if (!targets.length) return;
+    const peerSearchEl = $('peerSearchInput');
+    if (peerSearchEl) {
+      peerSearchEl.addEventListener('input', function () {
+        state.lanPeerSearch = peerSearchEl.value || '';
+        renderPeersUi();
+      });
+    }
+
+    const btnLanSelectAll = $('btnLanSelectAll');
+    if (btnLanSelectAll) {
+      btnLanSelectAll.addEventListener('click', function () {
+        state.peers.forEach(function (p) {
+          if (p.online !== false) {
+            const g = resolvePeerGroup(p);
+            if (state.lanGroupFilter === 'ALL' || g === state.lanGroupFilter) {
+              state.checkedPeerTargets[getPeerBatchTargetKey(p)] = true;
+            }
+          }
+        });
+        renderPeersUi();
+      });
+    }
+
+    const btnLanClearSelect = $('btnLanClearSelect');
+    if (btnLanClearSelect) {
+      btnLanClearSelect.addEventListener('click', function () {
+        state.checkedPeerTargets = {};
+        renderPeersUi();
+      });
+    }
+
+    async function runBatchForSelected(actionName, actionPayload) {
+      const chosen = getCheckedLanPeers();
+      if (!chosen.length) {
+        showToast('Hãy tích chọn ít nhất 1 TV Box trong danh sách trước khi gửi lệnh.', true);
+        return;
+      }
+      const targets = chosen.map(function (p) { return getPeerBatchTargetKey(p); });
       const res = await apiPost('/api/peers/batch', {
         targets: targets,
         endpoint: '/api/action',
-        payload: { action: actionName }
+        payload: { action: actionName, payload: actionPayload || {} },
+        pins: state.pinsByDevice
       });
       if (res) {
-        showToast(res.message || 'Đã gửi lệnh đồng loạt tới tất cả TV Box.', false);
+        showToast(res.message || ('Đã gửi lệnh tới ' + targets.length + ' TV Box đã chọn.'), false);
+        setTimeout(fetchPeers, 800);
       }
     }
 
     $('btnBatchOpenAll').addEventListener('click', function () {
-      runBatchForAll('connect_now');
+      runBatchForSelected('connect_now');
     });
 
     $('btnBatchReloadAll').addEventListener('click', function () {
-      runBatchForAll('reload');
+      runBatchForSelected('reload');
     });
+
+    const btnBatchSyncDomain = $('btnBatchSyncDomain');
+    if (btnBatchSyncDomain) {
+      btnBatchSyncDomain.addEventListener('click', async function () {
+        const cfg = state.currentConfig || {};
+        const chosen = getCheckedLanPeers();
+        if (!chosen.length) {
+          showToast('Hãy tích chọn ít nhất 1 TV Box trong danh sách trước khi đồng bộ.', true);
+          return;
+        }
+        const targets = chosen.map(function (p) { return getPeerBatchTargetKey(p); });
+        const res = await apiPost('/api/peers/batch', {
+          targets: targets,
+          endpoint: '/api/config',
+          payload: {
+            targetUrl: cfg.targetUrl || DEFAULT_DOMAIN,
+            autoRouteAfterLogin: cfg.autoRouteAfterLogin || '/check-in-out',
+            keepExistingPassword: true,
+            connectNow: true
+          },
+          pins: state.pinsByDevice
+        });
+        if (res) {
+          showToast(res.message || ('Đã đồng bộ hệ thống & trang hiển thị cho ' + targets.length + ' TV Box đã chọn.'), false);
+          setTimeout(fetchPeers, 900);
+        }
+      });
+    }
 
     $('btnClearLogs').addEventListener('click', function () {
       const run = async function () {
@@ -1273,7 +1725,22 @@
       run();
     });
 
-    // Modal PIN
+    if ($('centralTopBadge')) {
+      $('centralTopBadge').addEventListener('click', function () {
+        switchTab('settings');
+        const fold = $('cfgCentralServerUrl') && $('cfgCentralServerUrl').closest('details');
+        if (fold) fold.open = true;
+        setTimeout(function () {
+          if ($('cfgCentralServerUrl')) $('cfgCentralServerUrl').focus();
+        }, 60);
+      });
+    }
+
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && $('pinModal') && !$('pinModal').hidden) {
+        closePinModal();
+      }
+    });
     $('btnCancelPinModal').addEventListener('click', closePinModal);
     $('pinModalForm').addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -1312,6 +1779,8 @@
     fetchStatus();
     fetchPeers();
     fetchScreenshot();
+    setTimeout(fetchPeers, 1500);
+    setTimeout(fetchPeers, 3500);
 
     state.pollTimer = setInterval(function () {
       fetchStatus();
@@ -1323,7 +1792,7 @@
 
     setInterval(function () {
       fetchPeers();
-    }, 8000);
+    }, 5000);
   }
 
   if (document.readyState === 'loading') {

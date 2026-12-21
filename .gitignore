@@ -13,6 +13,8 @@
 .cxx/
 
 # Cấu hình máy cục bộ, khóa ký APK và tệp nháp tạm thời
+*.apk
+*.aab
 /local.properties
 local.properties
 keystore.properties

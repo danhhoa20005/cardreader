@@ -3,78 +3,81 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="#121824">
+    android:background="#0B1120">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center"
-        android:padding="28dp"
+        android:paddingHorizontal="22dp"
+        android:paddingVertical="20dp"
         android:baselineAligned="false">
 
-        <!-- Card chính giữ nguyên 100% bố cục và tông màu gốc (#1E293B, #334155) -->
+        <!-- Cột trái: Cấu hình Hệ thống, Tài khoản & Tên/Nhóm phân loại TV Box (Tối ưu TV 16:9 + Remote D-Pad) -->
         <LinearLayout
-            android:layout_width="520dp"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1.32"
             android:orientation="vertical"
-            android:background="#1E293B"
-            android:padding="30dp"
-            android:layout_marginEnd="20dp"
-            android:elevation="8dp">
+            android:background="@drawable/bg_tv_card"
+            android:padding="24dp"
+            android:layout_marginEnd="18dp"
+            android:elevation="4dp">
 
             <TextView
                 android:id="@+id/tvDeviceTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Hệ Thống Đón Trả Học Sinh"
-                android:textSize="20sp"
+                android:text="TV Box Quẹt Thẻ — Đón Trả Học Sinh"
+                android:textSize="19sp"
                 android:textStyle="bold"
-                android:textColor="#F1F5F9"
+                android:textColor="#F8FAFC"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginBottom="20dp" />
+                android:layout_marginBottom="14dp" />
 
-            <!-- Banner cảnh báo -->
+            <!-- Banner cảnh báo / thông báo -->
             <TextView
                 android:id="@+id/tvWarning"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="⚠️ Cảnh báo: Chưa có thông tin đăng nhập. Vui lòng nhập Tên đăng nhập và Mật khẩu."
-                android:textColor="#FCA5A5"
-                android:textSize="13sp"
-                android:background="#451A03"
-                android:padding="12dp"
-                android:layout_marginBottom="14dp"
+                android:text="⚠️ Chưa có tài khoản đăng nhập. Vui lòng nhập trên TV, qua Localhost :8686 hoặc Web Tổng."
+                android:textColor="#FDE68A"
+                android:textSize="12.5sp"
+                android:background="@drawable/bg_tv_banner_warn"
+                android:padding="11dp"
+                android:layout_marginBottom="12dp"
                 android:visibility="gone" />
 
-            <!-- Thông báo đếm ngược 30s -->
+            <!-- Thông báo đếm ngược -->
             <TextView
                 android:id="@+id/tvCountdown"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text=""
-                android:textColor="#93C5FD"
+                android:textColor="#7DD3FC"
                 android:textSize="13sp"
+                android:textStyle="bold"
                 android:gravity="center"
-                android:layout_marginBottom="14dp"
+                android:layout_marginBottom="12dp"
                 android:visibility="gone" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Hệ thống Web (mặc định: Đón Trả)"
+                android:text="1. Hệ thống Web (mặc định: Đón Trả)"
                 android:textColor="#94A3B8"
                 android:textSize="12sp"
-                android:layout_marginBottom="6dp" />
+                android:layout_marginBottom="5dp" />
 
             <RadioGroup
                 android:id="@+id/rgSystemDomain"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:background="#0F172A"
+                android:background="@drawable/bg_tv_segmented_group"
                 android:paddingHorizontal="8dp"
-                android:layout_marginBottom="14dp">
+                android:layout_marginBottom="12dp">
 
                 <RadioButton
                     android:id="@+id/rbDomainDontra"
@@ -85,7 +88,7 @@
                     android:checked="true"
                     android:text="Đón Trả"
                     android:textColor="#F8FAFC"
-                    android:textSize="12sp"
+                    android:textSize="12.5sp"
                     android:buttonTint="#38BDF8" />
 
                 <RadioButton
@@ -96,7 +99,7 @@
                     android:minHeight="48dp"
                     android:text="Điểm Danh"
                     android:textColor="#F8FAFC"
-                    android:textSize="12sp"
+                    android:textSize="12.5sp"
                     android:buttonTint="#38BDF8" />
 
                 <RadioButton
@@ -105,113 +108,211 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:minHeight="48dp"
+                    android:nextFocusRight="@+id/etCentralServerUrl"
                     android:text="PALUZZ"
                     android:textColor="#F8FAFC"
-                    android:textSize="12sp"
+                    android:textSize="12.5sp"
                     android:buttonTint="#38BDF8" />
 
             </RadioGroup>
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Tên đăng nhập"
-                android:textColor="#94A3B8"
-                android:textSize="12sp"
-                android:layout_marginBottom="6dp" />
-
-            <EditText
-                android:id="@+id/etUsername"
+            <!-- Hàng 2 cột: Tài khoản & Mật khẩu gọn gàng trên màn hình TV 16:9 -->
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:hint="Nhập tên đăng nhập"
-                android:textColorHint="#64748B"
-                android:textColor="#FFFFFF"
-                android:inputType="text"
-                android:maxLines="1"
-                android:background="#0F172A"
-                android:paddingHorizontal="12dp"
-                android:layout_marginBottom="16dp"
-                android:autofillHints="username" />
-
-            <TextView
-                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Mật khẩu"
-                android:textColor="#94A3B8"
-                android:textSize="12sp"
-                android:layout_marginBottom="6dp" />
+                android:orientation="horizontal"
+                android:baselineAligned="false"
+                android:layout_marginBottom="12dp">
 
-            <EditText
-                android:id="@+id/etPassword"
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="10dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="2. Tên đăng nhập"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp"
+                        android:layout_marginBottom="5dp" />
+
+                    <EditText
+                        android:id="@+id/etUsername"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:hint="Tài khoản trường..."
+                        android:textColorHint="#64748B"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:background="@drawable/bg_tv_input_selector"
+                        android:paddingHorizontal="12dp"
+                        android:autofillHints="username" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="3. Mật khẩu"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp"
+                        android:layout_marginBottom="5dp" />
+
+                    <EditText
+                        android:id="@+id/etPassword"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:nextFocusRight="@+id/etCentralServerUrl"
+                        android:hint="Nhập mật khẩu..."
+                        android:textColorHint="#64748B"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp"
+                        android:inputType="textPassword"
+                        android:maxLines="1"
+                        android:background="@drawable/bg_tv_input_selector"
+                        android:paddingHorizontal="12dp"
+                        android:autofillHints="password" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Hàng 2 cột: Đặt Tên riêng TV Box & Nhóm phân loại ngay trên TV -->
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:hint="Nhập mật khẩu"
-                android:textColorHint="#64748B"
-                android:textColor="#FFFFFF"
-                android:inputType="textPassword"
-                android:maxLines="1"
-                android:background="#0F172A"
-                android:paddingHorizontal="12dp"
-                android:layout_marginBottom="24dp"
-                android:autofillHints="password" />
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:baselineAligned="false"
+                android:layout_marginBottom="18dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="10dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="4. Tên riêng TV Box (chọn theo tên)"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp"
+                        android:layout_marginBottom="5dp" />
+
+                    <EditText
+                        android:id="@+id/etDeviceName"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:hint="VD: Cổng Chính - Máy 1"
+                        android:textColorHint="#64748B"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:background="@drawable/bg_tv_input_selector"
+                        android:paddingHorizontal="12dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="5. Nhóm phân loại / Trường"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp"
+                        android:layout_marginBottom="5dp" />
+
+                    <EditText
+                        android:id="@+id/etSchoolGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:nextFocusRight="@+id/etGithubRepo"
+                        android:hint="VD: Trường MN Thần Khê"
+                        android:textColorHint="#64748B"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:background="@drawable/bg_tv_input_selector"
+                        android:paddingHorizontal="12dp" />
+                </LinearLayout>
+            </LinearLayout>
 
             <Button
                 android:id="@+id/btnSaveAndConnect"
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:text="Lưu và Kết Nối"
-                android:textSize="15sp"
+                android:layout_height="52dp"
+                android:nextFocusRight="@+id/btnGithubUpdate"
+                android:text="Lưu &amp; Mở Màn Hình Nhận Thẻ"
+                android:textAllCaps="false"
+                android:textSize="15.5sp"
                 android:textStyle="bold"
-                android:backgroundTint="#334155"
-                android:textColor="#F8FAFC" />
+                android:background="@drawable/bg_tv_btn_primary_selector"
+                android:backgroundTint="@null"
+                android:stateListAnimator="@null"
+                android:textColor="#FFFFFF" />
 
         </LinearLayout>
 
-        <!-- Card phụ bên phải: Điều khiển qua mạng LAN (diemdanh.local:8686) & Cập nhật qua GitHub -->
+        <!-- Cột phải: Localhost LAN (:8686) + Web Tổng (Server Trung Tâm) + Cập nhật OTA GitHub -->
         <LinearLayout
-            android:layout_width="370dp"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:orientation="vertical"
             android:gravity="center_horizontal"
-            android:background="#1E293B"
-            android:padding="22dp"
-            android:elevation="8dp">
+            android:background="@drawable/bg_tv_card"
+            android:padding="20dp"
+            android:elevation="4dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Điều Khiển Qua Mạng LAN"
-                android:textSize="16sp"
+                android:text="Localhost LAN &amp; Web Tổng Từ Xa"
+                android:textSize="15.5sp"
                 android:textStyle="bold"
                 android:textColor="#38BDF8"
-                android:layout_marginBottom="4dp" />
+                android:layout_marginBottom="3dp" />
 
             <TextView
                 android:id="@+id/tvLanStatusBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="● Đang hoạt động"
+                android:text="● Localhost LAN đang hoạt động"
                 android:textSize="12sp"
                 android:textColor="#34D399"
-                android:layout_marginBottom="10dp" />
+                android:layout_marginBottom="8dp" />
 
             <ImageView
                 android:id="@+id/ivLanQr"
-                android:layout_width="136dp"
-                android:layout_height="136dp"
+                android:layout_width="124dp"
+                android:layout_height="124dp"
                 android:background="#FFFFFF"
                 android:padding="5dp"
                 android:scaleType="fitCenter"
-                android:contentDescription="Mã QR mở trang điều khiển LAN"
-                android:layout_marginBottom="10dp" />
+                android:contentDescription="Mã QR mở trang điều khiển Localhost LAN"
+                android:layout_marginBottom="8dp" />
 
             <TextView
                 android:id="@+id/tvLanDomainUrl"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="http://diemdanh.local:8686"
-                android:textSize="14sp"
+                android:text="http://dontra.local:8686"
+                android:textSize="13.5sp"
                 android:textStyle="bold"
                 android:textColor="#F8FAFC"
                 android:layout_marginBottom="2dp" />
@@ -221,46 +322,89 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Đang nhận IP mạng LAN..."
-                android:textSize="12sp"
+                android:textSize="11.5sp"
+                android:gravity="center"
                 android:textColor="#93C5FD"
-                android:layout_marginBottom="14dp" />
+                android:layout_marginBottom="10dp" />
 
-            <!-- Phân tách mục Cập nhật qua GitHub -->
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="#334155"
-                android:layout_marginBottom="12dp" />
+                android:background="#263856"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:id="@+id/tvCentralTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Web Tổng (Server Trung Tâm) • Mã Box: ---"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:textColor="#FBBF24"
+                android:layout_marginBottom="3dp" />
+
+            <TextView
+                android:id="@+id/tvCentralStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Tự nhận Web Tổng cùng LAN hoặc nhập link bên dưới"
+                android:textSize="11sp"
+                android:textColor="#94A3B8"
+                android:gravity="center"
+                android:layout_marginBottom="6dp" />
+
+            <EditText
+                android:id="@+id/etCentralServerUrl"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:nextFocusLeft="@+id/etPassword"
+                android:hint="Link Web Tổng (trống = tự dò LAN :9090)"
+                android:textColorHint="#64748B"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:inputType="textUri"
+                android:imeOptions="actionDone"
+                android:maxLines="1"
+                android:background="@drawable/bg_tv_input_selector"
+                android:paddingHorizontal="11dp"
+                android:layout_marginBottom="10dp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#263856"
+                android:layout_marginBottom="10dp" />
 
             <TextView
                 android:id="@+id/tvVersionLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Cập nhật qua GitHub (v2.0.0)"
-                android:textSize="13sp"
+                android:text="Cập nhật OTA qua GitHub (v1.0.23)"
+                android:textSize="12.5sp"
                 android:textStyle="bold"
                 android:textColor="#E2E8F0"
-                android:layout_marginBottom="8dp" />
+                android:layout_marginBottom="6dp" />
 
             <EditText
                 android:id="@+id/etGithubRepo"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:hint="owner/repo hoặc link GitHub"
+                android:layout_height="46dp"
+                android:nextFocusLeft="@+id/etSchoolGroup"
+                android:hint="danhhoa20005/cardreader"
                 android:textColorHint="#64748B"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:inputType="textUri"
                 android:maxLines="1"
-                android:background="#0F172A"
-                android:paddingHorizontal="10dp"
-                android:layout_marginBottom="8dp" />
+                android:background="@drawable/bg_tv_input_selector"
+                android:paddingHorizontal="11dp"
+                android:layout_marginBottom="6dp" />
 
             <TextView
                 android:id="@+id/tvUpdateStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Nhập GitHub repo hoặc cập nhật từ diemdanh.local:8686"
+                android:text="Cập nhật qua nút dưới, Localhost :8686 hoặc Web Tổng"
                 android:textSize="11sp"
                 android:textColor="#94A3B8"
                 android:gravity="center"
@@ -269,12 +413,16 @@
             <Button
                 android:id="@+id/btnGithubUpdate"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="48dp"
+                android:nextFocusLeft="@+id/btnSaveAndConnect"
                 android:text="Kiểm Tra / Cập Nhật GitHub"
+                android:textAllCaps="false"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                android:backgroundTint="#0F766E"
-                android:textColor="#F8FAFC" />
+                android:background="@drawable/bg_tv_btn_teal_selector"
+                android:backgroundTint="@null"
+                android:stateListAnimator="@null"
+                android:textColor="#FFFFFF" />
 
         </LinearLayout>
 

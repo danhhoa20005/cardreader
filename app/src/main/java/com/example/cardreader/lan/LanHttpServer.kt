@@ -842,6 +842,7 @@ class LanHttpServer(
     }
 
     private fun buildPeersResponseJson(selfCfg: AppConfig): JSONObject {
+        peerController.onPortalPeersRequested(selfCfg)
         val peersList = peerController.listPeers(selfCfg)
         val selfPeer = peersList.firstOrNull { it.isSelf } ?: AppStateHub.buildSelfPeerInfo(selfCfg)
         val resolvedSelfId = selfCfg.deviceId.ifEmpty { selfPeer.deviceId }
@@ -1362,6 +1363,21 @@ class LanHttpServer(
             currentConfig.dismissedUpdateVersion
         }
         val kioskWatchdogEnabled = body.optBoolean("kioskWatchdogEnabled", currentConfig.kioskWatchdogEnabled)
+        val centralServerUrl = if (body.has("centralServerUrl") && !body.isNull("centralServerUrl")) {
+            body.optString("centralServerUrl", "").trim()
+        } else {
+            currentConfig.centralServerUrl
+        }
+        val centralEnrollmentKey = if (body.has("centralEnrollmentKey") && !body.isNull("centralEnrollmentKey")) {
+            body.optString("centralEnrollmentKey", "").trim()
+        } else {
+            currentConfig.centralEnrollmentKey
+        }
+        val schoolGroup = if (body.has("schoolGroup") && !body.isNull("schoolGroup")) {
+            body.optString("schoolGroup", "").trim()
+        } else {
+            currentConfig.schoolGroup
+        }
         val connectNow = body.optBoolean("connectNow", body.optBoolean("applyAndConnect", false))
 
         val updatedConfig = AppConfig(
@@ -1379,7 +1395,10 @@ class LanHttpServer(
             dismissedUpdateVersion = dismissedUpdateVersion,
             deviceId = currentConfig.deviceId,
             mdnsAlias = mdnsAlias,
-            kioskWatchdogEnabled = kioskWatchdogEnabled
+            kioskWatchdogEnabled = kioskWatchdogEnabled,
+            centralServerUrl = centralServerUrl,
+            centralEnrollmentKey = centralEnrollmentKey,
+            schoolGroup = schoolGroup
         )
 
         val result = dispatcher.onConfigUpdated(updatedConfig, connectNow)

@@ -32,13 +32,17 @@
         <div class="brand-text">
           <div class="brand-row">
             <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
-            <span id="headerVersion" class="badge-ver">v1.0.19</span>
+            <span id="headerVersion" class="badge-ver">v1.0.22</span>
           </div>
           <p id="headerAddress" class="brand-sub">dontra.local:8686</p>
         </div>
       </div>
 
       <div class="topbar-right">
+        <button id="centralTopBadge" type="button" class="btn btn-sm btn-outline" title="Trạng thái kết nối với Web Tổng (Server Trung Tâm)">
+          <span id="centralTopText">🏠 Localhost LAN</span>
+        </button>
+
         <span id="netStatusBadge" class="status-pill is-online">
           <span class="dot" aria-hidden="true"></span>
           <span id="netStatusText">Đang kết nối</span>
@@ -71,10 +75,27 @@
       </div>
     </div>
 
-    <!-- Thanh chuyển nhanh khi trường lắp từ 2 TV Box trở lên trong cùng mạng LAN -->
-    <div id="multiBoxBar" class="multibox-bar" hidden>
-      <span class="multibox-label">Đang chọn máy:</span>
-      <div id="deviceChipList" class="chip-list"></div>
+    <!-- Thanh danh sách TV Box trong mạng LAN (Luôn hiển thị để chuyển máy / dò tìm ngay ở mọi ngăn) -->
+    <div id="multiBoxBar" class="multibox-bar" aria-label="Danh sách thiết bị TV Box trong mạng LAN">
+      <div class="multibox-left">
+        <button id="btnFleetJump" type="button" class="fleet-pill" title="Mở quản lý tất cả TV Box trong mạng LAN">
+          <span id="fleetScanDot" class="fleet-dot" aria-hidden="true"></span>
+          <span id="fleetCountLabel">Thiết bị LAN: 1 máy</span>
+        </button>
+        <div id="deviceChipList" class="chip-list" role="group" aria-label="Chọn TV Box cần điều khiển"></div>
+      </div>
+      <div class="multibox-actions">
+        <button id="btnTopScanPeers" type="button" class="btn btn-sm btn-secondary" title="Quét tìm tất cả TV Box cắm chung mạng LAN / Switch">
+          <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+            <polyline points="21 3 21 9 15 9"></polyline>
+          </svg>
+          <span id="btnTopScanLabel">Dò tìm Box</span>
+        </button>
+        <button id="btnTopAddPeer" type="button" class="btn btn-sm btn-outline" title="Thêm TV Box bằng địa chỉ IP">
+          <span>+ Thêm IP</span>
+        </button>
+      </div>
     </div>
 
     <!-- 3 ngăn chức năng rõ ràng theo đúng nhu cầu sử dụng -->
@@ -95,12 +116,13 @@
       </button>
       <button type="button" role="tab" class="nav-tab" data-tab="system" aria-selected="false">
         <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-          <path d="M21 12a9 9 0 0 1-15.3 6.36L3 16"></path>
-          <path d="M3 12a9 9 0 0 1 15.3-6.36L21 8"></path>
-          <polyline points="21 3 21 8 16 8"></polyline>
-          <polyline points="3 21 3 16 8 16"></polyline>
+          <rect x="2" y="3" width="20" height="6" rx="1.5"></rect>
+          <rect x="2" y="15" width="20" height="6" rx="1.5"></rect>
+          <line x1="6" y1="6" x2="6.01" y2="6"></line>
+          <line x1="6" y1="18" x2="6.01" y2="18"></line>
         </svg>
-        <span>Cập Nhật &amp; Nhiều Máy</span>
+        <span>Nhiều TV Box &amp; Cập Nhật</span>
+        <span id="tabPeerCount" class="tab-count">1</span>
         <span id="tabUpdateDot" class="dot-notify" hidden></span>
       </button>
     </nav>
@@ -386,23 +408,33 @@
 
           <div class="form-grid-2">
             <div class="field">
-              <label for="cfgDeviceName" class="label">4. Đặt tên TV Box (để dễ phân biệt)</label>
-              <input id="cfgDeviceName" type="text" class="input" placeholder="VD: TV Box Cổng Chính">
+              <label for="cfgDeviceName" class="label">4. Đặt tên riêng cho TV Box (để chọn theo tên)</label>
+              <input id="cfgDeviceName" type="text" class="input" placeholder="VD: Cổng Chính - Máy 1">
             </div>
 
             <div class="field">
-              <label for="cfgAutoRoute" class="label">5. Màn hình tự mở sau khi đăng nhập</label>
-              <select id="cfgAutoRoute" class="input">
-                <option value="">Trang mặc định của hệ thống</option>
-                <option value="/check-in-out">Quẹt thẻ Đón / Trả (/check-in-out)</option>
-                <option value="/tin-hieu-toan-truong">Tín hiệu toàn trường (/tin-hieu-toan-truong)</option>
-                <option value="/tin-hieu-don-tra">Tín hiệu đón trả (/tin-hieu-don-tra)</option>
-                <option value="/danh-sach-don-tra">Danh sách đón trả (/danh-sach-don-tra)</option>
-                <option value="/trang-thai-don-tra">Trạng thái đón trả (/trang-thai-don-tra)</option>
-                <option value="/">Trang chủ (/)</option>
-              </select>
+              <label for="cfgSchoolGroup" class="label">5. Nhóm phân loại / Trường / Khu vực</label>
+              <input id="cfgSchoolGroup" type="text" class="input" placeholder="VD: Trường MN Thần Khê - Cổng Trước">
             </div>
           </div>
+
+          <div class="field">
+            <label for="cfgAutoRoute" class="label">6. Màn hình tự mở sau khi đăng nhập</label>
+            <select id="cfgAutoRoute" class="input">
+              <option value="">Trang mặc định của hệ thống</option>
+              <option value="/check-in-out">Quẹt thẻ Đón / Trả (/check-in-out)</option>
+              <option value="/tin-hieu-toan-truong">Tín hiệu toàn trường (/tin-hieu-toan-truong)</option>
+              <option value="/tin-hieu-don-tra">Tín hiệu đón trả (/tin-hieu-don-tra)</option>
+              <option value="/danh-sach-don-tra">Danh sách đón trả (/danh-sach-don-tra)</option>
+              <option value="/trang-thai-don-tra">Trạng thái đón trả (/trang-thai-don-tra)</option>
+              <option value="/">Trang chủ (/)</option>
+            </select>
+          </div>
+
+          <label id="applyAllBoxesRow" class="checkbox-row apply-all-box" for="chkApplyConfigAllPeers" hidden>
+            <input id="chkApplyConfigAllPeers" type="checkbox">
+            <span id="applyAllBoxesLabel">Áp dụng cùng Tài khoản &amp; Hệ thống Web này cho tất cả TV Box đang trực tuyến trong mạng LAN (giữ nguyên tên riêng từng máy)</span>
+          </label>
 
           <div class="form-actions">
             <button id="btnSaveAndConnect" type="submit" class="btn btn-primary btn-lg">
@@ -415,12 +447,17 @@
 
           <!-- Tùy chọn kỹ thuật nâng cao thu gọn để không làm rối mắt giáo viên / bảo vệ -->
           <details class="fold">
-            <summary class="fold-title">Tùy chọn nâng cao (Khóa mã PIN, Tự bật lại khi bấm nhầm Home, Link tùy chỉnh)</summary>
+            <summary class="fold-title">Kết nối Server Trung Tâm (điều khiển từ nhà), Mã PIN &amp; Tùy chọn nâng cao</summary>
             <div class="fold-body form-stack">
+              <div class="field">
+                <label for="cfgCentralServerUrl" class="label">Địa chỉ Server Trung Tâm Từ Xa (điều khiển từ nhà)</label>
+                <input id="cfgCentralServerUrl" type="text" class="input" placeholder="VD: https://box.tenban.com hoặc 192.168.1.50:9090">
+                <p id="centralStatusHint" class="hint">Mã ghép nối Box: --- • Tự động nhận nếu máy tính Server cắm cùng dây LAN.</p>
+              </div>
               <div class="form-grid-2">
                 <div class="field">
                   <label for="cfgTargetUrl" class="label">Địa chỉ trang Web gốc</label>
-                  <input id="cfgTargetUrl" type="url" class="input" placeholder="https://dontrahs.com">
+                  <input id="cfgTargetUrl" type="text" class="input" placeholder="https://dontrahs.com">
                 </div>
 
                 <div class="field">
@@ -459,102 +496,119 @@
     </section>
 
     <!-- ================================================================
-         NGĂN 3: CẬP NHẬT PHẦN MỀM & QUẢN LÝ NHIỀU TV BOX
+         NGĂN 3: QUẢN LÝ NHIỀU TV BOX & CẬP NHẬT PHẦN MỀM
          ================================================================ -->
     <section id="tab-system" class="tab-panel" hidden>
       <div class="grid-2">
-        <!-- Cột trái: Cập nhật phần mềm từ GitHub -->
+        <!-- Cột trái: Quản lý nhiều TV Box trong cùng mạng LAN / Switch -->
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Cập Nhật Ứng Dụng Qua GitHub</h2>
-              <p class="panel-sub">Tải và cài phiên bản mới trực tiếp cho TV Box qua mạng</p>
+              <h2 class="panel-title">Các TV Box Trong Cùng Mạng LAN</h2>
+              <p id="peerSectionSub" class="panel-sub">Tự động nhận diện tất cả TV Box cắm chung Switch / Wi-Fi (hỗ trợ cả cổng 8686 và bản cũ 8888)</p>
             </div>
-            <span id="otaStatusTag" class="tag">Sẵn sàng</span>
+            <button id="btnScanPeers" type="button" class="btn btn-sm btn-primary">Dò tìm máy ngay</button>
           </div>
 
-          <div class="version-compare">
-            <div class="ver-box">
-              <span class="muted-label">Phiên bản trên máy</span>
-              <strong id="otaCurrentVer" class="ver-num">v1.0.19</strong>
-            </div>
-            <span class="ver-arrow" aria-hidden="true">→</span>
-            <div class="ver-box">
-              <span class="muted-label">Mới nhất trên GitHub</span>
-              <strong id="otaLatestVer" class="ver-num">—</strong>
-            </div>
+          <div id="peerClassifyBar" class="peer-classify-bar" hidden>
+            <input id="peerSearchInput" type="search" class="input input-sm" placeholder="Tìm theo tên TV Box, nhóm, IP..." aria-label="Tìm TV Box theo tên">
+            <div id="peerGroupChipRow" class="peer-group-chips" role="group" aria-label="Lọc theo nhóm phân loại"></div>
           </div>
 
-          <p id="otaMessage" class="ota-msg">Bấm "Kiểm tra bản mới" để kiểm tra bản phát hành mới nhất trên GitHub.</p>
+          <div id="peerList" class="peer-list"></div>
 
-          <div id="otaProgressWrap" class="progress-wrap" hidden>
-            <div class="progress-info">
-              <span id="otaFileLabel">Đang tải gói cài đặt APK...</span>
-              <strong id="otaPercentLabel">0%</strong>
-            </div>
-            <div class="progress-bar">
-              <div id="otaProgressFill" class="progress-fill"></div>
-            </div>
-          </div>
+          <form id="addPeerForm" class="row-form mt-md" autocomplete="off">
+            <input id="addPeerInput" type="text" class="input" placeholder="Nhập IP TV Box nếu khác dải mạng (VD: 192.168.1.50)" aria-label="Địa chỉ IP TV Box">
+            <button type="submit" class="btn btn-secondary">Thêm máy</button>
+          </form>
 
-          <div id="otaNotesBox" class="notes-box" hidden></div>
-
-          <div class="btn-grid-2 mt-sm">
-            <button id="btnCheckUpdate" type="button" class="btn btn-secondary">
-              Kiểm tra bản mới
-            </button>
-            <button id="btnInstallUpdate" type="button" class="btn btn-primary" disabled>
-              Tải &amp; Cập nhật ngay
-            </button>
-          </div>
-
-          <label class="checkbox-row mt-md" for="chkAutoInstallOta">
-            <input id="chkAutoInstallOta" type="checkbox">
-            <span>Tự động tải và cài đặt khi có phiên bản mới trên GitHub</span>
-          </label>
-
-          <details class="fold mt-md">
-            <summary class="fold-title">Đổi kho nguồn GitHub (chỉ dành cho kỹ thuật viên)</summary>
-            <div class="fold-body form-stack">
-              <div class="field">
-                <label for="otaRepoInput" class="label">Địa chỉ GitHub Repo (owner/repo hoặc link APK)</label>
-                <input id="otaRepoInput" type="text" class="input" placeholder="danhhoa20005/cardreader">
+          <div id="batchQuickRow" class="batch-box" hidden>
+            <div class="batch-selection-bar">
+              <span id="lanBatchSelectedSummary" class="batch-summary-text">Đang tích chọn: 0 máy</span>
+              <div class="batch-sel-btns">
+                <button id="btnLanSelectAll" type="button" class="btn btn-sm btn-outline">☑ Chọn tất cả</button>
+                <button id="btnLanClearSelect" type="button" class="btn btn-sm btn-outline">☐ Bỏ chọn</button>
               </div>
-              <div class="field">
-                <label for="otaTokenInput" class="label">GitHub Token (bỏ trống nếu kho công khai)</label>
-                <input id="otaTokenInput" type="password" class="input" placeholder="Bỏ trống nếu không dùng kho ẩn">
-              </div>
-              <button id="btnSaveOtaRepo" type="button" class="btn btn-secondary btn-sm">Lưu nguồn GitHub</button>
             </div>
-          </details>
+            <div class="batch-row">
+              <button id="btnBatchOpenAll" type="button" class="btn btn-sm btn-primary">
+                Mở màn hình máy đã chọn
+              </button>
+              <button id="btnBatchReloadAll" type="button" class="btn btn-sm btn-secondary">
+                Tải lại máy đã chọn
+              </button>
+              <button id="btnBatchSyncDomain" type="button" class="btn btn-sm btn-outline">
+                Đồng bộ trang hiển thị sang máy đã chọn
+              </button>
+            </div>
+          </div>
         </div>
 
-        <!-- Cột phải: Quản lý nhiều TV Box trong cùng mạng LAN & Nhật ký -->
+        <!-- Cột phải: Cập nhật phần mềm từ GitHub & Nhật ký -->
         <div class="stack">
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h2 class="panel-title">Các TV Box Trong Cùng Mạng LAN</h2>
-                <p class="panel-sub">Tự động nhận diện tất cả TV Box lắp tại các cổng trong trường</p>
+                <h2 class="panel-title">Cập Nhật Ứng Dụng Qua GitHub</h2>
+                <p class="panel-sub">Tải và cài phiên bản mới trực tiếp cho TV Box đang chọn</p>
               </div>
-              <button id="btnScanPeers" type="button" class="btn btn-sm btn-secondary">Dò tìm máy</button>
+              <span id="otaStatusTag" class="tag">Sẵn sàng</span>
             </div>
 
-            <div id="peerList" class="peer-list"></div>
+            <div class="version-compare">
+              <div class="ver-box">
+                <span class="muted-label">Phiên bản trên máy</span>
+                <strong id="otaCurrentVer" class="ver-num">v1.0.23</strong>
+              </div>
+              <span class="ver-arrow" aria-hidden="true">→</span>
+              <div class="ver-box">
+                <span class="muted-label">Mới nhất trên GitHub</span>
+                <strong id="otaLatestVer" class="ver-num">—</strong>
+              </div>
+            </div>
 
-            <form id="addPeerForm" class="row-form mt-sm" autocomplete="off">
-              <input id="addPeerInput" type="text" class="input" placeholder="Thêm thủ công bằng IP (VD: 192.168.1.50)" aria-label="Địa chỉ IP TV Box">
-              <button type="submit" class="btn btn-secondary">Thêm máy</button>
-            </form>
+            <p id="otaMessage" class="ota-msg">Bấm "Kiểm tra bản mới" để kiểm tra bản phát hành mới nhất trên GitHub.</p>
 
-            <div id="batchQuickRow" class="batch-row" hidden>
-              <button id="btnBatchOpenAll" type="button" class="btn btn-sm btn-secondary">
-                Mở màn hình tất cả máy
+            <div id="otaProgressWrap" class="progress-wrap" hidden>
+              <div class="progress-info">
+                <span id="otaFileLabel">Đang tải gói cài đặt APK...</span>
+                <strong id="otaPercentLabel">0%</strong>
+              </div>
+              <div class="progress-bar">
+                <div id="otaProgressFill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <div id="otaNotesBox" class="notes-box" hidden></div>
+
+            <div class="btn-grid-2 mt-sm">
+              <button id="btnCheckUpdate" type="button" class="btn btn-secondary">
+                Kiểm tra bản mới
               </button>
-              <button id="btnBatchReloadAll" type="button" class="btn btn-sm btn-outline">
-                Tải lại tất cả máy
+              <button id="btnInstallUpdate" type="button" class="btn btn-primary" disabled>
+                Tải &amp; Cập nhật ngay
               </button>
             </div>
+
+            <label class="checkbox-row mt-md" for="chkAutoInstallOta">
+              <input id="chkAutoInstallOta" type="checkbox">
+              <span>Tự động tải và cài đặt khi có phiên bản mới trên GitHub</span>
+            </label>
+
+            <details class="fold mt-md">
+              <summary class="fold-title">Đổi kho nguồn GitHub (chỉ dành cho kỹ thuật viên)</summary>
+              <div class="fold-body form-stack">
+                <div class="field">
+                  <label for="otaRepoInput" class="label">Địa chỉ GitHub Repo (owner/repo hoặc link APK)</label>
+                  <input id="otaRepoInput" type="text" class="input" placeholder="danhhoa20005/cardreader">
+                </div>
+                <div class="field">
+                  <label for="otaTokenInput" class="label">GitHub Token (bỏ trống nếu kho công khai)</label>
+                  <input id="otaTokenInput" type="password" class="input" placeholder="Bỏ trống nếu không dùng kho ẩn">
+                </div>
+                <button id="btnSaveOtaRepo" type="button" class="btn btn-secondary btn-sm">Lưu nguồn GitHub</button>
+              </div>
+            </details>
           </div>
 
           <details class="panel fold-panel">

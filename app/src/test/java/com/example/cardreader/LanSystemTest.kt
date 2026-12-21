@@ -1588,4 +1588,526 @@ class LanSystemTest {
         assertTrue(explicitLogout.contains("localStorage.removeItem('phan_hieu')"))
         assertTrue(explicitLogout.contains("sessionStorage.clear()"))
     }
+
+    @Test
+    fun multiBoxClonedDeviceIdAndMixedPorts_keepsAllTvBoxesDistinctAndTriggersPortalAutoScan() {
+        AppStateHub.clearRemotePeersForTest()
+        AppStateHub.deviceId = "9774d5"
+        AppStateHub.httpPort = 8686
+        AppStateHub.updateNetwork {
+            it.copy(
+                lanConnected = true,
+                internetConnected = true,
+                transport = "ETHERNET",
+                lanIps = listOf("192.168.1.10")
+            )
+        }
+
+        try {
+            val selfCfg = AppConfig(
+                deviceId = "9774d5",
+                deviceName = "TV Box Đón Trả"
+            )
+
+            // 1. Hai TV Box khác trên cùng Switch (cổng 8686 mới và cổng 8888 cũ) bị trùng cùng mã deviceId nhà máy "9774d5"
+            AppStateHub.upsertPeer(
+                com.example.cardreader.lan.PeerDeviceInfo(
+                    deviceId = "9774d5",
+                    deviceName = "TV Box Đón Trả",
+                    ip = "192.168.1.20",
+                    port = 8686,
+                    online = true
+                )
+            )
+            AppStateHub.upsertPeer(
+                com.example.cardreader.lan.PeerDeviceInfo(
+                    deviceId = "9774d5",
+                    deviceName = "TV Box Cổng Phụ v1.0.10",
+                    ip = "192.168.1.30",
+                    port = 8888,
+                    online = true
+                )
+            )
+
+            val peers = AppStateHub.getPeersSnapshot(selfCfg)
+            assertEquals("Cả 3 TV Box cắm chung Switch (kể cả trùng deviceId gốc & khác cổng 8686/8888) phải hiện đủ 3/3 máy", 3, peers.size)
+            assertEquals(setOf("192.168.1.10:8686", "192.168.1.20:8686", "192.168.1.30:8888"), peers.map { it.endpoint }.toSet())
+            assertEquals("Mỗi máy phải có deviceId đã khử trùng riêng biệt", 3, peers.map { it.deviceId }.toSet().size)
+
+            // 2. Khi máy 192.168.1.20 tự xoay sang deviceId mới "f1e2d3", danh bạ cập nhật mượt tại chỗ không sinh bản ghi thừa
+            AppStateHub.upsertPeer(
+                com.example.cardreader.lan.PeerDeviceInfo(
+                    deviceId = "f1e2d3",
+                    deviceName = "TV Box Cổng 2",
+                    ip = "192.168.1.20",
+                    port = 8686,
+                    online = true
+                )
+            )
+            val afterRotate = AppStateHub.getPeersSnapshot(selfCfg)
+            assertEquals(3, afterRotate.size)
+            assertTrue(afterRotate.any { it.ip == "192.168.1.20" && it.deviceId == "f1e2d3" && it.deviceName == "TV Box Cổng 2" })
+
+            // 3. Nếu driver Ethernet trên TV Box báo mặt nạ lỗi /32 hoặc 0, bộ quét vẫn quét đủ 253 IP của dải /24
+            val brokenMaskHosts = com.example.cardreader.lan.NetworkUtils.enumerateSubnetHostIps("192.168.1.10", prefixLength = 32)
+            assertEquals(253, brokenMaskHosts.size)
+            assertTrue(brokenMaskHosts.contains("192.168.1.20"))
+
+            // 4. Mở giao diện Web LAN (GET /api/peers) phải tự động kích hoạt onPortalPeersRequested để quét Switch ngay
+            val portalPingCount = java.util.concurrent.atomic.AtomicInteger(0)
+            val server = LanHttpServer(
+                port = 0,
+                configProvider = { selfCfg },
+                dispatcher = object : LanCommandDispatcher {
+                    override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean) = CommandResult(true, "ok")
+                    override fun onActionRequested(action: String, payload: JSONObject) = CommandResult(true, "ok")
+                    override fun onCardScanRequested(cardCode: String, submit: Boolean) = CommandResult(true, "ok")
+                },
+                assetLoader = { null },
+                peerController = object : com.example.cardreader.lan.LanPeerController {
+                    override fun onPortalPeersRequested(currentConfig: AppConfig) {
+                        portalPingCount.incrementAndGet()
+                    }
+                }
+            )
+            assertTrue(server.start())
+            try {
+                val conn = (URL("http://127.0.0.1:${server.boundPort}/api/peers").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                }
+                assertEquals(200, conn.responseCode)
+                val bodyJson = JSONObject(conn.inputStream.bufferedReader().readText())
+                assertEquals(3, bodyJson.getInt("totalCount"))
+                assertEquals(1, portalPingCount.get())
+            } finally {
+                server.stop()
+            }
+        } finally {
+            AppStateHub.clearRemotePeersForTest()
+        }
+    }
+
+    @Test
+    fun centralServerAndAndroidClient_endToEndMultiLocationRemoteControl() {
+        val serverScript = listOf(
+            java.io.File("../../Server_TrungTam/cardreader-central-server.js"),
+            java.io.File("../Server_TrungTam/cardreader-central-server.js"),
+            java.io.File("../central_server/cardreader-central-server.js"),
+            java.io.File("central_server/cardreader-central-server.js")
+        ).firstOrNull { it.isFile }
+            ?: throw AssertionError("Không tìm thấy file cardreader-central-server.js")
+
+        val nodeCandidates = listOf(
+            "/opt/homebrew/bin/node",
+            "/usr/local/bin/node",
+            "node"
+        )
+        val nodeBin = nodeCandidates.firstOrNull { candidate ->
+            candidate == "node" || java.io.File(candidate).canExecute()
+        } ?: "node"
+
+        val freePort = java.net.ServerSocket(0).use { it.localPort }
+        val tempDataDir = kotlin.io.path.createTempDirectory("central_server_e2e").toFile()
+
+        fun spawnCentralServerProcess(): Process =
+            ProcessBuilder(nodeBin, serverScript.absolutePath)
+                .apply {
+                    environment()["PORT"] = freePort.toString()
+                    environment()["HOST"] = "127.0.0.1"
+                    environment()["CARDREADER_DATA_DIR"] = tempDataDir.absolutePath
+                    environment()["CR_NO_SUPERVISOR"] = "1"
+                    redirectErrorStream(true)
+                }
+                .start()
+
+        var proc = spawnCentralServerProcess()
+
+        val baseUrl = "http://127.0.0.1:$freePort"
+        var box1Client: com.example.cardreader.lan.CentralServerClient? = null
+        var box2Client: com.example.cardreader.lan.CentralServerClient? = null
+
+        try {
+            fun waitForServerHealth(timeoutMs: Long = 8_000L): Boolean {
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (System.currentTimeMillis() < deadline) {
+                    try {
+                        val c = (URL("$baseUrl/api/health").openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 500
+                            readTimeout = 500
+                        }
+                        if (c.responseCode == 200) {
+                            return true
+                        }
+                    } catch (_: Throwable) {
+                    }
+                    Thread.sleep(100L)
+                }
+                return false
+            }
+
+            // 1. Đợi Server Trung Tâm sẵn sàng (/api/health -> 200)
+            assertTrue("File cardreader-central-server.js phải khởi động thành công", waitForServerHealth())
+
+            // 2. Truy cập API quản trị khi chưa đăng nhập bắt buộc phải bị chặn 401
+            val unauthConn = (URL("$baseUrl/api/admin/overview").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+            }
+            assertEquals(401, unauthConn.responseCode)
+
+            // 3. Đăng nhập Quản trị viên (admin / admin123) và nhận Bearer token
+            fun loginAsAdmin(): String {
+                val loginConn = (URL("$baseUrl/api/auth/login").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                loginConn.outputStream.use {
+                    it.write("""{"username":"admin","password":"admin123"}""".toByteArray())
+                }
+                assertEquals(200, loginConn.responseCode)
+                val loginRespText = loginConn.inputStream.bufferedReader().readText()
+                assertFalse("Không được lộ passwordHash trong phản hồi login", loginRespText.contains("passwordHash"))
+                val tok = JSONObject(loginRespText).getString("token")
+                assertTrue(tok.length >= 32)
+                return tok
+            }
+
+            var adminToken = loginAsAdmin()
+
+            fun adminPost(path: String, payload: JSONObject): Pair<Int, JSONObject> {
+                val conn = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $adminToken")
+                }
+                conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val txt = stream?.bufferedReader()?.readText().orEmpty()
+                return code to (if (txt.isNotEmpty()) JSONObject(txt) else JSONObject())
+            }
+
+            fun adminGetJson(path: String): Pair<Int, JSONObject> {
+                val conn = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $adminToken")
+                }
+                val code = conn.responseCode
+                val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+                return code to (if (txt.isNotEmpty()) JSONObject(txt) else JSONObject())
+            }
+
+            // 4. Khởi tạo 2 TV Box Client ở 2 trường / địa điểm khác nhau kết nối qua WebSocket về Server Trung Tâm
+            val box1Cfg = AtomicReference(
+                AppConfig(
+                    deviceId = "thankhe01",
+                    deviceName = "TV Box Cổng 1",
+                    schoolGroup = "Trường MN Thần Khê",
+                    centralServerUrl = baseUrl
+                )
+            )
+            val box1Token = AtomicReference("tok_thankhe_00112233445566778899")
+            val box1PairCode = AtomicReference("482-915")
+            val box1Rev = AtomicReference(0)
+            val box1ConfigApplyCount = java.util.concurrent.atomic.AtomicInteger(0)
+            val box1LastAction = AtomicReference("")
+            val box1LastCard = AtomicReference("")
+            val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x11, 0x22, 0xFF.toByte(), 0xD9.toByte())
+
+            box1Client = com.example.cardreader.lan.CentralServerClient(
+                configProvider = box1Cfg::get,
+                configSaver = { box1Cfg.set(it); it },
+                deviceTokenProvider = box1Token::get,
+                deviceTokenSaver = box1Token::set,
+                pairingCodeProvider = box1PairCode::get,
+                pairingCodeSaver = box1PairCode::set,
+                appliedRevisionProvider = box1Rev::get,
+                appliedRevisionSaver = box1Rev::set,
+                dispatcher = object : LanCommandDispatcher {
+                    override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult {
+                        box1ConfigApplyCount.incrementAndGet()
+                        box1Cfg.set(newConfig.copy(targetUrl = com.example.cardreader.lan.AppConfigStore.normalizeTargetUrl(newConfig.targetUrl)))
+                        return CommandResult(true, "Box1ConfigUpdated(connectNow=$connectNow)")
+                    }
+                    override fun onActionRequested(action: String, payload: JSONObject): CommandResult {
+                        box1LastAction.set("$action:${payload.optString("route", payload.optString("key", ""))}")
+                        return CommandResult(true, "Box1Action:$action")
+                    }
+                    override fun onCardScanRequested(cardCode: String, submit: Boolean): CommandResult {
+                        box1LastCard.set("$cardCode:$submit")
+                        return CommandResult(true, "Box1Scanned:$cardCode")
+                    }
+                },
+                screenshotProvider = { fakeJpeg },
+                enableUdpLanBeaconDiscovery = false,
+                allowLoopbackForTest = true
+            )
+            box1Client.start()
+
+            val box2Cfg = AtomicReference(
+                AppConfig(
+                    deviceId = "donghung02",
+                    deviceName = "TV Box Cổng Phụ",
+                    schoolGroup = "Trường TH Đông Hưng",
+                    centralServerUrl = baseUrl
+                )
+            )
+            val box2Token = AtomicReference("tok_donghung_99887766554433221100")
+            val box2PairCode = AtomicReference("719-304")
+            val box2Rev = AtomicReference(0)
+            val box2LastAction = AtomicReference("")
+            val box2LastCard = AtomicReference("")
+
+            fun createBox2Client() = com.example.cardreader.lan.CentralServerClient(
+                configProvider = box2Cfg::get,
+                configSaver = { box2Cfg.set(it); it },
+                deviceTokenProvider = box2Token::get,
+                deviceTokenSaver = box2Token::set,
+                pairingCodeProvider = box2PairCode::get,
+                pairingCodeSaver = box2PairCode::set,
+                appliedRevisionProvider = box2Rev::get,
+                appliedRevisionSaver = box2Rev::set,
+                dispatcher = object : LanCommandDispatcher {
+                    override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult {
+                        box2Cfg.set(newConfig)
+                        return CommandResult(true, "Box2ConfigUpdated")
+                    }
+                    override fun onActionRequested(action: String, payload: JSONObject): CommandResult {
+                        box2LastAction.set(action)
+                        return CommandResult(true, "Box2Action:$action")
+                    }
+                    override fun onCardScanRequested(cardCode: String, submit: Boolean): CommandResult {
+                        box2LastCard.set("$cardCode:$submit")
+                        return CommandResult(true, "Box2Scanned:$cardCode")
+                    }
+                },
+                enableUdpLanBeaconDiscovery = false,
+                allowLoopbackForTest = true
+            )
+
+            box2Client = createBox2Client()
+            box2Client.start()
+
+            // Chờ cả 2 TV Box báo danh lên Server Trung Tâm qua WebSocket
+            val wsDeadline = System.currentTimeMillis() + 6_000L
+            var onlineBoxes = 0
+            while (System.currentTimeMillis() < wsDeadline) {
+                val (c, ov) = adminGetJson("/api/admin/overview")
+                if (c == 200) {
+                    onlineBoxes = ov.getJSONObject("summary").getInt("onlineDevices")
+                    if (onlineBoxes == 2) break
+                }
+                Thread.sleep(120L)
+            }
+            assertEquals("Server Trung Tâm phải nhận đủ cả 2 TV Box từ 2 trường khác nhau", 2, onlineBoxes)
+
+            // 5. Quản trị viên ngồi ở nhà đẩy cấu hình tài khoản & đổi domain sang paluzz.com cho Box 1
+            val (cfgCode, cfgResp) = adminPost(
+                "/api/admin/devices/thankhe01/config",
+                JSONObject().apply {
+                    put("username", "quetthe_thankhe")
+                    put("password", "TopSecretSchoolPass#99")
+                    put("targetUrl", "https://paluzz.com")
+                    put("autoRouteAfterLogin", "/tin-hieu-toan-truong")
+                    put("connectNow", true)
+                }
+            )
+            assertEquals(200, cfgCode)
+            assertTrue(cfgResp.getBoolean("pushedLive"))
+
+            val syncDeadline = System.currentTimeMillis() + 4_000L
+            while (System.currentTimeMillis() < syncDeadline && box1Rev.get() < 1) {
+                Thread.sleep(80L)
+            }
+            assertEquals(1, box1Rev.get())
+            assertEquals("quetthe_thankhe", box1Cfg.get().username)
+            assertEquals("TopSecretSchoolPass#99", box1Cfg.get().password)
+            assertEquals("https://paluzz.com", box1Cfg.get().targetUrl)
+            assertEquals("/tin-hieu-toan-don-vi", box1Cfg.get().autoRouteAfterLogin)
+
+            // Kiểm tra /api/admin/overview tuyệt đối không rò rỉ mật khẩu trường học
+            val (_, ovAfterCfg) = adminGetJson("/api/admin/overview")
+            assertFalse(ovAfterCfg.toString().contains("TopSecretSchoolPass#99"))
+
+            // 6. Điều khiển trực tiếp từ nhà: Chuyển trang hiển thị, phím Remote và Quẹt thẻ thử từ xa (nhận ACK tức thì!)
+            val (cmdCode, cmdResp) = adminPost(
+                "/api/admin/devices/thankhe01/command",
+                JSONObject().apply {
+                    put("commandType", "action")
+                    put("payload", JSONObject().put("action", "key").put("payload", JSONObject().put("key", "ENTER")))
+                }
+            )
+            assertEquals(200, cmdCode)
+            assertTrue(cmdResp.getBoolean("ok"))
+            assertEquals("key:ENTER", box1LastAction.get())
+
+            val (cardCode, _) = adminPost(
+                "/api/admin/devices/thankhe01/command",
+                JSONObject().apply {
+                    put("commandType", "card_scan")
+                    put("payload", JSONObject().put("cardCode", "0026991122").put("submit", true))
+                }
+            )
+            assertEquals(200, cardCode)
+            assertEquals("0026991122:true", box1LastCard.get())
+
+            // 7. Xem hình ảnh trực tiếp màn hình TV từ nhà (On-Demand Screenshot Streaming)
+            adminPost("/api/admin/devices/thankhe01/watch", JSONObject())
+            var receivedShot: ByteArray? = null
+            val shotDeadline = System.currentTimeMillis() + 4_000L
+            while (System.currentTimeMillis() < shotDeadline) {
+                val shotConn = (URL("$baseUrl/api/admin/devices/thankhe01/screenshot").openConnection() as HttpURLConnection).apply {
+                    setRequestProperty("Authorization", "Bearer $adminToken")
+                }
+                if (shotConn.responseCode == 200) {
+                    receivedShot = shotConn.inputStream.readBytes()
+                    break
+                }
+                Thread.sleep(150L)
+            }
+            assertNotNull("Quản trị viên ở nhà phải nhận được khung hình JPEG trực tiếp từ TV Box", receivedShot)
+            assertArrayEquals(fakeJpeg, receivedShot)
+
+            // 8. Kiểm chứng Desired-State & Hàng đợi lệnh khi Box 2 ở trường đang TẮT ĐIỆN / MẤT MẠNG:
+            box2Client.stop()
+            Thread.sleep(250L)
+
+            val (offlineCfgCode, offlineCfgResp) = adminPost(
+                "/api/admin/devices/donghung02/config",
+                JSONObject().apply {
+                    put("username", "tk_donghung_moi")
+                    put("password", "MatKhauMoi2026")
+                    put("connectNow", true)
+                }
+            )
+            assertEquals(200, offlineCfgCode)
+            assertFalse("Khi Box 2 đang tắt điện, pushedLive phải là false (lưu chờ đồng bộ)", offlineCfgResp.getBoolean("pushedLive"))
+
+            val (offlineCmdCode, offlineCmdResp) = adminPost(
+                "/api/admin/devices/donghung02/command",
+                JSONObject().apply {
+                    put("commandType", "action")
+                    put("payload", JSONObject().put("action", "reload"))
+                }
+            )
+            assertEquals(200, offlineCmdCode)
+            assertTrue("Lệnh gửi lúc Box tắt điện phải được xếp hàng đợi (queued = true)", offlineCmdResp.getBoolean("queued"))
+
+            // Sáng hôm sau trường bật điện lại cho Box 2 -> tự động kéo cấu hình mới & chạy lệnh chờ ngay lập tức!
+            box2Client = createBox2Client()
+            box2Client.start()
+            val wakeDeadline = System.currentTimeMillis() + 5_000L
+            while (System.currentTimeMillis() < wakeDeadline && (box2Rev.get() < 1 || box2LastAction.get() != "reload")) {
+                Thread.sleep(100L)
+            }
+            assertEquals("Box 2 bật điện lại phải tự nhận cấu hình mới đã lưu từ nhà", "tk_donghung_moi", box2Cfg.get().username)
+            assertEquals("MatKhauMoi2026", box2Cfg.get().password)
+            assertEquals("Box 2 bật điện lại phải tự thực thi lệnh chờ", "reload", box2LastAction.get())
+
+            // 9. KIỂM CHỨNG SERVER TRUNG TÂM BỊ SẬP ĐỘT NGỘT (MẤT ĐIỆN / CRASH) RỒI HOẠT ĐỘNG LẠI:
+            // 9a. Tạm dừng Box 2, xếp hàng 1 lệnh chờ xuống đĩa, rồi flush dữ liệu 2 lần để tạo bản sao .bak mới nhất
+            box2Client.stop()
+            Thread.sleep(200L)
+            val (qBeforeCrashCode, qBeforeCrashResp) = adminPost(
+                "/api/admin/devices/donghung02/command",
+                JSONObject().apply {
+                    put("commandType", "card_scan")
+                    put("payload", JSONObject().put("cardCode", "0088776655").put("submit", true))
+                }
+            )
+            assertEquals(200, qBeforeCrashCode)
+            assertTrue(qBeforeCrashResp.getBoolean("queued"))
+            // Gọi lưu cấu hình Server để đồng bộ cả file chính lẫn file dự phòng .bak xuống đĩa
+            adminPost("/api/admin/server-settings", JSONObject().put("serverTitle", "Trung Tâm Kiosk 24/7"))
+            adminPost("/api/admin/server-settings", JSONObject().put("serverTitle", "Trung Tâm Kiosk 24/7"))
+
+            val applyCountBeforeServerCrash = box1ConfigApplyCount.get()
+
+            // 9b. Đánh sập hoàn toàn tiến trình Server Trung Tâm + giả lập file DB chính bị hỏng dở do mất điện giữa chừng!
+            proc.destroyForcibly()
+            proc.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
+            val dbMainFile = java.io.File(tempDataDir, "cardreader-central-db.json")
+            val dbBakFile = java.io.File(tempDataDir, "cardreader-central-db.json.bak")
+            assertTrue("Phải có bản sao lưu dự phòng .bak trên đĩa", dbBakFile.isFile && dbBakFile.length() > 50)
+            dbMainFile.writeText("{\"corrupted_by_sudden_power_loss\":", Charsets.UTF_8)
+
+            // Đợi TV Box 1 phát hiện Server đã sập và chuyển sang trạng thái hoạt động độc lập (STANDBY_RETRY)
+            val disconnectDeadline = System.currentTimeMillis() + 4_500L
+            while (System.currentTimeMillis() < disconnectDeadline && AppStateHub.getCentralSnapshot().connected) {
+                Thread.sleep(100L)
+            }
+            assertFalse("Khi Server sập, trạng thái connected phải về false", AppStateHub.getCentralSnapshot().connected)
+            assertTrue("Box 1 vẫn phải tiếp tục chạy bình thường", box1Client.isRunning())
+            assertEquals("Cấu hình Box 1 phải giữ nguyên 100% khi Server sập", "quetthe_thankhe", box1Cfg.get().username)
+            assertEquals("https://paluzz.com", box1Cfg.get().targetUrl)
+            assertEquals(
+                "Tuyệt đối không được reload hay ghi đè cấu hình trên TV Box khi Server bị sập",
+                applyCountBeforeServerCrash,
+                box1ConfigApplyCount.get()
+            )
+
+            // 9c. Khởi động lại Server Trung Tâm trên cùng cổng & thư mục dữ liệu
+            proc = spawnCentralServerProcess()
+            assertTrue("Server Trung Tâm phải tự khôi phục từ .bak và khởi động lại thành công", waitForServerHealth())
+            adminToken = loginAsAdmin()
+
+            // Chờ Box 1 (không hề bị khởi động lại!) tự động kết nối lại về Server Trung Tâm
+            val reconnectDeadline = System.currentTimeMillis() + 7_000L
+            var box1Reconnected = false
+            while (System.currentTimeMillis() < reconnectDeadline) {
+                val (rc, rov) = adminGetJson("/api/admin/overview")
+                if (rc == 200) {
+                    val devs = rov.optJSONArray("devices")
+                    if (devs != null) {
+                        for (i in 0 until devs.length()) {
+                            val d = devs.getJSONObject(i)
+                            if (d.optString("deviceId") == "thankhe01" && d.optBoolean("wsConnected")) {
+                                box1Reconnected = true
+                                break
+                            }
+                        }
+                    }
+                    if (box1Reconnected) break
+                }
+                Thread.sleep(150L)
+            }
+            assertTrue("Ngay khi Server hoạt động lại, TV Box 1 phải tự động kết nối lại từ xa mà không cần thao tác tại trường", box1Reconnected)
+            assertEquals(
+                "Khi nối lại mà cấu hình không đổi, không được reload trang Web đang quẹt thẻ trên TV Box",
+                applyCountBeforeServerCrash,
+                box1ConfigApplyCount.get()
+            )
+
+            // 9d. Ngay sau khi Server sống lại, điều khiển từ xa Box 1 hoạt động lại 100% tức thì!
+            val (postCrashCmdCode, postCrashCmdResp) = adminPost(
+                "/api/admin/devices/thankhe01/command",
+                JSONObject().apply {
+                    put("commandType", "card_scan")
+                    put("payload", JSONObject().put("cardCode", "0026554433").put("submit", true))
+                }
+            )
+            assertEquals(200, postCrashCmdCode)
+            assertTrue(postCrashCmdResp.getBoolean("ok"))
+            assertEquals("0026554433:true", box1LastCard.get())
+
+            // 9e. Bật lại Box 2 -> lệnh đã xếp hàng TRƯỚC KHI Server sập vẫn được bảo toàn trên đĩa và thực thi ngay!
+            box2Client = createBox2Client()
+            box2Client.start()
+            val postCrashQueueDeadline = System.currentTimeMillis() + 5_500L
+            while (System.currentTimeMillis() < postCrashQueueDeadline && box2LastCard.get() != "0088776655:true") {
+                Thread.sleep(100L)
+            }
+            assertEquals(
+                "Lệnh chờ lưu trên Server trước lúc sập nguồn phải được khôi phục từ .bak và đẩy xuống Box 2 ngay khi nối lại",
+                "0088776655:true",
+                box2LastCard.get()
+            )
+        } finally {
+            try { box1Client?.stop() } catch (_: Throwable) {}
+            try { box2Client?.stop() } catch (_: Throwable) {}
+            try { proc.destroyForcibly() } catch (_: Throwable) {}
+            tempDataDir.deleteRecursively()
+        }
+    }
 }

@@ -306,11 +306,44 @@ object NetworkUtils {
         return result.toList()
     }
 
+    /**
+     * Đọc nhanh bảng láng giềng ARP từ nhân Linux (`/proc/net/arp` khi hệ điều hành cho phép)
+     * để ưu tiên dò tìm tức thì các thiết bị đang cắm chung Switch Ethernet/Wi-Fi trong < 50ms.
+     */
+    fun readArpNeighborLanIps(): List<String> {
+        val neighbors = LinkedHashSet<String>()
+        val selfIps = getLanIpv4Addresses().toSet()
+        try {
+            val arpFile = java.io.File("/proc/net/arp")
+            if (arpFile.isFile && arpFile.canRead()) {
+                arpFile.forEachLine { line ->
+                    val trimmed = line.trim()
+                    if (trimmed.isEmpty() || trimmed.startsWith("IP", ignoreCase = true)) return@forEachLine
+                    val parts = trimmed.split(Regex("\\s+"))
+                    if (parts.size >= 4) {
+                        val ip = parts[0]
+                        val mac = parts[3]
+                        if (mac != "00:00:00:00:00:00" &&
+                            ip !in selfIps &&
+                            isAllowedLanPeerIpv4(ip, allowLoopback = false)
+                        ) {
+                            neighbors.add(ip)
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return neighbors.toList()
+    }
+
     fun enumerateSubnetHostIps(localIp: String, prefixLength: Int, maxHosts: Int = 2048): List<String> {
         val raw = ipv4StringToBytes(localIp) ?: return emptyList()
         if (!isAllowedLanPeerIpv4(localIp, allowLoopback = false)) return emptyList()
 
-        val effectivePrefix = prefixLength.coerceIn(20, 30)
+        // Phòng trường hợp driver Ethernet (eth0) trên một số Android TV Box báo mặt nạ lỗi /32 hoặc 0 -> luôn quét tối thiểu /24
+        val normalizedPrefix = if (prefixLength <= 0 || prefixLength >= 31) 24 else prefixLength
+        val effectivePrefix = normalizedPrefix.coerceIn(20, 30)
         val selfUnsigned = bytesToInt(raw).toLong() and 0xFFFFFFFFL
         val hostBits = 32 - effectivePrefix
         val blockSize = 1L shl hostBits

@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import com.example.cardreader.lan.AppConfig
 import com.example.cardreader.lan.AppConfigStore
 import com.example.cardreader.lan.AppStateHub
+import com.example.cardreader.lan.CentralServerClient
 import com.example.cardreader.lan.CommandResult
 import com.example.cardreader.lan.GithubUpdater
 import com.example.cardreader.lan.LanCommandDispatcher
@@ -95,6 +96,7 @@ class LanControlService : Service(), LanCommandDispatcher {
     private var httpServer: LanHttpServer? = null
     private var mdnsResponder: MdnsResponder? = null
     private var peerDiscovery: LanPeerDiscovery? = null
+    private var centralClient: CentralServerClient? = null
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -169,7 +171,8 @@ class LanControlService : Service(), LanCommandDispatcher {
         acquireHardwareKeepAliveLocks()
         if (httpServer?.isRunning() != true ||
             mdnsResponder?.isRunning() != true ||
-            peerDiscovery?.isRunning() != true
+            peerDiscovery?.isRunning() != true ||
+            centralClient?.isRunning() != true
         ) {
             startServers()
         } else {
@@ -306,7 +309,8 @@ class LanControlService : Service(), LanCommandDispatcher {
 
         if (httpServer?.isRunning() != true ||
             mdnsResponder?.isRunning() != true ||
-            peerDiscovery?.isRunning() != true
+            peerDiscovery?.isRunning() != true ||
+            centralClient?.isRunning() != true
         ) {
             AppStateHub.log("WARN", "Phát hiện dịch vụ mạng nội bộ bị gián đoạn — đang tự động khởi tạo lại...")
             startServers()
@@ -392,6 +396,18 @@ class LanControlService : Service(), LanCommandDispatcher {
             discovery.announceNow()
         }
 
+        if (centralClient == null) {
+            centralClient = CentralServerClient(
+                configStore = configStore,
+                dispatcher = this
+            )
+        }
+        if (centralClient?.isRunning() != true) {
+            centralClient?.start()
+        } else {
+            centralClient?.notifyConfigOrNetworkChanged()
+        }
+
         val snapshot = NetworkUtils.inspectConnectivity(
             context = this,
             mdnsRunning = mdnsOk,
@@ -470,7 +486,8 @@ class LanControlService : Service(), LanCommandDispatcher {
             httpRunning = httpOk
         )
         AppStateHub.updateNetwork { updated }
-        if (updated.lanIps != prevIps && updated.lanIps.isNotEmpty()) {
+        val ipChanged = updated.lanIps != prevIps && updated.lanIps.isNotEmpty()
+        if (ipChanged) {
             AppStateHub.log(
                 "INFO",
                 "Cập nhật địa chỉ LAN: ${updated.lanIps.joinToString(", ")} -> http://${AppStateHub.mdnsHostname}:${AppStateHub.httpPort}"
@@ -479,6 +496,10 @@ class LanControlService : Service(), LanCommandDispatcher {
         syncMdnsHostLabels()
         mdnsResponder?.refreshInterfacesAndAnnounce()
         peerDiscovery?.announceNow()
+        if (ipChanged) {
+            peerDiscovery?.triggerLanScanAsync()
+        }
+        centralClient?.notifyConfigOrNetworkChanged()
         updateNotificationSilently()
     }
 
@@ -493,6 +514,7 @@ class LanControlService : Service(), LanCommandDispatcher {
         val saved = configStore.save(newConfig)
         syncMdnsHostLabels()
         peerDiscovery?.announceNow()
+        centralClient?.notifyConfigOrNetworkChanged()
         updateNotificationSilently()
 
         AppStateHub.log(
@@ -731,7 +753,10 @@ class LanControlService : Service(), LanCommandDispatcher {
     }
 
     private fun schedulePeerAnnounceSoon() {
-        mainHandler.postDelayed({ peerDiscovery?.announceNow() }, 650L)
+        mainHandler.postDelayed({
+            peerDiscovery?.announceNow()
+            centralClient?.notifyConfigOrNetworkChanged()
+        }, 650L)
     }
 
     override fun onCardScanRequested(cardCode: String, submit: Boolean): CommandResult {
@@ -876,6 +901,7 @@ class LanControlService : Service(), LanCommandDispatcher {
                 }
             }
         }
+        centralClient?.stop()
         peerDiscovery?.stop()
         mdnsResponder?.stop()
         httpServer?.stop()

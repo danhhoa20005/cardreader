@@ -5,12 +5,14 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import org.json.JSONObject
+import java.net.ConnectException
 import java.net.DatagramPacket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.MulticastSocket
 import java.net.NetworkInterface
+import java.net.Socket
 import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -36,10 +38,15 @@ class LanPeerDiscovery(
 
     companion object {
         private const val HEARTBEAT_INTERVAL_MS = 4_000L
-        private const val INITIAL_SUBNET_SCAN_DELAY_MS = 2_000L
-        private const val PEER_REFRESH_INTERVAL_MS = 15_000L
-        private const val SUBNET_SCAN_CONCURRENCY = 32
-        private const val SUBNET_SCAN_PROBE_TIMEOUT_MS = 420
+        private const val INITIAL_SUBNET_SCAN_DELAY_MS = 1_200L
+        private const val FOLLOWUP_BOOT_SCAN_DELAY_MS = 8_000L
+        private const val PERIODIC_SUBNET_SCAN_MS = 45_000L
+        private const val PEER_REFRESH_INTERVAL_MS = 10_000L
+        private const val PORTAL_AUTO_SCAN_COOLDOWN_MS = 12_000L
+        private const val SUBNET_SCAN_CONCURRENCY = 64
+        private const val TCP_PRIMARY_CONNECT_TIMEOUT_MS = 230
+        private const val TCP_LEGACY_CONNECT_TIMEOUT_MS = 150
+        private const val HTTP_IDENTITY_PROBE_TIMEOUT_MS = 900
         private const val REFRESH_PROBE_TIMEOUT_MS = 1_100
         private const val MANUAL_PROBE_TIMEOUT_MS = 2_000
         private const val NSD_PROBE_DEBOUNCE_MS = 3_500L
@@ -95,6 +102,12 @@ class LanPeerDiscovery(
 
     @Volatile
     private var lastResponderLabels: Set<String> = emptySet()
+
+    @Volatile
+    private var lastSubnetScanStartedAtMs: Long = 0L
+
+    @Volatile
+    private var lastPortalPingAtMs: Long = 0L
 
     /**
      * Khởi chạy toàn bộ các cơ chế dò tìm thiết bị LAN đa tầng một cách an toàn đa luồng.
@@ -196,10 +209,23 @@ class LanPeerDiscovery(
             probeManualPeersAsync()
         }
 
-        // Sau 2 giây chạy 1 lượt quét nhẹ subnet /24 để phát hiện ngay cả khi router chặn Multicast/UDP
+        // Quét nhanh ở 1.2s và bồi thêm ở 8s (bắt kịp trường hợp bật 2 TV Box cùng lúc trên Switch đang chờ cấp IP DHCP)
         scheduler.schedule(
             { triggerLanScanAsync() },
             INITIAL_SUBNET_SCAN_DELAY_MS,
+            TimeUnit.MILLISECONDS
+        )
+        scheduler.schedule(
+            { triggerLanScanAsync() },
+            FOLLOWUP_BOOT_SCAN_DELAY_MS,
+            TimeUnit.MILLISECONDS
+        )
+
+        // Tự động quét nền toàn dải LAN mỗi 45s để luôn nhận diện được TV Box cắm thêm vào Switch kể cả khi Switch chặn UDP Multicast
+        scheduler.scheduleWithFixedDelay(
+            { triggerLanScanAsync() },
+            PERIODIC_SUBNET_SCAN_MS,
+            PERIODIC_SUBNET_SCAN_MS,
             TimeUnit.MILLISECONDS
         )
 
@@ -302,6 +328,26 @@ class LanPeerDiscovery(
         return AppStateHub.getPeersSnapshot(currentConfig)
     }
 
+    override fun onPortalPeersRequested(currentConfig: AppConfig) {
+        if (!running.get()) return
+        val now = System.currentTimeMillis()
+        if (now - lastPortalPingAtMs >= 3_000L) {
+            lastPortalPingAtMs = now
+            probeExecutor?.execute {
+                joinDiscoveryMulticastGroupsSafe()
+                sendDiscoveryPacketSafe()
+            }
+        }
+        val currentPeers = AppStateHub.getPeersSnapshot(currentConfig)
+        val onlineRemoteCount = currentPeers.count { !it.isSelf && it.online }
+        if (!scanning.get() &&
+            (onlineRemoteCount == 0 && now - lastSubnetScanStartedAtMs >= PORTAL_AUTO_SCAN_COOLDOWN_MS ||
+                now - lastSubnetScanStartedAtMs >= PERIODIC_SUBNET_SCAN_MS)
+        ) {
+            triggerLanScanAsync()
+        }
+    }
+
     override fun isScanning(): Boolean = scanning.get()
 
     override fun triggerLanScanAsync(): CommandResult {
@@ -335,6 +381,7 @@ class LanPeerDiscovery(
         }
 
         try {
+            lastSubnetScanStartedAtMs = System.currentTimeMillis()
             coordinator.execute {
                 try {
                     performActiveSubnetScan()
@@ -381,23 +428,44 @@ class LanPeerDiscovery(
             )
         }
 
-        val probed = LanPeerProxy.probePeerIdentity(
-            ip = ip,
-            port = port,
-            manualAdded = true,
-            timeoutMs = MANUAL_PROBE_TIMEOUT_MS,
-            allowLoopback = false
-        ) ?: return CommandResult(
-            ok = false,
-            message = "Không tìm thấy dịch vụ CardReader tại $ip:$port. Vui lòng kiểm tra TV Box đích đang bật và kết nối cùng mạng LAN."
-        )
+        val hasExplicitPort = cleanInput.removePrefix("http://").removePrefix("HTTP://").contains(':')
+        val candidatePorts = if (hasExplicitPort) {
+            intArrayOf(port)
+        } else {
+            intArrayOf(port) + LanConstants.DISCOVERY_CANDIDATE_PORTS.filter { it != port }.toIntArray()
+        }
 
-        val canonicalEndpoint = "$ip:$port"
+        var probed: PeerDeviceInfo? = null
+        var matchedPort = port
+        for (tryPort in candidatePorts) {
+            if (ip in selfIps && tryPort == AppStateHub.httpPort) continue
+            val candidate = LanPeerProxy.probePeerIdentity(
+                ip = ip,
+                port = tryPort,
+                manualAdded = true,
+                timeoutMs = MANUAL_PROBE_TIMEOUT_MS,
+                allowLoopback = false
+            )
+            if (candidate != null) {
+                probed = candidate
+                matchedPort = tryPort
+                break
+            }
+        }
+
+        if (probed == null) {
+            return CommandResult(
+                ok = false,
+                message = "Không tìm thấy dịch vụ CardReader tại $ip (đã thử các cổng 8686, 8888, 8386, 8080). Vui lòng kiểm tra TV Box đích đang bật và cắm cùng mạng LAN."
+            )
+        }
+
+        val canonicalEndpoint = "$ip:$matchedPort"
         manualEndpoints.add(canonicalEndpoint)
         persistManualEndpointsSafe()
 
-        val savedPeer = probed.copy(ip = ip, port = port, manualAdded = true, online = true)
-        AppStateHub.upsertPeer(savedPeer)
+        val savedPeer = probed.copy(ip = ip, port = matchedPort, manualAdded = true, online = true)
+        upsertProbedPeerWithCollisionGuard(savedPeer)
         checkAndNotifyCoordinatorChange()
 
         return CommandResult(
@@ -617,12 +685,10 @@ class LanPeerDiscovery(
         if (selfDeviceId.isNotEmpty() && parsed.deviceId == selfDeviceId) {
             if (effectiveIp in selfIps) return
             // Hai TV Box khác IP trên cùng Switch bị trùng deviceId (do cùng lô ROM cũ / clone dữ liệu):
-            // Máy có IP lớn hơn tự động đổi sang deviceId mới để cả 2 máy hoạt động song song không xung đột!
+            // Máy có IP lớn hơn tự động đổi sang deviceId mới; máy có IP nhỏ hơn VẪN tiếp nhận peer (AppStateHub tự tách khoá IP)
             val myPrimaryIp = selfIps.firstOrNull().orEmpty()
             if (myPrimaryIp.isEmpty() || NetworkUtils.ipv4SortKey(myPrimaryIp) > NetworkUtils.ipv4SortKey(effectiveIp)) {
                 activeCfg = configStore.rotateDeviceIdOnCollision(selfDeviceId)
-            } else {
-                return
             }
         }
 
@@ -758,11 +824,129 @@ class LanPeerDiscovery(
             val myPrimaryIp = selfIps.firstOrNull().orEmpty()
             if (myPrimaryIp.isEmpty() || NetworkUtils.ipv4SortKey(myPrimaryIp) > NetworkUtils.ipv4SortKey(peer.ip)) {
                 configStore.rotateDeviceIdOnCollision(selfDeviceId)
-            } else {
-                return
             }
         }
         AppStateHub.upsertPeer(peer)
+    }
+
+    private enum class TcpProbeState {
+        OPEN,
+        REFUSED_HOST_ALIVE,
+        UNREACHABLE
+    }
+
+    private fun fastCheckTcpPort(ip: String, port: Int, timeoutMs: Int): TcpProbeState {
+        val sock = Socket()
+        return try {
+            sock.connect(InetSocketAddress(ip, port), timeoutMs)
+            TcpProbeState.OPEN
+        } catch (_: ConnectException) {
+            TcpProbeState.REFUSED_HOST_ALIVE
+        } catch (_: Throwable) {
+            TcpProbeState.UNREACHABLE
+        } finally {
+            try {
+                sock.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * Dò thông minh đa cổng trên một địa chỉ IP LAN (`8686` hiện hành + `8888`, `8386`, `8080`, `18080` của các bản trước / cổng dự phòng):
+     * - Kiểm tra TCP nhanh cổng `8686` và `8888`.
+     * - Nếu thiết bị đang bật (phản hồi `OPEN`, `Connection refused` hoặc nằm trong bảng ARP Switch), kiểm tra trọn bộ cổng dự phòng.
+     */
+    private fun probeHostAcrossCandidatePorts(
+        ip: String,
+        selfIpSet: Set<String>,
+        isKnownNeighborOrManual: Boolean,
+        explicitPort: Int? = null
+    ): List<PeerDeviceInfo> {
+        val found = ArrayList<PeerDeviceInfo>(1)
+        if (explicitPort != null) {
+            if (ip in selfIpSet && explicitPort == AppStateHub.httpPort) return emptyList()
+            val isManual = manualEndpoints.contains("$ip:$explicitPort") || manualEndpoints.contains(ip)
+            val peer = LanPeerProxy.probePeerIdentity(
+                ip = ip,
+                port = explicitPort,
+                manualAdded = isManual,
+                timeoutMs = if (isManual) REFRESH_PROBE_TIMEOUT_MS else HTTP_IDENTITY_PROBE_TIMEOUT_MS,
+                allowLoopback = false
+            )
+            if (peer != null) found.add(peer)
+            return found
+        }
+
+        val isManualIp = manualEndpoints.contains(ip)
+        var hostConfirmedAlive = isKnownNeighborOrManual || isManualIp
+
+        // 1. Thử cổng chính 8686 trước
+        if (!(ip in selfIpSet && AppStateHub.httpPort == LanConstants.DEFAULT_HTTP_PORT)) {
+            when (fastCheckTcpPort(ip, LanConstants.DEFAULT_HTTP_PORT, TCP_PRIMARY_CONNECT_TIMEOUT_MS)) {
+                TcpProbeState.OPEN -> {
+                    hostConfirmedAlive = true
+                    LanPeerProxy.probePeerIdentity(
+                        ip = ip,
+                        port = LanConstants.DEFAULT_HTTP_PORT,
+                        manualAdded = isManualIp || manualEndpoints.contains("$ip:${LanConstants.DEFAULT_HTTP_PORT}"),
+                        timeoutMs = HTTP_IDENTITY_PROBE_TIMEOUT_MS,
+                        allowLoopback = false
+                    )?.let {
+                        found.add(it)
+                        return found
+                    }
+                }
+                TcpProbeState.REFUSED_HOST_ALIVE -> {
+                    hostConfirmedAlive = true
+                }
+                TcpProbeState.UNREACHABLE -> {}
+            }
+        }
+
+        // 2. Luôn thử thêm cổng 8888 (bản v1.0.6 - v1.0.10) để tương thích hoàn toàn khi trường nâng cấp dần từng TV Box
+        if (!(ip in selfIpSet && AppStateHub.httpPort == 8888)) {
+            when (fastCheckTcpPort(ip, 8888, TCP_LEGACY_CONNECT_TIMEOUT_MS)) {
+                TcpProbeState.OPEN -> {
+                    hostConfirmedAlive = true
+                    LanPeerProxy.probePeerIdentity(
+                        ip = ip,
+                        port = 8888,
+                        manualAdded = isManualIp || manualEndpoints.contains("$ip:8888"),
+                        timeoutMs = HTTP_IDENTITY_PROBE_TIMEOUT_MS,
+                        allowLoopback = false
+                    )?.let {
+                        found.add(it)
+                        return found
+                    }
+                }
+                TcpProbeState.REFUSED_HOST_ALIVE -> {
+                    hostConfirmedAlive = true
+                }
+                TcpProbeState.UNREACHABLE -> {}
+            }
+        }
+
+        // 3. Nếu phát hiện IP này có thiết bị đang sống trên Switch, kiểm tra nốt các cổng dự phòng (8386, 8080, 18080) chỉ mất vài mili-giây
+        if (hostConfirmedAlive) {
+            for (altPort in LanConstants.DISCOVERY_CANDIDATE_PORTS) {
+                if (altPort == LanConstants.DEFAULT_HTTP_PORT || altPort == 8888) continue
+                if (ip in selfIpSet && AppStateHub.httpPort == altPort) continue
+                if (fastCheckTcpPort(ip, altPort, TCP_LEGACY_CONNECT_TIMEOUT_MS) == TcpProbeState.OPEN) {
+                    LanPeerProxy.probePeerIdentity(
+                        ip = ip,
+                        port = altPort,
+                        manualAdded = isManualIp || manualEndpoints.contains("$ip:$altPort"),
+                        timeoutMs = HTTP_IDENTITY_PROBE_TIMEOUT_MS,
+                        allowLoopback = false
+                    )?.let {
+                        found.add(it)
+                        return found
+                    }
+                }
+            }
+        }
+        return found
     }
 
     private fun performActiveSubnetScan() {
@@ -772,44 +956,54 @@ class LanPeerDiscovery(
 
         val localIps = NetworkUtils.getLanIpv4Addresses()
         val selfIpSet = localIps.toSet()
+        val arpNeighbors = NetworkUtils.readArpNeighborLanIps().toSet()
 
-        val targetsToProbe = LinkedHashMap<String, Pair<String, Int>>()
+        val explicitManualTargets = LinkedHashMap<String, Pair<String, Int>>()
+        val hostSweepIps = LinkedHashSet<String>()
+
+        // Ưu tiên số 1: Các thiết bị thêm thủ công và các láng giềng có sẵn trong bảng ARP của Switch
         for (rawManual in manualEndpoints) {
+            val hasExplicitPort = rawManual.removePrefix("http://").removePrefix("HTTP://").contains(':')
             val parsed = LanPeerProxy.resolvePeerEndpoint(rawManual, emptyList(), allowLoopback = false)
             if (parsed != null && !(parsed.first in selfIpSet && parsed.second == AppStateHub.httpPort)) {
-                targetsToProbe["${parsed.first}:${parsed.second}"] = parsed
-            }
-        }
-
-        for (candidateIp in NetworkUtils.enumerateActiveSubnetHostIps()) {
-            if (candidateIp in selfIpSet && AppStateHub.httpPort == LanConstants.DEFAULT_HTTP_PORT) continue
-            val key = "$candidateIp:${LanConstants.DEFAULT_HTTP_PORT}"
-            if (!targetsToProbe.containsKey(key)) {
-                targetsToProbe[key] = candidateIp to LanConstants.DEFAULT_HTTP_PORT
-            }
-        }
-
-        if (targetsToProbe.isEmpty()) return
-
-        val tasks = targetsToProbe.values.map { (ip, port) ->
-            Callable {
-                if (!running.get() || Thread.currentThread().isInterrupted) return@Callable
-                val isManual = manualEndpoints.contains("$ip:$port") || manualEndpoints.contains(ip)
-                val timeout = if (isManual) REFRESH_PROBE_TIMEOUT_MS else SUBNET_SCAN_PROBE_TIMEOUT_MS
-                val peer = LanPeerProxy.probePeerIdentity(
-                    ip = ip,
-                    port = port,
-                    manualAdded = isManual,
-                    timeoutMs = timeout,
-                    allowLoopback = false
-                )
-                if (peer != null) {
-                    upsertProbedPeerWithCollisionGuard(peer)
+                if (hasExplicitPort) {
+                    explicitManualTargets["${parsed.first}:${parsed.second}"] = parsed
+                } else {
+                    hostSweepIps.add(parsed.first)
                 }
             }
         }
+        hostSweepIps.addAll(arpNeighbors)
+        for (candidateIp in NetworkUtils.enumerateActiveSubnetHostIps()) {
+            hostSweepIps.add(candidateIp)
+        }
 
-        val scanTimeoutSec = (15L + (tasks.size / 24L)).coerceAtMost(90L)
+        if (explicitManualTargets.isEmpty() && hostSweepIps.isEmpty()) return
+
+        val tasks = ArrayList<Callable<Unit>>(explicitManualTargets.size + hostSweepIps.size)
+        for ((ip, port) in explicitManualTargets.values) {
+            tasks.add(
+                Callable {
+                    if (!running.get() || Thread.currentThread().isInterrupted) return@Callable
+                    for (peer in probeHostAcrossCandidatePorts(ip, selfIpSet, isKnownNeighborOrManual = true, explicitPort = port)) {
+                        upsertProbedPeerWithCollisionGuard(peer)
+                    }
+                }
+            )
+        }
+        for (ip in hostSweepIps) {
+            tasks.add(
+                Callable {
+                    if (!running.get() || Thread.currentThread().isInterrupted) return@Callable
+                    val isArp = ip in arpNeighbors
+                    for (peer in probeHostAcrossCandidatePorts(ip, selfIpSet, isKnownNeighborOrManual = isArp, explicitPort = null)) {
+                        upsertProbedPeerWithCollisionGuard(peer)
+                    }
+                }
+            )
+        }
+
+        val scanTimeoutSec = (15L + (tasks.size / 32L)).coerceAtMost(90L)
         try {
             pool.invokeAll(tasks, scanTimeoutSec, TimeUnit.SECONDS)
         } catch (_: Throwable) {
@@ -1017,7 +1211,7 @@ class LanPeerDiscovery(
                                 allowLoopback = false
                             )
                             if (peer != null) {
-                                AppStateHub.upsertPeer(peer)
+                                upsertProbedPeerWithCollisionGuard(peer)
                                 checkAndNotifyCoordinatorChange()
                             }
                         }

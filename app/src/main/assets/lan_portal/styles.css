@@ -289,7 +289,7 @@ html[data-theme="light"] .brand-icon {
   background: var(--err-text);
 }
 
-/* Thanh chọn nhiều TV Box (chỉ hiện khi >= 2 Box) */
+/* Thanh danh sách nhiều TV Box trong mạng LAN (luôn hiển thị rõ ràng) */
 .multibox-bar {
   max-width: 1140px;
   margin: 0 auto;
@@ -297,24 +297,74 @@ html[data-theme="light"] .brand-icon {
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
+}
+
+.multibox-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
   overflow-x: auto;
 }
 
-.multibox-label {
+.multibox-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fleet-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid var(--info-border);
+  background: var(--info-bg);
+  color: var(--info-text);
   font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fleet-pill:hover {
+  opacity: 0.92;
+}
+
+.fleet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.fleet-dot.is-scanning {
+  animation: pulseDot 1s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
 }
 
 .chip-list {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
 .device-chip {
-  min-height: 34px;
+  min-height: 36px;
   padding: 5px 13px;
   border-radius: 99px;
   border: 1px solid var(--border);
@@ -322,8 +372,12 @@ html[data-theme="light"] .brand-icon {
   color: var(--text);
   font-size: 0.8125rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
@@ -336,6 +390,51 @@ html[data-theme="light"] .brand-icon {
   background: var(--primary);
   border-color: var(--primary);
   color: #ffffff;
+}
+
+.chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  flex-shrink: 0;
+}
+
+.device-chip.is-active .chip-dot {
+  background: #ffffff;
+}
+
+.chip-dot.is-off {
+  background: #f87171;
+}
+
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.nav-tab.is-active .tab-count {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.apply-all-box {
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--info-bg);
+  border: 1px solid var(--info-border);
 }
 
 /* 3 Tab điều hướng chính */
@@ -1186,12 +1285,118 @@ html[data-theme="light"] .brand-icon {
   gap: 6px;
 }
 
-.batch-row {
+.peer-classify-bar {
   display: flex;
+  flex-direction: column;
   gap: 8px;
+  margin-bottom: 12px;
+}
+
+.input-sm {
+  min-height: 36px;
+  padding: 6px 11px;
+  font-size: 0.8125rem;
+}
+
+.peer-group-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.peer-group-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.peer-group-chip.is-active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+.peer-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.peer-group-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  margin-left: 6px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+
+.peer-check-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 220px;
+}
+
+.peer-check-wrap input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.batch-box {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.batch-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.batch-summary-text {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.batch-sel-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.batch-row {
+  display: flex;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -1306,6 +1511,11 @@ html[data-theme="light"] .brand-icon {
 
   .topbar-main {
     padding: 10px 14px;
+  }
+
+  .multibox-bar {
+    padding: 8px 14px;
+    flex-wrap: wrap;
   }
 
   .container {
