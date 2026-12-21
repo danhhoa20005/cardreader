@@ -1,10 +1,10 @@
 {
-  "version": "1.0.28",
+  "version": "1.0.29",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "a9f239e762fe9777786f6f36fb8b87d3cb039cafa3d6935a4176b23fb607cd22",
-  "notes": "Nâng cấp hoàn chỉnh Server v1.0.28: Lưu phiên đăng nhập Admin bền vững qua Hot-OTA & khởi động lại (không lộ phiên khi xuất Backup), Cảnh báo sự cố toàn hệ thống qua Telegram / Webhook kèm Nhật ký vận hành (báo ngay cả khi toàn trường sập điện), tải trực tiếp CSV thẻ Offline từ xa 1 chạm và bộ file khởi chạy 1-Click cho Windows/macOS/Linux."
+  "sha256": "63d06649d6ff382cd416d13bb987a5f11871c5c1733d8d0d9eb39aaddca4be4f",
+  "notes": "Nâng cấp Server v1.0.29: Đồng bộ cập nhật OTA tự cài không chạm 4 tầng từ xa cho toàn bộ TV Box (Device Owner / Root / Android 12+ / Trợ năng), tự xếp hàng đợi cập nhật cho Box đang mất điện và bổ sung bộ Script Nạp TV Box 1 Lần Vĩnh Viễn cho Windows/macOS."
 }

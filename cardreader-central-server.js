@@ -34,7 +34,7 @@ const os = require('node:os');
 const dgram = require('node:dgram');
 const { spawn } = require('node:child_process');
 
-const SERVER_VERSION = '1.0.28';
+const SERVER_VERSION = '1.0.29';
 const OTA_RESTART_EXIT_CODE = 75;
 const DEFAULT_PORT = Number(process.env.PORT || 9090);
 const BIND_HOST = process.env.HOST || '0.0.0.0';
@@ -2447,7 +2447,12 @@ async function handleHttpRequest(req, res) {
           devs.map(async (dev) => {
             applyDesiredConfigModification(dev, { autoInstallUpdate: true, keepExistingPassword: true, connectNow: false });
             pushDesiredConfigToDeviceNow(dev);
-            const r = await dispatchCommandToDevice(dev, 'update_check', {}, { waitMs: 2200, queueIfOffline: true });
+            const r = await dispatchCommandToDevice(
+              dev,
+              'update_check',
+              { autoInstall: true, safeBackground: true },
+              { waitMs: 2200, queueIfOffline: true }
+            );
             if (r.queued) queuedBoxes++;
             else if (r.ok) liveBoxes++;
           })
