@@ -42,6 +42,11 @@ import com.example.cardreader.lan.UpdateStatus
  */
 class MainActivity : FragmentActivity() {
 
+    companion object {
+        @Volatile
+        private var hasPromptedOverlayOnceInSession = false
+    }
+
     private lateinit var tvDeviceTitle: TextView
     private lateinit var rgSystemDomain: RadioGroup
     private lateinit var rbDomainDontra: RadioButton
@@ -145,8 +150,16 @@ class MainActivity : FragmentActivity() {
         isNetworkConnected = checkInitialNetworkState()
         setupNetworkMonitoring()
 
-        // Giữ đúng hành vi xin quyền SYSTEM_ALERT_WINDOW của bản gốc để tự bật lên khi boot trên Android 10+
-        if (!Settings.canDrawOverlays(this)) {
+        // Chỉ gợi mở màn hình quyền SYSTEM_ALERT_WINDOW 1 lần duy nhất khi cài đặt ban đầu trên Android 10+ (chưa có tài khoản);
+        // tuyệt đối không tự bung màn Cài đặt hệ thống làm kẹt TV Box khi trường mất điện bật lại đã có sẵn tài khoản!
+        val initialCfg = configStore.load()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+            !initialCfg.hasCredentials &&
+            !hasPromptedOverlayOnceInSession &&
+            !Settings.canDrawOverlays(this) &&
+            !LanControlService.getUpdater(this).isDeviceOwner()
+        ) {
+            hasPromptedOverlayOnceInSession = true
             try {
                 AppStateHub.pauseKioskWatchdogForSystemFlow()
                 val overlayIntent = Intent(

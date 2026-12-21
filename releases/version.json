@@ -1,7 +1,7 @@
 {
-  "versionCode": 10027,
-  "versionName": "1.0.27",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.27/CardReader_v1.0.27_LAN_8686.apk",
-  "sha256": "a7417ba57db5aea671a42d78b5f9d72aae5dbf54c88d98ccf243ec8b62ce71b9",
-  "notes": "Nâng cấp toàn diện v1.0.27: OTA an toàn cổng trường (trên Box thường tự tải sẵn không cướp focus đầu đọc thẻ USB, kèm cứu hộ Kiosk Watchdog 120s; trên Box Root/Device Owner chờ cổng vắng quẹt thẻ >=25s), tự tách định danh khi phát hiện TV Box nhân bản (Clone Guard), đẩy bù / tải CSV thẻ ngoại tuyến và sao lưu khôi phục cấu hình."
+  "versionCode": 10028,
+  "versionName": "1.0.28",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.28/CardReader_v1.0.28_LAN_8686.apk",
+  "sha256": "c5efa812407edad5e4d1e6666b773cfda228fbda9f3b7cbebb7d34fda6a594dc",
+  "notes": "Nâng cấp hoàn chỉnh v1.0.28: Bổ sung chứng chỉ gốc Let's Encrypt ISRG Root X1 + TlsCompatHelper (TLS SNI, kiểm tra tên miền & ưu tiên IPv4) cho các dòng Android TV Box 6.0–7.1 đời cũ và Cloudflare Tunnel, mở thẳng màn hình Đón Trả sau mất điện không bị kẹt màn Cài đặt quyền Overlay, cùng cơ chế dọn cache OTA bảo toàn APK chờ cài trên bộ nhớ 8GB."
 }

@@ -316,15 +316,19 @@ class LanControlService : Service(), LanCommandDispatcher {
             startServers()
         }
 
-        // Mỗi ~1 giờ (120 chu kỳ * 30s) kiểm tra và dọn file APK tạm đã cũ nếu không có tiến trình cài đặt nào đang chạy
+        // Mỗi ~1 giờ (120 chu kỳ * 30s) kiểm tra và dọn file APK/part tạm đã cũ trên cả cacheDir & externalCacheDir để bộ nhớ 8GB không bao giờ đầy
         selfHealTickCounter++
         if (selfHealTickCounter == 1 || selfHealTickCounter % 120 == 0) {
             val updateStatus = AppStateHub.getUpdateSnapshot().status
-            if (updateStatus == com.example.cardreader.lan.UpdateStatus.IDLE ||
-                updateStatus == com.example.cardreader.lan.UpdateStatus.UP_TO_DATE ||
-                updateStatus == com.example.cardreader.lan.UpdateStatus.ERROR
+            if (updateStatus != com.example.cardreader.lan.UpdateStatus.DOWNLOADING &&
+                updateStatus != com.example.cardreader.lan.UpdateStatus.INSTALLING
             ) {
-                KioskReliabilityPolicy.cleanupStaleCachedApks(cacheDir)
+                val preserveReady = updateStatus == com.example.cardreader.lan.UpdateStatus.READY_TO_INSTALL ||
+                    updateStatus == com.example.cardreader.lan.UpdateStatus.NEEDS_PERMISSION
+                KioskReliabilityPolicy.cleanupStaleCachedApks(
+                    cacheDirs = listOfNotNull(cacheDir, externalCacheDir),
+                    preserveReadyApk = preserveReady
+                )
             }
         }
     }
@@ -908,8 +912,12 @@ class LanControlService : Service(), LanCommandDispatcher {
         )
         if (!shouldRestore) return
 
-        // Trên Android 10+, cần quyền SYSTEM_ALERT_WINDOW để bật Activity từ nền ổn định
-        if (!Settings.canDrawOverlays(this)) return
+        // Chỉ Android 10+ (khi chưa là Device Owner) mới yêu cầu SYSTEM_ALERT_WINDOW để bật Activity từ nền;
+        // các dòng Android TV Box 6.0–9.0 phổ biến tại trường học đều cho phép mở lại màn hình Đón Trả trực tiếp!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            !Settings.canDrawOverlays(this) &&
+            !githubUpdater.isDeviceOwner()
+        ) return
 
         // Nếu hộp thoại cài đặt / xin quyền trên TV bị bỏ quên > 2 phút không ai bấm, trả trạng thái OTA về READY_TO_INSTALL trước khi đưa màn hình Đón Trả lên lại
         if (updateSnap.status == com.example.cardreader.lan.UpdateStatus.INSTALLING ||

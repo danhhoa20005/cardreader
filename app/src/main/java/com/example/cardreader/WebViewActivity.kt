@@ -665,7 +665,12 @@ class WebViewActivity : FragmentActivity() {
         if (!isInternetOnline || isSyncingOfflineCard || cardDispatchQueue.isNotEmpty() || offlineCardQueue.size() > 0) {
             return
         }
-        KioskReliabilityPolicy.cleanupStaleCachedApks(cacheDir)
+        val updStatus = AppStateHub.getUpdateSnapshot().status
+        KioskReliabilityPolicy.cleanupStaleCachedApks(
+            cacheDirs = listOfNotNull(cacheDir, externalCacheDir),
+            preserveReadyApk = updStatus == com.example.cardreader.lan.UpdateStatus.READY_TO_INSTALL ||
+                updStatus == com.example.cardreader.lan.UpdateStatus.NEEDS_PERMISSION
+        )
         val isSunday = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
         val isLowDisk = KioskReliabilityPolicy.isInternalStorageLow(filesDir)
         val clearDiskHttpCache = isSunday || isLowDisk
@@ -1533,6 +1538,14 @@ class WebViewActivity : FragmentActivity() {
         }
         webView.requestFocus()
         webView.evaluateJavascript(WebAutomationScripts.buildCardScanScript(cardCode, submit), null)
+        rfidScannerBuffer.recordScan(
+            cardId = cardCode,
+            source = "Điều khiển từ xa (LAN / Web Tổng)",
+            httpStatus = 200,
+            ok = true,
+            message = "Đã gửi mã thẻ thử từ xa xuống màn hình Đón Trả",
+            route = webView.url.orEmpty()
+        )
         val masked = maskCardId(cardCode)
         mainHandler.removeCallbacks(hideBannerRunnable)
         tvStatusBanner.text = "💳 Đã nhận mã thẻ từ LAN: $masked"

@@ -396,6 +396,8 @@ class GithubUpdater(
         )
     }
 
+    fun isDeviceOwner(): Boolean = isDeviceOwnerApp()
+
     fun isSilentInstallCapable(): Boolean = isDeviceOwnerApp() || hasRootSuBinary()
 
     private fun canInstallUnknownSources(): Boolean {
@@ -894,6 +896,7 @@ class GithubUpdater(
         for (hop in 0 until 5) {
             val url = URL(currentUrl)
             val conn = (url.openConnection() as HttpURLConnection).apply {
+                TlsCompatHelper.configureHttpsConnection(this)
                 instanceFollowRedirects = false
                 connectTimeout = 12_000
                 readTimeout = 15_000
@@ -943,6 +946,7 @@ class GithubUpdater(
             val url = URL(currentUrl)
             val onGithubHost = isGithubDomain(url.host)
             val conn = (url.openConnection() as HttpURLConnection).apply {
+                TlsCompatHelper.configureHttpsConnection(this)
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 30_000

@@ -2486,5 +2486,42 @@ class LanSystemTest {
         } finally {
             server.stop()
         }
+
+        // 4. Kiểm chứng TlsCompatHelper (gộp System CAs + Let's Encrypt ISRG Root X1 + ưu tiên IPv4) & dọn cache OTA bảo toàn APK chờ cài
+        val sslFactory = com.example.cardreader.lan.TlsCompatHelper.getSocketFactory()
+        assertNotNull(sslFactory)
+        val loAddrs = com.example.cardreader.lan.TlsCompatHelper.resolveAddressesIpv4First("127.0.0.1")
+        assertTrue(loAddrs.isNotEmpty() && loAddrs.first() is java.net.Inet4Address)
+
+        val tmpCacheRoot = java.nio.file.Files.createTempDirectory("cr_ota_cleanup_test").toFile()
+        try {
+            val updatesDir = java.io.File(tmpCacheRoot, "updates").apply { mkdirs() }
+            val readyApk = java.io.File(updatesDir, "cardreader-github-update.apk").apply {
+                writeText("ready-apk")
+                setLastModified(System.currentTimeMillis() - 12L * 3600_000L)
+            }
+            val stalePart = java.io.File(updatesDir, "downloading-update.apk.part").apply {
+                writeText("stale-part")
+                setLastModified(System.currentTimeMillis() - 12L * 3600_000L)
+            }
+            val deletedWhileReady = KioskReliabilityPolicy.cleanupStaleCachedApks(
+                cacheDirs = listOf(tmpCacheRoot),
+                maxAgeMs = 3600_000L,
+                preserveReadyApk = true
+            )
+            assertEquals(1, deletedWhileReady)
+            assertTrue("Phải giữ nguyên gói APK đã tải sẵn khi trạng thái là READY_TO_INSTALL", readyApk.exists())
+            assertFalse("Phải dọn sạch file .part tải dở cũ", stalePart.exists())
+
+            val deletedAfterIdle = KioskReliabilityPolicy.cleanupStaleCachedApks(
+                cacheDirs = listOf(tmpCacheRoot),
+                maxAgeMs = 3600_000L,
+                preserveReadyApk = false
+            )
+            assertEquals(1, deletedAfterIdle)
+            assertFalse(readyApk.exists())
+        } finally {
+            tmpCacheRoot.deleteRecursively()
+        }
     }
 }

@@ -40,8 +40,12 @@ class BootReceiver : BroadcastReceiver() {
         AppStateHub.log("INFO", "Sự kiện phần cứng ($action) -> khởi chạy dịch vụ Kiosk 24/7.")
         LanControlService.ensureStarted(context)
 
-        // Khi thiết bị đã cấu hình sẵn tài khoản & quyền hiển thị trên TV Box, vào thẳng màn hình nhận thẻ Đón Trả (0 giây chờ!)
-        val openKioskDirectly = cfg.hasCredentials && Settings.canDrawOverlays(context)
+        // Khi thiết bị đã cấu hình sẵn tài khoản: trên Android 6–9, Device Owner, sau khi tự cập nhật gói hoặc đã có quyền Overlay -> vào thẳng màn hình Đón Trả (0 giây chờ!)
+        val canOpenDirectlyOnBoot = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
+            Settings.canDrawOverlays(context) ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            LanControlService.getUpdater(context).isDeviceOwner()
+        val openKioskDirectly = cfg.hasCredentials && canOpenDirectlyOnBoot
         val launchIntent = if (openKioskDirectly) {
             Intent(context, WebViewActivity::class.java).apply {
                 putExtra("username", cfg.username)

@@ -1133,6 +1133,7 @@ class CentralServerClient(
         return try {
             val bodyBytes = buildSyncPayloadJson("sync").toString().toByteArray(Charsets.UTF_8)
             conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                TlsCompatHelper.configureHttpsConnection(this)
                 requestMethod = "POST"
                 doOutput = true
                 useCaches = false
@@ -1174,6 +1175,7 @@ class CentralServerClient(
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                TlsCompatHelper.configureHttpsConnection(this)
                 requestMethod = "POST"
                 doOutput = true
                 useCaches = false
@@ -1211,19 +1213,17 @@ class CentralServerClient(
             val basePath = uri.rawPath?.trimEnd('/').orEmpty()
             val wsPath = "$basePath/ws/device"
 
-            val sock = Socket()
+            val sock = TlsCompatHelper.connectIpv4FirstTcpSocket(host, port, TCP_CONNECT_TIMEOUT_MS)
             rawSocket = sock
-            sock.tcpNoDelay = true
-            sock.keepAlive = true
-            sock.connect(InetSocketAddress(host, port), TCP_CONNECT_TIMEOUT_MS)
             tcpConnected = true
 
             val socket: Socket = if (isTls) {
-                val sslFactory = SSLSocketFactory.getDefault() as SSLSocketFactory
-                (sslFactory.createSocket(sock, host, port, true) as SSLSocket).apply {
-                    soTimeout = WS_READ_IDLE_TIMEOUT_MS
-                    startHandshake()
-                }
+                TlsCompatHelper.upgradeToVerifiedTlsSocket(
+                    rawSocket = sock,
+                    host = host,
+                    port = port,
+                    readTimeoutMs = WS_READ_IDLE_TIMEOUT_MS
+                )
             } else {
                 sock.apply {
                     soTimeout = WS_READ_IDLE_TIMEOUT_MS

@@ -244,7 +244,9 @@ object WebAutomationScripts {
                         await sleep(1500);
                     }
 
-                    let userInput = document.querySelector('input#email, input[type="text"], input[name*="user"], input[placeholder*="tài khoản" i], input[placeholder*="đăng nhập" i], input[placeholder*="user" i]');
+                    let userInput = document.querySelector(
+                        'input#email, input#username, input[type="text"]:not([disabled]), input[type="email"]:not([disabled]), input[type="tel"]:not([disabled]), input:not([type]):not([id="password"]):not([disabled]), input[name*="user" i], input[placeholder*="tài khoản" i], input[placeholder*="đăng nhập" i], input[placeholder*="user" i]'
+                    );
                     let passInput = document.querySelector('input#password, input[type="password"]');
 
                     if (userInput && passInput) {

@@ -71,24 +71,46 @@ object KioskReliabilityPolicy {
     }
 
     /**
-     * Dọn các file APK cập nhật OTA tạm thời đã cũ trong thư mục cache để bộ nhớ 8GB của TV Box không bị đầy theo năm tháng.
+     * Dọn các file APK / .part cập nhật OTA tạm thời đã cũ trong các thư mục cache (`cacheDir` & `externalCacheDir`)
+     * để bộ nhớ 8GB của TV Box không bị đầy theo năm tháng, đồng thời bảo toàn gói APK đã tải sẵn khi đang chờ cài (`preserveReadyApk`).
      */
     fun cleanupStaleCachedApks(cacheDir: File, maxAgeMs: Long = 6L * 3600_000L): Int {
+        return cleanupStaleCachedApks(listOf(cacheDir), maxAgeMs, preserveReadyApk = false)
+    }
+
+    fun cleanupStaleCachedApks(
+        cacheDirs: List<File>,
+        maxAgeMs: Long = 6L * 3600_000L,
+        preserveReadyApk: Boolean = false
+    ): Int {
         var deletedCount = 0
         try {
-            val otaDir = File(cacheDir, "ota_updates")
-            val candidates = mutableListOf<File>()
-            if (otaDir.isDirectory) {
-                otaDir.listFiles()?.let { candidates.addAll(it) }
-            }
-            cacheDir.listFiles()?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }?.let {
-                candidates.addAll(it)
+            val candidates = LinkedHashSet<File>()
+            for (baseDir in cacheDirs.distinct()) {
+                for (subName in listOf("updates", "ota_updates")) {
+                    val sub = File(baseDir, subName)
+                    if (sub.isDirectory) {
+                        sub.listFiles()?.forEach { f ->
+                            if (f.isFile && (f.name.endsWith(".apk", true) || f.name.endsWith(".part", true))) {
+                                candidates.add(f)
+                            }
+                        }
+                    }
+                }
+                baseDir.listFiles()?.forEach { f ->
+                    if (f.isFile && (f.name.endsWith(".apk", true) || f.name.endsWith(".apk.part", true))) {
+                        candidates.add(f)
+                    }
+                }
             }
             val now = System.currentTimeMillis()
             for (file in candidates) {
+                if (preserveReadyApk && file.name.equals("cardreader-github-update.apk", ignoreCase = true)) {
+                    continue
+                }
                 val ageOk = !isWallClockSynchronized(now) || (now - file.lastModified()) >= maxAgeMs
-                if (file.isFile && ageOk) {
-                    if (file.delete()) deletedCount++
+                if (file.isFile && ageOk && file.delete()) {
+                    deletedCount++
                 }
             }
         } catch (_: Throwable) {
