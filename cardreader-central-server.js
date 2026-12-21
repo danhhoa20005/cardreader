@@ -24,6 +24,9 @@
 'use strict';
 
 const http = require('node:http');
+const https = require('node:https');
+const vm = require('node:vm');
+const Module = require('node:module');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -31,7 +34,8 @@ const os = require('node:os');
 const dgram = require('node:dgram');
 const { spawn } = require('node:child_process');
 
-const SERVER_VERSION = '1.0.23';
+const SERVER_VERSION = '1.0.25';
+const OTA_RESTART_EXIT_CODE = 75;
 const DEFAULT_PORT = Number(process.env.PORT || 9090);
 const BIND_HOST = process.env.HOST || '0.0.0.0';
 const DATA_DIR = process.env.CARDREADER_DATA_DIR || __dirname;
@@ -257,10 +261,11 @@ if (process.argv.includes('--uninstall-autostart')) {
   process.exit(res.ok ? 0 : 1);
 }
 
-// Watchdog Supervisor tự động phục hồi tiến trình sau 1.5 giây nếu Server gặp sự cố bất ngờ
+// Watchdog Supervisor tự động phục hồi tiến trình sau 1.5 giây nếu Server gặp sự cố bất ngờ + hỗ trợ Hot-Restart & Auto-Rollback khi tự cập nhật OTA từ GitHub
 if (process.env.CR_WORKER !== '1' && process.env.CR_NO_SUPERVISOR !== '1') {
   let stoppingSupervisor = false;
   let activeWorker = null;
+  let lastOtaRestartAtMs = 0;
 
   const spawnWorker = () => {
     if (stoppingSupervisor) return;
@@ -272,9 +277,25 @@ if (process.env.CR_WORKER !== '1' && process.env.CR_NO_SUPERVISOR !== '1') {
 
     child.on('exit', (code, signal) => {
       activeWorker = null;
+      if (code === OTA_RESTART_EXIT_CODE && !stoppingSupervisor) {
+        lastOtaRestartAtMs = Date.now();
+        console.log('[OTA GitHub] Đã nạp bản cập nhật Server Trung Tâm mới từ GitHub — Tự khởi động nóng trong 0.25 giây...');
+        setTimeout(spawnWorker, 250);
+        return;
+      }
       if (stoppingSupervisor || code === 0) {
         process.exit(code || 0);
         return;
+      }
+      if (lastOtaRestartAtMs > 0 && (Date.now() - lastOtaRestartAtMs) < 5000) {
+        const bakFile = `${SCRIPT_ABS_PATH}.bak`;
+        try {
+          if (fs.existsSync(bakFile) && fs.statSync(bakFile).size > 40000) {
+            fs.copyFileSync(bakFile, SCRIPT_ABS_PATH);
+            console.error('[Watchdog Rollback] Bản cập nhật mới thoát sớm — Đã tự động khôi phục 100% bản ổn định (.bak)!');
+          }
+        } catch (_) {}
+        lastOtaRestartAtMs = 0;
       }
       console.error(`[Watchdog] Tiến trình Server bị ngắt bất ngờ (code=${code}, signal=${signal || 'none'}) — Tự động bật lại sau 1.5 giây...`);
       setTimeout(spawnWorker, 1500);
@@ -429,7 +450,11 @@ function createDefaultDb() {
       autoStartTunnel: Boolean(process.env.CLOUDFLARE_TUNNEL_TOKEN),
       tunnelMode: process.env.CLOUDFLARE_TUNNEL_TOKEN ? 'TOKEN' : 'NONE',
       enrollmentKey: randomToken(10),
-      autoApproveAllBoxes: true
+      autoApproveAllBoxes: true,
+      autoUpdateServerFromGithub: true,
+      serverGithubRepo: 'danhhoa20005/cardreader',
+      serverGithubFallbackRepo: 'danhhoa20005/paluzz',
+      serverGithubBranch: 'server'
     },
     devices: {}
   };
@@ -1162,6 +1187,7 @@ function ingestDeviceSyncPayload(body, clientIp) {
         autoRouteAfterLogin: String(rep.autoRouteAfterLogin || ''),
         countdownSeconds: Number(rep.countdownSeconds) || 30,
         kioskWatchdogEnabled: rep.kioskWatchdogEnabled !== false,
+        autoInstallUpdate: rep.autoInstallUpdate !== false,
         githubRepo: String(rep.githubRepo || (incomingIsPaluzz ? 'danhhoa20005/paluzz' : 'danhhoa20005/cardreader'))
       },
       pendingCommands: [],
@@ -1502,6 +1528,7 @@ function buildAdminOverviewPayload() {
     watchdogActive: process.env.CR_WORKER === '1',
     uptimeSeconds: Math.floor(process.uptime()),
     autoStart: getAutoStartStatus(),
+    serverOta: getServerOtaPublicSnapshot(),
     tunnel: {
       running: tunnelState.running,
       mode: tunnelState.mode,
@@ -2095,6 +2122,65 @@ async function handleHttpRequest(req, res) {
       const outcome = act === 'uninstall' ? uninstallOsAutoStart() : installOsAutoStart();
       broadcastAdminOverview();
       sendJson(res, outcome.ok ? 200 : 400, outcome);
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/server-ota') {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const act = String(body.action || 'check').toLowerCase();
+      if (act === 'settings') {
+        if (typeof body.autoUpdateServerFromGithub === 'boolean') {
+          db.settings.autoUpdateServerFromGithub = body.autoUpdateServerFromGithub;
+        }
+        if (typeof body.serverGithubRepo === 'string' && body.serverGithubRepo.trim()) {
+          db.settings.serverGithubRepo = sanitizeGithubRepoSlug(body.serverGithubRepo);
+        }
+        if (typeof body.serverGithubBranch === 'string' && body.serverGithubBranch.trim()) {
+          db.settings.serverGithubBranch = body.serverGithubBranch.trim().replace(/[^A-Za-z0-9_./-]/g, '') || 'server';
+        }
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: db.settings.autoUpdateServerFromGithub !== false
+            ? 'Đã bật Tự động cập nhật Web Tổng khi GitHub nhánh server có bản mới!'
+            : 'Đã lưu cấu hình nguồn GitHub của Web Tổng.',
+          serverOta: getServerOtaPublicSnapshot()
+        });
+        return;
+      }
+      if (act === 'sync_all_three') {
+        // Kích hoạt đồng thời kiểm tra/cập nhật cho cả 3 thành phần: Server Trung Tâm + Toàn bộ Box cardreader + Toàn bộ Box paluzz
+        const devs = Object.values(db.devices);
+        let liveBoxes = 0;
+        let queuedBoxes = 0;
+        await Promise.all(
+          devs.map(async (dev) => {
+            applyDesiredConfigModification(dev, { autoInstallUpdate: true, keepExistingPassword: true, connectNow: false });
+            pushDesiredConfigToDeviceNow(dev);
+            const r = await dispatchCommandToDevice(dev, 'update_check', {}, { waitMs: 2200, queueIfOffline: true });
+            if (r.queued) queuedBoxes++;
+            else if (r.ok) liveBoxes++;
+          })
+        );
+        saveDatabaseNow();
+        const srvOutcome = await checkAndApplyServerGithubUpdate({ autoApply: true, manual: true });
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: `Đã bật Tự động OTA & kiểm tra GitHub cho cả 3: Web Tổng (${srvOutcome.message}) + ${devs.length} TV Box (${liveBoxes} máy kiểm tra ngay, ${queuedBoxes} máy chờ mạng).`,
+          serverOta: getServerOtaPublicSnapshot()
+        });
+        return;
+      }
+      if (act === 'install') {
+        const outcome = await checkAndApplyServerGithubUpdate({ autoApply: true, manual: true, forceReinstall: Boolean(body.force) });
+        sendJson(res, outcome.ok ? 200 : 400, { ...outcome, serverOta: getServerOtaPublicSnapshot() });
+        return;
+      }
+      const outcome = await checkAndApplyServerGithubUpdate({ autoApply: Boolean(body.autoApply), manual: true });
+      sendJson(res, outcome.ok ? 200 : 400, { ...outcome, serverOta: getServerOtaPublicSnapshot() });
       return;
     }
 
@@ -4040,6 +4126,47 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
           <div class="stack">
             <div class="panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                <h2 class="panel-title">Tự Động Cập Nhật GitHub Cho Cả 3 (Web Tổng + CardReader + Paluzz)</h2>
+                <span id="srvOtaStatusTag" class="tag tag-ok">Tự động OTA</span>
+              </div>
+              <p class="panel-sub" style="margin-bottom:10px">
+                Tự động kiểm tra và nạp bản mới ngay khi bạn đẩy code/APK lên GitHub cho cả <strong>Web Tổng (nhánh <code>server</code>)</strong>, <strong>Box Quẹt Thẻ (<code>cardreader</code>)</strong> và <strong>Box Chấm Công (<code>paluzz</code>)</strong> — có kiểm tra cú pháp &amp; tự khôi phục chống lỗi 100%.
+              </p>
+              <div class="status-bar" style="margin-top:6px;margin-bottom:10px">
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v1.0.25</span>
+                <span id="srvOtaLatestVerBadge" class="tag mono">GitHub: —</span>
+                <span id="srvOtaCheckedTimeBadge" class="tag">Chưa kiểm tra</span>
+              </div>
+              <p id="srvOtaMsgText" class="panel-sub" style="margin-bottom:10px;color:var(--ok-text)"></p>
+
+              <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
+                <input id="chkServerAutoOta" type="checkbox" checked>
+                Tự động tải &amp; khởi động nóng Web Tổng ngay khi nhánh GitHub <code>server</code> có phiên bản mới (mỗi 15 phút)
+              </label>
+
+              <div class="form-grid-2" style="margin-bottom:10px">
+                <div class="field" style="margin-bottom:0">
+                  <label class="label" for="srvOtaRepoInput">Kho GitHub của Web Tổng</label>
+                  <input id="srvOtaRepoInput" class="input mono" type="text" placeholder="danhhoa20005/cardreader">
+                </div>
+                <div class="field" style="margin-bottom:0">
+                  <label class="label" for="srvOtaBranchInput">Nhánh chứa code Server</label>
+                  <input id="srvOtaBranchInput" class="input mono" type="text" placeholder="server" value="server">
+                </div>
+              </div>
+
+              <div class="btn-grid-3" style="margin-bottom:9px">
+                <button id="btnSrvOtaCheck" type="button" class="btn btn-secondary btn-sm">🔍 Kiểm tra GitHub</button>
+                <button id="btnSrvOtaInstall" type="button" class="btn btn-primary btn-sm">⬇ Cập nhật Web Tổng</button>
+                <button id="btnSrvOtaSaveCfg" type="button" class="btn btn-outline btn-sm">Lưu nguồn GitHub</button>
+              </div>
+              <button id="btnSyncOtaAllThree" type="button" class="btn btn-accent btn-sm" style="width:100%">
+                ⚡ Bật Tự Động OTA &amp; Kiểm Tra Bản Mới Đồng Loạt Cho Cả 3 (Web Tổng + Mọi TV Box)
+              </button>
+            </div>
+
+            <div class="panel">
               <h2 class="panel-title">Chống Sập &amp; Tự Phục Hồi Khi Mất Điện / Khởi Động Lại</h2>
               <p class="panel-sub" style="margin-bottom:10px">
                 • Khi máy tính Server này bị tắt điện hoặc mất mạng: <strong>Toàn bộ TV Box ở các trường vẫn hoạt động độc lập 100% bình thường</strong>.<br>
@@ -4330,6 +4457,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               mergeSingleDevice(msg.device);
             } else if (msg.type === 'screenshot_ready' && msg.deviceId === state.selectedDeviceId) {
               fetchLiveScreenshot();
+            } else if (msg.type === 'server_restarting_ota') {
+              toast(msg.message || ('⚡ Web Tổng vừa cập nhật lên v' + (msg.version || '') + ' từ GitHub!'));
+              setTimeout(refreshOverview, 1200);
             }
           } catch (_) {}
         };
@@ -5512,6 +5642,37 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if (asPath) {
           asPath.textContent = as.enabled && as.targetPath ? ('File khởi động: ' + as.targetPath) : '';
         }
+
+        const sOta = ov.serverOta || {};
+        if ($('srvOtaCurVerBadge')) {
+          $('srvOtaCurVerBadge').textContent = 'Web Tổng: v' + (sOta.currentVersion || ov.serverVersion || '1.0');
+        }
+        if ($('srvOtaLatestVerBadge')) {
+          $('srvOtaLatestVerBadge').textContent = 'GitHub (' + (sOta.branch || 'server') + '): ' + (sOta.latestVersion ? ('v' + sOta.latestVersion) : '—');
+          $('srvOtaLatestVerBadge').className = 'tag mono ' + (sOta.updateAvailable ? 'tag-warn' : 'tag-ok');
+        }
+        if ($('srvOtaCheckedTimeBadge')) {
+          $('srvOtaCheckedTimeBadge').textContent = sOta.lastCheckedText ? ('Kiểm tra: ' + sOta.lastCheckedText) : 'Tự dò mỗi 15 phút';
+        }
+        if ($('srvOtaStatusTag')) {
+          $('srvOtaStatusTag').textContent = sOta.updateAvailable
+            ? ('Có bản mới v' + sOta.latestVersion)
+            : (sOta.autoUpdateEnabled !== false ? 'Tự động OTA: Đang bật' : 'Tự động OTA: Tắt');
+          $('srvOtaStatusTag').className = 'tag ' + (sOta.updateAvailable ? 'tag-warn' : (sOta.autoUpdateEnabled !== false ? 'tag-ok' : ''));
+        }
+        if ($('srvOtaMsgText')) {
+          $('srvOtaMsgText').textContent = sOta.message || 'Đang theo dõi nhánh server trên GitHub tự động 24/7.';
+          $('srvOtaMsgText').style.color = sOta.status === 'ERROR' ? 'var(--err-text)' : 'var(--ok-text)';
+        }
+        if ($('chkServerAutoOta') && document.activeElement !== $('chkServerAutoOta')) {
+          $('chkServerAutoOta').checked = sOta.autoUpdateEnabled !== false;
+        }
+        if ($('srvOtaRepoInput') && document.activeElement !== $('srvOtaRepoInput') && !state.srvOtaInputDirty) {
+          $('srvOtaRepoInput').value = sOta.repo || 'danhhoa20005/cardreader';
+        }
+        if ($('srvOtaBranchInput') && document.activeElement !== $('srvOtaBranchInput') && !state.srvOtaInputDirty) {
+          $('srvOtaBranchInput').value = sOta.branch || 'server';
+        }
       }
 
       function renderPaluzzBoxDetail(dev) {
@@ -6536,6 +6697,70 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
         });
 
+        if ($('srvOtaRepoInput')) {
+          $('srvOtaRepoInput').addEventListener('input', function () { state.srvOtaInputDirty = true; });
+        }
+        if ($('srvOtaBranchInput')) {
+          $('srvOtaBranchInput').addEventListener('input', function () { state.srvOtaInputDirty = true; });
+        }
+        if ($('chkServerAutoOta')) {
+          $('chkServerAutoOta').addEventListener('change', async function () {
+            const res = await api('POST', '/api/admin/server-ota', {
+              action: 'settings',
+              autoUpdateServerFromGithub: $('chkServerAutoOta').checked
+            });
+            if (res) {
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+        if ($('btnSrvOtaSaveCfg')) {
+          $('btnSrvOtaSaveCfg').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/server-ota', {
+              action: 'settings',
+              autoUpdateServerFromGithub: $('chkServerAutoOta').checked,
+              serverGithubRepo: $('srvOtaRepoInput').value.trim(),
+              serverGithubBranch: $('srvOtaBranchInput').value.trim()
+            });
+            if (res) {
+              state.srvOtaInputDirty = false;
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+        if ($('btnSrvOtaCheck')) {
+          $('btnSrvOtaCheck').addEventListener('click', async function () {
+            toast('Đang kiểm tra phiên bản mới trên nhánh server GitHub...');
+            const res = await api('POST', '/api/admin/server-ota', { action: 'check', autoApply: false });
+            if (res) {
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+        if ($('btnSrvOtaInstall')) {
+          $('btnSrvOtaInstall').addEventListener('click', async function () {
+            toast('Đang tải, kiểm tra cú pháp & cập nhật nóng Web Tổng từ GitHub...');
+            const res = await api('POST', '/api/admin/server-ota', { action: 'install' });
+            if (res) {
+              toast(res.message);
+              setTimeout(refreshOverview, 1500);
+            }
+          });
+        }
+        if ($('btnSyncOtaAllThree')) {
+          $('btnSyncOtaAllThree').addEventListener('click', async function () {
+            toast('Đang kích hoạt tự động cập nhật GitHub cho cả 3 (Web Tổng + CardReader + Paluzz)...');
+            const res = await api('POST', '/api/admin/server-ota', { action: 'sync_all_three' });
+            if (res) {
+              toast(res.message);
+              setTimeout(refreshOverview, 1600);
+            }
+          });
+        }
+
         $('changePassForm').addEventListener('submit', async function (ev) {
           ev.preventDefault();
           const res = await api('POST', '/api/auth/change-password', {
@@ -6613,6 +6838,358 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 </html>`;
 
 // ============================================================================
+// 8B. TỰ ĐỘNG CẬP NHẬT WEB TỔNG (SERVER TRUNG TÂM) TỪ NHÁNH `server` TRÊN GITHUB
+// ============================================================================
+
+const SERVER_OTA_CHECK_INTERVAL_MS = 15 * 60 * 1000; // Tự động kiểm tra nhánh server trên GitHub mỗi 15 phút
+let serverOtaBusy = false;
+const serverOtaState = {
+  status: 'IDLE',
+  currentVersion: SERVER_VERSION,
+  latestVersion: '',
+  updateAvailable: false,
+  lastCheckedAtMs: 0,
+  lastCheckedText: '',
+  sourceRepo: '',
+  notes: '',
+  message: 'Tự động theo dõi nhánh server trên GitHub (kiểm tra mỗi 15 phút).'
+};
+
+function sanitizeGithubRepoSlug(raw) {
+  const s = String(raw || '').trim()
+    .replace(/^https?:\/\/(?:www\.)?github\.com\//i, '')
+    .replace(/\.git$/i, '')
+    .replace(/^\/+|\/+$/g, '');
+  const parts = s.split('/').filter(Boolean);
+  if (parts.length >= 2 && /^[A-Za-z0-9_.-]+$/.test(parts[0]) && /^[A-Za-z0-9_.-]+$/.test(parts[1])) {
+    return `${parts[0]}/${parts[1]}`;
+  }
+  return 'danhhoa20005/cardreader';
+}
+
+function parseSemverNumbers(verStr) {
+  return String(verStr || '')
+    .trim()
+    .replace(/^[vV]/, '')
+    .split(/[^0-9]+/)
+    .filter(Boolean)
+    .slice(0, 5)
+    .map((n) => Number(n) || 0);
+}
+
+function isNewerSemver(remoteVer, localVer) {
+  const rClean = String(remoteVer || '').trim().replace(/^[vV]/, '');
+  const lClean = String(localVer || '').trim().replace(/^[vV]/, '');
+  if (!rClean || rClean === lClean) return false;
+  const rNums = parseSemverNumbers(rClean);
+  const lNums = parseSemverNumbers(lClean);
+  const len = Math.max(rNums.length, lNums.length);
+  for (let i = 0; i < len; i++) {
+    const rv = rNums[i] || 0;
+    const lv = lNums[i] || 0;
+    if (rv !== lv) return rv > lv;
+  }
+  return false;
+}
+
+function getServerOtaPublicSnapshot() {
+  return {
+    status: serverOtaState.status,
+    currentVersion: SERVER_VERSION,
+    latestVersion: serverOtaState.latestVersion,
+    updateAvailable: serverOtaState.updateAvailable,
+    autoUpdateEnabled: db.settings.autoUpdateServerFromGithub !== false,
+    repo: sanitizeGithubRepoSlug(db.settings.serverGithubRepo || 'danhhoa20005/cardreader'),
+    fallbackRepo: sanitizeGithubRepoSlug(db.settings.serverGithubFallbackRepo || 'danhhoa20005/paluzz'),
+    branch: String(db.settings.serverGithubBranch || 'server').trim() || 'server',
+    lastCheckedAtMs: serverOtaState.lastCheckedAtMs,
+    lastCheckedText: serverOtaState.lastCheckedText,
+    sourceRepo: serverOtaState.sourceRepo,
+    notes: serverOtaState.notes,
+    message: serverOtaState.message
+  };
+}
+
+function fetchRemoteUrlText(rawUrl, timeoutMs = 15000, redirectsLeft = 5) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch (e) {
+      reject(new Error('URL cập nhật không hợp lệ'));
+      return;
+    }
+    const client = parsed.protocol === 'https:' ? https : http;
+    const req = client.get(
+      parsed,
+      {
+        timeout: timeoutMs,
+        headers: {
+          'User-Agent': `CardReader-CentralServer/${SERVER_VERSION}`,
+          'Accept': '*/*',
+          'Cache-Control': 'no-cache'
+        }
+      },
+      (res) => {
+        const code = res.statusCode || 0;
+        if (code >= 301 && code <= 308 && res.headers.location) {
+          res.resume();
+          if (redirectsLeft <= 0) {
+            reject(new Error('Quá nhiều lần chuyển hướng HTTP'));
+            return;
+          }
+          const nextUrl = new URL(res.headers.location, parsed).toString();
+          fetchRemoteUrlText(nextUrl, timeoutMs, redirectsLeft - 1).then(resolve, reject);
+          return;
+        }
+        if (code < 200 || code >= 300) {
+          res.resume();
+          reject(new Error(`HTTP ${code}`));
+          return;
+        }
+        const chunks = [];
+        let total = 0;
+        res.on('data', (chunk) => {
+          total += chunk.length;
+          if (total > 15 * 1024 * 1024) {
+            req.destroy(new Error('Tệp nguồn vượt quá giới hạn 15MB'));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on('end', () => {
+          resolve(Buffer.concat(chunks).toString('utf8'));
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('Hết thời gian chờ kết nối GitHub')));
+    req.on('error', reject);
+  });
+}
+
+function extractServerVersionFromScript(scriptText) {
+  const m = String(scriptText || '').match(/const\s+SERVER_VERSION\s*=\s*['"]([0-9A-Za-z._-]+)['"]/);
+  return m ? m[1].trim() : '';
+}
+
+async function fetchCandidateServerReleaseFromSource(manifestUrl, scriptUrl, label) {
+  let manifest = null;
+  if (manifestUrl) {
+    try {
+      const rawJson = await fetchRemoteUrlText(manifestUrl, 10000);
+      const parsed = JSON.parse(rawJson);
+      if (parsed && typeof parsed === 'object' && parsed.version) {
+        manifest = parsed;
+      }
+    } catch (_) {}
+  }
+
+  const effectiveScriptUrl = (manifest && manifest.scriptUrl) ? String(manifest.scriptUrl).trim() : scriptUrl;
+  let scriptText = '';
+  let scriptVer = '';
+  if (effectiveScriptUrl) {
+    try {
+      scriptText = await fetchRemoteUrlText(effectiveScriptUrl, 18000);
+      scriptVer = extractServerVersionFromScript(scriptText);
+    } catch (err) {
+      if (!manifest) throw err;
+    }
+  }
+
+  const bestVer = (scriptVer && (!manifest || isNewerSemver(scriptVer, manifest.version) || scriptVer === manifest.version))
+    ? scriptVer
+    : (manifest ? String(manifest.version).trim() : '');
+  if (!bestVer) {
+    throw new Error('Không đọc được thông tin phiên bản trên nhánh server.');
+  }
+
+  const sha256 = (manifest && String(manifest.version).trim() === bestVer && typeof manifest.sha256 === 'string')
+    ? manifest.sha256.trim().toLowerCase()
+    : '';
+  return {
+    version: bestVer,
+    scriptUrl: effectiveScriptUrl,
+    scriptText,
+    sha256,
+    notes: (manifest && manifest.notes) ? String(manifest.notes) : '',
+    sourceLabel: label
+  };
+}
+
+async function checkAndApplyServerGithubUpdate(options = {}) {
+  const autoApply = Boolean(options.autoApply);
+  const forceReinstall = Boolean(options.forceReinstall);
+  if (serverOtaBusy) {
+    return { ok: false, message: 'Web Tổng đang kiểm tra hoặc tải bản cập nhật khác.' };
+  }
+  serverOtaBusy = true;
+  serverOtaState.status = 'CHECKING';
+  serverOtaState.message = 'Đang kiểm tra nhánh server trên GitHub...';
+  broadcastAdminOverview();
+
+  try {
+    const cacheBust = `t=${Math.floor(Date.now() / 30000)}`;
+    const candidates = [];
+    if (process.env.CR_OTA_MANIFEST_URL) {
+      candidates.push({
+        label: 'Custom OTA Endpoint',
+        manifestUrl: process.env.CR_OTA_MANIFEST_URL,
+        scriptUrl: process.env.CR_OTA_SCRIPT_URL || ''
+      });
+    } else {
+      const primaryRepo = sanitizeGithubRepoSlug(db.settings.serverGithubRepo || 'danhhoa20005/cardreader');
+      const fallbackRepo = sanitizeGithubRepoSlug(db.settings.serverGithubFallbackRepo || 'danhhoa20005/paluzz');
+      const branch = encodeURIComponent(String(db.settings.serverGithubBranch || 'server').trim() || 'server');
+      const repos = primaryRepo === fallbackRepo ? [primaryRepo] : [primaryRepo, fallbackRepo];
+      for (const r of repos) {
+        candidates.push({
+          label: `${r}@${branch}`,
+          manifestUrl: `https://raw.githubusercontent.com/${r}/${branch}/server-version.json?${cacheBust}`,
+          scriptUrl: `https://raw.githubusercontent.com/${r}/${branch}/cardreader-central-server.js?${cacheBust}`
+        });
+      }
+    }
+
+    let bestCandidate = null;
+    let lastErr = null;
+    for (const c of candidates) {
+      try {
+        const fetched = await fetchCandidateServerReleaseFromSource(c.manifestUrl, c.scriptUrl, c.label);
+        if (!bestCandidate || isNewerSemver(fetched.version, bestCandidate.version)) {
+          bestCandidate = fetched;
+        }
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    const nowTime = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+    serverOtaState.lastCheckedAtMs = Date.now();
+    serverOtaState.lastCheckedText = nowTime;
+
+    if (!bestCandidate) {
+      const errMsg = `Chưa kết nối được nhánh server trên GitHub (${lastErr ? lastErr.message : 'lỗi mạng'}).`;
+      serverOtaState.status = 'ERROR';
+      serverOtaState.message = errMsg;
+      broadcastAdminOverview();
+      return { ok: false, message: errMsg };
+    }
+
+    serverOtaState.latestVersion = bestCandidate.version;
+    serverOtaState.sourceRepo = bestCandidate.sourceLabel;
+    serverOtaState.notes = bestCandidate.notes;
+    const newer = isNewerSemver(bestCandidate.version, SERVER_VERSION);
+    serverOtaState.updateAvailable = newer;
+
+    if (!newer && !forceReinstall) {
+      const upMsg = `Web Tổng đang ở bản mới nhất (v${SERVER_VERSION} • GitHub ${bestCandidate.sourceLabel}: v${bestCandidate.version}).`;
+      serverOtaState.status = 'UP_TO_DATE';
+      serverOtaState.message = upMsg;
+      broadcastAdminOverview();
+      return { ok: true, updated: false, message: upMsg };
+    }
+
+    if (!autoApply) {
+      const availMsg = `Phát hiện bản mới v${bestCandidate.version} trên GitHub (${bestCandidate.sourceLabel})! Bấm "Cập nhật Web Tổng" để nâng cấp ngay.`;
+      serverOtaState.status = 'UPDATE_AVAILABLE';
+      serverOtaState.message = availMsg;
+      broadcastAdminOverview();
+      return { ok: true, updated: false, updateAvailable: true, message: availMsg };
+    }
+
+    // Tiến hành tải (nếu chưa có sẵn) và kiểm định 3 cổng an toàn trước khi cập nhật nóng
+    serverOtaState.status = 'INSTALLING';
+    serverOtaState.message = `Đang tải & kiểm định cú pháp bản v${bestCandidate.version} từ ${bestCandidate.sourceLabel}...`;
+    broadcastAdminOverview();
+
+    const scriptContent = bestCandidate.scriptText || await fetchRemoteUrlText(bestCandidate.scriptUrl, 20000);
+    if (!scriptContent || scriptContent.length < 40000 || !scriptContent.includes('CARDREADER CENTRAL SERVER')) {
+      throw new Error('Nội dung file Server tải về không đầy đủ hoặc sai định dạng.');
+    }
+
+    const embeddedVer = extractServerVersionFromScript(scriptContent);
+    if (!embeddedVer) {
+      throw new Error('Không tìm thấy hằng số SERVER_VERSION hợp lệ trong file tải về.');
+    }
+
+    if (bestCandidate.sha256 && bestCandidate.sha256.length === 64 && embeddedVer === bestCandidate.version) {
+      const actualSha = crypto.createHash('sha256').update(Buffer.from(scriptContent, 'utf8')).digest('hex');
+      if (actualSha.toLowerCase() !== bestCandidate.sha256.toLowerCase()) {
+        throw new Error('Sai mã kiểm tra toàn vẹn SHA-256 — đã hủy cập nhật để bảo vệ Server.');
+      }
+    }
+
+    // Kiểm tra biên dịch cú pháp CommonJS JavaScript ngay trong RAM (giống hệt node --check) trước khi chạm vào ổ cứng
+    try {
+      const strippedShebang = scriptContent.replace(/^#![^\r\n]*/, '');
+      new vm.Script(Module.wrap(strippedShebang), { filename: 'cardreader-central-server.ota-check.js' });
+    } catch (syntaxErr) {
+      throw new Error(`Mã nguồn mới có lỗi cú pháp JS (${syntaxErr.message}) — đã chặn cập nhật an toàn.`);
+    }
+
+    // Lưu DB, tạo bản sao .bak và ghi đè nguyên tử
+    saveDatabaseNow();
+    try {
+      if (fs.existsSync(SCRIPT_ABS_PATH)) {
+        fs.copyFileSync(SCRIPT_ABS_PATH, `${SCRIPT_ABS_PATH}.bak`);
+      }
+    } catch (_) {}
+
+    const tmpOtaFile = `${SCRIPT_ABS_PATH}.ota.tmp.${process.pid}`;
+    const fd = fs.openSync(tmpOtaFile, 'w', 0o755);
+    try {
+      fs.writeFileSync(fd, scriptContent, 'utf8');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmpOtaFile, SCRIPT_ABS_PATH);
+
+    const okMsg = `Đã cập nhật Web Tổng lên v${embeddedVer} thành công — đang tự khởi động nóng (< 0.5s)...`;
+    serverOtaState.status = 'UP_TO_DATE';
+    serverOtaState.updateAvailable = false;
+    serverOtaState.message = okMsg;
+    for (const ws of adminSockets) {
+      ws.sendJson({ type: 'server_restarting_ota', version: embeddedVer, message: okMsg });
+    }
+
+    if (process.env.CR_WORKER === '1') {
+      setTimeout(() => {
+        saveDatabaseNow();
+        stopCloudflareTunnel(false);
+        process.exit(OTA_RESTART_EXIT_CODE);
+      }, 320);
+    } else {
+      console.log(`[OTA GitHub] Đã ghi bản mới v${embeddedVer} vào ${SCRIPT_ABS_PATH}.`);
+    }
+
+    return { ok: true, updated: true, newVersion: embeddedVer, message: okMsg };
+  } catch (err) {
+    const failMsg = `Cập nhật Web Tổng thất bại: ${err.message}`;
+    serverOtaState.status = 'ERROR';
+    serverOtaState.message = failMsg;
+    broadcastAdminOverview();
+    return { ok: false, message: failMsg };
+  } finally {
+    serverOtaBusy = false;
+  }
+}
+
+function startServerGithubAutoUpdateLoop() {
+  setTimeout(() => {
+    if (db.settings.autoUpdateServerFromGithub !== false) {
+      checkAndApplyServerGithubUpdate({ autoApply: true, manual: false }).catch(() => {});
+    }
+  }, 12000).unref();
+
+  setInterval(() => {
+    if (db.settings.autoUpdateServerFromGithub !== false) {
+      checkAndApplyServerGithubUpdate({ autoApply: true, manual: false }).catch(() => {});
+    }
+  }, SERVER_OTA_CHECK_INTERVAL_MS).unref();
+}
+
+// ============================================================================
 // 9. KHỞI CHẠY SERVER TRUNG TÂM
 // ============================================================================
 
@@ -6639,6 +7216,7 @@ server.listen(DEFAULT_PORT, BIND_HOST, () => {
   const addr = server.address();
   activeBoundPort = (addr && typeof addr === 'object' && addr.port) ? addr.port : DEFAULT_PORT;
   startUdpLanBeacon();
+  startServerGithubAutoUpdateLoop();
 
   if (db.settings.autoStartTunnel) {
     if (db.settings.tunnelMode === 'QUICK' && !db.settings.cloudflareTunnelToken) {

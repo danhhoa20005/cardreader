@@ -1,0 +1,10 @@
+{
+  "version": "1.0.25",
+  "branch": "server",
+  "repo": "danhhoa20005/cardreader",
+  "fallbackRepo": "danhhoa20005/paluzz",
+  "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
+  "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
+  "sha256": "dc94703cb4f84ba56ee96c25c7a52c0db3a6a4de9cab5a6ee202598825e8c594",
+  "notes": "Tích hợp Tự động cập nhật nóng từ nhánh server trên GitHub (kiểm tra mỗi 15 phút, đối chiếu SHA-256, kiểm định cú pháp CommonJS bằng vm.Script trong RAM, sao lưu .bak và Watchdog Hot-Restart 0.25s kèm tự Rollback chống lỗi)."
+}

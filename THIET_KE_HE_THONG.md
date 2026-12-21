@@ -92,3 +92,11 @@ Toàn bộ luồng sự kiện (quẹt thẻ USB, chấm khuôn mặt Hikvision,
 - **Hiển thị Nhánh Cây 3 tầng trực quan (trên cả `CardReader` Localhost `:8686` và `Web Tổng` `:9090`)**:
   - **Chế độ 1 (`Mạng LAN ▸ Máy IP ▸ Phần mềm`)**: Tách rõ từng mạng LAN (`/24` / Nhóm trường) → từng máy TV Box theo IP → từng phần mềm đang chạy trên máy đó (`CardReader • Đón Trả / Điểm Danh / PALUZZ Web` hoặc `Paluzz • Cầu nối Máy chấm công`).
   - **Chế độ 2 (`Mạng LAN ▸ Phần mềm ▸ Các máy`)**: Tách nhánh theo từng loại phần mềm trong mạng LAN → liệt kê các máy đang chạy phần mềm đó, hỗ trợ tích chọn `☑` ngay ở nhánh cha để điều khiển hàng loạt.
+
+---
+
+## 6. Cơ Chế Tự Động Cập Nhật Từ GitHub Cho Cả 3 Thành Phần (`cardreader` + `paluzz` + `Server_TrungTam`)
+
+- **`cardreader` (`v1.0.25`)**: Bật mặc định tự động tải & cài đặt (`autoInstallUpdate = true`), đọc song song `releases/version.json` (không bị giới hạn tốc độ API) và GitHub Releases API mỗi **20 phút** + ngay khi có mạng trở lại, xác minh `SHA-256` & `packageName`, tự cài đè âm thầm trên TV Box có **Device Owner / Root `su`** (hoặc mở trình cài đặt chuẩn) rồi tự bật lại màn hình Đón Trả.
+- **`paluzz` (`v2.16.0`)**: Gộp đối chiếu cả `releases/version.json` lẫn GitHub Releases API để luôn nhận bản mới hơn mỗi **20 phút** + ngay khi mạng khôi phục, xác minh `SHA-256`, tự cài âm thầm trên **Device Owner / Root `su`** hoặc hộp thoại đếm ngược 4 giây.
+- **`Server_TrungTam` (`v1.0.25` — nhánh `server`)**: Tự động theo dõi `server-version.json` và `cardreader-central-server.js` trên nhánh `server` mỗi **15 phút**; kiểm tra `SHA-256` và biên dịch thử cú pháp bằng `vm.Script` trong bộ nhớ trước khi sao lưu `.bak`, ghi nguyên tử và kích hoạt **Watchdog Hot-Restart (`0.25s`)** kèm cơ chế tự động Rollback chống lỗi 100%.
