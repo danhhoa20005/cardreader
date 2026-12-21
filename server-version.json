@@ -1,10 +1,10 @@
 {
-  "version": "1.0.25",
+  "version": "1.0.26",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "dc94703cb4f84ba56ee96c25c7a52c0db3a6a4de9cab5a6ee202598825e8c594",
-  "notes": "Tích hợp Tự động cập nhật nóng từ nhánh server trên GitHub (kiểm tra mỗi 15 phút, đối chiếu SHA-256, kiểm định cú pháp CommonJS bằng vm.Script trong RAM, sao lưu .bak và Watchdog Hot-Restart 0.25s kèm tự Rollback chống lỗi)."
+  "sha256": "8d999b03bb500d0ee1d7eabf65c980bf2c8b62f6dd53a0ba3c2a8b7510d99628",
+  "notes": "Hoàn thiện rà soát Server v1.0.26: giữ kết nối WebSocket Ping 15s & chuyển tiếp khóa PIN cho đường hầm /remote-console/:deviceId/ws, bật hỗ trợ đường hầm cho cả CardReader & Paluzz, điều khiển bật/tắt Tự động cập nhật OTA từng máy và chuẩn hóa LF (.gitattributes) bảo toàn SHA-256."
 }

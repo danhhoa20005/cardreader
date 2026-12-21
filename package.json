@@ -1,6 +1,6 @@
 {
   "name": "chamcongbox-central-server",
-  "version": "1.0.23",
+  "version": "1.0.26",
   "private": true,
   "description": "Web Tong (Server Trung Tam) dieu khien tu xa dung chung cho 2 ung dung Android TV Box: cardreader (TV Box Quet The USB) va paluzz (TV Box Cau Noi May Cham Cong Hikvision & FKAttend)",
   "main": "cardreader-central-server.js",

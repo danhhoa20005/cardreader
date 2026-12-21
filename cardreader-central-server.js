@@ -34,7 +34,7 @@ const os = require('node:os');
 const dgram = require('node:dgram');
 const { spawn } = require('node:child_process');
 
-const SERVER_VERSION = '1.0.25';
+const SERVER_VERSION = '1.0.26';
 const OTA_RESTART_EXIT_CODE = 75;
 const DEFAULT_PORT = Number(process.env.PORT || 9090);
 const BIND_HOST = process.env.HOST || '0.0.0.0';
@@ -797,6 +797,16 @@ setInterval(() => {
       ws.ping();
     }
   }
+  for (const clientSet of remoteConsoleWsClients.values()) {
+    for (const cws of clientSet) {
+      if (!cws.isAlive) {
+        cws.close();
+      } else {
+        cws.isAlive = false;
+        cws.ping();
+      }
+    }
+  }
 }, 15000).unref();
 
 // ============================================================================
@@ -1249,7 +1259,7 @@ function ingestDeviceSyncPayload(body, clientIp) {
       lanIp: String(rep.lanIp || ''),
       lanPort: rep.lanPort !== undefined ? Number(rep.lanPort) : (isPaluzz ? 8080 : 8686),
       webConsoleUrl: String(rep.webConsoleUrl || ''),
-      supportsWebConsoleTunnel: Boolean(rep.supportsWebConsoleTunnel !== false && isPaluzz),
+      supportsWebConsoleTunnel: Boolean(rep.supportsWebConsoleTunnel !== false),
       transport: String(rep.transport || 'LAN'),
       internetConnected: rep.internetConnected !== false,
       versionName: String(rep.versionName || '1.0'),
@@ -1601,11 +1611,13 @@ function broadcastDeviceUpdateToAdmins(dev) {
 
 const remoteConsoleWsClients = new Map(); // deviceId -> Set<RawWebSocketConnection>
 
-async function sendProxyJsonToDevice(deviceId, method, subPath, queryStr, bodyObj) {
+async function sendProxyJsonToDevice(deviceId, method, subPath, queryStr, bodyObj, extraHeaders) {
   const ws = deviceSockets.get(deviceId);
   if (!ws || ws.closed) return null;
   const reqId = `prx_${Date.now()}_${randomToken(5)}`;
   const bodyBuf = bodyObj ? Buffer.from(JSON.stringify(bodyObj), 'utf8') : Buffer.alloc(0);
+  const mergedHeaders = { ...(extraHeaders && typeof extraHeaders === 'object' ? extraHeaders : {}) };
+  if (bodyBuf.length > 0) mergedHeaders['content-type'] = 'application/json; charset=utf-8';
   const reply = await new Promise((resolve) => {
     const timer = setTimeout(() => {
       pendingWebProxyWaiters.delete(reqId);
@@ -1618,7 +1630,7 @@ async function sendProxyJsonToDevice(deviceId, method, subPath, queryStr, bodyOb
       method,
       path: subPath,
       query: queryStr || '',
-      headers: bodyBuf.length > 0 ? { 'content-type': 'application/json; charset=utf-8' } : {},
+      headers: mergedHeaders,
       bodyBase64: bodyBuf.length > 0 ? bodyBuf.toString('base64') : ''
     });
   });
@@ -2425,13 +2437,14 @@ async function handleHttpRequest(req, res) {
     const dev = db.devices[deviceId];
     const ws = deviceSockets.get(deviceId);
     if (!dev || !ws || ws.closed) {
+      const appTitle = (dev && isPaluzzCategory(dev.deviceCategory)) ? 'TV Box Máy Chấm Công (paluzz)' : 'TV Box Quẹt Thẻ (cardreader)';
       if (subPath.startsWith('/api/')) {
-        sendJson(res, 503, { ok: false, error: 'TV Box Máy Chấm Công hiện đang tắt hoặc mất kết nối WebSocket với Server Trung Tâm.' });
+        sendJson(res, 503, { ok: false, error: `${appTitle} hiện đang tắt hoặc mất kết nối WebSocket với Server Trung Tâm.` });
       } else {
         const offHtml = Buffer.from(
-          `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Box Chấm Công Ngoại Tuyến</title></head>` +
+          `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Thiết Bị Ngoại Tuyến</title></head>` +
           `<body style="font-family:sans-serif;background:#0b1120;color:#f1f5f9;padding:40px;text-align:center">` +
-          `<h2>TV Box Máy Chấm Công (${escapeXml(dev ? dev.deviceName : deviceId)}) hiện đang ngoại tuyến</h2>` +
+          `<h2>${escapeXml(appTitle)} (${escapeXml(dev ? dev.deviceName : deviceId)}) hiện đang ngoại tuyến</h2>` +
           `<p>Khi Box bật nguồn / có Internet trở lại, kết nối sẽ tự khôi phục trong vài giây. Bạn vẫn có thể đặt sẵn Cấu hình chờ trên Server Trung Tâm.</p>` +
           `<p><a href="/" style="color:#60a5fa;font-weight:bold">← Quay về Server Trung Tâm</a></p></body></html>`,
           'utf8'
@@ -2636,7 +2649,8 @@ function handleWebSocketUpgrade(req, socket) {
         } else if (msg.type === 'api_req' && msg.reqId && msg.path) {
           const method = String(msg.method || 'POST').toUpperCase();
           const bodyObj = msg.payload !== undefined ? msg.payload : (msg.body !== undefined ? msg.body : {});
-          const reply = await sendProxyJsonToDevice(deviceId, method, String(msg.path), String(msg.query || ''), method === 'GET' ? null : bodyObj);
+          const extraHdrs = msg.pin ? { 'x-admin-pin': String(msg.pin) } : {};
+          const reply = await sendProxyJsonToDevice(deviceId, method, String(msg.path), String(msg.query || ''), method === 'GET' ? null : bodyObj, extraHdrs);
           ws.sendJson({
             type: 'api_res',
             reqId: msg.reqId,
@@ -3650,8 +3664,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                         <input id="rcCountdown" class="input" type="number" min="3" max="300" value="30">
                       </div>
                     </div>
-                    <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:6px 0 14px;cursor:pointer">
+                    <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:6px 0 8px;cursor:pointer">
                       <input id="rcWatchdog" type="checkbox" checked> Tự đưa màn hình Đón Trả nổi lên lại sau 18s nếu bị bấm nhầm nút Home
+                    </label>
+                    <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:0 0 14px;cursor:pointer">
+                      <input id="rcAutoOta" type="checkbox" checked> Tự động tải &amp; cài đặt bản mới khi GitHub có bản phát hành mới
                     </label>
                     <div class="btn-grid-2">
                       <button type="submit" class="btn btn-primary">Lưu &amp; Mở Ngay Trên TV Box</button>
@@ -3848,6 +3865,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                       <label class="label" for="ccPassword">Mật khẩu hệ thống</label>
                       <input id="ccPassword" class="input" type="password" placeholder="Bỏ trống nếu giữ mật khẩu cũ">
                     </div>
+                    <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:4px 0 10px;cursor:pointer">
+                      <input id="ccAutoOta" type="checkbox" checked> Tự động tải &amp; cài đặt bản mới khi GitHub (paluzz) có bản phát hành mới
+                    </label>
                     <div class="btn-grid-2" style="margin-top:6px">
                       <button type="submit" class="btn btn-primary">Lưu &amp; Bắt Đầu Trực 24/7</button>
                       <button id="btnCcSaveQuiet" type="button" class="btn btn-secondary">Chỉ lưu cấu hình</button>
@@ -4134,7 +4154,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 Tự động kiểm tra và nạp bản mới ngay khi bạn đẩy code/APK lên GitHub cho cả <strong>Web Tổng (nhánh <code>server</code>)</strong>, <strong>Box Quẹt Thẻ (<code>cardreader</code>)</strong> và <strong>Box Chấm Công (<code>paluzz</code>)</strong> — có kiểm tra cú pháp &amp; tự khôi phục chống lỗi 100%.
               </p>
               <div class="status-bar" style="margin-top:6px;margin-bottom:10px">
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v1.0.25</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v1.0.26</span>
                 <span id="srvOtaLatestVerBadge" class="tag mono">GitHub: —</span>
                 <span id="srvOtaCheckedTimeBadge" class="tag">Chưa kiểm tra</span>
               </div>
@@ -4505,7 +4525,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const devs = state.overview.devices || [];
         const tvBoxes = devs.filter(function (d) { return !isPaluzzBox(d); });
         const pzBoxes = devs.filter(function (d) { return isPaluzzBox(d); });
+        const prevSum = state.overview.summary || {};
         state.overview.summary = {
+          ...prevSum,
           totalDevices: devs.length,
           onlineDevices: devs.filter(function (d) { return d.online; }).length,
           offlineDevices: devs.filter(function (d) { return !d.online; }).length,
@@ -5585,6 +5607,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('rcNewPin').value = '';
           $('rcCountdown').value = dev.config.countdownSeconds || 30;
           $('rcWatchdog').checked = dev.config.kioskWatchdogEnabled !== false;
+          if ($('rcAutoOta')) $('rcAutoOta').checked = dev.config.autoInstallUpdate !== false;
         }
 
         // OTA & Logs
@@ -5709,6 +5732,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('ccUsername').value = dev.config.username || '';
           $('ccPassword').value = '';
           $('ccPassword').placeholder = dev.config.hasPassword ? 'Đã lưu mật khẩu — bỏ trống nếu không đổi' : 'Nhập mật khẩu đơn vị...';
+          if ($('ccAutoOta')) $('ccAutoOta').checked = dev.config.autoInstallUpdate !== false;
         }
         $('ccNewTermHikPass').placeholder = dev.hasSavedHikAuth
           ? 'Đã nhớ MK Hikvision (trống = dùng lại)'
@@ -6041,6 +6065,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           keepExistingPassword: true,
           countdownSeconds: Number($('rcCountdown').value) || 30,
           kioskWatchdogEnabled: $('rcWatchdog').checked,
+          autoInstallUpdate: $('rcAutoOta') ? $('rcAutoOta').checked : true,
           connectNow: connectNow
         };
         const pinVal = $('rcNewPin').value.trim();
@@ -6272,7 +6297,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           });
         });
 
-        ['rcSchoolGroup', 'rcDeviceName', 'rcTargetUrl', 'rcAutoRoute', 'rcUsername', 'rcPassword', 'rcNewPin', 'rcCountdown', 'rcWatchdog'].forEach(function (id) {
+        ['rcSchoolGroup', 'rcDeviceName', 'rcTargetUrl', 'rcAutoRoute', 'rcUsername', 'rcPassword', 'rcNewPin', 'rcCountdown', 'rcWatchdog', 'rcAutoOta'].forEach(function (id) {
+          if (!$(id)) return;
           $(id).addEventListener('input', function () { state.formDirtyForDevice = state.selectedDeviceId; });
           $(id).addEventListener('change', function () { state.formDirtyForDevice = state.selectedDeviceId; });
         });
@@ -6419,7 +6445,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           sendDeviceCommand('chamcong', { action: 'clear_logs', payload: {} });
         });
 
-        ['ccSchoolGroup', 'ccDeviceName', 'ccAppMode', 'ccUsername', 'ccPassword'].forEach(function (id) {
+        ['ccSchoolGroup', 'ccDeviceName', 'ccAppMode', 'ccUsername', 'ccPassword', 'ccAutoOta'].forEach(function (id) {
+          if (!$(id)) return;
           $(id).addEventListener('input', function () { state.formDirtyForDevice = state.selectedDeviceId; });
           $(id).addEventListener('change', function () { state.formDirtyForDevice = state.selectedDeviceId; });
         });
@@ -6433,6 +6460,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             appMode: $('ccAppMode').value,
             username: $('ccUsername').value.trim(),
             password: $('ccPassword').value,
+            autoInstallUpdate: $('ccAutoOta') ? $('ccAutoOta').checked : true,
             keepExistingPassword: true,
             connectNow: autoStartNow
           };
