@@ -34,7 +34,7 @@ const os = require('node:os');
 const dgram = require('node:dgram');
 const { spawn } = require('node:child_process');
 
-const SERVER_VERSION = '1.0.27';
+const SERVER_VERSION = '1.0.28';
 const OTA_RESTART_EXIT_CODE = 75;
 const DEFAULT_PORT = Number(process.env.PORT || 9090);
 const BIND_HOST = process.env.HOST || '0.0.0.0';
@@ -454,8 +454,19 @@ function createDefaultDb() {
       autoUpdateServerFromGithub: true,
       serverGithubRepo: 'danhhoa20005/cardreader',
       serverGithubFallbackRepo: 'danhhoa20005/paluzz',
-      serverGithubBranch: 'server'
+      serverGithubBranch: 'server',
+      alerts: {
+        enabled: false,
+        telegramBotToken: '',
+        telegramChatId: '',
+        webhookUrl: '',
+        offlineThresholdMin: 5,
+        pendingCardsThreshold: 30,
+        notifyOnRecovery: true
+      }
     },
+    sessions: {},
+    fleetEvents: [],
     devices: {}
   };
 }
@@ -501,9 +512,27 @@ function loadDatabase() {
         ...db,
         ...parsed,
         admin: { ...db.admin, ...(parsed.admin || {}) },
-        settings: { ...db.settings, ...(parsed.settings || {}) },
+        settings: {
+          ...db.settings,
+          ...(parsed.settings || {}),
+          alerts: { ...(db.settings.alerts || {}), ...((parsed.settings && parsed.settings.alerts) || {}) }
+        },
+        sessions: (parsed.sessions && typeof parsed.sessions === 'object') ? parsed.sessions : {},
+        fleetEvents: Array.isArray(parsed.fleetEvents) ? parsed.fleetEvents.slice(0, 120) : [],
         devices: loadedDevices
       };
+      // Phục hồi phiên đăng nhập Admin còn hạn để không bị văng đăng nhập khi Web Tổng tự cập nhật nóng (Hot-OTA 0.25s) hoặc mất điện bật lại
+      adminSessions.clear();
+      const nowLoad = Date.now();
+      for (const [tok, sess] of Object.entries(db.sessions || {})) {
+        if (tok && sess && typeof sess === 'object' && Number(sess.expiresAtMs) > nowLoad) {
+          adminSessions.set(tok, {
+            username: String(sess.username || db.admin.username),
+            expiresAtMs: Number(sess.expiresAtMs)
+          });
+        }
+      }
+      syncPersistedSessionsToDb();
       if (recoveredFromBackup) {
         saveDatabaseNow();
       }
@@ -562,10 +591,29 @@ const watchScreenUntil = new Map(); // deviceId -> epochMs
 const pendingCommandWaiters = new Map(); // cmdId -> { resolve, timer }
 const pendingWebProxyWaiters = new Map(); // reqId -> { resolve, timer }
 
+function syncPersistedSessionsToDb() {
+  const out = {};
+  const now = Date.now();
+  for (const [tok, sess] of adminSessions.entries()) {
+    if (sess && sess.expiresAtMs > now) {
+      out[tok] = { username: sess.username, expiresAtMs: sess.expiresAtMs };
+    }
+  }
+  db.sessions = out;
+}
+
 function cleanExpiredSessions() {
   const now = Date.now();
+  let removedSession = false;
   for (const [token, sess] of adminSessions.entries()) {
-    if (sess.expiresAtMs <= now) adminSessions.delete(token);
+    if (sess.expiresAtMs <= now) {
+      adminSessions.delete(token);
+      removedSession = true;
+    }
+  }
+  if (removedSession) {
+    syncPersistedSessionsToDb();
+    scheduleSaveDatabase();
   }
   for (const [ip, rl] of loginRateLimit.entries()) {
     if (rl.resetAtMs <= now) loginRateLimit.delete(ip);
@@ -1202,6 +1250,12 @@ function detectCloneCollisionWithLiveSocket(rawId, incomingLanIp, incomingClient
     `[Clone Guard] Phát hiện 2 TV Box đang chạy đồng thời cùng mã '${rawId}' ` +
     `(${cleanInLan || cleanInWan} vs ${cleanLiveLan || cleanLiveWan}) -> Tự tách bản sao sang mã mới '${newDeviceId}'!`
   );
+  appendFleetEvent(
+    'WARN',
+    'Tự tách TV Box nhân bản trùng ID',
+    `Hai thiết bị đang dùng chung mã '${rawId}' (${cleanInLan || cleanInWan} vs ${cleanLiveLan || cleanLiveWan}) -> đã tự tách bản sao sang mã mới '${newDeviceId}'.`,
+    rawId
+  );
   return newDeviceId;
 }
 
@@ -1271,6 +1325,12 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
       reportedStatus: {}
     };
     db.devices[rawId] = dev;
+    appendFleetEvent(
+      'SUCCESS',
+      'Tiếp nhận TV Box mới vào Web Tổng',
+      `${dev.deviceName} (${incomingIsPaluzz ? 'paluzz' : 'cardreader'} • Mã ghép nối ${pairingCode}${incomingLanIp ? ' • LAN ' + incomingLanIp : ''}) vừa kết nối lần đầu.`,
+      rawId
+    );
   } else {
     // Xác thực deviceToken (hoặc tự đồng bộ êm nếu vừa khôi phục DB .bak cũ và Box khớp mã ghép nối 6 số)
     if (dev.deviceToken && !dev.allowTokenRebind) {
@@ -1606,6 +1666,8 @@ function buildAdminOverviewPayload() {
     uptimeSeconds: Math.floor(process.uptime()),
     autoStart: getAutoStartStatus(),
     serverOta: getServerOtaPublicSnapshot(),
+    alerts: getSanitizedAlertsConfig(),
+    fleetEvents: Array.isArray(db.fleetEvents) ? db.fleetEvents.slice(0, 60) : [],
     tunnel: {
       running: tunnelState.running,
       mode: tunnelState.mode,
@@ -1678,18 +1740,20 @@ function broadcastDeviceUpdateToAdmins(dev) {
 
 const remoteConsoleWsClients = new Map(); // deviceId -> Set<RawWebSocketConnection>
 
-async function sendProxyJsonToDevice(deviceId, method, subPath, queryStr, bodyObj, extraHeaders) {
+async function sendProxyBinaryToDevice(deviceId, method, subPath, queryStr, bodyBuf, extraHeaders) {
   const ws = deviceSockets.get(deviceId);
   if (!ws || ws.closed) return null;
   const reqId = `prx_${Date.now()}_${randomToken(5)}`;
-  const bodyBuf = bodyObj ? Buffer.from(JSON.stringify(bodyObj), 'utf8') : Buffer.alloc(0);
+  const safeBuf = Buffer.isBuffer(bodyBuf) ? bodyBuf : Buffer.alloc(0);
   const mergedHeaders = { ...(extraHeaders && typeof extraHeaders === 'object' ? extraHeaders : {}) };
-  if (bodyBuf.length > 0) mergedHeaders['content-type'] = 'application/json; charset=utf-8';
-  const reply = await new Promise((resolve) => {
+  if (safeBuf.length > 0 && !mergedHeaders['content-type']) {
+    mergedHeaders['content-type'] = 'application/json; charset=utf-8';
+  }
+  return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pendingWebProxyWaiters.delete(reqId);
       resolve(null);
-    }, 10000);
+    }, 12000);
     pendingWebProxyWaiters.set(reqId, { resolve, timer });
     ws.sendJson({
       type: 'web_proxy_req',
@@ -1698,9 +1762,14 @@ async function sendProxyJsonToDevice(deviceId, method, subPath, queryStr, bodyOb
       path: subPath,
       query: queryStr || '',
       headers: mergedHeaders,
-      bodyBase64: bodyBuf.length > 0 ? bodyBuf.toString('base64') : ''
+      bodyBase64: safeBuf.length > 0 ? safeBuf.toString('base64') : ''
     });
   });
+}
+
+async function sendProxyJsonToDevice(deviceId, method, subPath, queryStr, bodyObj, extraHeaders) {
+  const bodyBuf = bodyObj ? Buffer.from(JSON.stringify(bodyObj), 'utf8') : Buffer.alloc(0);
+  const reply = await sendProxyBinaryToDevice(deviceId, method, subPath, queryStr, bodyBuf, extraHeaders);
   if (!reply) return null;
   let parsed = null;
   try {
@@ -1984,6 +2053,8 @@ async function handleHttpRequest(req, res) {
         username: db.admin.username,
         expiresAtMs: Date.now() + SESSION_TTL_MS
       });
+      syncPersistedSessionsToDb();
+      scheduleSaveDatabase();
       const cookie = `cr_central_session=${encodeURIComponent(sessionToken)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`;
       sendJson(
         res,
@@ -2006,7 +2077,11 @@ async function handleHttpRequest(req, res) {
 
   if (method === 'POST' && pathname === '/api/auth/logout') {
     const sess = extractAdminSession(req);
-    if (sess) adminSessions.delete(sess.token);
+    if (sess) {
+      adminSessions.delete(sess.token);
+      syncPersistedSessionsToDb();
+      scheduleSaveDatabase();
+    }
     sendJson(
       res,
       200,
@@ -2118,6 +2193,7 @@ async function handleHttpRequest(req, res) {
         serverVersion: SERVER_VERSION,
         exportedAtMs: Date.now(),
         settings: db.settings,
+        fleetEvents: Array.isArray(db.fleetEvents) ? db.fleetEvents.slice(0, 120) : [],
         devices: db.devices
       };
       const buf = Buffer.from(JSON.stringify(snapshot, null, 2), 'utf8');
@@ -2152,7 +2228,11 @@ async function handleHttpRequest(req, res) {
       if (incomingSettings && body.restoreSettings !== false) {
         db.settings = {
           ...db.settings,
-          ...incomingSettings
+          ...incomingSettings,
+          alerts: {
+            ...(db.settings.alerts || {}),
+            ...((incomingSettings && incomingSettings.alerts) || {})
+          }
         };
       }
       if (incomingDevs) {
@@ -2392,6 +2472,71 @@ async function handleHttpRequest(req, res) {
       return;
     }
 
+    if (method === 'POST' && pathname === '/api/admin/alerts') {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const curAlerts = db.settings.alerts || {};
+      const act = String(body.action || 'save').toLowerCase();
+      if (typeof body.enabled === 'boolean') curAlerts.enabled = body.enabled;
+      if (typeof body.telegramBotToken === 'string') {
+        const tok = body.telegramBotToken.trim();
+        if (tok.length > 0) curAlerts.telegramBotToken = tok;
+        else if (body.clearTelegramToken === true) curAlerts.telegramBotToken = '';
+      }
+      if (typeof body.telegramChatId === 'string') curAlerts.telegramChatId = body.telegramChatId.trim();
+      if (typeof body.webhookUrl === 'string') curAlerts.webhookUrl = body.webhookUrl.trim();
+      if (body.offlineThresholdMin !== undefined) {
+        curAlerts.offlineThresholdMin = Math.max(1, Math.min(240, Number(body.offlineThresholdMin) || 5));
+      }
+      if (body.pendingCardsThreshold !== undefined) {
+        curAlerts.pendingCardsThreshold = Math.max(5, Math.min(2000, Number(body.pendingCardsThreshold) || 30));
+      }
+      if (typeof body.notifyOnRecovery === 'boolean') {
+        curAlerts.notifyOnRecovery = body.notifyOnRecovery;
+      }
+      db.settings.alerts = curAlerts;
+      saveDatabaseNow();
+      broadcastAdminOverview();
+
+      if (act === 'test') {
+        const testRes = await dispatchExternalAlertNotification({
+          level: 'INFO',
+          title: 'Kiểm tra Cảnh báo Web Tổng chamcongBox',
+          detail: `Kết nối cảnh báo từ "${db.settings.serverTitle}" (v${SERVER_VERSION}) đang hoạt động tốt! Tổng quản lý: ${Object.keys(db.devices).length} TV Box.`,
+          forceSendEvenIfDisabled: true
+        });
+        appendFleetEvent(
+          testRes.ok ? 'INFO' : 'WARN',
+          'Gửi thử tin nhắn cảnh báo Telegram / Webhook',
+          testRes.message
+        );
+        broadcastAdminOverview();
+        sendJson(res, testRes.ok ? 200 : 400, {
+          ok: testRes.ok,
+          message: testRes.message,
+          alerts: getSanitizedAlertsConfig()
+        });
+        return;
+      }
+
+      sendJson(res, 200, {
+        ok: true,
+        message: curAlerts.enabled
+          ? 'Đã bật & lưu cấu hình Cảnh báo sự cố toàn hệ thống (Telegram / Webhook)!'
+          : 'Đã lưu cấu hình Cảnh báo sự cố.',
+        alerts: getSanitizedAlertsConfig()
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/events/clear') {
+      db.fleetEvents = [];
+      scheduleSaveDatabase();
+      broadcastAdminOverview();
+      sendJson(res, 200, { ok: true, message: 'Đã xóa nhật ký sự kiện toàn hệ thống.' });
+      return;
+    }
+
     if (method === 'POST' && pathname === '/api/admin/batch') {
       const body = await readJsonBody(req, res);
       if (!body) return;
@@ -2488,13 +2633,37 @@ async function handleHttpRequest(req, res) {
     }
 
     // Các route thao tác trên 1 TV Box cụ thể: /api/admin/devices/:id[/...]
-    const devMatch = pathname.match(/^\/api\/admin\/devices\/([^/]+)(?:\/([a-z-]+))?$/i);
+    const devMatch = pathname.match(/^\/api\/admin\/devices\/([^/]+)(?:\/([a-z0-9-]+))?$/i);
     if (devMatch) {
       const deviceId = decodeURIComponent(devMatch[1]);
       const subAction = (devMatch[2] || '').toLowerCase();
       const dev = db.devices[deviceId];
       if (!dev) {
         sendJson(res, 404, { ok: false, message: `Không tìm thấy TV Box (${deviceId}).` });
+        return;
+      }
+
+      if (method === 'GET' && subAction === 'offline-cards-csv') {
+        const ws = deviceSockets.get(deviceId);
+        if (!ws || ws.closed) {
+          sendJson(res, 503, { ok: false, message: 'TV Box hiện đang ngoại tuyến, không thể kéo tệp CSV trực tiếp.' });
+          return;
+        }
+        const reply = await sendProxyBinaryToDevice(deviceId, 'GET', '/api/offline-cards/csv', '', null, {});
+        if (!reply || !reply.bodyBuf) {
+          sendJson(res, 504, { ok: false, message: 'TV Box không phản hồi kịp khi tải danh sách thẻ ngoại tuyến.' });
+          return;
+        }
+        const slug = String(dev.deviceName || deviceId).replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'tvbox';
+        const cd = (reply.headers && (reply.headers['Content-Disposition'] || reply.headers['content-disposition']))
+          || `attachment; filename="the_ngoai_tuyen_${slug}.csv"`;
+        res.writeHead(Number(reply.statusCode) || 200, {
+          'Content-Type': String(reply.contentType || 'text/csv; charset=utf-8'),
+          'Content-Length': reply.bodyBuf.length,
+          'Cache-Control': 'no-store',
+          'Content-Disposition': String(cd)
+        });
+        res.end(reply.bodyBuf);
         return;
       }
 
@@ -2664,7 +2833,7 @@ async function handleHttpRequest(req, res) {
     const reqId = `prx_${Date.now()}_${randomToken(5)}`;
     const queryStr = parsedUrl.search ? parsedUrl.search.replace(/^\?/, '') : '';
     const fwdHeaders = {};
-    for (const hName of ['content-type', 'x-target-peer', 'x-admin-pin']) {
+    for (const hName of ['content-type', 'x-target-peer', 'x-admin-pin', 'x-console-token']) {
       if (req.headers[hName]) fwdHeaders[hName] = String(req.headers[hName]);
     }
     const proxyReply = await new Promise((resolve) => {
@@ -2708,6 +2877,7 @@ async function handleHttpRequest(req, res) {
         `window.WebSocket.CONNECTING=0;window.WebSocket.OPEN=1;window.WebSocket.CLOSING=2;window.WebSocket.CLOSED=3;}` +
         `var d=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');` +
         `if(d&&d.set){Object.defineProperty(HTMLImageElement.prototype,'src',{get:d.get,set:function(v){d.set.call(this,rw(v));}});}` +
+        `document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(a){var h=a.getAttribute('href')||'';if(h.indexOf('/api/')===0)a.setAttribute('href',BASE+h);}},true);` +
         `document.addEventListener('DOMContentLoaded',function(){` +
         `var b=document.createElement('div');` +
         `b.style.cssText='max-width:1100px;margin:0 auto 10px;padding:9px 14px;border-radius:12px;background:#091e3a;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:600;flex-wrap:wrap';` +
@@ -3954,9 +4124,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
                   <div class="btn-grid-2" style="margin-top:12px">
                     <button type="button" class="btn btn-accent btn-sm" data-dev-action="sync_offline_now">🔄 Đẩy Bù Thẻ Offline Ngay</button>
+                    <button id="btnRemoteExportOfflineCsv" type="button" class="btn btn-secondary btn-sm">📥 Tải CSV Thẻ Offline</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-dev-action="clear_ram_soft">🧹 Dọn RAM Mượt (Giữ Phiên)</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-dev-action="hard_reload">Xóa Cache &amp; Tải lại</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-dev-action="logout_web">Đăng xuất Web trên TV</button>
+                  </div>
+                  <div style="margin-top:8px">
+                    <button type="button" class="btn btn-danger btn-sm" style="width:100%" data-dev-action="logout_web">Đăng xuất Web trên TV</button>
                   </div>
                 </div>
 
@@ -4379,7 +4552,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 Tự động kiểm tra và nạp bản mới ngay khi bạn đẩy code/APK lên GitHub cho cả <strong>Web Tổng (nhánh <code>server</code>)</strong>, <strong>Box Quẹt Thẻ (<code>cardreader</code>)</strong> và <strong>Box Chấm Công (<code>paluzz</code>)</strong> — có kiểm tra cú pháp &amp; tự khôi phục chống lỗi 100%.
               </p>
               <div class="status-bar" style="margin-top:6px;margin-bottom:10px">
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v1.0.27</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v1.0.28</span>
                 <span id="srvOtaLatestVerBadge" class="tag mono">GitHub: —</span>
                 <span id="srvOtaCheckedTimeBadge" class="tag">Chưa kiểm tra</span>
               </div>
@@ -4441,6 +4614,60 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <div class="btn-grid-2">
                 <button id="btnImportCentralMerge" type="button" class="btn btn-secondary btn-sm">📂 Khôi Phục Gộp (Giữ máy hiện có)</button>
                 <button id="btnImportCentralReplace" type="button" class="btn btn-outline btn-sm">♻ Khôi Phục Toàn Phần (Thay thế)</button>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                <h2 class="panel-title">🔔 Cảnh Báo Sự Cố Toàn Hệ Thống (Telegram / Webhook)</h2>
+                <span id="centralAlertStateBadge" class="tag">Đang tắt</span>
+              </div>
+              <p class="panel-sub" style="margin-bottom:12px">
+                Tự động gửi tin nhắn báo động ngay khi bất kỳ trường học / cơ quan nào bị <strong>mất điện / đứt mạng Internet quá số phút quy định</strong> (kể cả khi cả trường sập điện nên TV Box không tự báo được), khi thiết bị kết nối lại, hoặc khi tồn đọng nhiều lượt chờ bù.
+              </p>
+              <form id="centralAlertsForm">
+                <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin-bottom:10px;cursor:pointer;font-weight:600">
+                  <input id="caEnabled" type="checkbox"> Bật giám sát 24/7 &amp; gửi tin nhắn báo động tự động
+                </label>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="label" for="caTgToken">Telegram Bot Token</label>
+                    <input id="caTgToken" class="input mono" type="password" placeholder="123456789:ABC-DEF...">
+                  </div>
+                  <div class="field">
+                    <label class="label" for="caTgChatId">Telegram Chat ID (Nhóm / Cá nhân)</label>
+                    <input id="caTgChatId" class="input mono" type="text" placeholder="VD: -100123456789">
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="label" for="caWebhookUrl">Hoặc Webhook URL (Zalo / Slack / Discord / Hệ thống riêng)</label>
+                  <input id="caWebhookUrl" class="input mono" type="text" placeholder="https://hooks.example.com/...">
+                </div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="label" for="caOfflineMin">Báo mất mạng sau (phút)</label>
+                    <input id="caOfflineMin" class="input" type="number" min="1" max="240" value="5">
+                  </div>
+                  <div class="field">
+                    <label class="label" for="caPendingLimit">Báo tồn thẻ Offline từ (lượt)</label>
+                    <input id="caPendingLimit" class="input" type="number" min="5" max="2000" value="30">
+                  </div>
+                </div>
+                <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:2px 0 12px;cursor:pointer">
+                  <input id="caNotifyRecovery" type="checkbox" checked> Báo tin khi TV Box ở trường có điện / mạng hoạt động trở lại
+                </label>
+                <div class="btn-grid-2">
+                  <button type="submit" class="btn btn-primary btn-sm">Lưu Cấu Hình Cảnh Báo</button>
+                  <button id="btnTestCentralAlert" type="button" class="btn btn-accent btn-sm">📨 Gửi Thử Tin Nhắn Ngay</button>
+                </div>
+              </form>
+
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                  <span class="label" style="color:var(--info-text)">📋 Nhật Ký Sự Kiện Toàn Hệ Thống Gần Đây</span>
+                  <button id="btnClearFleetEvents" type="button" class="btn btn-outline btn-sm" style="min-height:28px;padding:3px 9px">Xóa nhật ký</button>
+                </div>
+                <div id="fleetEventsList" class="log-box mono" style="max-height:180px"></div>
               </div>
             </div>
 
@@ -5981,6 +6208,49 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if ($('srvOtaBranchInput') && document.activeElement !== $('srvOtaBranchInput') && !state.srvOtaInputDirty) {
           $('srvOtaBranchInput').value = sOta.branch || 'server';
         }
+
+        const al = ov.alerts || {};
+        if ($('centralAlertStateBadge')) {
+          $('centralAlertStateBadge').textContent = al.enabled ? 'Đang giám sát 24/7' : 'Đang tắt';
+          $('centralAlertStateBadge').className = 'tag ' + (al.enabled ? 'tag-ok' : '');
+        }
+        if ($('caEnabled') && !state.alertsFormDirty) {
+          $('caEnabled').checked = Boolean(al.enabled);
+          $('caTgToken').placeholder = al.hasTelegramToken ? 'Đã lưu Bot Token (trống = giữ nguyên)' : '123456789:ABC-DEF...';
+          $('caTgChatId').value = al.telegramChatId || '';
+          $('caWebhookUrl').value = al.webhookUrl || '';
+          $('caOfflineMin').value = al.offlineThresholdMin || 5;
+          $('caPendingLimit').value = al.pendingCardsThreshold || 30;
+          $('caNotifyRecovery').checked = al.notifyOnRecovery !== false;
+        }
+
+        const evBox = $('fleetEventsList');
+        if (evBox) {
+          const evs = Array.isArray(ov.fleetEvents) ? ov.fleetEvents : [];
+          const evSig = JSON.stringify(evs);
+          if (sigChanged('fleetEvents', evSig)) {
+            evBox.textContent = '';
+            if (!evs.length) {
+              const empty = document.createElement('div');
+              empty.className = 'panel-sub';
+              empty.textContent = 'Hệ thống hoạt động ổn định — chưa có sự cố nào được ghi nhận.';
+              evBox.appendChild(empty);
+            } else {
+              evs.forEach(function (ev) {
+                const row = document.createElement('div');
+                row.className = 'log-line';
+                if (ev.level === 'ERROR' || ev.level === 'WARN') {
+                  row.style.borderColor = 'var(--warn-border)';
+                  row.style.color = ev.level === 'ERROR' ? 'var(--err-text)' : 'var(--warn-text)';
+                } else if (ev.level === 'SUCCESS') {
+                  row.style.borderColor = 'var(--ok-border)';
+                }
+                row.textContent = '[' + (ev.time || '--:--') + '] ' + (ev.title ? (ev.title + ': ') : '') + (ev.detail || '');
+                evBox.appendChild(row);
+              });
+            }
+          }
+        }
       }
 
       function renderPaluzzBoxDetail(dev) {
@@ -6602,6 +6872,21 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         $('btnRemoteInstallOta').addEventListener('click', function () {
           sendDeviceCommand('update_install', { forceInstall: false, directApkUrl: '' });
         });
+        if ($('btnRemoteExportOfflineCsv')) {
+          $('btnRemoteExportOfflineCsv').addEventListener('click', function () {
+            const dev = getSelectedDevice();
+            if (!dev) return;
+            if (!dev.online || !dev.wsConnected) {
+              toast('TV Box hiện đang ngoại tuyến — hãy đợi máy có mạng hoặc tải trực tiếp qua Localhost LAN (:8686) tại trường.', true);
+              return;
+            }
+            const slug = String(dev.deviceName || dev.deviceId).replace(/[^a-zA-Z0-9_-]+/g, '_') || 'tvbox';
+            downloadAdminFile(
+              '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/offline-cards-csv',
+              'the_ngoai_tuyen_' + slug + '.csv'
+            );
+          });
+        }
 
         // Sự kiện điều khiển riêng cho Phân loại 2: TV Box Máy Chấm Công (paluzz)
         function openFullPaluzzRemoteConsole() {
@@ -7166,6 +7451,62 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           });
         }
 
+        ['caEnabled', 'caTgToken', 'caTgChatId', 'caWebhookUrl', 'caOfflineMin', 'caPendingLimit', 'caNotifyRecovery'].forEach(function (id) {
+          if ($(id)) {
+            $(id).addEventListener('input', function () { state.alertsFormDirty = true; });
+            $(id).addEventListener('change', function () { state.alertsFormDirty = true; });
+          }
+        });
+
+        function collectCentralAlertsPayload(actionName) {
+          return {
+            action: actionName || 'save',
+            enabled: $('caEnabled') ? $('caEnabled').checked : false,
+            telegramBotToken: $('caTgToken') ? $('caTgToken').value.trim() : '',
+            telegramChatId: $('caTgChatId') ? $('caTgChatId').value.trim() : '',
+            webhookUrl: $('caWebhookUrl') ? $('caWebhookUrl').value.trim() : '',
+            offlineThresholdMin: Number(($('caOfflineMin') && $('caOfflineMin').value) || 5),
+            pendingCardsThreshold: Number(($('caPendingLimit') && $('caPendingLimit').value) || 30),
+            notifyOnRecovery: $('caNotifyRecovery') ? $('caNotifyRecovery').checked : true
+          };
+        }
+
+        if ($('centralAlertsForm')) {
+          $('centralAlertsForm').addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const res = await api('POST', '/api/admin/alerts', collectCentralAlertsPayload('save'));
+            if (res) {
+              state.alertsFormDirty = false;
+              if ($('caTgToken')) $('caTgToken').value = '';
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+
+        if ($('btnTestCentralAlert')) {
+          $('btnTestCentralAlert').addEventListener('click', async function () {
+            toast('Đang gửi thử tin nhắn cảnh báo Telegram / Webhook...');
+            const res = await api('POST', '/api/admin/alerts', collectCentralAlertsPayload('test'));
+            if (res) {
+              state.alertsFormDirty = false;
+              if ($('caTgToken')) $('caTgToken').value = '';
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+
+        if ($('btnClearFleetEvents')) {
+          $('btnClearFleetEvents').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/events/clear', {});
+            if (res) {
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+
         $('changePassForm').addEventListener('submit', async function (ev) {
           ev.preventDefault();
           const res = await api('POST', '/api/auth/change-password', {
@@ -7595,6 +7936,260 @@ function startServerGithubAutoUpdateLoop() {
 }
 
 // ============================================================================
+// 8C. GIÁM SÁT SỨC KHỎE ĐỘI NGŨ TV BOX 24/7 & CẢNH BÁO TELEGRAM / WEBHOOK
+// ============================================================================
+
+const offlineSinceByDevice = new Map(); // deviceId -> epochMs
+const offlineAlertedDevices = new Set(); // deviceId
+const pendingAlertedDevices = new Set(); // deviceId
+
+function formatVnDateTime(epochMs = Date.now()) {
+  try {
+    return new Date(epochMs).toLocaleString('vi-VN', { hour12: false });
+  } catch (_) {
+    return new Date(epochMs).toISOString();
+  }
+}
+
+function appendFleetEvent(level, title, detail, deviceId = '') {
+  if (!Array.isArray(db.fleetEvents)) db.fleetEvents = [];
+  const now = Date.now();
+  db.fleetEvents.unshift({
+    id: `ev_${now}_${randomToken(3)}`,
+    timestampMs: now,
+    time: formatVnDateTime(now),
+    level: String(level || 'INFO').toUpperCase(),
+    title: String(title || '').slice(0, 140),
+    detail: String(detail || '').slice(0, 420),
+    deviceId: String(deviceId || '')
+  });
+  if (db.fleetEvents.length > 120) {
+    db.fleetEvents.length = 120;
+  }
+  scheduleSaveDatabase();
+}
+
+function getSanitizedAlertsConfig() {
+  const a = (db.settings && db.settings.alerts) || {};
+  const tok = String(a.telegramBotToken || '').trim();
+  return {
+    enabled: Boolean(a.enabled),
+    hasTelegramToken: tok.length > 10,
+    telegramChatId: String(a.telegramChatId || ''),
+    webhookUrl: String(a.webhookUrl || ''),
+    offlineThresholdMin: Math.max(1, Number(a.offlineThresholdMin) || 5),
+    pendingCardsThreshold: Math.max(5, Number(a.pendingCardsThreshold) || 30),
+    notifyOnRecovery: a.notifyOnRecovery !== false
+  };
+}
+
+function postJsonOverHttpOrHttps(rawUrl, payloadObj, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch (_) {
+      reject(new Error('URL không hợp lệ'));
+      return;
+    }
+    const bodyBuf = Buffer.from(JSON.stringify(payloadObj), 'utf8');
+    const client = parsed.protocol === 'https:' ? https : http;
+    const req = client.request(
+      parsed,
+      {
+        method: 'POST',
+        timeout: timeoutMs,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': bodyBuf.length,
+          'User-Agent': `CardReader-CentralServer/${SERVER_VERSION}`
+        }
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          const code = res.statusCode || 0;
+          if (code >= 200 && code < 300) {
+            resolve({ ok: true, statusCode: code, body: text });
+          } else {
+            reject(new Error(`HTTP ${code}: ${text.slice(0, 140)}`));
+          }
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('Hết thời gian chờ (Timeout)')));
+    req.on('error', reject);
+    req.write(bodyBuf);
+    req.end();
+  });
+}
+
+async function dispatchExternalAlertNotification({ level = 'WARN', title = '', detail = '', device = null, forceSendEvenIfDisabled = false }) {
+  const cfg = (db.settings && db.settings.alerts) || {};
+  if (!cfg.enabled && !forceSendEvenIfDisabled) {
+    return { ok: false, message: 'Chế độ cảnh báo đang tắt.' };
+  }
+  const tgToken = String(cfg.telegramBotToken || '').trim();
+  const tgChatId = String(cfg.telegramChatId || '').trim();
+  const webhookUrl = String(cfg.webhookUrl || '').trim();
+  const hasTg = tgToken.length > 10 && tgChatId.length > 0;
+  const hasWh = /^https?:\/\//i.test(webhookUrl);
+
+  if (!hasTg && !hasWh) {
+    return { ok: false, message: 'Vui lòng nhập Telegram Bot Token + Chat ID hoặc Webhook URL trước khi gửi.' };
+  }
+
+  const icon = level === 'ERROR' ? '🔴' : (level === 'SUCCESS' ? '🟢' : (level === 'WARN' ? '⚠️' : '🔔'));
+  const textMsg = [
+    `${icon} [${db.settings.serverTitle || 'Web Tổng TV Box'}]`,
+    title,
+    detail,
+    `Thời gian: ${formatVnDateTime()}`
+  ].filter(Boolean).join('\n');
+
+  const results = [];
+  const errors = [];
+
+  if (hasTg) {
+    try {
+      await postJsonOverHttpOrHttps(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+        chat_id: tgChatId,
+        text: textMsg,
+        disable_web_page_preview: true
+      });
+      results.push('Telegram');
+    } catch (err) {
+      errors.push(`Telegram lỗi (${err.message})`);
+    }
+  }
+
+  if (hasWh) {
+    try {
+      await postJsonOverHttpOrHttps(webhookUrl, {
+        app: 'CardReaderCentralServer',
+        version: SERVER_VERSION,
+        level,
+        title,
+        detail,
+        text: textMsg,
+        timestampMs: Date.now(),
+        device: device ? {
+          deviceId: device.deviceId,
+          deviceName: device.deviceName,
+          schoolGroup: resolveEffectiveGroup(device),
+          category: device.deviceCategory
+        } : null
+      });
+      results.push('Webhook');
+    } catch (err) {
+      errors.push(`Webhook lỗi (${err.message})`);
+    }
+  }
+
+  if (results.length > 0) {
+    const suffix = errors.length > 0 ? ` (Lưu ý: ${errors.join('; ')})` : '';
+    return { ok: true, message: `Đã gửi thông báo qua ${results.join(' + ')} thành công!${suffix}` };
+  }
+  return { ok: false, message: errors.join('; ') || 'Không gửi được cảnh báo.' };
+}
+
+async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
+  const cfg = (db.settings && db.settings.alerts) || {};
+  const offlineThresholdMs = Math.max(1, Number(cfg.offlineThresholdMin) || 5) * 60 * 1000;
+  const pendingLimit = Math.max(5, Number(cfg.pendingCardsThreshold) || 30);
+  const validIds = new Set();
+  let stateChanged = false;
+
+  for (const dev of Object.values(db.devices)) {
+    if (!dev || !dev.deviceId || dev.approved === false) continue;
+    validIds.add(dev.deviceId);
+    const online = isDeviceOnline(dev, nowMs);
+    const grp = resolveEffectiveGroup(dev);
+    const catLabel = isPaluzzCategory(dev.deviceCategory) ? 'Paluzz Chấm Công' : 'CardReader Quẹt Thẻ';
+    const rep = dev.reportedStatus || {};
+    const displayName = `${dev.deviceName || dev.deviceId} [${grp}]`;
+
+    if (online) {
+      offlineSinceByDevice.delete(dev.deviceId);
+      if (offlineAlertedDevices.delete(dev.deviceId)) {
+        const recDetail = `${displayName} (${catLabel} • LAN ${rep.lanIp || '—'}) đã có điện / Internet kết nối trở lại.`;
+        appendFleetEvent('SUCCESS', 'TV Box đã kết nối trở lại', recDetail, dev.deviceId);
+        stateChanged = true;
+        if (cfg.enabled && cfg.notifyOnRecovery !== false) {
+          dispatchExternalAlertNotification({
+            level: 'SUCCESS',
+            title: 'TV BOX ĐÃ KẾT NỐI LẠI',
+            detail: recDetail,
+            device: dev
+          }).catch(() => {});
+        }
+      }
+    } else if ((dev.lastSeenMs || 0) > 0) {
+      if (!offlineSinceByDevice.has(dev.deviceId)) {
+        offlineSinceByDevice.set(dev.deviceId, dev.lastSeenMs || nowMs);
+      }
+      const offlineSince = offlineSinceByDevice.get(dev.deviceId) || nowMs;
+      if ((nowMs - offlineSince) >= offlineThresholdMs && !offlineAlertedDevices.has(dev.deviceId)) {
+        offlineAlertedDevices.add(dev.deviceId);
+        const mins = Math.max(1, Math.round((nowMs - offlineSince) / 60000));
+        const offDetail = `${displayName} (${catLabel} • LAN ${rep.lanIp || '—'}) đã mất kết nối ${mins} phút.`;
+        appendFleetEvent('ERROR', 'Cảnh báo mất kết nối TV Box', offDetail, dev.deviceId);
+        stateChanged = true;
+        if (cfg.enabled) {
+          dispatchExternalAlertNotification({
+            level: 'ERROR',
+            title: 'MẤT KẾT NỐI TV BOX TẠI TRƯỜNG / CƠ QUAN',
+            detail: offDetail,
+            device: dev
+          }).catch(() => {});
+        }
+      }
+    }
+
+    const pendingCount = isPaluzzCategory(dev.deviceCategory)
+      ? Number(rep.pendingCheckInCount || rep.offlinePendingCards || 0)
+      : Number(rep.offlinePendingCards || 0);
+    if (pendingCount >= pendingLimit && !pendingAlertedDevices.has(dev.deviceId)) {
+      pendingAlertedDevices.add(dev.deviceId);
+      const pendDetail = `${displayName} (${catLabel}) đang tồn ${pendingCount} lượt thẻ/chấm công chờ đồng bộ lên máy chủ.`;
+      appendFleetEvent('WARN', 'Tồn đọng lượt chờ đồng bộ bù', pendDetail, dev.deviceId);
+      stateChanged = true;
+      if (cfg.enabled) {
+        dispatchExternalAlertNotification({
+          level: 'WARN',
+          title: 'CẢNH BÁO TỒN ĐỌNG LƯỢT CHỜ BÙ',
+          detail: pendDetail,
+          device: dev
+        }).catch(() => {});
+      }
+    } else if (pendingCount < Math.max(1, Math.floor(pendingLimit / 2))) {
+      pendingAlertedDevices.delete(dev.deviceId);
+    }
+  }
+
+  for (const k of Array.from(offlineSinceByDevice.keys())) {
+    if (!validIds.has(k)) offlineSinceByDevice.delete(k);
+  }
+  for (const k of Array.from(offlineAlertedDevices)) {
+    if (!validIds.has(k)) offlineAlertedDevices.delete(k);
+  }
+  for (const k of Array.from(pendingAlertedDevices)) {
+    if (!validIds.has(k)) pendingAlertedDevices.delete(k);
+  }
+  if (stateChanged) {
+    broadcastAdminOverview();
+  }
+}
+
+function startCentralFleetHealthMonitor() {
+  setInterval(() => {
+    evaluateCentralFleetHealthTick(Date.now()).catch(() => {});
+  }, 30000).unref();
+}
+
+// ============================================================================
 // 9. KHỞI CHẠY SERVER TRUNG TÂM
 // ============================================================================
 
@@ -7622,6 +8217,7 @@ server.listen(DEFAULT_PORT, BIND_HOST, () => {
   activeBoundPort = (addr && typeof addr === 'object' && addr.port) ? addr.port : DEFAULT_PORT;
   startUdpLanBeacon();
   startServerGithubAutoUpdateLoop();
+  startCentralFleetHealthMonitor();
 
   if (db.settings.autoStartTunnel) {
     if (db.settings.tunnelMode === 'QUICK' && !db.settings.cloudflareTunnelToken) {

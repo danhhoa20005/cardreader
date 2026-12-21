@@ -1,10 +1,10 @@
 {
-  "version": "1.0.27",
+  "version": "1.0.28",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "884920a889737600b04af107147f91c591275d5d51ce2fc63c9bda7cdd89af93",
-  "notes": "Nâng cấp hoàn chỉnh Server v1.0.27: Tự động phát hiện & tách TV Box nhân bản (Clone Guard), Sao lưu / Khôi phục (Gộp hoặc Thay thế kèm .pre-restore.bak), Xuất bảng kiểm kê Excel .csv, bộ lọc cảnh báo sức khỏe thiết bị và tự động thu hồi bộ nhớ đệm ảnh."
+  "sha256": "a9f239e762fe9777786f6f36fb8b87d3cb039cafa3d6935a4176b23fb607cd22",
+  "notes": "Nâng cấp hoàn chỉnh Server v1.0.28: Lưu phiên đăng nhập Admin bền vững qua Hot-OTA & khởi động lại (không lộ phiên khi xuất Backup), Cảnh báo sự cố toàn hệ thống qua Telegram / Webhook kèm Nhật ký vận hành (báo ngay cả khi toàn trường sập điện), tải trực tiếp CSV thẻ Offline từ xa 1 chạm và bộ file khởi chạy 1-Click cho Windows/macOS/Linux."
 }

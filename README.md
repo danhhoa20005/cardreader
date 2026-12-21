@@ -1,9 +1,9 @@
-# Web Tổng — Server Trung Tâm (`cardreader-central-server.js` — `v1.0.27`)
+# Web Tổng — Server Trung Tâm (`cardreader-central-server.js` — `v1.0.28`)
 
 Nhánh **`server`** chứa trọn bộ mã nguồn **Web Tổng (Server Trung Tâm)** độc lập (`0` thư viện ngoài, không cần `npm install`), quản lý tập trung **2 ứng dụng Android TV Box tách biệt** qua **WebSocket thời gian thực 2 chiều**:
 
-1. **`cardreader` (`TV_BOX`, nhánh `main` kho `danhhoa20005/cardreader`, `v1.0.27`)**: App Android TV Box Quẹt Thẻ USB (`:8686`).
-2. **`paluzz` (`PALUZZ_BOX`, nhánh `main` kho `danhhoa20005/paluzz`, `v2.17.0`)**: App Android TV Box Cầu Nối Máy Chấm Công Hikvision & FKAttend (`:8080`).
+1. **`cardreader` (`TV_BOX`, nhánh `main` kho `danhhoa20005/cardreader`, `v1.0.28`)**: App Android TV Box Quẹt Thẻ USB (`:8686`).
+2. **`paluzz` (`PALUZZ_BOX`, nhánh `main` kho `danhhoa20005/paluzz`, `v2.18.0`)**: App Android TV Box Cầu Nối Máy Chấm Công Hikvision & FKAttend (`:8080`).
 
 ## 1. Tải riêng nhánh `server` & Chạy ngay (1 dòng lệnh)
 
@@ -12,7 +12,7 @@ git clone -b server --single-branch https://github.com/danhhoa20005/paluzz.git S
 cd Server_TrungTam
 node cardreader-central-server.js
 ```
-*(Hoặc tải từ nhánh `server` của kho `https://github.com/danhhoa20005/cardreader.git` — cả hai đều đồng bộ 100%).*
+*(Hoặc bấm đúp trực tiếp file chạy 1-Click theo hệ điều hành: `Chay_Web_Tong_Windows.bat` trên Windows, `Chay_Web_Tong_Mac.command` trên macOS, hoặc `./chay-web-tong-linux.sh` trên Linux).*
 
 ## 2. Truy cập & Vận hành
 
