@@ -2110,4 +2110,155 @@ class LanSystemTest {
             tempDataDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun lanHttpServer_embeddedWebSocket_pushesHelloAndHandlesTwoWayRpcAndLiveBroadcast() {
+        val cfgRef = AtomicReference(
+            AppConfig(
+                deviceId = "wsbox01",
+                deviceName = "MN Thần Khê - Cổng 1",
+                schoolGroup = "MN Thần Khê"
+            )
+        )
+        val scannedCardRef = AtomicReference("")
+        val server = LanHttpServer(
+            port = 0,
+            configProvider = cfgRef::get,
+            dispatcher = object : LanCommandDispatcher {
+                override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult {
+                    cfgRef.set(newConfig)
+                    return CommandResult(true, "saved")
+                }
+                override fun onActionRequested(action: String, payload: JSONObject) = CommandResult(true, "action:$action")
+                override fun onCardScanRequested(cardCode: String, submit: Boolean): CommandResult {
+                    scannedCardRef.set("$cardCode:$submit")
+                    return CommandResult(true, "Đã nhận mã thẻ $cardCode")
+                }
+            },
+            assetLoader = { null },
+            allowLoopbackPeersForTest = true
+        )
+        assertTrue(server.start())
+        var rawSocket: java.net.Socket? = null
+        try {
+            rawSocket = java.net.Socket("127.0.0.1", server.boundPort).apply {
+                soTimeout = 4000
+                tcpNoDelay = true
+            }
+            val out = rawSocket.getOutputStream()
+            val inp = java.io.BufferedInputStream(rawSocket.getInputStream())
+            val wsHandshake = "GET /ws HTTP/1.1\r\n" +
+                "Host: 127.0.0.1:${server.boundPort}\r\n" +
+                "Upgrade: websocket\r\n" +
+                "Connection: Upgrade\r\n" +
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" +
+                "Sec-WebSocket-Version: 13\r\n\r\n"
+            out.write(wsHandshake.toByteArray(Charsets.US_ASCII))
+            out.flush()
+
+            // Đọc header HTTP 101 Switching Protocols
+            val headerBuf = java.io.ByteArrayOutputStream()
+            while (true) {
+                val b = inp.read()
+                assertTrue("Socket đóng sớm khi bắt tay WS", b != -1)
+                headerBuf.write(b)
+                val arr = headerBuf.toByteArray()
+                val n = arr.size
+                if (n >= 4 && arr[n - 4] == '\r'.code.toByte() && arr[n - 3] == '\n'.code.toByte() &&
+                    arr[n - 2] == '\r'.code.toByte() && arr[n - 1] == '\n'.code.toByte()
+                ) break
+            }
+            val headerStr = headerBuf.toString(Charsets.US_ASCII.name())
+            assertTrue("Phải trả về 101 Switching Protocols: $headerStr", headerStr.contains("101 Switching Protocols"))
+
+            fun readServerWsTextFrame(): JSONObject {
+                while (true) {
+                    val b0 = inp.read()
+                    val b1 = inp.read()
+                    assertTrue("WS EOF", b0 != -1 && b1 != -1)
+                    val opcode = b0 and 0x0F
+                    var len = b1 and 0x7F
+                    if (len == 126) {
+                        len = ((inp.read() and 0xFF) shl 8) or (inp.read() and 0xFF)
+                    } else if (len == 127) {
+                        var v = 0L
+                        repeat(8) { v = (v shl 8) or (inp.read().toLong() and 0xFFL) }
+                        len = v.toInt()
+                    }
+                    val buf = ByteArray(len)
+                    var off = 0
+                    while (off < len) {
+                        val r = inp.read(buf, off, len - off)
+                        assertTrue(r > 0)
+                        off += r
+                    }
+                    if (opcode == 0x01) {
+                        return JSONObject(String(buf, Charsets.UTF_8))
+                    }
+                }
+            }
+
+            fun sendMaskedClientWsText(json: JSONObject) {
+                val payload = json.toString().toByteArray(Charsets.UTF_8)
+                val mask = byteArrayOf(0x12, 0x34, 0x56, 0x78)
+                out.write(0x81)
+                if (payload.size <= 125) {
+                    out.write(0x80 or payload.size)
+                } else {
+                    out.write(0x80 or 126)
+                    out.write((payload.size ushr 8) and 0xFF)
+                    out.write(payload.size and 0xFF)
+                }
+                out.write(mask)
+                for (i in payload.indices) {
+                    out.write(payload[i].toInt() xor mask[i and 3].toInt())
+                }
+                out.flush()
+            }
+
+            // 1. Phải nhận ngay gói hello kèm status và peers
+            val helloMsg = readServerWsTextFrame()
+            assertEquals("hello", helloMsg.optString("type"))
+            assertEquals("MN Thần Khê - Cổng 1", helloMsg.getJSONObject("status").getJSONObject("app").optString("deviceName"))
+
+            // 2. Gửi lệnh quẹt thẻ 2 chiều trực tiếp qua WebSocket (api_req -> api_res)
+            sendMaskedClientWsText(
+                JSONObject()
+                    .put("type", "api_req")
+                    .put("reqId", "ws_card_1")
+                    .put("path", "/api/card-scan")
+                    .put("payload", JSONObject().put("cardCode", "0099112233").put("submit", true))
+            )
+            var gotApiRes = false
+            var tries1 = 0
+            while (!gotApiRes && tries1++ < 3) {
+                val frame = readServerWsTextFrame()
+                if (frame.optString("type") == "api_res" && frame.optString("reqId") == "ws_card_1") {
+                    assertEquals(200, frame.optInt("statusCode"))
+                    assertTrue(frame.getJSONObject("data").optBoolean("ok"))
+                    gotApiRes = true
+                }
+            }
+            assertTrue("Phải nhận được api_res qua WebSocket", gotApiRes)
+            assertEquals("0099112233:true", scannedCardRef.get())
+
+            // 3. Khi trạng thái phần cứng thay đổi (VD: cắm thêm đầu đọc USB), Server tự động đẩy live_push qua WebSocket
+            AppStateHub.updateWebView { it.copy(usbScannersCount = 4) }
+            var gotLivePush = false
+            var tries2 = 0
+            while (!gotLivePush && tries2++ < 4) {
+                val frame = readServerWsTextFrame()
+                if (frame.optString("type") == "live_push") {
+                    val scanners = frame.getJSONObject("status").getJSONObject("webview").optInt("usbScannersCount")
+                    if (scanners == 4) {
+                        gotLivePush = true
+                    }
+                }
+            }
+            assertTrue("Localhost WebSocket /ws phải tự động đẩy live_push khi số đầu đọc USB thay đổi", gotLivePush)
+        } finally {
+            try { rawSocket?.close() } catch (_: Throwable) {}
+            server.stop()
+        }
+    }
 }

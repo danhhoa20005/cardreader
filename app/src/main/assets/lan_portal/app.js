@@ -77,6 +77,10 @@
     currentUpdate: null,
     lastLogSignature: '',
     lastPeersSignature: '',
+    ws: null,
+    wsConnected: false,
+    wsReqSeq: 1,
+    wsPendingReqs: {},
     pollTimer: null,
     screenTimer: null
   };
@@ -219,6 +223,28 @@
   }
 
   async function apiPost(path, payload, retryFn) {
+    const isTargetingSelf = !state.selectedPeerKey || state.selectedPeerKey === state.selfDeviceId;
+    if (
+      isTargetingSelf &&
+      state.ws &&
+      state.wsConnected &&
+      state.ws.readyState === 1 &&
+      path !== '/api/peers/batch'
+    ) {
+      const wsResult = await sendWsApiRequest(path, payload || {});
+      if (wsResult !== undefined) {
+        if (wsResult && wsResult.__statusCode === 401) {
+          openPinModal(retryFn || null);
+          return null;
+        }
+        if (!wsResult || wsResult.ok === false) {
+          showToast((wsResult && wsResult.message) || 'Yêu cầu không thành công.', true);
+          return null;
+        }
+        return wsResult;
+      }
+    }
+
     try {
       const resp = await fetch(path, {
         method: 'POST',
@@ -240,6 +266,104 @@
     } catch (_) {
       showToast('Không kết nối được tới TV Box trong mạng LAN.', true);
       return null;
+    }
+  }
+
+  function sendWsApiRequest(path, payload) {
+    return new Promise(function (resolve) {
+      if (!state.ws || state.ws.readyState !== 1) {
+        resolve(undefined);
+        return;
+      }
+      const reqId = 'lan_ws_' + (state.wsReqSeq++) + '_' + Date.now();
+      const timer = setTimeout(function () {
+        delete state.wsPendingReqs[reqId];
+        resolve(undefined);
+      }, 4500);
+      state.wsPendingReqs[reqId] = { resolve: resolve, timer: timer };
+      try {
+        state.ws.send(JSON.stringify({
+          type: 'api_req',
+          reqId: reqId,
+          path: path,
+          payload: payload,
+          pin: getActivePin()
+        }));
+      } catch (_) {
+        clearTimeout(timer);
+        delete state.wsPendingReqs[reqId];
+        resolve(undefined);
+      }
+    });
+  }
+
+  function connectLocalWebSocket() {
+    if (typeof WebSocket === 'undefined') return;
+    if (state.ws) {
+      try { state.ws.close(); } catch (_) {}
+      state.ws = null;
+    }
+    const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    let wsUrl = proto + location.host + '/ws';
+    try {
+      const ws = new WebSocket(wsUrl);
+      state.ws = ws;
+      ws.onopen = function () {
+        state.wsConnected = true;
+        if (!state.selectedPeerKey || state.selectedPeerKey === state.selfDeviceId) {
+          setOnlineUi(true, state.currentNetwork || null);
+        }
+      };
+      ws.onmessage = function (ev) {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'api_res' && msg.reqId && state.wsPendingReqs[msg.reqId]) {
+            const waiter = state.wsPendingReqs[msg.reqId];
+            clearTimeout(waiter.timer);
+            delete state.wsPendingReqs[msg.reqId];
+            const out = msg.data || {};
+            out.__statusCode = msg.statusCode || 200;
+            waiter.resolve(out);
+            return;
+          }
+          if (msg.type === 'hello' || msg.type === 'live_push') {
+            if (msg.peers && Array.isArray(msg.peers.peers)) {
+              if (msg.peers.selfDeviceId) state.selfDeviceId = msg.peers.selfDeviceId;
+              state.isScanningPeers = !!msg.peers.scanning;
+              state.peers = msg.peers.peers;
+              renderPeersUi();
+            }
+            if (msg.status && (!state.selectedPeerKey || state.selectedPeerKey === state.selfDeviceId)) {
+              state.currentNetwork = msg.status.network || null;
+              renderStatus(msg.status);
+              setOnlineUi(true, msg.status.network);
+            }
+          } else if (msg.type === 'status' && msg.data) {
+            if (!state.selectedPeerKey || state.selectedPeerKey === state.selfDeviceId) {
+              state.currentNetwork = msg.data.network || null;
+              renderStatus(msg.data);
+              setOnlineUi(true, msg.data.network);
+            }
+          } else if (msg.type === 'peers' && msg.data && Array.isArray(msg.data.peers)) {
+            if (msg.data.selfDeviceId) state.selfDeviceId = msg.data.selfDeviceId;
+            state.isScanningPeers = !!msg.data.scanning;
+            state.peers = msg.data.peers;
+            renderPeersUi();
+          }
+        } catch (_) {}
+      };
+      ws.onclose = function () {
+        state.wsConnected = false;
+        Object.keys(state.wsPendingReqs).forEach(function (k) {
+          clearTimeout(state.wsPendingReqs[k].timer);
+          state.wsPendingReqs[k].resolve(undefined);
+        });
+        state.wsPendingReqs = {};
+        setTimeout(connectLocalWebSocket, 2600);
+      };
+    } catch (_) {
+      state.wsConnected = false;
+      setTimeout(connectLocalWebSocket, 3500);
     }
   }
 
@@ -387,7 +511,7 @@
       txt.textContent = 'LAN bình thường • Đang mất Internet (Vẫn nhận thẻ)';
     } else {
       pill.className = 'status-pill is-online';
-      txt.textContent = 'Đang trực tuyến';
+      txt.textContent = state.wsConnected ? '⚡ Trực tuyến (WebSocket)' : 'Đang trực tuyến';
     }
   }
 
@@ -1776,6 +1900,7 @@
     applyTheme(savedTheme);
     bindEvents();
 
+    connectLocalWebSocket();
     fetchStatus();
     fetchPeers();
     fetchScreenshot();
@@ -1783,15 +1908,21 @@
     setTimeout(fetchPeers, 3500);
 
     state.pollTimer = setInterval(function () {
-      fetchStatus();
-    }, 2000);
+      // Khi WebSocket đang kết nối trực tiếp tới máy này, chỉ giữ nhịp dự phòng thưa; khi điều khiển máy lân cận qua Proxy thì giữ nhịp nhanh
+      const isRemotePeer = !!(state.selectedPeerKey && state.selectedPeerKey !== state.selfDeviceId);
+      if (!state.wsConnected || isRemotePeer) {
+        fetchStatus();
+      }
+    }, 2200);
 
     state.screenTimer = setInterval(function () {
       fetchScreenshot();
     }, 2500);
 
     setInterval(function () {
-      fetchPeers();
+      if (!state.wsConnected) {
+        fetchPeers();
+      }
     }, 5000);
   }
 

@@ -7,7 +7,9 @@ import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.IOException
+import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -17,7 +19,9 @@ import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -59,6 +63,8 @@ class LanHttpServer(
         private const val MAX_HEADER_BYTES = 32 * 1024
         private const val MAX_BODY_BYTES = 2 * 1024 * 1024
         private const val SOCKET_READ_TIMEOUT_MS = 15_000
+        private const val WS_IDLE_TIMEOUT_MS = 45_000
+        private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         private const val BATCH_CONCURRENCY = 24
 
         private val PROXYABLE_API_PATHS = setOf(
@@ -108,6 +114,23 @@ class LanHttpServer(
     private val batchWorkerCounter = AtomicInteger(1)
     private val activeSockets: MutableSet<Socket> =
         java.util.Collections.newSetFromMap(ConcurrentHashMap<Socket, Boolean>())
+    private val wsClients: MutableSet<LanWsSession> =
+        java.util.Collections.newSetFromMap(ConcurrentHashMap<LanWsSession, Boolean>())
+    private val wsDebounceScheduled = AtomicBoolean(false)
+
+    @Volatile
+    private var lastWsBroadcastSig: String = ""
+
+    @Volatile
+    private var wsScheduler: ScheduledExecutorService? = null
+
+    private val hubLiveListener: () -> Unit = {
+        scheduleDebouncedWsBroadcast()
+    }
+
+    private val configLiveListener: (AppConfig) -> Unit = {
+        scheduleDebouncedWsBroadcast()
+    }
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -198,6 +221,14 @@ class LanHttpServer(
 
             running.set(true)
 
+            val wsExec = Executors.newSingleThreadScheduledExecutor { r ->
+                Thread(r, "CardReader-LAN-WS-Push").apply { isDaemon = true }
+            }
+            wsScheduler = wsExec
+            wsExec.scheduleWithFixedDelay({ pingAllWsClients() }, 18L, 18L, TimeUnit.SECONDS)
+            AppStateHub.addStateListener(hubLiveListener)
+            AppConfigStore.addListener(configLiveListener)
+
             AppStateHub.httpPort = boundPort
             AppStateHub.updateNetwork { it.copy(httpRunning = true) }
 
@@ -239,6 +270,19 @@ class LanHttpServer(
     @Synchronized
     fun stop() {
         val wasRunning = running.getAndSet(false)
+        AppStateHub.removeStateListener(hubLiveListener)
+        AppConfigStore.removeListener(configLiveListener)
+
+        for (ws in wsClients) {
+            ws.closeQuietly()
+        }
+        wsClients.clear()
+
+        try {
+            wsScheduler?.shutdownNow()
+        } catch (_: Throwable) {
+        }
+        wsScheduler = null
 
         try {
             serverSocket?.close()
@@ -317,9 +361,15 @@ class LanHttpServer(
     private fun handleClientConnection(socket: Socket) {
         val input = BufferedInputStream(socket.getInputStream(), 8192)
         val output = BufferedOutputStream(socket.getOutputStream(), 8192)
+        var upgradedToWebSocket = false
 
         try {
             val request = readHttpRequest(input) ?: return
+            if (isWebSocketUpgradeRequest(request)) {
+                upgradedToWebSocket = true
+                handleWebSocketSession(socket, input, output, request)
+                return
+            }
             routeRequest(request, output)
         } catch (parseErr: HttpParseException) {
             val errJson = JSONObject().apply {
@@ -329,20 +379,24 @@ class LanHttpServer(
             }
             sendJsonSafe(output, parseErr.statusCode, errJson)
         } catch (_: Throwable) {
-            val errJson = JSONObject().apply {
-                put("ok", false)
-                put("error", "INTERNAL_ERROR")
-                put("message", "Lỗi xử lý yêu cầu nội bộ trên thiết bị.")
+            if (!upgradedToWebSocket) {
+                val errJson = JSONObject().apply {
+                    put("ok", false)
+                    put("error", "INTERNAL_ERROR")
+                    put("message", "Lỗi xử lý yêu cầu nội bộ trên thiết bị.")
+                }
+                sendJsonSafe(output, 500, errJson)
             }
-            sendJsonSafe(output, 500, errJson)
         } finally {
-            try {
-                output.flush()
-            } catch (_: Throwable) {
-            }
-            try {
-                socket.shutdownOutput()
-            } catch (_: Throwable) {
+            if (!upgradedToWebSocket) {
+                try {
+                    output.flush()
+                } catch (_: Throwable) {
+                }
+                try {
+                    socket.shutdownOutput()
+                } catch (_: Throwable) {
+                }
             }
         }
     }
@@ -1654,6 +1708,278 @@ class LanHttpServer(
         try {
             socket?.close()
         } catch (_: Throwable) {
+        }
+    }
+
+    // =========================================================================
+    // Embedded RFC 6455 WebSocket Server (/ws) cho Localhost LAN (:8686)
+    // =========================================================================
+
+    private fun isWebSocketUpgradeRequest(request: ParsedHttpRequest): Boolean {
+        if (request.method != "GET") return false
+        if (request.cleanPath != "/ws" && request.cleanPath != "/api/ws") return false
+        val upgrade = request.headers["upgrade"]?.lowercase(Locale.ROOT).orEmpty()
+        val key = request.headers["sec-websocket-key"]?.trim().orEmpty()
+        return upgrade.contains("websocket") && key.isNotEmpty()
+    }
+
+    private fun handleWebSocketSession(
+        socket: Socket,
+        input: BufferedInputStream,
+        output: BufferedOutputStream,
+        request: ParsedHttpRequest
+    ) {
+        val secKey = request.headers["sec-websocket-key"]?.trim().orEmpty()
+        val acceptHash = CentralServerClient.encodeBase64(
+            MessageDigest.getInstance("SHA-1").digest((secKey + WS_GUID).toByteArray(Charsets.US_ASCII))
+        )
+        val handshake = buildString {
+            append("HTTP/1.1 101 Switching Protocols\r\n")
+            append("Upgrade: websocket\r\n")
+            append("Connection: Upgrade\r\n")
+            append("Sec-WebSocket-Accept: $acceptHash\r\n\r\n")
+        }
+        output.write(handshake.toByteArray(Charsets.US_ASCII))
+        output.flush()
+        socket.soTimeout = WS_IDLE_TIMEOUT_MS
+
+        val session = LanWsSession(socket, output)
+        wsClients.add(session)
+        try {
+            val cfg = configProvider()
+            val hello = JSONObject().apply {
+                put("type", "hello")
+                put("status", AppStateHub.buildStatusJson(cfg).apply { put("port", boundPort) })
+                put("peers", buildPeersResponseJson(cfg))
+            }
+            session.sendJson(hello)
+            session.readLoop(input) { msg ->
+                handleIncomingLanWsMessage(session, msg)
+            }
+        } finally {
+            wsClients.remove(session)
+            session.closeQuietly()
+        }
+    }
+
+    private fun handleIncomingLanWsMessage(session: LanWsSession, msg: JSONObject) {
+        when (msg.optString("type", "")) {
+            "ping" -> {
+                session.sendJson(JSONObject().put("type", "pong").put("ts", System.currentTimeMillis()))
+            }
+
+            "refresh" -> {
+                val cfg = configProvider()
+                session.sendJson(
+                    JSONObject()
+                        .put("type", "status")
+                        .put("data", AppStateHub.buildStatusJson(cfg).apply { put("port", boundPort) })
+                )
+                session.sendJson(
+                    JSONObject()
+                        .put("type", "peers")
+                        .put("data", buildPeersResponseJson(cfg))
+                )
+            }
+
+            "api_req" -> {
+                val reqId = msg.optString("reqId", "")
+                val apiPath = msg.optString("path", "").trim()
+                val payload = msg.optJSONObject("payload") ?: JSONObject()
+                val pin = msg.optString("pin", "").trim()
+                val currentConfig = configProvider()
+
+                val (code, respJson) = when (apiPath) {
+                    "/api/peers/scan" -> {
+                        val r = peerController.triggerLanScanAsync()
+                        200 to r.toJson()
+                    }
+                    "/api/peers/manual" -> {
+                        val addr = payload.optString("address", "").trim()
+                        val r = peerController.addManualPeer(addr)
+                        (if (r.ok) 200 else 400) to r.toJson()
+                    }
+                    "/api/peers/remove" -> {
+                        val target = payload.optString("target", "").trim()
+                        val r = peerController.removePeer(target)
+                        (if (r.ok) 200 else 404) to r.toJson()
+                    }
+                    else -> executeLocalPostEndpoint(apiPath, currentConfig, payload, pin)
+                }
+
+                session.sendJson(
+                    JSONObject().apply {
+                        put("type", "api_res")
+                        put("reqId", reqId)
+                        put("statusCode", code)
+                        put("data", respJson)
+                    }
+                )
+                scheduleDebouncedWsBroadcast()
+            }
+        }
+    }
+
+    private fun scheduleDebouncedWsBroadcast() {
+        if (!running.get() || wsClients.isEmpty()) return
+        if (!wsDebounceScheduled.compareAndSet(false, true)) return
+        try {
+            wsScheduler?.schedule({
+                wsDebounceScheduled.set(false)
+                broadcastLiveStateToWsClients()
+            }, 150L, TimeUnit.MILLISECONDS)
+        } catch (_: Throwable) {
+            wsDebounceScheduled.set(false)
+        }
+    }
+
+    private fun broadcastLiveStateToWsClients() {
+        if (!running.get() || wsClients.isEmpty()) return
+        try {
+            val cfg = configProvider()
+            val statusJson = AppStateHub.buildStatusJson(cfg).apply { put("port", boundPort) }
+            val peersJson = buildPeersResponseJson(cfg)
+            val sig = statusJson.toString() + "|" + peersJson.optJSONArray("peers")?.toString().orEmpty()
+            if (sig == lastWsBroadcastSig) return
+            lastWsBroadcastSig = sig
+
+            val pushMsg = JSONObject().apply {
+                put("type", "live_push")
+                put("status", statusJson)
+                put("peers", peersJson)
+            }
+            for (ws in wsClients) {
+                if (!ws.sendJson(pushMsg)) {
+                    wsClients.remove(ws)
+                    ws.closeQuietly()
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun pingAllWsClients() {
+        if (wsClients.isEmpty()) return
+        for (ws in wsClients) {
+            if (!ws.sendPing()) {
+                wsClients.remove(ws)
+                ws.closeQuietly()
+            }
+        }
+    }
+
+    private class LanWsSession(
+        private val socket: Socket,
+        private val output: BufferedOutputStream
+    ) {
+        private val closed = AtomicBoolean(false)
+        private val writeLock = Any()
+
+        fun sendJson(json: JSONObject): Boolean =
+            sendServerFrame(0x01, json.toString().toByteArray(Charsets.UTF_8))
+
+        fun sendPing(): Boolean =
+            sendServerFrame(0x09, ByteArray(0))
+
+        private fun sendServerFrame(opcode: Int, payload: ByteArray): Boolean {
+            if (closed.get()) return false
+            return try {
+                synchronized(writeLock) {
+                    output.write(0x80 or (opcode and 0x0F))
+                    val len = payload.size
+                    when {
+                        len <= 125 -> output.write(len)
+                        len <= 65535 -> {
+                            output.write(126)
+                            output.write((len ushr 8) and 0xFF)
+                            output.write(len and 0xFF)
+                        }
+                        else -> {
+                            output.write(127)
+                            val l = len.toLong()
+                            for (shift in 56 downTo 0 step 8) {
+                                output.write(((l ushr shift) and 0xFFL).toInt())
+                            }
+                        }
+                    }
+                    if (len > 0) {
+                        output.write(payload)
+                    }
+                    output.flush()
+                }
+                true
+            } catch (_: Throwable) {
+                closeQuietly()
+                false
+            }
+        }
+
+        fun readLoop(input: BufferedInputStream, onJsonMessage: (JSONObject) -> Unit) {
+            try {
+                while (!closed.get() && !socket.isClosed) {
+                    val b0 = input.read()
+                    if (b0 == -1) break
+                    val b1 = input.read()
+                    if (b1 == -1) break
+
+                    val opcode = b0 and 0x0F
+                    val isMasked = (b1 and 0x80) != 0
+                    var payloadLen = (b1 and 0x7F).toLong()
+                    if (payloadLen == 126L) {
+                        val ext = readExactBytes(input, 2)
+                        payloadLen = (((ext[0].toInt() and 0xFF) shl 8) or (ext[1].toInt() and 0xFF)).toLong()
+                    } else if (payloadLen == 127L) {
+                        val ext = readExactBytes(input, 8)
+                        var v = 0L
+                        for (i in 0 until 8) {
+                            v = (v shl 8) or (ext[i].toLong() and 0xFFL)
+                        }
+                        payloadLen = v
+                    }
+                    if (payloadLen < 0L || payloadLen > 1024 * 1024L) break
+                    val maskKey = if (isMasked) readExactBytes(input, 4) else null
+                    val payload = readExactBytes(input, payloadLen.toInt())
+                    if (isMasked && maskKey != null) {
+                        for (i in payload.indices) {
+                            payload[i] = (payload[i].toInt() xor maskKey[i and 3].toInt()).toByte()
+                        }
+                    }
+
+                    when (opcode) {
+                        0x08 -> break
+                        0x09 -> sendServerFrame(0x0A, payload)
+                        0x01 -> {
+                            try {
+                                onJsonMessage(JSONObject(String(payload, Charsets.UTF_8)))
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                closeQuietly()
+            }
+        }
+
+        private fun readExactBytes(stream: InputStream, count: Int): ByteArray {
+            if (count == 0) return ByteArray(0)
+            val buf = ByteArray(count)
+            var off = 0
+            while (off < count) {
+                val r = stream.read(buf, off, count - off)
+                if (r == -1) throw EOFException()
+                off += r
+            }
+            return buf
+        }
+
+        fun closeQuietly() {
+            if (closed.getAndSet(true)) return
+            try {
+                socket.close()
+            } catch (_: Throwable) {
+            }
         }
     }
 }

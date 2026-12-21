@@ -127,9 +127,17 @@ class CentralServerClient(
 
     private val running = AtomicBoolean(false)
     private val applyingServerConfig = AtomicBoolean(false)
+    private val livePushScheduled = AtomicBoolean(false)
     private val pendingHttpAcks = ConcurrentLinkedQueue<JSONObject>()
     private val secureRandom = SecureRandom()
     private val wakeLockObj = Object()
+
+    @Volatile
+    private var lastLiveStateSig: String = ""
+
+    private val hubLiveStateListener: () -> Unit = {
+        onLocalLiveStateMayHaveChanged()
+    }
 
     @Volatile
     private var discoveredLanServerUrl: String = ""
@@ -183,6 +191,7 @@ class CentralServerClient(
             Thread(r, "CardReader-CentralClient-Timer").apply { isDaemon = true }
         }
         scheduler = exec
+        AppStateHub.addStateListener(hubLiveStateListener)
 
         if (enableUdpLanBeaconDiscovery) {
             startUdpBeaconListener(exec)
@@ -214,6 +223,7 @@ class CentralServerClient(
     @Synchronized
     fun stop() {
         if (!running.getAndSet(false)) return
+        AppStateHub.removeStateListener(hubLiveStateListener)
         synchronized(wakeLockObj) {
             wakeLockObj.notifyAll()
         }
@@ -660,6 +670,29 @@ class CentralServerClient(
                     put("logs", logsArray)
                 }
             )
+        }
+    }
+
+    private fun onLocalLiveStateMayHaveChanged() {
+        if (!running.get()) return
+        val ws = activeWs ?: return
+        if (ws.isClosed()) return
+        val cfg = configProvider()
+        val web = AppStateHub.getWebViewSnapshot()
+        val net = AppStateHub.getNetworkSnapshot()
+        val topLogTs = AppStateHub.getLogs().firstOrNull()?.timestampMs ?: 0L
+        // Loại trừ centralState để không gây vòng lặp tự kích hoạt
+        val sig = "${AppStateHub.getScreenType().name}|${web.loginState.name}|${web.currentUrl}|${web.usbScannersCount}|${web.offlinePendingCards}|${net.internetConnected}|$topLogTs|${cfg.deviceName}|${cfg.schoolGroup}|${cfg.username}|${cfg.targetUrl}"
+        if (sig == lastLiveStateSig) return
+        lastLiveStateSig = sig
+        if (!livePushScheduled.compareAndSet(false, true)) return
+        try {
+            scheduler?.schedule({
+                livePushScheduled.set(false)
+                pushImmediateStatusIfConnected()
+            }, 240L, TimeUnit.MILLISECONDS)
+        } catch (_: Throwable) {
+            livePushScheduled.set(false)
         }
     }
 
