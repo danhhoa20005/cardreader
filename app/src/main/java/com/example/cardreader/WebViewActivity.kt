@@ -892,6 +892,7 @@ class WebViewActivity : FragmentActivity() {
     }
 
     private fun storeCardToOfflineBuffer(scan: DemuxedCardScan) {
+        AppStateHub.recordCardActivity()
         val nowEpoch = System.currentTimeMillis()
         val beforeCount = offlineCardQueue.size(nowEpoch)
         val pendingCount = offlineCardQueue.enqueue(
@@ -1005,6 +1006,7 @@ class WebViewActivity : FragmentActivity() {
 
         when (outcome) {
             "SYNCED" -> {
+                AppStateHub.recordCardActivity()
                 isInternetOnline = true
                 totalSyncedInCurrentBatch += 1
                 val remaining = offlineCardQueue.ackCardSynced(queueId, cardId)
@@ -1440,6 +1442,36 @@ class WebViewActivity : FragmentActivity() {
                 }
             }
 
+            "sync_offline_now" -> {
+                val pending = offlineCardQueue.size()
+                syncOfflinePendingCountToHub()
+                if (pending <= 0) {
+                    renderOfflineRecorderOverlay()
+                    CommandResult(ok = true, message = "Kho ngoại tuyến hiện trống (0 thẻ tồn đọng).")
+                } else if (!hasRawInternetCapability()) {
+                    isInternetOnline = false
+                    renderOfflineRecorderOverlay()
+                    CommandResult(ok = false, message = "TV Box hiện chưa có kết nối Internet — đang bảo toàn an toàn $pending thẻ chờ có mạng.")
+                } else {
+                    handleNetworkRecoveredSignal()
+                    scheduleOfflineSync(80L)
+                    AppStateHub.log("INFO", "LAN/Web Tổng: Kích hoạt đồng bộ bù ngay $pending lượt thẻ ngoại tuyến.")
+                    CommandResult(ok = true, message = "Đang đẩy bù ngay $pending lượt thẻ ngoại tuyến lên hệ thống...")
+                }
+            }
+
+            "clear_ram_soft" -> {
+                try {
+                    webView.clearCache(false)
+                    if (hasRawInternetCapability() && !hasMainFrameLoadError && isTargetDomain(webView.url.orEmpty())) {
+                        webView.reload()
+                    }
+                } catch (_: Throwable) {
+                }
+                AppStateHub.log("INFO", "Bảo trì từ xa: Đã giải phóng RAM trình duyệt WebView (giữ nguyên phiên đăng nhập).")
+                CommandResult(ok = true, message = "Đã giải phóng RAM trình duyệt trên TV Box (giữ nguyên phiên đăng nhập).")
+            }
+
             else -> CommandResult(ok = false, message = "Hành động không hỗ trợ: $action")
         }
     }
@@ -1483,6 +1515,7 @@ class WebViewActivity : FragmentActivity() {
     }
 
     fun simulateCardScan(cardCode: String, submit: Boolean): CommandResult {
+        AppStateHub.recordCardActivity()
         if (!isInternetOnline || hasMainFrameLoadError || !isWebPageReadyForScan) {
             storeCardToOfflineBuffer(
                 DemuxedCardScan(
@@ -1666,6 +1699,7 @@ class WebViewActivity : FragmentActivity() {
     }
 
     private fun deliverDemuxedScanToWebView(scan: DemuxedCardScan) {
+        AppStateHub.recordCardActivity()
         webView.requestFocus()
         webView.evaluateJavascript(WebAutomationScripts.buildCardScanScript(scan.cardId, submit = true), null)
 

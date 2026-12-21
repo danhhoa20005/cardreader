@@ -10,8 +10,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.example.cardreader.KioskReliabilityPolicy
 import com.example.cardreader.UpdateInstallReceiver
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -321,7 +323,7 @@ class GithubUpdater(
             }
             if (shouldAutoInstallAfterCheck) {
                 AppStateHub.log("INFO", "Chế độ Tự động cập nhật OTA đang bật -> bắt đầu tải gói APK bản mới...")
-                triggerDownloadAndInstallAsync(forceInstall = false)
+                triggerDownloadAndInstallAsync(forceInstall = false, backgroundAutoInstall = backgroundAutoCheck)
             }
         }
 
@@ -333,9 +335,30 @@ class GithubUpdater(
 
     /**
      * Khởi chạy tải file APK từ GitHub và mở trình cài đặt cập nhật trên TV Box.
+     * Khi [backgroundAutoInstall] = true (tự chạy ngầm không có người trực TV):
+     * - Luôn tự động tải sẵn & xác minh SHA-256 gói APK.
+     * - Chỉ tự cài đè khi thiết bị có quyền cài âm thầm (Root `su` / Device Owner) VÀ cổng trường đang không quẹt thẻ dồn dập.
+     * - Trên TV Box thường không Root/Device Owner: giữ ở trạng thái `READY_TO_INSTALL` để không bật hộp thoại hệ thống che màn hình Đón Trả làm liệt máy quét thẻ USB!
      */
-    fun triggerDownloadAndInstallAsync(forceInstall: Boolean = false, directApkUrl: String = ""): CommandResult {
+    fun triggerDownloadAndInstallAsync(
+        forceInstall: Boolean = false,
+        directApkUrl: String = "",
+        backgroundAutoInstall: Boolean = false
+    ): CommandResult {
         val config = configStore.load()
+        if (!backgroundAutoInstall && directApkUrl.isBlank()) {
+            val cachedApk = pendingInstallFile
+            val snap = AppStateHub.getUpdateSnapshot()
+            if (cachedApk != null && cachedApk.isFile && cachedApk.length() > 50_000L &&
+                (snap.status == UpdateStatus.READY_TO_INSTALL || snap.status == UpdateStatus.NEEDS_PERMISSION)
+            ) {
+                mainHandler.post { initiateApkInstallOnUiThread(cachedApk) }
+                return CommandResult(
+                    ok = true,
+                    message = "Đang kích hoạt cài đặt ngay từ gói APK đã tải sẵn & xác minh trên TV Box."
+                )
+            }
+        }
         if (directApkUrl.isBlank() && config.githubRepo.isBlank() && lastParsedRelease == null) {
             return CommandResult(
                 ok = false,
@@ -361,7 +384,7 @@ class GithubUpdater(
 
         executor.execute {
             try {
-                performDownloadAndInstallInternal(config, forceInstall, directApkUrl.trim())
+                performDownloadAndInstallInternal(config, forceInstall, directApkUrl.trim(), backgroundAutoInstall)
             } finally {
                 busyFlag.set(false)
             }
@@ -372,6 +395,8 @@ class GithubUpdater(
             message = "Đã bắt đầu tải gói cập nhật APK về TV Box."
         )
     }
+
+    fun isSilentInstallCapable(): Boolean = isDeviceOwnerApp() || hasRootSuBinary()
 
     private fun canInstallUnknownSources(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -536,7 +561,8 @@ class GithubUpdater(
     private fun performDownloadAndInstallInternal(
         config: AppConfig,
         forceInstall: Boolean,
-        directApkUrl: String
+        directApkUrl: String,
+        backgroundAutoInstall: Boolean = false
     ) {
         try {
             val release: ParsedGithubRelease = when {
@@ -644,16 +670,42 @@ class GithubUpdater(
                 tempFile.delete()
             }
 
+            pendingInstallFile = finalApkFile
             AppStateHub.updateGithubState {
                 it.copy(
                     status = UpdateStatus.READY_TO_INSTALL,
                     downloadProgress = 100,
                     downloadedBytes = finalApkFile.length(),
                     apkSizeBytes = finalApkFile.length(),
-                    message = "Đã tải xong ${release.apkFileName} (${finalApkFile.length() / 1024} KB). Đang tự động cài đặt..."
+                    message = "Đã tải xong ${release.apkFileName} (${finalApkFile.length() / 1024} KB). Đang kiểm tra chế độ cài đặt an toàn..."
                 )
             }
-            AppStateHub.log("SUCCESS", "Đã tải hoàn tất APK ${release.versionTag} (${finalApkFile.length() / 1024} KB).")
+            AppStateHub.log("SUCCESS", "Đã tải & xác minh hoàn tất APK ${release.versionTag} (${finalApkFile.length() / 1024} KB).")
+
+            if (backgroundAutoInstall) {
+                if (!isSilentInstallCapable()) {
+                    val safeStandbyMsg =
+                        "Đã tự tải sẵn & xác minh ${release.versionTag} (${finalApkFile.length() / 1024} KB) — Giữ nguyên màn hình Đón Trả không gián đoạn máy quét USB. Bấm 'Tải & Cập nhật ngay' khi có người trực TV."
+                    AppStateHub.updateGithubState {
+                        it.copy(status = UpdateStatus.READY_TO_INSTALL, message = safeStandbyMsg)
+                    }
+                    AppStateHub.log("INFO", safeStandbyMsg)
+                    return
+                }
+                val lastCardElapsed = AppStateHub.lastCardActivityElapsedMs
+                val isGateBusyScanning = lastCardElapsed > 0L &&
+                    (SystemClock.elapsedRealtime() - lastCardElapsed) in 0 until KioskReliabilityPolicy.SILENT_OTA_SCAN_QUIET_WINDOW_MS
+                if (isGateBusyScanning) {
+                    val deferMsg =
+                        "Đã tải sẵn ${release.versionTag} — cổng trường đang có học sinh quẹt thẻ liên tục, tự động lùi cài đè âm thầm sau 30 giây khi cổng vắng..."
+                    AppStateHub.updateGithubState {
+                        it.copy(status = UpdateStatus.READY_TO_INSTALL, message = deferMsg)
+                    }
+                    AppStateHub.log("INFO", deferMsg)
+                    scheduleDeferredSilentInstall(finalApkFile, release.versionTag)
+                    return
+                }
+            }
 
             // Tầng 1: Tự cài đè âm thầm 100% nếu TV Box có quyền Root `su` (phổ biến trên Android TV Box trường học)
             if (trySilentInstallViaRootSu(finalApkFile, release.versionTag)) {
@@ -673,6 +725,25 @@ class GithubUpdater(
             }
             AppStateHub.log("ERROR", errMsg)
         }
+    }
+
+    private fun scheduleDeferredSilentInstall(apkFile: File, versionTag: String) {
+        mainHandler.postDelayed({
+            if (!apkFile.isFile || !isSilentInstallCapable()) return@postDelayed
+            val lastCardElapsed = AppStateHub.lastCardActivityElapsedMs
+            val stillBusy = lastCardElapsed > 0L &&
+                (SystemClock.elapsedRealtime() - lastCardElapsed) in 0 until KioskReliabilityPolicy.SILENT_OTA_SCAN_QUIET_WINDOW_MS
+            if (stillBusy) {
+                scheduleDeferredSilentInstall(apkFile, versionTag)
+                return@postDelayed
+            }
+            executor.execute {
+                if (trySilentInstallViaRootSu(apkFile, versionTag)) return@execute
+                if (isDeviceOwnerApp()) {
+                    mainHandler.post { initiateApkInstallOnUiThread(apkFile) }
+                }
+            }
+        }, 30_000L)
     }
 
     private fun isDeviceOwnerApp(): Boolean {

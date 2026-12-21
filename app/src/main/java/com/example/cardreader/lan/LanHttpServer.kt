@@ -37,7 +37,10 @@ class LanHttpServer(
     private val dispatcher: LanCommandDispatcher,
     private val assetLoader: (String) -> ByteArray?,
     private val peerController: LanPeerController = object : LanPeerController {},
-    private val allowLoopbackPeersForTest: Boolean = false
+    private val allowLoopbackPeersForTest: Boolean = false,
+    private val manualPeersProvider: () -> Set<String> = { emptySet() },
+    private val manualPeersSaver: (Set<String>) -> Unit = {},
+    private val offlineCardsProvider: () -> List<com.example.cardreader.PendingOfflineCard> = { emptyList() }
 ) {
 
     /**
@@ -56,7 +59,10 @@ class LanHttpServer(
         dispatcher = dispatcher,
         assetLoader = createAndroidAssetLoader(context),
         peerController = peerController,
-        allowLoopbackPeersForTest = false
+        allowLoopbackPeersForTest = false,
+        manualPeersProvider = configStore::loadManualPeerEndpoints,
+        manualPeersSaver = configStore::saveManualPeerEndpoints,
+        offlineCardsProvider = { com.example.cardreader.OfflineCardQueue.getInstance(context).snapshotAllCards() }
     )
 
     companion object {
@@ -78,7 +84,11 @@ class LanHttpServer(
             "/api/web/navigate",
             "/api/web/login",
             "/api/update/check",
-            "/api/update/install"
+            "/api/update/install",
+            "/api/offline-cards",
+            "/api/offline-cards/csv",
+            "/api/backup/export",
+            "/api/backup/import"
         )
 
         private val ALLOWED_BATCH_ENDPOINTS = setOf(
@@ -706,6 +716,82 @@ class LanHttpServer(
                     } else {
                         sendResponse(output, 204, null, ByteArray(0), headOnly)
                     }
+                    return
+                }
+                "/api/offline-cards" -> {
+                    val currentConfig = configProvider()
+                    if (!isGetPinAuthorized(request, currentConfig)) {
+                        sendPinRequired(output)
+                        return
+                    }
+                    val cards = offlineCardsProvider()
+                    val arr = JSONArray()
+                    for (c in cards) {
+                        arr.put(
+                            JSONObject().apply {
+                                put("queueId", c.queueId)
+                                put("cardId", c.cardId)
+                                put("scannerSlot", c.scannerSlot)
+                                put("scannerLabel", c.scannerLabel)
+                                put("capturedAtEpochMs", c.capturedAtEpochMs)
+                            }
+                        )
+                    }
+                    val resp = JSONObject().apply {
+                        put("ok", true)
+                        put("count", cards.size)
+                        put("deviceName", currentConfig.deviceName)
+                        put("cards", arr)
+                    }
+                    sendJson(output, 200, resp, headOnly)
+                    return
+                }
+                "/api/offline-cards/csv" -> {
+                    val currentConfig = configProvider()
+                    if (!isGetPinAuthorized(request, currentConfig)) {
+                        sendPinRequired(output)
+                        return
+                    }
+                    val cards = offlineCardsProvider()
+                    val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                    val csv = buildString {
+                        append('\uFEFF')
+                        append("STT,Ma_The,Thoi_Gian_Quet,Dau_Doc_USB,Ten_TV_Box\r\n")
+                        cards.forEachIndexed { idx, c ->
+                            val ts = if (c.capturedAtEpochMs > 0L) fmt.format(java.util.Date(c.capturedAtEpochMs)) else ""
+                            val safeReader = c.scannerLabel.replace("\"", "\"\"")
+                            val safeBox = currentConfig.deviceName.replace("\"", "\"\"")
+                            append("${idx + 1},\"${c.cardId}\",\"$ts\",\"$safeReader\",\"$safeBox\"\r\n")
+                        }
+                    }
+                    val slug = LanHostIdentity.slugifyDnsPart(currentConfig.deviceName).ifEmpty { "tvbox" }
+                    sendResponse(
+                        output = output,
+                        statusCode = 200,
+                        contentType = "text/csv; charset=utf-8",
+                        body = csv.toByteArray(Charsets.UTF_8),
+                        headOnly = headOnly,
+                        extraHeaders = mapOf("Content-Disposition" to "attachment; filename=\"the_ngoai_tuyen_$slug.csv\"")
+                    )
+                    return
+                }
+                "/api/backup/export" -> {
+                    val currentConfig = configProvider()
+                    if (!isGetPinAuthorized(request, currentConfig)) {
+                        sendPinRequired(output)
+                        return
+                    }
+                    val backupObj = AppStateHub.buildConfigBackupJson(currentConfig, manualPeersProvider())
+                    val slug = LanHostIdentity.slugifyDnsPart(currentConfig.deviceName).ifEmpty { currentConfig.deviceId.ifEmpty { "tvbox" } }
+                    val bodyBytes = backupObj.toString(2).toByteArray(Charsets.UTF_8)
+                    sendResponse(
+                        output = output,
+                        statusCode = 200,
+                        contentType = "application/json; charset=utf-8",
+                        body = bodyBytes,
+                        headOnly = headOnly,
+                        extraHeaders = mapOf("Content-Disposition" to "attachment; filename=\"cardreader_backup_$slug.json\"")
+                    )
                     return
                 }
                 "/api/rfid/scan" -> {
@@ -1370,6 +1456,7 @@ class LanHttpServer(
             }
             "/api/update/check" -> processPostUpdateCheck(currentConfig, body)
             "/api/update/install" -> processPostUpdateInstall(body)
+            "/api/backup/import" -> processPostBackupImport(currentConfig, body)
             else -> 404 to buildNotFoundJson()
         }
     }
@@ -1496,6 +1583,44 @@ class LanHttpServer(
         val result = dispatcher.onUpdateCheckRequested(incomingRepo)
         val statusCode = if (result.ok) 200 else 400
         return statusCode to result.toJson()
+    }
+
+    private fun isGetPinAuthorized(request: ParsedHttpRequest, currentConfig: AppConfig): Boolean {
+        val requiredPin = currentConfig.adminPin
+        if (requiredPin.isEmpty()) return true
+        val headerPin = request.headers["x-admin-pin"]?.trim().orEmpty()
+        val queryPin = extractQueryParam(request.queryString, "pin")?.trim().orEmpty()
+        return (headerPin.isNotEmpty() && secureEquals(headerPin, requiredPin)) ||
+            (queryPin.isNotEmpty() && secureEquals(queryPin, requiredPin))
+    }
+
+    private fun processPostBackupImport(
+        currentConfig: AppConfig,
+        body: JSONObject
+    ): Pair<Int, JSONObject> {
+        val backupObj = body.optJSONObject("backup") ?: body
+        if (!backupObj.has("config") && !backupObj.has("targetUrl") && !backupObj.has("username") && !backupObj.has("deviceName")) {
+            return 400 to JSONObject().apply {
+                put("ok", false)
+                put("message", "Tệp sao lưu không hợp lệ hoặc không đúng định dạng CardReader.")
+            }
+        }
+        val restoreId = body.optBoolean("restoreDeviceId", false)
+        val connectNow = body.optBoolean("connectNow", false)
+        val (mergedCfg, manualPeers) = AppStateHub.mergeConfigFromBackupJson(
+            currentConfig = currentConfig,
+            root = backupObj,
+            restoreDeviceId = restoreId
+        )
+        if (manualPeers != null) {
+            manualPeersSaver(manualPeers)
+        }
+        val res = dispatcher.onConfigUpdated(mergedCfg, connectNow = connectNow && mergedCfg.hasCredentials)
+        val code = if (res.ok) 200 else 400
+        return code to JSONObject().apply {
+            put("ok", res.ok)
+            put("message", if (res.ok) "Đã khôi phục cấu hình cho '${mergedCfg.deviceName}' (giữ định danh máy độc lập '${mergedCfg.deviceId}')." else res.message)
+        }
     }
 
     private fun processPostUpdateInstall(body: JSONObject): Pair<Int, JSONObject> {
@@ -1638,7 +1763,8 @@ class LanHttpServer(
         statusCode: Int,
         contentType: String?,
         body: ByteArray,
-        headOnly: Boolean
+        headOnly: Boolean,
+        extraHeaders: Map<String, String> = emptyMap()
     ) {
         val statusText = httpStatusReason(statusCode)
         val headerBuilder = StringBuilder(256)
@@ -1648,6 +1774,11 @@ class LanHttpServer(
         }
         headerBuilder.append("Content-Length: ").append(body.size).append("\r\n")
         headerBuilder.append("Cache-Control: no-store, no-cache, must-revalidate\r\n")
+        for ((hk, hv) in extraHeaders) {
+            if (hk.isNotBlank() && hv.isNotBlank()) {
+                headerBuilder.append(hk).append(": ").append(hv).append("\r\n")
+            }
+        }
         headerBuilder.append("Pragma: no-cache\r\n")
         headerBuilder.append("Access-Control-Allow-Origin: *\r\n")
         headerBuilder.append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")

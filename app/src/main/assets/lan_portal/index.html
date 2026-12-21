@@ -32,7 +32,7 @@
         <div class="brand-text">
           <div class="brand-row">
             <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
-            <span id="headerVersion" class="badge-ver">v1.0.26</span>
+            <span id="headerVersion" class="badge-ver">v1.0.27</span>
           </div>
           <p id="headerAddress" class="brand-sub">dontra.local:8686</p>
         </div>
@@ -575,7 +575,7 @@
             <div class="version-compare">
               <div class="ver-box">
                 <span class="muted-label">Phiên bản trên máy</span>
-                <strong id="otaCurrentVer" class="ver-num">v1.0.26</strong>
+                <strong id="otaCurrentVer" class="ver-num">v1.0.27</strong>
               </div>
               <span class="ver-arrow" aria-hidden="true">→</span>
               <div class="ver-box">
@@ -626,6 +626,42 @@
                 <button id="btnSaveOtaRepo" type="button" class="btn btn-secondary btn-sm">Lưu nguồn GitHub</button>
               </div>
             </details>
+          </div>
+
+          <!-- Bảo trì nhanh, Thẻ ngoại tuyến & Sao lưu / Khôi phục cấu hình TV Box -->
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Bảo Trì Nhanh, Thẻ Ngoại Tuyến &amp; Sao Lưu</h2>
+                <p class="panel-sub">Đẩy bù thẻ lưu tạm, dọn RAM trình duyệt không mất phiên và sao lưu cấu hình Box</p>
+              </div>
+              <span id="maintOfflineTag" class="tag">0 thẻ chờ</span>
+            </div>
+
+            <div class="btn-grid-2 mt-sm">
+              <button id="btnSyncOfflineNow" type="button" class="btn btn-primary btn-sm">
+                🔄 Đẩy bù thẻ Offline ngay
+              </button>
+              <button id="btnExportOfflineCsv" type="button" class="btn btn-secondary btn-sm">
+                📥 Tải CSV thẻ Offline
+              </button>
+            </div>
+
+            <div class="btn-grid-2 mt-sm">
+              <button id="btnClearRamSoft" type="button" class="btn btn-secondary btn-sm">
+                🧹 Dọn RAM mượt (giữ đăng nhập)
+              </button>
+              <button id="btnExportBoxBackup" type="button" class="btn btn-outline btn-sm">
+                💾 Xuất sao lưu Box (.json)
+              </button>
+            </div>
+
+            <div class="mt-sm">
+              <input id="boxBackupFileInput" type="file" accept=".json,application/json" hidden>
+              <button id="btnImportBoxBackup" type="button" class="btn btn-outline btn-sm" style="width:100%">
+                📂 Khôi phục cấu hình từ tệp sao lưu (.json)
+              </button>
+            </div>
           </div>
 
           <details class="panel fold-panel">

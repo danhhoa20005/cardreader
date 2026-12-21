@@ -605,11 +605,18 @@
 
     const offlineBadge = $('tvOfflineQueueBadge');
     const pendingCards = Number(web.offlinePendingCards) || 0;
-    if (pendingCards > 0) {
-      offlineBadge.textContent = 'Lưu tạm chờ mạng: ' + pendingCards + ' lượt thẻ';
-      offlineBadge.hidden = false;
-    } else {
-      offlineBadge.hidden = true;
+    if (offlineBadge) {
+      if (pendingCards > 0) {
+        offlineBadge.textContent = 'Lưu tạm chờ mạng: ' + pendingCards + ' lượt thẻ';
+        offlineBadge.hidden = false;
+      } else {
+        offlineBadge.hidden = true;
+      }
+    }
+    const maintTag = $('maintOfflineTag');
+    if (maintTag) {
+      maintTag.textContent = pendingCards > 0 ? (pendingCards + ' thẻ chờ bù') : '0 thẻ chờ';
+      maintTag.className = pendingCards > 0 ? 'tag tag-warn' : 'tag tag-ok';
     }
 
     const errBox = $('tvErrorBox');
@@ -2363,6 +2370,141 @@
       };
       run();
     });
+
+    function buildAuthenticatedGetUrl(basePath) {
+      const params = [];
+      const pin = getActivePin();
+      if (pin) params.push('pin=' + encodeURIComponent(pin));
+      if (state.selectedPeerKey && state.selectedPeerKey !== state.selfDeviceId) {
+        params.push('peer=' + encodeURIComponent(state.selectedPeerKey));
+      }
+      params.push('t=' + Date.now());
+      return basePath + '?' + params.join('&');
+    }
+
+    if ($('btnSyncOfflineNow')) {
+      $('btnSyncOfflineNow').addEventListener('click', function () {
+        const btn = this;
+        const run = function () {
+          return withButtonBusy(btn, 'Đang đẩy bù...', async function () {
+            const res = await apiPost('/api/action', { action: 'sync_offline_now' }, run);
+            if (res) {
+              showToast(res.message || 'Đã gửi lệnh đồng bộ thẻ ngoại tuyến.', false);
+              setTimeout(fetchStatus, 700);
+            }
+          });
+        };
+        run();
+      });
+    }
+
+    if ($('btnClearRamSoft')) {
+      $('btnClearRamSoft').addEventListener('click', function () {
+        const btn = this;
+        const run = function () {
+          return withButtonBusy(btn, 'Đang dọn RAM...', async function () {
+            const res = await apiPost('/api/action', { action: 'clear_ram_soft' }, run);
+            if (res) {
+              showToast(res.message || 'Đã dọn RAM trình duyệt trên TV Box.', false);
+              setTimeout(fetchStatus, 600);
+            }
+          });
+        };
+        run();
+      });
+    }
+
+    if ($('btnExportOfflineCsv')) {
+      $('btnExportOfflineCsv').addEventListener('click', async function () {
+        const url = buildAuthenticatedGetUrl('/api/offline-cards/csv');
+        try {
+          const resp = await fetch(url, { headers: buildHeaders(false) });
+          if (resp.status === 401) {
+            openPinModal(function () { $('btnExportOfflineCsv').click(); });
+            return;
+          }
+          if (!resp.ok) {
+            showToast('Không tải được danh sách thẻ ngoại tuyến (HTTP ' + resp.status + ').', true);
+            return;
+          }
+          const blob = await resp.blob();
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'the_ngoai_tuyen_' + (state.selfDeviceId || 'tvbox') + '.csv';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+          showToast('Đã tải tệp CSV danh sách thẻ ngoại tuyến.', false);
+        } catch (_) {
+          showToast('Không kết nối được tới TV Box.', true);
+        }
+      });
+    }
+
+    if ($('btnExportBoxBackup')) {
+      $('btnExportBoxBackup').addEventListener('click', async function () {
+        const url = buildAuthenticatedGetUrl('/api/backup/export');
+        try {
+          const resp = await fetch(url, { headers: buildHeaders(false) });
+          if (resp.status === 401) {
+            openPinModal(function () { $('btnExportBoxBackup').click(); });
+            return;
+          }
+          if (!resp.ok) {
+            showToast('Không xuất được bản sao lưu (HTTP ' + resp.status + ').', true);
+            return;
+          }
+          const blob = await resp.blob();
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'cardreader_backup_' + (state.selectedPeerKey || state.selfDeviceId || 'tvbox') + '.json';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+          showToast('Đã tải tệp sao lưu cấu hình TV Box.', false);
+        } catch (_) {
+          showToast('Không kết nối được tới TV Box.', true);
+        }
+      });
+    }
+
+    if ($('btnImportBoxBackup') && $('boxBackupFileInput')) {
+      $('btnImportBoxBackup').addEventListener('click', function () {
+        $('boxBackupFileInput').value = '';
+        $('boxBackupFileInput').click();
+      });
+      $('boxBackupFileInput').addEventListener('change', function () {
+        const file = this.files && this.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () {
+          let parsed = null;
+          try {
+            parsed = JSON.parse(String(reader.result || ''));
+          } catch (_) {
+            showToast('Tệp JSON không hợp lệ.', true);
+            return;
+          }
+          const run = async function () {
+            const res = await apiPost('/api/backup/import', {
+              backup: parsed,
+              restoreDeviceId: false,
+              connectNow: false
+            }, run);
+            if (res) {
+              state.isSettingsDirty = false;
+              showToast(res.message || 'Đã khôi phục cấu hình TV Box thành công!', false);
+              fetchStatus();
+              fetchPeers();
+            }
+          };
+          run();
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+    }
 
     if ($('centralTopBadge')) {
       $('centralTopBadge').addEventListener('click', function () {

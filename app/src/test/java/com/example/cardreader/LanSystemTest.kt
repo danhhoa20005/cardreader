@@ -2390,4 +2390,101 @@ class LanSystemTest {
             parsed.sha256
         )
     }
+
+    @Test
+    fun kioskOtaGuard_offlineCsvExport_andSafeConfigBackupRestore_handleAllEdgeCases() {
+        // 1. READY_TO_INSTALL (đã tải sẵn APK trong cache) KHÔNG ĐƯỢC chặn Kiosk Watchdog nếu ai đó bấm nhầm nút Home
+        assertTrue(
+            KioskReliabilityPolicy.shouldTriggerKioskReturnToForeground(
+                watchdogEnabled = true,
+                currentScreen = com.example.cardreader.lan.ScreenType.BACKGROUND,
+                backgroundDurationMs = 19_000L,
+                updateStatus = com.example.cardreader.lan.UpdateStatus.READY_TO_INSTALL,
+                systemFlowPauseUntilElapsedMs = 0L,
+                nowElapsedMs = 80_000L
+            )
+        )
+        // 2. INSTALLING / NEEDS_PERMISSION: nhường tối đa 120s, quá 120s không có người bấm Remote trên TV -> Kiosk Watchdog TỰ CỨU HỘ!
+        assertFalse(
+            KioskReliabilityPolicy.shouldTriggerKioskReturnToForeground(
+                watchdogEnabled = true,
+                currentScreen = com.example.cardreader.lan.ScreenType.BACKGROUND,
+                backgroundDurationMs = 60_000L,
+                updateStatus = com.example.cardreader.lan.UpdateStatus.NEEDS_PERMISSION,
+                systemFlowPauseUntilElapsedMs = 0L,
+                nowElapsedMs = 100_000L
+            )
+        )
+        assertTrue(
+            "Quá 120s hộp thoại cài đặt bị bỏ quên trên TV không có người trực -> phải kéo màn hình Đón Trả quay lại!",
+            KioskReliabilityPolicy.shouldTriggerKioskReturnToForeground(
+                watchdogEnabled = true,
+                currentScreen = com.example.cardreader.lan.ScreenType.BACKGROUND,
+                backgroundDurationMs = 125_000L,
+                updateStatus = com.example.cardreader.lan.UpdateStatus.INSTALLING,
+                systemFlowPauseUntilElapsedMs = 200_000L,
+                nowElapsedMs = 130_000L
+            )
+        )
+
+        // 3. Sao lưu từ Box A nạp sang Box B giữ nguyên deviceId riêng của Box B (chống nhân bản trùng ID!) + kiểm chứng API /api/offline-cards/csv & /api/backup/*
+        val boxAConfig = AppConfig(
+            deviceId = "boxaaa",
+            deviceName = "MN Thần Khê - Cổng Chính",
+            schoolGroup = "Trường MN Thần Khê",
+            username = "tk_thankhe",
+            password = "Secret123",
+            targetUrl = "https://diemdanhhs.com",
+            autoRouteAfterLogin = "/check-in-out"
+        )
+        val backupJson = AppStateHub.buildConfigBackupJson(boxAConfig, setOf("192.168.1.88:8686"))
+
+        val boxBState = java.util.concurrent.atomic.AtomicReference(
+            AppConfig(deviceId = "boxbbb", deviceName = "TV Box Đón Trả")
+        )
+        val savedManualPeers = java.util.concurrent.atomic.AtomicReference<Set<String>>(emptySet())
+        val sampleOfflineCards = listOf(
+            PendingOfflineCard("0012345678", 1, "Máy quét #1", 10, 1_766_300_000_000L, 1L)
+        )
+
+        val server = com.example.cardreader.lan.LanHttpServer(
+            port = 0,
+            configProvider = boxBState::get,
+            dispatcher = object : com.example.cardreader.lan.LanCommandDispatcher {
+                override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean) =
+                    com.example.cardreader.lan.CommandResult(true, "OK").also { boxBState.set(newConfig) }
+                override fun onActionRequested(action: String, payload: JSONObject) =
+                    com.example.cardreader.lan.CommandResult(true, action)
+                override fun onCardScanRequested(cardCode: String, submit: Boolean) =
+                    com.example.cardreader.lan.CommandResult(true, cardCode)
+            },
+            assetLoader = { null },
+            manualPeersProvider = savedManualPeers::get,
+            manualPeersSaver = savedManualPeers::set,
+            offlineCardsProvider = { sampleOfflineCards }
+        )
+        assertTrue(server.start())
+        try {
+            val base = "http://127.0.0.1:${server.boundPort}"
+            val csvText = java.net.URL("$base/api/offline-cards/csv").readText(Charsets.UTF_8)
+            assertTrue(csvText.contains("0012345678"))
+            assertTrue(csvText.contains("Máy quét #1"))
+
+            val importConn = (java.net.URL("$base/api/backup/import").openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                outputStream.use {
+                    it.write(JSONObject().put("backup", backupJson).toString().toByteArray(Charsets.UTF_8))
+                }
+            }
+            assertEquals(200, importConn.responseCode)
+            assertEquals("Phải bảo toàn deviceId riêng của Box B để không xung đột mạng!", "boxbbb", boxBState.get().deviceId)
+            assertEquals("tk_thankhe", boxBState.get().username)
+            assertEquals("https://diemdanhhs.com", boxBState.get().targetUrl)
+            assertTrue(savedManualPeers.get().contains("192.168.1.88:8686"))
+        } finally {
+            server.stop()
+        }
+    }
 }

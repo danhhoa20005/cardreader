@@ -753,7 +753,52 @@ class CentralServerClient(
                     adoptServerPublicUrlIfAppropriate(pub)
                 }
             }
+
+            "rotate_device_id" -> {
+                val suggestedId = msg.optString("newDeviceId", "").trim()
+                rotateClonedDeviceIdentityAndReconnect(suggestedId, ws)
+            }
         }
+    }
+
+    private fun rotateClonedDeviceIdentityAndReconnect(suggestedId: String, ws: CentralWsConnection?) {
+        val current = configProvider()
+        val oldId = current.deviceId.ifEmpty { AppStateHub.deviceId }
+        val cleanSuggested = LanHostIdentity.normalizeDeviceId(suggestedId)
+        val newId = if (cleanSuggested.length >= 4 && cleanSuggested != oldId) {
+            cleanSuggested
+        } else {
+            val rndBytes = ByteArray(4)
+            secureRandom.nextBytes(rndBytes)
+            rndBytes.joinToString("") { "%02x".format(it) }.take(6).let { cand ->
+                if (cand == oldId) "bx${cand.take(4)}" else cand
+            }
+        }
+        val tokBytes = ByteArray(24)
+        secureRandom.nextBytes(tokBytes)
+        val newTok = tokBytes.joinToString("") { "%02x".format(it) }
+        val pairNum = (secureRandom.nextInt(900_000) + 100_000).toString()
+        val newPair = "${pairNum.substring(0, 3)}-${pairNum.substring(3)}"
+
+        deviceTokenSaver(newTok)
+        pairingCodeSaver(newPair)
+        appliedRevisionSaver(0)
+        val savedCfg = configSaver(current.copy(deviceId = newId))
+        AppStateHub.deviceId = savedCfg.deviceId
+        AppStateHub.uniqueMdnsHostname = savedCfg.uniqueFqdn
+        AppStateHub.updateCentralState {
+            it.copy(
+                pairingCode = newPair,
+                appliedRevision = 0,
+                message = "Phát hiện TV Box nhân bản trùng mã '$oldId' -> đã tự tách sang mã mới '$newId' (Mã Box: $newPair)."
+            )
+        }
+        AppStateHub.log(
+            "WARN",
+            "Central Server: Phát hiện TV Box khác đang dùng chung mã '$oldId' (do nhân bản ROM/dữ liệu) -> đã tự tách sang mã độc lập '$newId' ($newPair)."
+        )
+        ws?.closeQuietly()
+        wakeWorkerNow()
     }
 
     /**
@@ -803,17 +848,24 @@ class CentralServerClient(
             }
             val code = conn.responseCode
             val cType = conn.contentType ?: "application/octet-stream"
+            val contentDisp = conn.getHeaderField("Content-Disposition").orEmpty()
             val stream = try {
                 if (code in 200..399) conn.inputStream else (conn.errorStream ?: conn.inputStream)
             } catch (_: Throwable) {
                 conn.errorStream
             }
             val respBytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            val respHeaders = JSONObject().apply {
+                if (contentDisp.isNotBlank()) {
+                    put("Content-Disposition", contentDisp)
+                }
+            }
             JSONObject().apply {
                 put("type", "web_proxy_res")
                 put("reqId", reqId)
                 put("statusCode", code)
                 put("contentType", cType)
+                put("headers", respHeaders)
                 put("bodyBase64", encodeBase64(respBytes))
             }
         } catch (e: Throwable) {
@@ -839,6 +891,11 @@ class CentralServerClient(
 
     private fun handleSyncResponseJson(serverUrl: String, transport: String, resp: JSONObject) {
         if (!resp.optBoolean("ok", false)) return
+        val reassignedId = resp.optString("reassignedDeviceId", "").trim()
+        if (reassignedId.length >= 4) {
+            rotateClonedDeviceIdentityAndReconnect(reassignedId, activeWs)
+            return
+        }
 
         val returnedToken = resp.optString("deviceToken", "").trim()
         if (returnedToken.length >= 16) {

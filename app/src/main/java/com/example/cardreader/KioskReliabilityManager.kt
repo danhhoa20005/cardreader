@@ -42,6 +42,8 @@ object KioskReliabilityPolicy {
     const val OFFLINE_DUPLICATE_DEBOUNCE_MS = 10_000L // Chống quẹt lặp sốt ruột trong 10 giây
     const val KIOSK_WATCHDOG_DELAY_MS = 18_000L // 18 giây (nằm trong khoảng 15–20 giây)
     const val SYSTEM_FLOW_GRACE_MS = 90_000L // Tạm nhường 90s khi mở màn hình cấp quyền hệ thống
+    const val INSTALL_ABANDONED_TIMEOUT_MS = 120_000L // Tối đa 2 phút nếu hộp thoại cài APK trên TV không có ai bấm xác nhận
+    const val SILENT_OTA_SCAN_QUIET_WINDOW_MS = 25_000L // Chờ cổng trường vắng quẹt thẻ >= 25s mới tự cài đè âm thầm
 
     // Mốc đồng hồ hợp lệ tối thiểu (2023-01-01 00:00:00 UTC).
     // Android TV Box không có pin CMOS nên khi mất điện vừa bật lại lúc chưa có mạng, đồng hồ thường về năm 1970.
@@ -150,14 +152,14 @@ object KioskReliabilityPolicy {
         if (currentScreen != ScreenType.BACKGROUND) return false
         if (backgroundDurationMs < minBackgroundDelayMs) return false
 
-        // Không can thiệp khi đang mở hộp thoại cài đặt cập nhật OTA hoặc xin quyền hệ thống
-        if (updateStatus == UpdateStatus.INSTALLING ||
-            updateStatus == UpdateStatus.NEEDS_PERMISSION ||
-            updateStatus == UpdateStatus.READY_TO_INSTALL
+        // Không can thiệp khi đang mở hộp thoại cài đặt cập nhật OTA hoặc xin quyền hệ thống,
+        // NHƯNG nếu quá 120 giây không có người cầm Remote TV bấm xác nhận thì tự động kéo màn hình Đón Trả quay lại để không treo cổng trường!
+        if ((updateStatus == UpdateStatus.INSTALLING || updateStatus == UpdateStatus.NEEDS_PERMISSION) &&
+            backgroundDurationMs < INSTALL_ABANDONED_TIMEOUT_MS
         ) {
             return false
         }
-        if (nowElapsedMs < systemFlowPauseUntilElapsedMs) {
+        if (nowElapsedMs < systemFlowPauseUntilElapsedMs && backgroundDurationMs < INSTALL_ABANDONED_TIMEOUT_MS) {
             return false
         }
         return true
@@ -393,6 +395,14 @@ class OfflineCardQueue(
             if (result.size >= limit) break
         }
         return result
+    }
+
+    @Synchronized
+    fun snapshotAllCards(nowEpochMs: Long = System.currentTimeMillis()): List<PendingOfflineCard> {
+        if (normalizeRtcAndPruneExpiredLocked(nowEpochMs)) {
+            persistToStorageLocked()
+        }
+        return queue.toList()
     }
 
     @Synchronized

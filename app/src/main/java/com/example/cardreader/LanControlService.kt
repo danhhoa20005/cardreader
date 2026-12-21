@@ -645,10 +645,57 @@ class LanControlService : Service(), LanCommandDispatcher {
                 }
             }
 
+            "export_offline_cards" -> {
+                val cards = OfflineCardQueue.getInstance(this).snapshotAllCards()
+                val arr = org.json.JSONArray()
+                for (c in cards) {
+                    arr.put(
+                        JSONObject().apply {
+                            put("queueId", c.queueId)
+                            put("cardId", c.cardId)
+                            put("scannerSlot", c.scannerSlot)
+                            put("scannerLabel", c.scannerLabel)
+                            put("capturedAtEpochMs", c.capturedAtEpochMs)
+                        }
+                    )
+                }
+                val data = JSONObject().apply {
+                    put("count", cards.size)
+                    put("cards", arr)
+                }
+                CommandResult(
+                    ok = true,
+                    message = if (cards.isEmpty()) "Không có thẻ ngoại tuyến nào đang chờ đồng bộ." else "Đang lưu an toàn ${cards.size} lượt thẻ ngoại tuyến.",
+                    data = data
+                )
+            }
+
+            "sync_offline_now" -> runOnMainSync {
+                val webActivity = AppStateHub.getActiveActivity() as? WebViewActivity
+                val pending = OfflineCardQueue.getInstance(this).size()
+                if (pending <= 0) {
+                    CommandResult(ok = true, message = "Không có thẻ ngoại tuyến nào đang chờ đồng bộ (0 thẻ).")
+                } else if (webActivity != null && !webActivity.isFinishing) {
+                    val res = webActivity.executeLanWebAction("sync_offline_now", payload)
+                    schedulePeerAnnounceSoon()
+                    res
+                } else {
+                    val cfg = configStore.load()
+                    if (cfg.hasCredentials) {
+                        launchOrUpdateWebView(cfg)
+                        schedulePeerAnnounceSoon()
+                        CommandResult(ok = true, message = "Đã mở màn hình Đón Trả để tự động đồng bộ bù $pending thẻ ngoại tuyến.")
+                    } else {
+                        CommandResult(ok = false, message = "Đang có $pending thẻ chờ đồng bộ nhưng TV Box chưa cấu hình tài khoản đăng nhập.")
+                    }
+                }
+            }
+
             "relogin",
             "logout_web",
             "reload",
             "hard_reload",
+            "clear_ram_soft",
             "back",
             "forward",
             "scroll",
@@ -863,6 +910,22 @@ class LanControlService : Service(), LanCommandDispatcher {
 
         // Trên Android 10+, cần quyền SYSTEM_ALERT_WINDOW để bật Activity từ nền ổn định
         if (!Settings.canDrawOverlays(this)) return
+
+        // Nếu hộp thoại cài đặt / xin quyền trên TV bị bỏ quên > 2 phút không ai bấm, trả trạng thái OTA về READY_TO_INSTALL trước khi đưa màn hình Đón Trả lên lại
+        if (updateSnap.status == com.example.cardreader.lan.UpdateStatus.INSTALLING ||
+            updateSnap.status == com.example.cardreader.lan.UpdateStatus.NEEDS_PERMISSION
+        ) {
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = com.example.cardreader.lan.UpdateStatus.READY_TO_INSTALL,
+                    message = "Hộp thoại cài đặt trên TV không có người xác nhận sau 2 phút — đã tự khôi phục màn hình Đón Trả để nhận thẻ."
+                )
+            }
+            AppStateHub.log(
+                "WARN",
+                "Kiosk Watchdog: Hộp thoại cài đặt trên TV quá 2 phút không ai bấm -> tự động trả về màn hình Đón Trả bảo vệ cổng trường."
+            )
+        }
 
         // Đặt lại mốc chờ để tránh gọi lặp liên tiếp trong lúc Activity đang khởi tạo
         AppStateHub.backgroundEnteredAtElapsedMs = nowElapsed

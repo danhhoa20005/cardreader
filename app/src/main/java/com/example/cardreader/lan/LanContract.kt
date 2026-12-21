@@ -977,8 +977,96 @@ object AppStateHub {
     @Volatile
     var systemFlowPauseUntilElapsedMs: Long = 0L
 
+    @Volatile
+    var lastCardActivityElapsedMs: Long = 0L
+
+    fun recordCardActivity(nowElapsedMs: Long = android.os.SystemClock.elapsedRealtime()) {
+        lastCardActivityElapsedMs = nowElapsedMs
+    }
+
     fun pauseKioskWatchdogForSystemFlow(durationMs: Long = 90_000L) {
         systemFlowPauseUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + durationMs
+    }
+
+    fun buildConfigBackupJson(config: AppConfig, manualPeers: Set<String> = emptySet()): JSONObject {
+        val peersArr = JSONArray()
+        manualPeers.sorted().forEach { peersArr.put(it) }
+        return JSONObject().apply {
+            put("app", "CardReader")
+            put("backupSchema", 1)
+            put("exportedAtMs", System.currentTimeMillis())
+            put("versionName", LanConstants.APP_VERSION_NAME)
+            put("sourceDeviceId", config.deviceId)
+            put(
+                "config",
+                JSONObject().apply {
+                    put("deviceName", config.deviceName)
+                    put("schoolGroup", config.schoolGroup)
+                    put("username", config.username)
+                    put("password", config.password)
+                    put("targetUrl", config.targetUrl)
+                    put("autoRouteAfterLogin", config.autoRouteAfterLogin)
+                    put("countdownSeconds", config.countdownSeconds)
+                    put("mdnsAlias", config.mdnsAlias)
+                    put("adminPin", config.adminPin)
+                    put("githubRepo", config.githubRepo)
+                    put("githubToken", config.githubToken)
+                    put("autoCheckUpdate", config.autoCheckUpdate)
+                    put("autoInstallUpdate", config.autoInstallUpdate)
+                    put("kioskWatchdogEnabled", config.kioskWatchdogEnabled)
+                    put("centralServerUrl", config.centralServerUrl)
+                    put("centralEnrollmentKey", config.centralEnrollmentKey)
+                }
+            )
+            put("manualPeers", peersArr)
+        }
+    }
+
+    fun mergeConfigFromBackupJson(
+        currentConfig: AppConfig,
+        root: JSONObject,
+        restoreDeviceId: Boolean = false
+    ): Pair<AppConfig, Set<String>?> {
+        val cfgObj = root.optJSONObject("config") ?: root
+        val nextId = if (restoreDeviceId) {
+            LanHostIdentity.normalizeDeviceId(root.optString("sourceDeviceId", cfgObj.optString("deviceId", "")))
+                .ifEmpty { currentConfig.deviceId }
+        } else {
+            currentConfig.deviceId
+        }
+        val incomingPass = cfgObj.optString("password", "")
+        val incomingToken = cfgObj.optString("githubToken", "")
+        val merged = currentConfig.copy(
+            deviceId = nextId,
+            deviceName = cfgObj.optString("deviceName", currentConfig.deviceName).trim().ifEmpty { currentConfig.deviceName },
+            schoolGroup = cfgObj.optString("schoolGroup", currentConfig.schoolGroup).trim(),
+            username = cfgObj.optString("username", currentConfig.username).trim(),
+            password = if (incomingPass.isNotEmpty()) incomingPass else currentConfig.password,
+            targetUrl = AppConfigStore.normalizeTargetUrl(cfgObj.optString("targetUrl", currentConfig.targetUrl)),
+            autoRouteAfterLogin = cfgObj.optString("autoRouteAfterLogin", currentConfig.autoRouteAfterLogin).trim(),
+            countdownSeconds = cfgObj.optInt("countdownSeconds", currentConfig.countdownSeconds).coerceIn(3, 300),
+            mdnsAlias = LanHostIdentity.slugifyDnsPart(cfgObj.optString("mdnsAlias", currentConfig.mdnsAlias)),
+            adminPin = if (cfgObj.has("adminPin")) cfgObj.optString("adminPin", "").trim() else currentConfig.adminPin,
+            githubRepo = cfgObj.optString("githubRepo", currentConfig.githubRepo).trim().ifEmpty { currentConfig.githubRepo },
+            githubToken = if (incomingToken.isNotEmpty()) incomingToken else currentConfig.githubToken,
+            autoCheckUpdate = cfgObj.optBoolean("autoCheckUpdate", currentConfig.autoCheckUpdate),
+            autoInstallUpdate = cfgObj.optBoolean("autoInstallUpdate", currentConfig.autoInstallUpdate),
+            kioskWatchdogEnabled = cfgObj.optBoolean("kioskWatchdogEnabled", currentConfig.kioskWatchdogEnabled),
+            centralServerUrl = AppConfigStore.normalizeCentralServerUrl(cfgObj.optString("centralServerUrl", currentConfig.centralServerUrl)),
+            centralEnrollmentKey = cfgObj.optString("centralEnrollmentKey", currentConfig.centralEnrollmentKey).trim()
+        )
+        val peersArr = root.optJSONArray("manualPeers")
+        val manualSet = if (peersArr != null) {
+            val out = LinkedHashSet<String>()
+            for (i in 0 until peersArr.length()) {
+                val p = peersArr.optString(i, "").trim()
+                if (p.isNotEmpty()) out.add(p)
+            }
+            out
+        } else {
+            null
+        }
+        return merged to manualSet
     }
 
     private val logs = ConcurrentLinkedDeque<LogEntry>()
