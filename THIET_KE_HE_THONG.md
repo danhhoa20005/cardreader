@@ -1,0 +1,74 @@
+# Thiết Kế Hệ Thống Chuẩn Chỉnh — `chamcongBox` (2 Ứng Dụng Android TV Box + Web Tổng)
+
+Hệ thống **`chamcongBox`** bao gồm **2 ứng dụng cài trên Android TV Box (`.apk`)** hoạt động độc lập 24/7 tại các cổng trường / cơ quan (không dùng phần mềm cài trên PC tại điểm chấm), kết hợp cơ chế điều khiển song song qua **Localhost mạng LAN** và **Web Tổng (`Server_TrungTam`)**:
+
+1. **`cardreader/` (`cardreader-v1.0.23.apk` — `com.example.cardreader`)**: **App Android TV Box Quẹt Thẻ USB** (`dontrahs.com` / `diemdanhhs.com` / `paluzz.com`), cổng Localhost LAN `:8686`.
+2. **`paluzz/` (`paluzz-v2.14.0.apk` — `com.edusing.chamcongtvbox`)**: **App Android TV Box Cầu Nối Máy Chấm Công 24/7** (nối trực tiếp máy khuôn mặt Hikvision ISAPI/SADP `:80/:443` & máy vân tay/thẻ FKAttend `:5005`), cổng Localhost LAN `:8080`.
+3. **`Server_TrungTam/` (`cardreader-central-server.js`)**: **Web Tổng Quản Trị Tập Trung (`:9090`)** quản lý chung cả 2 dòng Android TV Box từ xa, phân loại theo tên/nhóm và đồng bộ 2 chiều với Localhost của từng Box.
+
+---
+
+## 1. Sơ Đồ Kiến Trúc 2 App Android TV Box & Web Tổng
+
+```mermaid
+flowchart TB
+    subgraph Central["Tầng Điều Hành Tập Trung — Web Tổng (:9090)"]
+        Admin["Trình duyệt Quản trị<br/>(Xem & điều khiển từ xa)"]
+        Tunnel["Cloudflare Tunnel (Tùy chọn Internet)"]
+        WebTong["Server_TrungTam / cardreader-central-server.js<br/>HTTP + WebSocket :9090 • Phát sóng LAN UDP :53541"]
+        Admin <-->|"HTTPS / WSS"| Tunnel
+        Tunnel <--> WebTong
+        Admin <-->|"Mạng nội bộ :9090"| WebTong
+    end
+
+    subgraph Box1["App Android TV Box 1 — cardreader (v1.0.23 .apk)"]
+        CR["Android TV Box cài cardreader.apk<br/>Giao diện TV 16:9 + Remote D-Pad<br/>Localhost LAN :8686 (dontra.local:8686)"]
+        USB["4–5 Đầu đọc thẻ USB HID cắm trực tiếp vào Box"]
+        WebEdu["dontrahs.com / diemdanhhs.com / paluzz.com"]
+        LanUser1["Điều khiển qua Localhost LAN (:8686)"]
+        USB -->|"Đa luồng + Lưu tạm khi mất mạng"| CR
+        CR <-->|"WebView Kiosk 24/7 + Làm mới 03:00 sáng"| WebEdu
+        LanUser1 <--> CR
+    end
+
+    subgraph Box2["App Android TV Box 2 — paluzz (v2.14.0 .apk)"]
+        PZ["Android TV Box cài paluzz.apk<br/>Giao diện TV 16:9 60fps + Remote D-Pad<br/>Localhost LAN 5 Phân Khu :8080"]
+        Hik["Máy khuôn mặt Hikvision (:80 / :443)"]
+        FK["Máy vân tay / thẻ FKAttend (:5005)"]
+        ApiEdu["Cloud API (PALUZZ / DIEMDANH / DONTRA)"]
+        LanUser2["Điều khiển qua Localhost LAN (:8080)"]
+        Hik <--> PZ
+        FK <--> PZ
+        PZ -->|"Trực quét 24/7 + Queue chờ bù"| ApiEdu
+        LanUser2 <--> PZ
+    end
+
+    WebTong <-->|"Đồng bộ 2 chiều + Đường hầm /remote-console/:id/"| CR
+    WebTong <-->|"Đồng bộ 2 chiều + Đường hầm /remote-console/:id/"| PZ
+```
+
+---
+
+## 2. Thiết Kế Chuẩn Chỉnh Cho Phần Cứng Android TV Box (TV 16:9, Remote D-Pad & RAM 1–2GB)
+
+Vì cả `cardreader` và `paluzz` đều chạy trực tiếp trên **Android TV Box** (thường dùng chip Amlogic / Allwinner / Rockchip, RAM 1–2GB, điều khiển bằng **Remote TV D-Pad** hoặc cắm chạy ngầm 24/7 không màn hình), giao diện trên TV Box được thiết kế tối ưu riêng cho phần cứng Box:
+
+- **Bố cục TV 16:9 chống tràn viền (Overscan-Safe & 720p/1080p Adaptive)**:
+  - Trên `cardreader` (`activity_main.xml`): Chia 2 cột tỷ lệ co giãn tự động (`layout_weight="1.32" : "1"`, lề an toàn `22dp`) hiển thị vừa khít trên cả TV Box HD `720p` (`960dp`) lẫn Full HD `1080p` / `4K`, tích hợp sẵn ô nhập **Tên riêng TV Box** & **Nhóm phân loại / Trường** ngay trên màn hình TV.
+  - Trên `paluzz` (`DeviceUiSpec.kt`, `CentralServerCard.kt`): Tự nhận diện Android TV Box (kể cả Box AOSP không chuẩn Leanback), hiển thị thanh điều hướng bên trái + lưới 2 cột cân đối.
+- **Điều hướng Remote TV D-Pad rõ nét từ khoảng cách 2–3m**:
+  - Toàn bộ ô nhập và nút bấm trên cả 2 App TV Box đều có **viền sáng Focus Ring nổi bật (`#38BDF8` / `tvFocusRing` dày `2.5dp–2.8dp`)** và luồng phím `Lên / Xuống / Trái / Phải / OK` liền mạch, không bị kẹt con trỏ Remote.
+- **Độ mượt 60 FPS trên TV Box cấu hình thấp & Vận hành 24/7**:
+  - Trên `paluzz` (`LiquidGlassSurface.kt`): Tự động rút gọn bóng đổ nặng và bỏ 4 lớp vẽ đè shader khi chạy trên GPU của TV Box (`ui.isTvDevice`), giảm 75% tải GPU để cuộn Remote mượt 60 FPS.
+  - Trên `cardreader`: Tự phục hồi nhân WebView nếu tràn RAM (`onRenderProcessGone`), tự làm mới nhẹ lúc `03:00` sáng, Kiosk Watchdog `18s` tự bật lại khi bị bấm nhầm nút Home trên Remote TV, và lưu thẻ ngoại tuyến khi rớt mạng.
+
+---
+
+## 3. Điều Khiển Song Song & Đồng Bộ 2 Chiều (`Localhost LAN ⇄ Web Tổng`)
+
+| Phương thức | Hoạt động trên `cardreader` (App TV Box 1) | Hoạt động trên `paluzz` (App TV Box 2) |
+| :--- | :--- | :--- |
+| **1. Trực tiếp trên TV Box (Remote TV)** | Cài hệ thống Web, tài khoản, đặt Tên riêng & Nhóm phân loại, xem mã QR LAN & mã ghép nối 6 số | Chuyển 3 chế độ, quản lý máy Hikvision/FK, đặt Tên riêng & Nhóm phân loại, bật Kiosk 24/7 |
+| **2. Qua Localhost LAN (Độc lập 100%)** | `http://dontra.local:8686` hoặc `http://<IP-Box>:8686` (tự gom nhóm & chọn nhiều Box trong LAN) | `http://<IP-Box>:8080` — giao diện 5 phân khu đầy đủ (Màn hình TV, Máy chấm, Nhân sự, Nhật ký, Hệ thống) |
+| **3. Qua Web Tổng (`:9090` / Internet)** | Xem ảnh TV mượt (`Image.decode()`), chạm click TV, quẹt thẻ thử, đổi cấu hình chờ, mở giao diện `:8686` gốc từ xa | Xem ảnh TV mượt, chạm click TV, quét/nối Hikvision & FK, đẩy nhân sự, mở full giao diện `:8080` gốc từ xa |
+| **4. Đồng bộ 2 chiều & Chống sập** | Sửa ở Localhost `:8686` hoặc trên TV → tự cập nhật ngược lên Web Tổng; Web Tổng tắt thì Box vẫn chạy 24/7 | Sửa ở Localhost `:8080` hoặc trên TV → tự cập nhật ngược lên Web Tổng; Web Tổng tắt thì Box vẫn chấm 24/7 |

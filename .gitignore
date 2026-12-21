@@ -1,0 +1,13 @@
+# Dữ liệu vận hành thực tế & mật khẩu Admin cục bộ (KHÔNG đẩy lên Git)
+cardreader-central-db.json
+cardreader-central-db.json.bak
+*.db
+*.sqlite
+*.log
+
+# Hệ điều hành & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+node_modules/
