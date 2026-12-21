@@ -1077,7 +1077,8 @@ class CentralServerClient(
                 "update_check" -> {
                     val repoOverride = payload.optString("repoOverride", "").trim()
                         .ifEmpty { payload.optString("githubRepo", "").trim() }
-                    dispatcher.onUpdateCheckRequested(repoOverride)
+                    val safeBg = payload.optBoolean("safeBackground", false) && repoOverride.isEmpty()
+                    dispatcher.onUpdateCheckRequested(if (safeBg) "__SAFE_BG__" else repoOverride)
                 }
 
                 "update_install" -> {

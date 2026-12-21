@@ -36,6 +36,9 @@ class BootReceiver : BroadcastReceiver() {
             AppStateHub.backgroundEnteredAtElapsedMs = SystemClock.elapsedRealtime()
         }
 
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            CardReaderAccessibilityService.disarmSelfOtaAutoConfirm()
+        }
         val cfg = AppConfigStore(context).load()
         AppStateHub.log("INFO", "Sự kiện phần cứng ($action) -> khởi chạy dịch vụ Kiosk 24/7.")
         LanControlService.ensureStarted(context)

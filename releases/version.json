@@ -1,7 +1,7 @@
 {
-  "versionCode": 10028,
-  "versionName": "1.0.28",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.28/CardReader_v1.0.28_LAN_8686.apk",
-  "sha256": "c5efa812407edad5e4d1e6666b773cfda228fbda9f3b7cbebb7d34fda6a594dc",
-  "notes": "Nâng cấp hoàn chỉnh v1.0.28: Bổ sung chứng chỉ gốc Let's Encrypt ISRG Root X1 + TlsCompatHelper (TLS SNI, kiểm tra tên miền & ưu tiên IPv4) cho các dòng Android TV Box 6.0–7.1 đời cũ và Cloudflare Tunnel, mở thẳng màn hình Đón Trả sau mất điện không bị kẹt màn Cài đặt quyền Overlay, cùng cơ chế dọn cache OTA bảo toàn APK chờ cài trên bộ nhớ 8GB."
+  "versionCode": 10029,
+  "versionName": "1.0.29",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.29/CardReader_v1.0.29_LAN_8686.apk",
+  "sha256": "eb0571f44f8235f1069c4907c87bf5484eefcbb2825191ac9338be537cf7c663",
+  "notes": "Nâng cấp vận hành cố định 100% không chạm v1.0.29: Bổ sung CardReaderAccessibilityService & DeviceAdminReceiver giúp tự cài đặt bản cập nhật OTA 4 tầng (Device Owner / Root / Android 12+ Unattended / Trợ năng tự xác nhận) không cần cầm Remote TV, tự cấp quyền khi thay mới đầu đọc thẻ USB RFID của ứng dụng và điều khiển phím/chạm toàn hệ thống từ Web Tổng (:9090)."
 }

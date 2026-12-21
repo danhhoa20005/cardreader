@@ -549,7 +549,9 @@ class LanControlService : Service(), LanCommandDispatcher {
     }
 
     override fun onUpdateCheckRequested(repoOverride: String): CommandResult {
-        return githubUpdater.triggerCheckAsync(repoOverride)
+        val safeBg = repoOverride == "__SAFE_BG__"
+        val cleanRepo = if (safeBg) "" else repoOverride
+        return githubUpdater.triggerCheckAsync(cleanRepo, backgroundAutoCheck = safeBg)
     }
 
     override fun onUpdateInstallRequested(forceInstall: Boolean, directApkUrl: String): CommandResult {
@@ -618,13 +620,27 @@ class LanControlService : Service(), LanCommandDispatcher {
                 runOnMainSync {
                     val active = AppStateHub.getActiveActivity()
                     if (active == null || active.isFinishing) {
-                        CommandResult(ok = false, message = "Ứng dụng trên TV Box hiện đang ở chế độ nền.")
+                        val sysOk = CardReaderAccessibilityService.instance?.performSystemKey(keyName) == true
+                        if (sysOk) {
+                            CommandResult(ok = true, message = "Đã gửi phím hệ thống '$keyName' qua Trợ năng TV Box.")
+                        } else {
+                            CommandResult(ok = false, message = "Ứng dụng trên TV Box hiện đang ở chế độ nền (bật Trợ năng để bấm xuyên hệ thống).")
+                        }
                     } else if (active is WebViewActivity) {
                         active.dispatchRemoteKey(keyName)
                     } else {
                         dispatchKeyToActivity(active, keyName)
                     }
                 }
+            }
+
+            "open_accessibility" -> {
+                AppStateHub.pauseKioskWatchdogForSystemFlow()
+                val ok = CardReaderAccessibilityService.openSettings(this)
+                CommandResult(
+                    ok = ok,
+                    message = if (ok) "Đã mở Cài đặt Trợ năng trên TV Box." else "Không mở được Cài đặt Trợ năng."
+                )
             }
 
             "navigate" -> {
@@ -708,6 +724,13 @@ class LanControlService : Service(), LanCommandDispatcher {
             "input_text" -> runOnMainSync {
                 val webActivity = AppStateHub.getActiveActivity() as? WebViewActivity
                 if (webActivity == null || webActivity.isFinishing) {
+                    if (normalizedAction == "tap") {
+                        val nx = payload.optDouble("nx", payload.optDouble("x", -1.0)).toFloat()
+                        val ny = payload.optDouble("ny", payload.optDouble("y", -1.0)).toFloat()
+                        if (nx in 0f..1f && ny in 0f..1f && CardReaderAccessibilityService.instance?.performSystemTap(nx, ny) == true) {
+                            return@runOnMainSync CommandResult(ok = true, message = "Đã chạm màn hình hệ thống qua Trợ năng TV Box.")
+                        }
+                    }
                     CommandResult(
                         ok = false,
                         message = "TV Box chưa mở màn hình Điểm danh WebView. Hãy bấm 'Mở Điểm Danh & Auto-Login' trước."

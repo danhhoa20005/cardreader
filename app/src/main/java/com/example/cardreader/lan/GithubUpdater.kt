@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.example.cardreader.CardReaderAccessibilityService
 import com.example.cardreader.KioskReliabilityPolicy
 import com.example.cardreader.UpdateInstallReceiver
 import org.json.JSONObject
@@ -398,7 +399,21 @@ class GithubUpdater(
 
     fun isDeviceOwner(): Boolean = isDeviceOwnerApp()
 
-    fun isSilentInstallCapable(): Boolean = isDeviceOwnerApp() || hasRootSuBinary()
+    private fun isAndroid12UnattendedSelfUpdater(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canInstallUnknownSources()) return false
+        return try {
+            val installerPkg = appContext.packageManager.getInstallSourceInfo(appContext.packageName).installingPackageName
+            installerPkg == appContext.packageName
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun isSilentInstallCapable(): Boolean =
+        isDeviceOwnerApp() ||
+            hasRootSuBinary() ||
+            isAndroid12UnattendedSelfUpdater() ||
+            (canInstallUnknownSources() && CardReaderAccessibilityService.isEnabled(appContext))
 
     private fun canInstallUnknownSources(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -741,7 +756,7 @@ class GithubUpdater(
             }
             executor.execute {
                 if (trySilentInstallViaRootSu(apkFile, versionTag)) return@execute
-                if (isDeviceOwnerApp()) {
+                if (isSilentInstallCapable()) {
                     mainHandler.post { initiateApkInstallOnUiThread(apkFile) }
                 }
             }
@@ -833,9 +848,13 @@ class GithubUpdater(
                 )
             }
 
+            CardReaderAccessibilityService.armSelfOtaAutoConfirm(appContext, durationMs = 90_000L)
             val packageInstaller = appContext.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(appContext.packageName)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
             }
             val sessionId = packageInstaller.createSession(params)
             packageInstaller.openSession(sessionId).use { session ->
@@ -866,6 +885,7 @@ class GithubUpdater(
 
     private fun launchFallbackViewInstaller(apkFile: File) {
         try {
+            CardReaderAccessibilityService.armSelfOtaAutoConfirm(appContext, durationMs = 90_000L)
             val contentUri = FileProvider.getUriForFile(
                 appContext,
                 "${appContext.packageName}.fileprovider",

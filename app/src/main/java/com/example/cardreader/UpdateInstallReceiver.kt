@@ -26,16 +26,22 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
                 if (confirmIntent != null) {
+                    CardReaderAccessibilityService.armSelfOtaAutoConfirm(context, durationMs = 90_000L)
                     confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     try {
                         context.startActivity(confirmIntent)
+                        val autoNote = if (CardReaderAccessibilityService.isEnabled(context)) {
+                            "Trợ năng TV Box đang tự động bấm xác nhận cài đặt không chạm..."
+                        } else {
+                            "Hộp thoại xác nhận cập nhật đã hiển thị trên TV Box. Hãy chọn 'Cập nhật / Cài đặt'."
+                        }
                         AppStateHub.updateGithubState {
                             it.copy(
                                 status = UpdateStatus.INSTALLING,
-                                message = "Hộp thoại xác nhận cập nhật đã hiển thị trên TV Box. Hãy chọn 'Cập nhật / Cài đặt'."
+                                message = autoNote
                             )
                         }
-                        AppStateHub.log("INFO", "Hiển thị hộp thoại xác nhận cập nhật APK trên màn hình TV Box.")
+                        AppStateHub.log("INFO", autoNote)
                     } catch (e: Exception) {
                         val err = "Không thể mở hộp thoại xác nhận cài đặt: ${e.javaClass.simpleName}"
                         AppStateHub.updateGithubState { it.copy(status = UpdateStatus.ERROR, message = err) }
@@ -45,6 +51,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
+                CardReaderAccessibilityService.disarmSelfOtaAutoConfirm()
                 val msg = "Cập nhật phiên bản mới thành công!"
                 AppStateHub.updateGithubState {
                     it.copy(status = UpdateStatus.UP_TO_DATE, updateAvailable = false, message = msg)
@@ -53,6 +60,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             }
 
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                CardReaderAccessibilityService.disarmSelfOtaAutoConfirm()
                 val msg = "Người dùng đã hủy hộp thoại cài đặt bản cập nhật."
                 AppStateHub.updateGithubState {
                     it.copy(status = UpdateStatus.READY_TO_INSTALL, message = msg)
@@ -61,6 +69,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             }
 
             else -> {
+                CardReaderAccessibilityService.disarmSelfOtaAutoConfirm()
                 val msg = "Cài đặt gói APK thất bại (mã $status: $statusMsg)."
                 AppStateHub.updateGithubState {
                     it.copy(status = UpdateStatus.ERROR, message = msg)
