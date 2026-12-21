@@ -83,3 +83,12 @@ Toàn bộ luồng sự kiện (quẹt thẻ USB, chấm khuôn mặt Hikvision,
 2. **`ws://<IP-Box>:8080/ws` (trên App TV Box `paluzz`)**: Máy chủ WebSocket nhúng trực tiếp trong `LocalWebConsoleServer.kt` xác thực token, đẩy tức thì lượt chấm công mới và nhận lệnh RPC `api_req` ⇄ `api_res`.
 3. **`ws://<Web-Tổng>:9090/ws/device` (từ cả 2 App TV Box về Web Tổng)**: Kết nối WebSocket bền vững có Ping/Pong 15s, đẩy tức thì trạng thái mới ngay khi phát sinh sự kiện phần cứng trên Box (debounce `150–240ms`), truyền khung hình TV trực tiếp và nhận lệnh từ xa.
 4. **`ws://<Web-Tổng>:9090/ws/admin` & `/remote-console/:deviceId/ws` (từ Trình duyệt Quản trị tới Web Tổng & xuyên vào Localhost Box)**: Thực thi lệnh điều khiển 2 chiều `admin_cmd` ⇄ `admin_cmd_res` không cần mở kết nối HTTP mới, đồng thời nối thông WebSocket của giao diện Localhost gốc khi mở từ xa qua đường hầm `/remote-console/:deviceId/`.
+
+---
+
+## 5. Cấu Trúc Nhánh Cây Đa Tầng (`Mạng LAN ▸ Máy TV Box (IP) ▸ Nhiều Phần Mềm`)
+
+- **Dò tìm đa phần mềm trên cùng 1 IP và toàn mạng LAN**: `CardReader` (`:8686`) tự động dò đồng thời cả các cổng `CardReader` (`8686`, `8888`, `8386`, `18080`) lẫn cổng `Paluzz Chấm Công` (`:8080` qua `/api/lan/identity`) trên cả các máy lân cận và chính chiếc TV Box hiện tại (trường hợp 1 TV Box cài song song cả 2 phần mềm).
+- **Hiển thị Nhánh Cây 3 tầng trực quan (trên cả `CardReader` Localhost `:8686` và `Web Tổng` `:9090`)**:
+  - **Chế độ 1 (`Mạng LAN ▸ Máy IP ▸ Phần mềm`)**: Tách rõ từng mạng LAN (`/24` / Nhóm trường) → từng máy TV Box theo IP → từng phần mềm đang chạy trên máy đó (`CardReader • Đón Trả / Điểm Danh / PALUZZ Web` hoặc `Paluzz • Cầu nối Máy chấm công`).
+  - **Chế độ 2 (`Mạng LAN ▸ Phần mềm ▸ Các máy`)**: Tách nhánh theo từng loại phần mềm trong mạng LAN → liệt kê các máy đang chạy phần mềm đó, hỗ trợ tích chọn `☑` ngay ở nhánh cha để điều khiển hàng loạt.

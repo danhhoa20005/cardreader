@@ -3065,6 +3065,83 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       justify-content: space-between;
       align-items: center;
     }
+    /* Đường kẻ Cấu trúc Nhánh Cây đa tầng (Mạng LAN -> Máy IP -> Phần mềm) */
+    .central-tree-children {
+      position: relative;
+      margin-left: 13px;
+      padding: 7px 6px 7px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .central-tree-children::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 14px;
+      width: 1.5px;
+      background: var(--border-strong);
+    }
+    .central-tree-branch {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+    .central-tree-branch::before {
+      content: "";
+      position: absolute;
+      left: -13px;
+      top: 16px;
+      width: 12px;
+      height: 1.5px;
+      background: var(--border-strong);
+    }
+    .central-tree-branch-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 9px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+      background: var(--surface-2);
+    }
+    .central-tree-branch-head:hover { background: var(--surface-hover); }
+    .central-tree-leaves {
+      position: relative;
+      margin-left: 12px;
+      padding: 6px 7px 7px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-top: 1px dashed var(--border);
+    }
+    .central-tree-leaves::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 14px;
+      width: 1.5px;
+      background: var(--border);
+    }
+    .central-tree-leaf-wrap {
+      position: relative;
+    }
+    .central-tree-leaf-wrap::before {
+      content: "";
+      position: absolute;
+      left: -12px;
+      top: 22px;
+      width: 11px;
+      height: 1.5px;
+      background: var(--border);
+    }
     .batch-check-item {
       display: flex;
       align-items: center;
@@ -3345,10 +3422,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
             <!-- Tầng 3: Kiểu chia khối & Tìm kiếm theo tên -->
             <div style="display:grid;grid-template-columns:1fr;gap:7px;margin-top:6px">
-              <select id="groupByModeSelect" class="input" style="min-height:36px;padding:5px 10px;font-size:0.8rem" aria-label="Cách chia nhóm danh sách">
-                <option value="GROUP">📁 Chia khối theo Tên Nhóm / Trường (Dễ nhìn nhất)</option>
-                <option value="CATEGORY">🧩 Chia khối theo Loại Máy (cardreader riêng / paluzz riêng)</option>
-                <option value="NAME_AZ">🔤 Xếp theo Tên Thiết Bị (A → Z)</option>
+              <select id="groupByModeSelect" class="input" style="min-height:36px;padding:5px 10px;font-size:0.8rem" aria-label="Cách chia nhánh cây danh sách">
+                <option value="TREE_HOST_SW">🌳 Nhánh Cây: Mạng LAN ▸ Máy (IP) ▸ Phần Mềm</option>
+                <option value="TREE_SW_HOST">🌳 Nhánh Cây: Mạng LAN ▸ Phần Mềm ▸ Các Máy</option>
+                <option value="GROUP">📁 Chia khối theo Tên Nhóm / Trường</option>
+                <option value="CATEGORY">🧩 Chia khối theo Loại Máy (cardreader / paluzz)</option>
+                <option value="NAME_AZ">🔤 Xếp phẳng theo Tên Thiết Bị (A → Z)</option>
               </select>
               <select id="schoolFilterSelect" class="input" hidden>
                 <option value="">Tất cả các nhóm</option>
@@ -4133,7 +4212,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         categoryFilter: 'ALL',
         schoolFilter: '',
         tagFilter: '',
-        groupByMode: localStorage.getItem('cr_group_by_mode') || 'GROUP',
+        groupByMode: localStorage.getItem('cr_group_by_mode') || 'TREE_HOST_SW',
         collapsedGroups: {},
         batchSelectedIds: new Set(),
         batchSelectionInitialized: false,
@@ -4654,6 +4733,69 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         return card;
       }
 
+      function extractLanSubnetLabel(ipStr) {
+        const clean = String(ipStr || '').trim();
+        const parts = clean.split('.');
+        if (parts.length === 4 && parts.every(function (x) { return /^\d+$/.test(x); })) {
+          return parts[0] + '.' + parts[1] + '.' + parts[2] + '.0/24';
+        }
+        return '';
+      }
+
+      function resolveDeviceLanTreeRoot(d) {
+        const subnet = extractLanSubnetLabel(d.lanIp);
+        const grp = (d.schoolGroup || '').trim();
+        const wan = (d.publicIp || '').trim();
+        if (grp) {
+          const key = 'grp:' + grp + (subnet ? ('|lan:' + subnet) : '');
+          const title = '🌐 ' + grp + (subnet ? (' • LAN ' + subnet) : '');
+          return { key: key, title: title, subnet: subnet };
+        }
+        const siteId = (wan ? ('WAN ' + wan) : 'Cục bộ') + (subnet ? (' • LAN ' + subnet) : '');
+        return {
+          key: 'lan:' + (wan || 'local') + '|' + (subnet || 'unknown'),
+          title: '🌐 Mạng ' + (subnet || 'LAN chưa đặt nhóm') + (wan && wan !== '127.0.0.1' ? (' (' + wan + ')') : ''),
+          subnet: subnet
+        };
+      }
+
+      function resolveDeviceSoftwareBranch(d) {
+        if (isPaluzzBox(d)) {
+          const mLbl = d.modeLabel || d.mode || 'PALUZZ';
+          return {
+            key: 'PZ_' + (d.mode || 'PALUZZ'),
+            shortBadge: '🟩 Paluzz :' + (d.lanPort || 8080),
+            title: '🟩 Paluzz Chấm Công • ' + mLbl + ' (:' + (d.lanPort || 8080) + ')'
+          };
+        }
+        const tUrl = String((d.config && d.config.targetUrl) || d.targetUrl || 'https://dontrahs.com').toLowerCase();
+        const port = d.lanPort || 8686;
+        if (tUrl.includes('diemdanhhs.com')) {
+          return {
+            key: 'CR_DIEMDANH',
+            shortBadge: '🟦 CardReader :' + port,
+            title: '🟦 CardReader • Phần mềm Điểm Danh (diemdanhhs.com)'
+          };
+        }
+        if (tUrl.includes('paluzz.com')) {
+          return {
+            key: 'CR_PALUZZ_WEB',
+            shortBadge: '🟦 CardReader :' + port,
+            title: '🟦 CardReader • Phần mềm PALUZZ Web (paluzz.com)'
+          };
+        }
+        return {
+          key: 'CR_DONTRA',
+          shortBadge: '🟦 CardReader :' + port,
+          title: '🟦 CardReader • Phần mềm Đón Trả (dontrahs.com)'
+        };
+      }
+
+      function resolveDeviceHostKey(d) {
+        const ip = String(d.lanIp || '').trim();
+        return ip || ('dev:' + d.deviceId);
+      }
+
       function renderDeviceList(devices) {
         const q = state.searchQuery.trim().toLowerCase();
         const filtered = devices.filter(function (d) {
@@ -4662,11 +4804,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           if (state.schoolFilter && d.schoolGroup !== state.schoolFilter) return false;
           if (state.tagFilter && (d.customTag || '') !== state.tagFilter) return false;
           if (!q) return true;
-          const hay = (d.deviceName + ' ' + d.schoolGroup + ' ' + (d.customTag || '') + ' ' + (d.notes || '') + ' ' + (d.schoolName || '') + ' ' + (d.appEditionLabel || '') + ' ' + (d.modeLabel || '') + ' ' + d.pairingCode + ' ' + d.lanIp + ' ' + d.publicIp + ' ' + (d.config.username || '')).toLowerCase();
+          const sw = resolveDeviceSoftwareBranch(d);
+          const hay = (d.deviceName + ' ' + d.schoolGroup + ' ' + sw.title + ' ' + (d.customTag || '') + ' ' + (d.notes || '') + ' ' + (d.schoolName || '') + ' ' + (d.appEditionLabel || '') + ' ' + (d.modeLabel || '') + ' ' + d.pairingCode + ' ' + d.lanIp + ' ' + d.publicIp + ' ' + (d.config.username || '')).toLowerCase();
           return hay.includes(q);
         });
 
-        $('listCountTag').textContent = filtered.length + ' thiết bị';
+        $('listCountTag').textContent = filtered.length + ' phần mềm';
         const listSig = JSON.stringify([
           state.selectedDeviceId,
           state.groupByMode,
@@ -4675,8 +4818,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             return [
               d.deviceId, d.deviceName, d.schoolGroup, d.customTag, d.online, d.pairingCode,
               d.deviceCategory, d.modeLabel, d.mode, d.attendanceRunning, d.fkTerminalsConnected,
-              d.fkTerminalsTotal, d.totalCheckInsToday, d.lanIp, d.usbScannersCount,
-              d.pendingConfigSync, d.config && d.config.username
+              d.fkTerminalsTotal, d.totalCheckInsToday, d.lanIp, d.lanPort, d.publicIp, d.usbScannersCount,
+              d.pendingConfigSync, d.config && d.config.username, d.config && d.config.targetUrl
             ];
           })
         ]);
@@ -4688,7 +4831,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if (!filtered.length) {
           const p = document.createElement('p');
           p.className = 'panel-sub';
-          p.textContent = 'Không có thiết bị nào khớp với phân loại / từ khóa đang chọn.';
+          p.textContent = 'Không có nhánh máy hay phần mềm nào khớp với phân loại / từ khóa đang chọn.';
           box.appendChild(p);
           return;
         }
@@ -4700,6 +4843,183 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           sortedByName.forEach(function (d) {
             box.appendChild(buildSingleDeviceCardElement(d));
           });
+          return;
+        }
+
+        // Chế độ Nhánh Cây 3 Tầng: Mạng LAN -> Máy (IP) -> Phần mềm HOẶC Mạng LAN -> Phần mềm -> Máy (IP)
+        if (state.groupByMode === 'TREE_HOST_SW' || state.groupByMode === 'TREE_SW_HOST') {
+          const lanRoots = new Map();
+          filtered.forEach(function (d) {
+            const r = resolveDeviceLanTreeRoot(d);
+            if (!lanRoots.has(r.key)) {
+              lanRoots.set(r.key, { key: r.key, title: r.title, items: [] });
+            }
+            lanRoots.get(r.key).items.push(d);
+          });
+
+          Array.from(lanRoots.values()).sort(function (a, b) {
+            return a.title.localeCompare(b.title, 'vi');
+          }).forEach(function (lanNode) {
+            const items = lanNode.items;
+            const onlineInLan = items.filter(function (x) { return x.online; }).length;
+            const hostSet = new Set(items.map(resolveDeviceHostKey));
+            const rootCollapseKey = 'tree_root:' + lanNode.key;
+            const isRootCollapsed = !!state.collapsedGroups[rootCollapseKey];
+
+            const sec = document.createElement('div');
+            sec.className = 'group-section';
+
+            const head = document.createElement('div');
+            head.className = 'group-header';
+
+            const headTitle = document.createElement('div');
+            headTitle.className = 'group-header-title';
+            const caret = document.createElement('span');
+            caret.textContent = isRootCollapsed ? '▸' : '▾';
+            const titleTxt = document.createElement('span');
+            titleTxt.style.overflow = 'hidden';
+            titleTxt.style.textOverflow = 'ellipsis';
+            titleTxt.style.whiteSpace = 'nowrap';
+            titleTxt.textContent = lanNode.title + ' (' + hostSet.size + ' máy • ' + onlineInLan + '/' + items.length + ' PM)';
+            headTitle.appendChild(caret);
+            headTitle.appendChild(titleTxt);
+            headTitle.addEventListener('click', function () {
+              state.collapsedGroups[rootCollapseKey] = !state.collapsedGroups[rootCollapseKey];
+              renderDeviceList(devices);
+            });
+
+            const pickLanBtn = document.createElement('button');
+            pickLanBtn.type = 'button';
+            pickLanBtn.className = 'dev-mini-btn';
+            pickLanBtn.textContent = '☑ Chọn LAN';
+            pickLanBtn.title = 'Tích chọn toàn bộ các máy và phần mềm trong nhánh mạng LAN này';
+            pickLanBtn.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              state.batchSelectedIds.clear();
+              items.forEach(function (x) { state.batchSelectedIds.add(x.deviceId); });
+              switchMainTab('batch');
+              renderAll();
+              toast('Đã chọn ' + items.length + ' phần mềm trong "' + lanNode.title + '".');
+            });
+
+            head.appendChild(headTitle);
+            head.appendChild(pickLanBtn);
+            sec.appendChild(head);
+
+            if (!isRootCollapsed) {
+              const treeChildren = document.createElement('div');
+              treeChildren.className = 'central-tree-children';
+
+              const subMap = new Map();
+              if (state.groupByMode === 'TREE_SW_HOST') {
+                items.forEach(function (d) {
+                  const sw = resolveDeviceSoftwareBranch(d);
+                  if (!subMap.has(sw.key)) {
+                    subMap.set(sw.key, {
+                      key: rootCollapseKey + '|sw:' + sw.key,
+                      title: sw.title,
+                      countSuffix: 'máy',
+                      devs: []
+                    });
+                  }
+                  subMap.get(sw.key).devs.push(d);
+                });
+              } else {
+                items.forEach(function (d) {
+                  const hk = resolveDeviceHostKey(d);
+                  if (!subMap.has(hk)) {
+                    subMap.set(hk, {
+                      key: rootCollapseKey + '|host:' + hk,
+                      ip: d.lanIp || '',
+                      primaryName: d.deviceName,
+                      countSuffix: 'PM',
+                      devs: []
+                    });
+                  }
+                  const entry = subMap.get(hk);
+                  if (!isPaluzzBox(d) && d.deviceName) entry.primaryName = d.deviceName;
+                  entry.devs.push(d);
+                });
+                Array.from(subMap.values()).forEach(function (entry) {
+                  entry.title = '📺 Máy ' + entry.primaryName + (entry.ip ? (' (' + entry.ip + ')') : '');
+                });
+              }
+
+              Array.from(subMap.values()).forEach(function (branch) {
+                const bCollapsed = !!state.collapsedGroups[branch.key];
+                const bDevs = branch.devs.slice().sort(function (a, b) {
+                  if (a.online !== b.online) return a.online ? -1 : 1;
+                  return a.deviceName.localeCompare(b.deviceName, 'vi');
+                });
+
+                const bEl = document.createElement('div');
+                bEl.className = 'central-tree-branch';
+
+                const bHead = document.createElement('div');
+                bHead.className = 'central-tree-branch-head';
+
+                const bLeft = document.createElement('div');
+                bLeft.style.display = 'flex';
+                bLeft.style.alignItems = 'center';
+                bLeft.style.gap = '6px';
+                bLeft.style.minWidth = '0';
+                bLeft.style.flex = '1';
+
+                const bCaret = document.createElement('span');
+                bCaret.textContent = bCollapsed ? '▸' : '▾';
+                const bTxt = document.createElement('span');
+                bTxt.style.overflow = 'hidden';
+                bTxt.style.textOverflow = 'ellipsis';
+                bTxt.style.whiteSpace = 'nowrap';
+                bTxt.textContent = branch.title + ' (' + bDevs.length + ' ' + branch.countSuffix + ')';
+                bLeft.appendChild(bCaret);
+                bLeft.appendChild(bTxt);
+
+                bHead.appendChild(bLeft);
+                if (bDevs.length >= 1) {
+                  const bPick = document.createElement('button');
+                  bPick.type = 'button';
+                  bPick.className = 'dev-mini-btn';
+                  bPick.textContent = '☑ Nhánh';
+                  bPick.title = 'Tích chọn nhánh con này để gửi lệnh hàng loạt';
+                  bPick.addEventListener('click', function (ev) {
+                    ev.stopPropagation();
+                    state.batchSelectedIds.clear();
+                    bDevs.forEach(function (x) { state.batchSelectedIds.add(x.deviceId); });
+                    switchMainTab('batch');
+                    renderAll();
+                    toast('Đã chọn ' + bDevs.length + ' mục thuộc "' + branch.title + '".');
+                  });
+                  bHead.appendChild(bPick);
+                }
+
+                bHead.addEventListener('click', function () {
+                  state.collapsedGroups[branch.key] = !state.collapsedGroups[branch.key];
+                  renderDeviceList(devices);
+                });
+                bEl.appendChild(bHead);
+
+                if (!bCollapsed) {
+                  const leaves = document.createElement('div');
+                  leaves.className = 'central-tree-leaves';
+                  bDevs.forEach(function (d) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'central-tree-leaf-wrap';
+                    wrap.appendChild(buildSingleDeviceCardElement(d));
+                    leaves.appendChild(wrap);
+                  });
+                  bEl.appendChild(leaves);
+                }
+
+                treeChildren.appendChild(bEl);
+              });
+
+              sec.appendChild(treeChildren);
+            }
+
+            box.appendChild(sec);
+          });
+          box.scrollTop = prevScroll;
           return;
         }
 
@@ -4845,25 +5165,25 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           empty.textContent = 'Không có thiết bị nào khớp ô lọc tên.';
           box.appendChild(empty);
         } else {
-          const byGroup = new Map();
+          const byLanRoot = new Map();
           visibleDevs.forEach(function (d) {
-            const g = d.schoolGroup || 'Chưa đặt nhóm phân loại';
-            if (!byGroup.has(g)) byGroup.set(g, []);
-            byGroup.get(g).push(d);
+            const lanRoot = resolveDeviceLanTreeRoot(d);
+            if (!byLanRoot.has(lanRoot.key)) byLanRoot.set(lanRoot.key, { title: lanRoot.title, devs: [] });
+            byLanRoot.get(lanRoot.key).devs.push(d);
           });
-          Array.from(byGroup.entries()).forEach(function (entry) {
-            const gName = entry[0];
-            const gList = entry[1].slice().sort(function (a, b) { return a.deviceName.localeCompare(b.deviceName, 'vi'); });
+          Array.from(byLanRoot.entries()).forEach(function (entry) {
+            const gInfo = entry[1];
+            const gList = gInfo.devs.slice().sort(function (a, b) { return a.deviceName.localeCompare(b.deviceName, 'vi'); });
 
             const gHead = document.createElement('div');
             gHead.className = 'batch-group-label';
             const gTitle = document.createElement('span');
-            gTitle.textContent = '📁 ' + gName + ' (' + gList.length + ')';
+            gTitle.textContent = gInfo.title + ' (' + gList.length + ' máy)';
             const gToggle = document.createElement('button');
             gToggle.type = 'button';
             gToggle.className = 'dev-mini-btn';
             const allGroupChecked = gList.every(function (x) { return state.batchSelectedIds.has(x.deviceId); });
-            gToggle.textContent = allGroupChecked ? 'Bỏ nhóm' : 'Chọn nhóm';
+            gToggle.textContent = allGroupChecked ? 'Bỏ LAN này' : 'Chọn LAN này';
             gToggle.addEventListener('click', function () {
               gList.forEach(function (x) {
                 if (allGroupChecked) state.batchSelectedIds.delete(x.deviceId);
@@ -4875,56 +5195,104 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             gHead.appendChild(gToggle);
             box.appendChild(gHead);
 
+            // Tách nhánh con theo từng Phần mềm bên dưới mỗi Mạng LAN
+            const swBuckets = new Map();
             gList.forEach(function (d) {
-              const checked = state.batchSelectedIds.has(d.deviceId);
-              const lbl = document.createElement('label');
-              lbl.className = 'batch-check-item' + (checked ? ' is-checked' : '');
+              const sw = resolveDeviceSoftwareBranch(d);
+              if (!swBuckets.has(sw.key)) swBuckets.set(sw.key, { title: sw.title, list: [] });
+              swBuckets.get(sw.key).list.push(d);
+            });
 
-              const cb = document.createElement('input');
-              cb.type = 'checkbox';
-              cb.checked = checked;
-              cb.addEventListener('change', function () {
-                if (cb.checked) state.batchSelectedIds.add(d.deviceId);
-                else state.batchSelectedIds.delete(d.deviceId);
+            const treeWrap = document.createElement('div');
+            treeWrap.className = 'central-tree-children';
+
+            Array.from(swBuckets.values()).forEach(function (swNode) {
+              const swBranch = document.createElement('div');
+              swBranch.className = 'central-tree-branch';
+
+              const swHead = document.createElement('div');
+              swHead.className = 'central-tree-branch-head';
+              const swLbl = document.createElement('span');
+              swLbl.textContent = swNode.title + ' (' + swNode.list.length + ')';
+              const allSwChecked = swNode.list.every(function (x) { return state.batchSelectedIds.has(x.deviceId); });
+              const swBtn = document.createElement('button');
+              swBtn.type = 'button';
+              swBtn.className = 'dev-mini-btn';
+              swBtn.textContent = allSwChecked ? 'Bỏ nhánh' : 'Chọn nhánh';
+              swBtn.addEventListener('click', function () {
+                swNode.list.forEach(function (x) {
+                  if (allSwChecked) state.batchSelectedIds.delete(x.deviceId);
+                  else state.batchSelectedIds.add(x.deviceId);
+                });
                 renderAll();
               });
+              swHead.appendChild(swLbl);
+              swHead.appendChild(swBtn);
+              swBranch.appendChild(swHead);
 
-              const dot = document.createElement('span');
-              dot.className = 'dot' + (d.online ? '' : ' is-off');
+              const swLeaves = document.createElement('div');
+              swLeaves.className = 'central-tree-leaves';
 
-              const info = document.createElement('div');
-              info.style.flex = '1';
-              info.style.minWidth = '0';
+              swNode.list.forEach(function (d) {
+                const checked = state.batchSelectedIds.has(d.deviceId);
+                const leafWrap = document.createElement('div');
+                leafWrap.className = 'central-tree-leaf-wrap';
 
-              const line1 = document.createElement('div');
-              line1.style.fontWeight = '700';
-              line1.style.display = 'flex';
-              line1.style.alignItems = 'center';
-              line1.style.gap = '6px';
-              line1.style.flexWrap = 'wrap';
-              line1.textContent = d.deviceName;
-              if (d.customTag) {
-                const tSpan = document.createElement('span');
-                tSpan.className = 'tag';
-                tSpan.style.fontSize = '0.67rem';
-                tSpan.style.padding = '1px 6px';
-                tSpan.textContent = '🏷 ' + d.customTag;
-                line1.appendChild(tSpan);
-              }
+                const lbl = document.createElement('label');
+                lbl.className = 'batch-check-item' + (checked ? ' is-checked' : '');
 
-              const line2 = document.createElement('div');
-              line2.className = 'dev-meta';
-              line2.textContent = isPaluzz
-                ? ((d.modeLabel || d.mode || 'PALUZZ') + ' • Máy chấm: ' + (d.fkTerminalsConnected || 0) + '/' + (d.fkTerminalsTotal || 0) + (d.lanIp ? (' • ' + d.lanIp) : ''))
-                : ((d.config && d.config.username ? ('TK: ' + d.config.username + ' • ') : '') + 'USB: ' + d.usbScannersCount + (d.lanIp ? (' • ' + d.lanIp) : ''));
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = checked;
+                cb.addEventListener('change', function () {
+                  if (cb.checked) state.batchSelectedIds.add(d.deviceId);
+                  else state.batchSelectedIds.delete(d.deviceId);
+                  renderAll();
+                });
 
-              info.appendChild(line1);
-              info.appendChild(line2);
-              lbl.appendChild(cb);
-              lbl.appendChild(dot);
-              lbl.appendChild(info);
-              box.appendChild(lbl);
+                const dot = document.createElement('span');
+                dot.className = 'dot' + (d.online ? '' : ' is-off');
+
+                const info = document.createElement('div');
+                info.style.flex = '1';
+                info.style.minWidth = '0';
+
+                const line1 = document.createElement('div');
+                line1.style.fontWeight = '700';
+                line1.style.display = 'flex';
+                line1.style.alignItems = 'center';
+                line1.style.gap = '6px';
+                line1.style.flexWrap = 'wrap';
+                line1.textContent = '📺 ' + d.deviceName + (d.lanIp ? (' (' + d.lanIp + ':' + (d.lanPort || (isPaluzz ? 8080 : 8686)) + ')') : '');
+                if (d.customTag) {
+                  const tSpan = document.createElement('span');
+                  tSpan.className = 'tag';
+                  tSpan.style.fontSize = '0.67rem';
+                  tSpan.style.padding = '1px 6px';
+                  tSpan.textContent = '🏷 ' + d.customTag;
+                  line1.appendChild(tSpan);
+                }
+
+                const line2 = document.createElement('div');
+                line2.className = 'dev-meta';
+                line2.textContent = isPaluzz
+                  ? ((d.modeLabel || d.mode || 'PALUZZ') + ' • Máy chấm: ' + (d.fkTerminalsConnected || 0) + '/' + (d.fkTerminalsTotal || 0))
+                  : ((d.config && d.config.username ? ('TK: ' + d.config.username + ' • ') : '') + 'Đầu đọc USB: ' + d.usbScannersCount);
+
+                info.appendChild(line1);
+                info.appendChild(line2);
+                lbl.appendChild(cb);
+                lbl.appendChild(dot);
+                lbl.appendChild(info);
+                leafWrap.appendChild(lbl);
+                swLeaves.appendChild(leafWrap);
+              });
+
+              swBranch.appendChild(swLeaves);
+              treeWrap.appendChild(swBranch);
             });
+
+            box.appendChild(treeWrap);
           });
         }
 
