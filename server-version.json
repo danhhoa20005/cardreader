@@ -1,12 +1,12 @@
 {
-  "version": "2.3.4",
+  "version": "2.3.5",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "f5e2e72499c2213157cfa6c06f7846731d5756a6ee772884e0b945bc27a827b4",
-  "notes": "CMIS v2.3.4: Gỡ bỏ hoàn toàn các tính năng tạo dữ liệu mẫu Demo, nút quẹt thẻ thử và tự động dọn sạch bản ghi mẫu cũ",
-  "releasedAt": "2026-12-22T10:27:58.128Z"
+  "sha256": "ef78732efeb809295dc35fdd6cc35c27198b7063b3f7e4b7bb8b408d390f638c",
+  "notes": "CMIS v2.3.5: Giao diện tối giản (bỏ icon thừa, rút gọn chữ), phân biệt rõ 2 phần mềm (PM Quẹt thẻ & PM Chấm công) cùng 3 loại máy (Thẻ USB, Khuôn mặt, Vân tay)",
+  "releasedAt": "2026-12-22T10:44:40.077Z"
 }
