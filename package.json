@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "3.0.8",
+  "version": "3.1.0",
   "private": true,
-  "description": "Web Tong dieu khien TV Box toi gian (v3.0.8), Reset/Reboot he thong tu xa vao thang App, giao dien Localhost 1:1 rieng tung may, bao loi Email & bao mat 2FA",
+  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.0 (chiu tai 5.000+ TV Box, day du 11 phan he CMIS Web, Localhost 1:1, Reset he thong vao thang App, bao loi Email & 2FA)",
   "main": "cardreader-central-server.js",
   "engines": {
     "node": ">=18"

@@ -1,12 +1,12 @@
 {
-  "version": "3.0.8",
+  "version": "3.1.0",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "8d85b691e10d08ec9e03e2b01d81ed7d4fcc82cac29d2b5a0f458294a00c1c37",
-  "notes": "Web Tổng TV Box v3.0.8: Bổ sung cơ chế Reset & Khởi động lại hệ thống TV Box từ xa (đơn lẻ & hàng loạt) kèm can thiệp hệ thống khóa App làm Màn hình chính để vào thẳng App ngay khi vừa bật nguồn",
-  "releasedAt": "2026-12-22T15:10:00.000Z"
+  "sha256": "0e4604c19b25901fa4cba1ef0a820d78023a48d6f072607a24edaa24fcc0fd72",
+  "notes": "CMIS Web + Web Tổng v3.1.0: Hợp nhất toàn diện giao diện chuẩn cmis-web (11 phân hệ 3 nhóm GIÁM SÁT / VẬN HÀNH / QUẢN TRỊ, đăng nhập Split-Screen, Ngăn kéo điều khiển trượt phải, Bảng thiết bị phân trang, Gán phân hiệu hàng loạt, Mã kết nối Box agentKeys) kết hợp Localhost 1:1 & tối ưu chịu tải thực tế 5.000+ TV Box",
+  "releasedAt": "2026-12-22T17:50:00.000Z"
 }
