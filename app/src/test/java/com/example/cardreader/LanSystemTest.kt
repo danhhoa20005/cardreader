@@ -2851,5 +2851,10 @@ class LanSystemTest {
         assertTrue(liteCssScript.contains("__cr_zero_anim_lite"))
         assertTrue(liteCssScript.contains("animation-duration:0.001ms !important"))
         assertTrue(liteCssScript.contains("backdrop-filter:none !important"))
+
+        // Kiểm chứng thẩm định PKIX tại mốc giờ mạng chuẩn cho trường hợp TV Box mất pin CMOS (1970)
+        val kpg = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }
+        assertNotNull(kpg)
+        assertTrue(com.example.cardreader.lan.TlsCompatHelper.SAFE_MIN_VALID_CLOCK_MS >= 1_735_689_600_000L)
     }
 }

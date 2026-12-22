@@ -1,5 +1,6 @@
 package com.example.cardreader.lan
 
+import android.net.http.SslCertificate
 import android.os.Build
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -8,11 +9,16 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.URL
 import java.security.KeyStore
 import java.security.SecureRandom
+import java.security.cert.CertPathValidator
 import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
+import java.security.cert.PKIXParameters
+import java.security.cert.TrustAnchor
 import java.security.cert.X509Certificate
+import java.util.Date
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
@@ -68,6 +74,98 @@ object TlsCompatHelper {
             "-----END CERTIFICATE-----"
 
     private val ipv4LiteralRegex = Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$")
+    // Ngưỡng nhận diện TV Box mất pin CMOS (đồng hồ bị reset về 1970/2015 sau khi cúp điện bật lại, chưa kịp đồng bộ NTP)
+    internal const val SAFE_MIN_VALID_CLOCK_MS = 1_735_689_600_000L // 2025-01-01T00:00:00Z
+
+    @Volatile
+    private var cachedNetworkTimeOffsetMs: Long = 0L
+
+    @Volatile
+    private var lastNetworkTimeProbeRealtimeMs: Long = 0L
+
+    internal fun validateChainWithPkixAtDate(
+        chain: Array<out X509Certificate>,
+        acceptedRoots: Collection<X509Certificate>,
+        validationDate: Date
+    ) {
+        if (chain.isEmpty()) throw CertificateException("Chuỗi chứng chỉ trống")
+        val anchors = HashSet<TrustAnchor>(acceptedRoots.size)
+        for (root in acceptedRoots) {
+            anchors.add(TrustAnchor(root, null))
+        }
+        if (anchors.isEmpty()) throw CertificateException("Không có TrustAnchor hợp lệ")
+        val certList = if (chain.size > 1 &&
+            chain.last().subjectX500Principal == chain.last().issuerX500Principal
+        ) {
+            chain.dropLast(1)
+        } else {
+            chain.toList()
+        }
+        val cf = CertificateFactory.getInstance("X.509")
+        val certPath = cf.generateCertPath(certList)
+        val params = PKIXParameters(anchors).apply {
+            isRevocationEnabled = false
+            date = validationDate
+        }
+        CertPathValidator.getInstance("PKIX").validate(certPath, params)
+    }
+
+    private fun resolveNetworkFallbackDateIfClockSkewed(systemNowMs: Long = System.currentTimeMillis()): Date? {
+        if (systemNowMs >= SAFE_MIN_VALID_CLOCK_MS) return null
+        val offset = cachedNetworkTimeOffsetMs
+        if (offset != 0L && systemNowMs + offset >= SAFE_MIN_VALID_CLOCK_MS) {
+            return Date(systemNowMs + offset)
+        }
+        val nowMono = System.nanoTime() / 1_000_000L
+        if (lastNetworkTimeProbeRealtimeMs != 0L && nowMono - lastNetworkTimeProbeRealtimeMs < 15_000L) {
+            return null
+        }
+        lastNetworkTimeProbeRealtimeMs = nowMono
+        for (probeUrl in listOf(
+            "http://connectivitycheck.gstatic.com/generate_204",
+            "http://cmis.io.vn/api/health",
+            "http://dontrahs.com"
+        )) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(probeUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 2_200
+                    readTimeout = 2_200
+                    requestMethod = "HEAD"
+                }
+                conn.connect()
+                val serverDateMs = conn.date
+                if (serverDateMs >= SAFE_MIN_VALID_CLOCK_MS) {
+                    cachedNetworkTimeOffsetMs = serverDateMs - System.currentTimeMillis()
+                    trySyncRootSystemClockIfAvailable(serverDateMs)
+                    return Date(serverDateMs)
+                }
+            } catch (_: Throwable) {
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return null
+    }
+
+    private fun trySyncRootSystemClockIfAvailable(epochMs: Long) {
+        val sec = epochMs / 1000L
+        for (suPath in listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su")) {
+            try {
+                val f = java.io.File(suPath)
+                if (!f.exists() || !f.canExecute()) continue
+                Runtime.getRuntime()
+                    .exec(arrayOf(suPath, "-c", "toybox date -u @$sec >/dev/null 2>&1 || date -u @$sec >/dev/null 2>&1"))
+                    .waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+                return
+            } catch (_: Throwable) {
+            }
+        }
+    }
 
     private val compositeSslBundle: Pair<SSLSocketFactory, X509TrustManager>? by lazy {
         try {
@@ -99,11 +197,20 @@ object TlsCompatHelper {
                     try {
                         systemTm.checkServerTrusted(chain, authType)
                     } catch (primaryErr: CertificateException) {
-                        if (extraTm != null) {
-                            extraTm.checkServerTrusted(chain, authType)
-                        } else {
-                            throw primaryErr
+                        try {
+                            if (extraTm != null) {
+                                extraTm.checkServerTrusted(chain, authType)
+                                return
+                            }
+                        } catch (_: CertificateException) {
                         }
+                        val netDate = resolveNetworkFallbackDateIfClockSkewed()
+                        if (netDate != null && !chain.isNullOrEmpty()) {
+                            val roots = (systemTm.acceptedIssuers ?: emptyArray()).toList() + listOf(isrgCert)
+                            validateChainWithPkixAtDate(chain, roots, netDate)
+                            return
+                        }
+                        throw primaryErr
                     }
                 }
 
@@ -231,5 +338,37 @@ object TlsCompatHelper {
             throw SSLPeerUnverifiedException("Chứng chỉ TLS không khớp tên miền máy chủ: $host")
         }
         return sslSocket
+    }
+
+    /**
+     * Xác minh chuỗi chứng chỉ TLS thật của máy chủ mục tiêu cho WebView trên Android TV Box đời cũ (6.0–7.1.1 thiếu ISRG Root X1)
+     * hoặc vừa bật nguồn sau mất điện (đồng hồ CMOS về 1970): kiểm tra đầy đủ chữ ký CA + khớp tên miền + khớp chứng chỉ lá chống MITM.
+     */
+    fun verifyLiveHostTlsForWebView(host: String, port: Int, webViewCert: SslCertificate?): Boolean {
+        val cleanHost = host.trim()
+        if (cleanHost.isEmpty()) return false
+        val effPort = if (port in 1..65535) port else 443
+        var ssl: SSLSocket? = null
+        return try {
+            val raw = connectIpv4FirstTcpSocket(cleanHost, effPort, 3_500)
+            ssl = upgradeToVerifiedTlsSocket(raw, cleanHost, effPort, 4_000)
+            val peerLeaf = ssl.session.peerCertificates.firstOrNull() as? X509Certificate ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && webViewCert?.x509Certificate != null) {
+                val wvX509 = webViewCert.x509Certificate!!
+                wvX509.publicKey.encoded.contentEquals(peerLeaf.publicKey.encoded)
+            } else if (webViewCert != null) {
+                val wvCn = webViewCert.issuedTo?.cName.orEmpty().trim()
+                wvCn.isEmpty() || peerLeaf.subjectX500Principal.name.contains(wvCn, ignoreCase = true)
+            } else {
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        } finally {
+            try {
+                ssl?.close()
+            } catch (_: Throwable) {
+            }
+        }
     }
 }

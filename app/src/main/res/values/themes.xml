@@ -1,4 +1,6 @@
 <resources>
 
-    <style name="Theme.CardReader" parent="@style/Theme.Leanback" />
+    <style name="Theme.CardReader" parent="@style/Theme.Leanback">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

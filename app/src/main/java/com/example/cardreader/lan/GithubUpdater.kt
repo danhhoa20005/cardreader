@@ -848,11 +848,21 @@ class GithubUpdater(
                     append("dumpsys deviceidle whitelist +$pkg >/dev/null 2>&1; ")
                     append("appops set $pkg SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; ")
                     append("appops set $pkg REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1; ")
+                    append("appops set $pkg RUN_IN_BACKGROUND allow >/dev/null 2>&1; ")
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         append("pm grant $pkg android.permission.POST_NOTIFICATIONS >/dev/null 2>&1; ")
                     }
                     append("settings put secure enabled_accessibility_services '$nextServices' >/dev/null 2>&1; ")
-                    append("settings put secure accessibility_enabled 1 >/dev/null 2>&1")
+                    append("settings put secure accessibility_enabled 1 >/dev/null 2>&1; ")
+                    append("settings put secure screensaver_enabled 0 >/dev/null 2>&1; ")
+                    append("settings put global hdmi_control_auto_device_off_enabled 0 >/dev/null 2>&1; ")
+                    append("settings put global wifi_sleep_policy 2 >/dev/null 2>&1; ")
+                    append("settings put global stay_on_while_plugged_in 7 >/dev/null 2>&1; ")
+                    append("settings put global auto_time 1 >/dev/null 2>&1; ")
+                    append("settings put global auto_time_zone 1 >/dev/null 2>&1; ")
+                    append("settings put global window_animation_scale 0 >/dev/null 2>&1; ")
+                    append("settings put global transition_animation_scale 0 >/dev/null 2>&1; ")
+                    append("settings put global animator_duration_scale 0 >/dev/null 2>&1")
                 }
                 Runtime.getRuntime().exec(arrayOf("su", "-c", cmds)).waitFor(4, java.util.concurrent.TimeUnit.SECONDS)
             } catch (_: Throwable) {

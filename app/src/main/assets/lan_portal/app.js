@@ -2572,6 +2572,7 @@
     setTimeout(fetchPeers, 3500);
 
     state.pollTimer = setInterval(function () {
+      if (document.hidden) return;
       // Khi WebSocket đang kết nối trực tiếp tới máy này, chỉ giữ nhịp dự phòng thưa; khi điều khiển máy lân cận qua Proxy thì giữ nhịp nhanh
       const isRemotePeer = !!(state.selectedPeerKey && state.selectedPeerKey !== state.selfDeviceId);
       if (!state.wsConnected || isRemotePeer) {
@@ -2580,14 +2581,23 @@
     }, 2200);
 
     state.screenTimer = setInterval(function () {
+      if (document.hidden) return;
       fetchScreenshot();
     }, 2500);
 
     setInterval(function () {
+      if (document.hidden) return;
       if (!state.wsConnected) {
         fetchPeers();
       }
     }, 5000);
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) {
+        fetchStatus();
+        fetchScreenshot();
+      }
+    });
   }
 
   if (document.readyState === 'loading') {

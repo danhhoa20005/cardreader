@@ -430,6 +430,10 @@ class WebViewActivity : FragmentActivity() {
         settings.textZoom = currentZoomPercent
         settings.setSupportMultipleWindows(false)
         settings.javaScriptCanOpenWindowsAutomatically = false
+        targetWebView.overScrollMode = View.OVER_SCROLL_NEVER
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            targetWebView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+        }
 
         targetWebView.addJavascriptInterface(WebAutomationBridge(), BRIDGE_NAME)
         targetWebView.setOnKeyListener { _, _, event ->
@@ -596,6 +600,46 @@ class WebViewActivity : FragmentActivity() {
                         scheduleOfflineSync(4500L)
                     }
                 }
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: android.webkit.SslErrorHandler?,
+                error: android.net.http.SslError?
+            ) {
+                if (handler == null || error == null) {
+                    super.onReceivedSslError(view, handler, error)
+                    return
+                }
+                val errUrl = error.url.orEmpty()
+                val recoverableCode = error.primaryError == android.net.http.SslError.SSL_UNTRUSTED ||
+                    error.primaryError == android.net.http.SslError.SSL_DATE_INVALID ||
+                    error.primaryError == android.net.http.SslError.SSL_NOTYETVALID
+                if (!recoverableCode || !isTargetDomain(errUrl)) {
+                    handler.cancel()
+                    return
+                }
+                Thread {
+                    val verified = try {
+                        val uri = java.net.URI(errUrl)
+                        val host = uri.host.orEmpty()
+                        val port = if (uri.port > 0) uri.port else 443
+                        com.example.cardreader.lan.TlsCompatHelper.verifyLiveHostTlsForWebView(host, port, error.certificate)
+                    } catch (_: Throwable) {
+                        false
+                    }
+                    mainHandler.post {
+                        if (isFinishing || isDestroyed) {
+                            handler.cancel()
+                        } else if (verified) {
+                            AppStateHub.log("INFO", "Đã xác thực chứng chỉ TLS Let's Encrypt ISRG Root X1 an toàn cho $errUrl.")
+                            handler.proceed()
+                        } else {
+                            AppStateHub.log("ERROR", "Từ chối chứng chỉ SSL không hợp lệ tại $errUrl (code=${error.primaryError}).")
+                            handler.cancel()
+                        }
+                    }
+                }.start()
             }
 
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {

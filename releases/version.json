@@ -1,7 +1,7 @@
 {
-  "versionCode": 10031,
-  "versionName": "1.0.31",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.31/CardReader_v1.0.31_LAN_8686.apk",
-  "sha256": "941ed189e47aeef013231829ab5876ce5121940e287eebdc64ba73eb3fb28ccf",
-  "notes": "Hệ sinh thái CMIS Zero-Touch & Siêu nhẹ 24/7 v1.0.31: Cắm điện + mạng là tự kết nối cmis.io.vn / cmis.local (0 cần cài đặt trên TV Box), tự đồng bộ chéo với app Paluzz trên cùng máy, tự cấp quyền ngầm Zero-Touch, giảm chờ vào màn quẹt thẻ xuống 8s, gỡ bỏ 100% animation/blur trên cả App lẫn WebView và giảm 75% luồng quét nền tiết kiệm RAM."
+  "versionCode": 10032,
+  "versionName": "1.0.32",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.32/CardReader_v1.0.32_LAN_8686.apk",
+  "sha256": "de3273a0ab4dce256f407e0e64130624b30afcda9efff0855e8e9cd11c3c3f18",
+  "notes": "Hệ sinh thái CMIS v1.0.32: Hỗ trợ chứng chỉ SSL Let's Encrypt ISRG Root X1 trực tiếp trong WebView cho Android TV Box 6.0-7.1.1, tự phục hồi kết nối HTTPS khi mất điện bật lại đồng hồ CMOS về 1970, tắt windowAnimationStyle & overscroll GPU, chống tắt Box theo màn hình Tivi (HDMI-CEC) và tự dừng chụp màn hình ngầm khi ẩn tab trình duyệt."
 }
