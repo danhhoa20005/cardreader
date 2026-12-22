@@ -1,15 +1,25 @@
-# CMIS (`cmis.io.vn`) — Hệ Thống Web Giám Sát & Điều Khiển Tập Trung (`v2.0.0`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Web Giám Sát & Điều Khiển Tập Trung (`v2.2.2`)
 
-Phiên bản **`v2.0.0`** dung hợp hoàn chỉnh 100% dự án **`cmis-web` (`cmis.io.vn`)** với **`Server_TrungTam` (`chamcongBox`)** trong **1 file Node.js thuần độc lập duy nhất** (`cardreader-central-server.js` — `0` thư viện ngoài, không cần `npm install`, chỉ cần Node.js 18+).
+Phiên bản **`v2.2.2`** dung hợp hoàn chỉnh 100% dự án **`cmis-web` (`cmis.io.vn`)** với **`Server_TrungTam` (`chamcongBox`)** trong **1 file Node.js thuần độc lập duy nhất** (`cardreader-central-server.js` — `0` thư viện ngoài, không cần `npm install`).
 
 Hệ thống đồng thời quản lý và tương thích 100% với cả **3 giao thức thiết bị**:
-1. **`cardreader` (`TV_BOX`, `v1.0.29`, cổng LAN `:8686`)**: Android TV Box Quẹt Thẻ USB Đón Trả / Điểm Danh (`WebSocket /ws/device` + `/api/device/sync`).
-2. **`paluzz` (`PALUZZ_BOX`, `v2.19.1`, cổng LAN `:8080`)**: Android TV Box Cầu Nối Máy Chấm Công Khuôn Mặt Hikvision & Vân Tay FKAttend (`WebSocket /ws/device` + đường hầm `/remote-console/:deviceId/`).
+1. **`cardreader` (`TV_BOX`, `v1.0.32`, cổng LAN `:8686`)**: Android TV Box Quẹt Thẻ USB Đón Trả / Điểm Danh (`WebSocket /ws/device` + `/api/device/sync`).
+2. **`paluzz` (`PALUZZ_BOX`, `v2.20.1`, cổng LAN `:8080`)**: Android TV Box Cầu Nối Máy Chấm Công Khuôn Mặt Hikvision & Vân Tay FKAttend (`WebSocket /ws/device` + đường hầm `/remote-console/:deviceId/`).
 3. **`cmis-agent` (`CMIS_HEARTBEAT`)**: Android Box gửi nhịp `POST /api/agent/v1/heartbeat` kèm `Authorization: Bearer cmis-...`.
 
 ---
 
-## 1. Cách chạy nhanh trên Máy tính cắm dây LAN hoặc xem thử giao diện
+## 1. Bấm chạy 1 lần biến Máy tính bất kỳ thành Server chạy ngầm 24/24 (Khuyên dùng)
+
+Không cần biết câu lệnh hay tự cài đặt phần mềm, chỉ cần chép thư mục `Server_TrungTam` vào máy tính bỏ không (cắm dây mạng LAN) và **nhấp đúp chạy 1 lần duy nhất**:
+
+- **Trên máy tính Windows 10 / 11 (PC hoặc Laptop bỏ không):**
+  👉 Nhấp đúp **`CAI_DAT_SERVER_24x7_WINDOWS.bat`**
+  *(Tự xin quyền Admin -> Tự tải Node.js 20 LTS nếu máy chưa có -> Tắt Sleep/Hibernate & tắt ngủ khi gập màn hình Laptop + tắt ngủ Card mạng LAN -> Tự mở Tường lửa cổng `9090` / `53541` / `5353` -> Đăng ký dịch vụ chạy ngầm 24/24 tự bật ngay khi có điện kể cả chưa đăng nhập Windows -> Tạo biểu tượng ngoài Desktop & mở sẵn `http://localhost:9090` — đóng cửa sổ Server vẫn chạy mãi mãi!)*
+
+- **Trên máy tính macOS (Mac Mini / iMac / MacBook) hoặc Linux (Ubuntu Mini-PC):**
+  👉 Nhấp đúp **`CAI_DAT_SERVER_24x7_MAC_LINUX.command`**
+  *(Tự tải Node.js 20 LTS nếu chưa có -> Bật chống ngủ `caffeinate -isu` -> Đăng ký dịch vụ ngầm `LaunchAgent KeepAlive` / `systemd` tự chạy lại sau 2s & tự bật cùng nguồn điện -> Tạo lối tắt ngoài Desktop & mở `http://localhost:9090`!)*
 
 ```bash
 # Chạy thực tế (tự động nạp file .env nếu có; mặc định cổng 9090 hoặc theo PORT trong .env):

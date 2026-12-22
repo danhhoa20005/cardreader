@@ -1,12 +1,12 @@
 {
-  "version": "2.2.1",
+  "version": "2.2.2",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "7b64f5322dfa9c3427e4653652692b831a83a5c5e5b0ec6583385326a82478c3",
-  "notes": "CMIS v2.2.1: Tự tạm dừng chụp màn hình ngầm khi ẩn tab trình duyệt (0% tải nền cho TV Box) + nâng cấp script nạp TV Box 1 lần chống HDMI-CEC tự ngủ, giữ Wi-Fi 24/7 và tắt 100% animation OS",
-  "releasedAt": "2026-12-22T04:54:52.757Z"
+  "sha256": "ba7c912b53913ff718edb3b398d49dd7848e052fe640a005f1d93b246e9fde46",
+  "notes": "CMIS v2.2.2: Bộ cài đặt tự động 1-chạm biến máy tính Windows/macOS/Linux thành Server chạy ngầm 24/24 (tự tải Node.js, tắt Sleep/gập Laptop, mở Firewall LAN, tự bật khi có điện chưa đăng nhập, caffeinate chống ngủ & chống trùng cổng EADDRINUSE)",
+  "releasedAt": "2026-12-22T07:48:45.442Z"
 }

@@ -70,7 +70,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   }
 })();
 
-const SERVER_VERSION = '2.2.1';
+const SERVER_VERSION = '2.2.2';
 const OTA_RESTART_EXIT_CODE = 75;
 const DEFAULT_PORT = Number(process.env.PORT || 9090);
 const BIND_HOST = process.env.HOST || '0.0.0.0';
@@ -192,6 +192,18 @@ function installOsAutoStart() {
       fs.mkdirSync(path.dirname(desc.targetPath), { recursive: true });
       fs.mkdirSync(DATA_DIR, { recursive: true });
       const logFile = path.join(DATA_DIR, 'cardreader-central-autostart.log');
+      const hasCaffeinate = fs.existsSync('/usr/bin/caffeinate');
+      const progArgsXml = hasCaffeinate
+        ? [
+            '    <string>/usr/bin/caffeinate</string>',
+            '    <string>-isu</string>',
+            `    <string>${escapeXml(nodeBin)}</string>`,
+            `    <string>${escapeXml(SCRIPT_ABS_PATH)}</string>`
+          ].join('\n')
+        : [
+            `    <string>${escapeXml(nodeBin)}</string>`,
+            `    <string>${escapeXml(SCRIPT_ABS_PATH)}</string>`
+          ].join('\n');
       const plist = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
@@ -201,13 +213,14 @@ function installOsAutoStart() {
         '  <string>com.cardreader.centralserver</string>',
         '  <key>ProgramArguments</key>',
         '  <array>',
-        `    <string>${escapeXml(nodeBin)}</string>`,
-        `    <string>${escapeXml(SCRIPT_ABS_PATH)}</string>`,
+        progArgsXml,
         '  </array>',
         '  <key>WorkingDirectory</key>',
         `  <string>${escapeXml(SCRIPT_WORK_DIR)}</string>`,
         '  <key>EnvironmentVariables</key>',
         '  <dict>',
+        '    <key>PATH</key>',
+        '    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>',
         '    <key>PORT</key>',
         `    <string>${escapeXml(String(DEFAULT_PORT))}</string>`,
         '    <key>CARDREADER_DATA_DIR</key>',
@@ -217,6 +230,8 @@ function installOsAutoStart() {
         '  <true/>',
         '  <key>KeepAlive</key>',
         '  <true/>',
+        '  <key>ThrottleInterval</key>',
+        '  <integer>2</integer>',
         '  <key>StandardOutPath</key>',
         `  <string>${escapeXml(logFile)}</string>`,
         '  <key>StandardErrorPath</key>',
@@ -16144,7 +16159,44 @@ server.on('upgrade', (req, socket) => {
   }
 });
 
+let hasBoundServerOnce = false;
+
+server.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE') {
+    const probeReq = http.get(
+      { host: '127.0.0.1', port: DEFAULT_PORT, path: '/api/health', timeout: 2200 },
+      (probeRes) => {
+        let raw = '';
+        probeRes.on('data', (c) => { if (raw.length < 4096) raw += c.toString('utf8'); });
+        probeRes.on('end', () => {
+          try {
+            const j = JSON.parse(raw);
+            if (j && j.ok && String(j.app || '').includes('CentralServer')) {
+              console.log(`[CMIS 24/7] Server CMIS (v${j.version || SERVER_VERSION}) đã đang chạy ngầm ổn định tại http://127.0.0.1:${DEFAULT_PORT} — Không bật thêm bản trùng lặp.`);
+              process.exit(0);
+              return;
+            }
+          } catch (_) {}
+          console.error(`[LỖI CỔNG :${DEFAULT_PORT}] Cổng ${DEFAULT_PORT} đang bị một phần mềm khác chiếm giữ (EADDRINUSE).`);
+          process.exit(0);
+        });
+      }
+    );
+    probeReq.on('error', () => {
+      console.error(`[LỖI CỔNG :${DEFAULT_PORT}] Không thể mở cổng ${DEFAULT_PORT} (EADDRINUSE).`);
+      process.exit(0);
+    });
+    probeReq.on('timeout', () => {
+      probeReq.destroy();
+      process.exit(0);
+    });
+    return;
+  }
+  console.error('[SERVER SOCKET ERROR]', err);
+});
+
 server.listen(DEFAULT_PORT, BIND_HOST, () => {
+  hasBoundServerOnce = true;
   const addr = server.address();
   activeBoundPort = (addr && typeof addr === 'object' && addr.port) ? addr.port : DEFAULT_PORT;
   startUdpLanBeacon();
@@ -16187,12 +16239,14 @@ server.listen(DEFAULT_PORT, BIND_HOST, () => {
 });
 
 process.on('uncaughtException', (err) => {
-  console.error('[FATAL] Lỗi ngoại lệ không mong muốn — Đang lưu an toàn cơ sở dữ liệu:', err);
-  recordServerError('ERR_UNCAUGHT_EXCEPTION', 'Node Process', 'critical', 'Ngoại lệ hệ thống chưa bắt (uncaughtException)', err && err.message ? err.message : String(err));
-  saveDatabaseNow();
+  console.error('[FATAL] Lỗi ngoại lệ không mong muốn:', err);
+  if (hasBoundServerOnce) {
+    recordServerError('ERR_UNCAUGHT_EXCEPTION', 'Node Process', 'critical', 'Ngoại lệ hệ thống chưa bắt (uncaughtException)', err && err.message ? err.message : String(err));
+    saveDatabaseNow();
+  }
   if (process.env.CR_WORKER === '1') {
     stopCloudflareTunnel(false);
-    process.exit(1);
+    process.exit(hasBoundServerOnce ? 1 : 0);
   }
 });
 
