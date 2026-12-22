@@ -147,17 +147,55 @@ object LanHostIdentity {
     }
 
     /**
+     * Tạo tên miền `.local` định danh theo mã `ID 001` và tên máy (ví dụ `id-001-cong-chinh.local`).
+     */
+    fun buildShortIdLocalHostname(
+        assignedShortId: String,
+        deviceName: String,
+        fallbackUniqueHost: String
+    ): String {
+        val sidSlug = slugifyDnsPart(assignedShortId).take(10).trim('-')
+        if (sidSlug.isEmpty()) {
+            val fb = fallbackUniqueHost.trim().removeSuffix(".local").ifEmpty { LanConstants.DEFAULT_MDNS_HOST_LABEL }
+            return "$fb.local"
+        }
+        val nameSlug = slugifyDnsPart(deviceName)
+            .removePrefix("tv-box-")
+            .removePrefix("tvbox-")
+            .removePrefix("don-tra-")
+            .removePrefix("dontra-")
+            .removePrefix("diem-danh-")
+            .removePrefix("diemdanh-")
+            .trim('-')
+            .take(28)
+            .trim('-')
+        return if (nameSlug.isNotEmpty() && nameSlug != "tv-box" && nameSlug != "don-tra" && nameSlug != "diem-danh") {
+            "id-$sidSlug-$nameSlug.local"
+        } else {
+            "id-$sidSlug.local"
+        }
+    }
+
+    /**
      * Tập hợp các nhãn mDNS mà TV Box này chịu trách nhiệm phản hồi:
-     * - Luôn phản hồi nhãn riêng `uniqueHostLabel` và `diemdanh-<shortId>`.
-     * - Chỉ phản hồi nhãn chung `diemdanh` khi `claimSharedHost == true` (máy đại diện Coordinator).
+     * - Luôn phản hồi nhãn riêng `uniqueHostLabel`, `id-<assignedShortId>-<slug>`, `id-<assignedShortId>` và `diemdanh-<shortId>`.
+     * - Chỉ phản hồi nhãn chung `diemdanh` / `dontra` khi `claimSharedHost == true` (máy đại diện Coordinator).
      */
     fun buildResponderHostLabels(
         deviceName: String,
         deviceId: String,
         mdnsAlias: String = "",
-        claimSharedHost: Boolean = true
+        claimSharedHost: Boolean = true,
+        assignedShortId: String = ""
     ): Set<String> {
         val labels = LinkedHashSet<String>()
+        val sidSlug = slugifyDnsPart(assignedShortId).take(10).trim('-')
+        if (sidSlug.isNotEmpty()) {
+            val idHost = buildShortIdLocalHostname(sidSlug, deviceName, "").removeSuffix(".local")
+            if (idHost.isNotEmpty()) labels.add(idHost)
+            labels.add("id-$sidSlug")
+        }
+
         val unique = buildUniqueHostLabel(deviceName, deviceId, mdnsAlias)
         labels.add(unique)
 
@@ -1581,11 +1619,21 @@ object AppStateHub {
             )
         }
 
+        val assignedSid = central.shortId.ifEmpty { HardwareBoxIdentity.getAssignedShortId() }
+        val uniqueLocalHost = LanHostIdentity.buildShortIdLocalHostname(
+            assignedShortId = assignedSid,
+            deviceName = config.deviceName.ifBlank { config.schoolGroup },
+            fallbackUniqueHost = selfPeer.uniqueHostname
+        )
+
         return JSONObject().apply {
             put("ok", true)
             put("deviceId", selfPeer.deviceId)
+            put("shortId", assignedSid)
             put("hostname", mdnsHostname)
             put("uniqueHostname", selfPeer.uniqueHostname)
+            put("uniqueLocalHost", uniqueLocalHost)
+            put("uniqueLocalUrl", "http://$uniqueLocalHost:$httpPort")
             put("isCoordinator", selfPeer.isCoordinator)
             put("onlinePeerCount", onlinePeerCount)
             put("port", httpPort)

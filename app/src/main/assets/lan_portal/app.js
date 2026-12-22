@@ -10,6 +10,9 @@
   const THEME_KEY = 'cr_central_theme';
   const LEGACY_THEME_KEY = 'cr_simple_theme';
   const PIN_STORE_KEY = 'cr_simple_pins';
+  if (window.__CENTRAL_PROXY_BOX__ || window.__CENTRAL_EMBEDDED_BOX__) {
+    document.documentElement.classList.add('is-central-proxy');
+  }
 
   const DOMAIN_PROFILES = {
     'https://dontrahs.com': {
@@ -540,11 +543,16 @@
     const effectiveTargetUrl = cfg.targetUrl || DEFAULT_DOMAIN;
     const profile = getActiveDomainProfile(effectiveTargetUrl);
 
-    // Thanh đầu trang
+    // Thanh đầu trang + Định danh Localhost cố định theo từng TV Box
     const isRemotePeer = !!(state.selectedPeerKey && state.selectedPeerKey !== state.selfDeviceId);
-    $('headerDeviceName').textContent = app.deviceName || cfg.deviceName || 'TV Box Đón Trả';
-    $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '3.0.4');
-    const shortIdRaw = (central && central.shortId) || (app && app.shortId) || '';
+    const rawDevName = (app.deviceName || cfg.deviceName || 'TV Box Đón Trả').trim();
+    const rawSchoolGrp = (cfg.schoolGroup || '').trim();
+    const fullBoxTitle = (rawSchoolGrp && rawDevName.toLowerCase().indexOf(rawSchoolGrp.toLowerCase()) < 0)
+      ? (rawDevName + ' — ' + rawSchoolGrp)
+      : rawDevName;
+    $('headerDeviceName').textContent = fullBoxTitle;
+    $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '3.0.5');
+    const shortIdRaw = (central && central.shortId) || (app && app.shortId) || data.shortId || '';
     const sidEl = $('headerShortId');
     if (sidEl) {
       sidEl.textContent = shortIdRaw ? ('ID ' + shortIdRaw) : 'ID ---';
@@ -561,7 +569,31 @@
       }
     }
     const ip = Array.isArray(data.lanIps) && data.lanIps.length > 0 ? data.lanIps[0] : '';
-    const host = data.uniqueHostname || data.hostname || 'dontra.local';
+    const host = data.uniqueLocalHost || data.uniqueHostname || data.hostname || 'dontra.local';
+    const localUrlStr = 'http://' + host + ':' + port;
+    document.title = (shortIdRaw ? ('[ID ' + shortIdRaw + '] ') : '') + fullBoxTitle + ' • ' + host + ':' + port;
+    const lhChip = $('headerLocalhostChip');
+    if (lhChip) {
+      lhChip.textContent = localUrlStr;
+      if (!lhChip._copyBound) {
+        lhChip._copyBound = true;
+        lhChip.addEventListener('click', function () {
+          const u = lhChip.textContent || '';
+          if (u && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(u).then(function () {
+              showToast('Đã sao chép địa chỉ ' + u, false);
+            });
+          }
+        });
+      }
+    }
+    if ($('settingsBoxIdentityText')) {
+      $('settingsBoxIdentityText').textContent =
+        (shortIdRaw ? ('[ID ' + shortIdRaw + '] ') : '') +
+        fullBoxTitle +
+        ' (' + host + ':' + port + ')' +
+        (cfg.username ? (' • TK hiện tại: ' + cfg.username) : '');
+    }
     if (isRemotePeer) {
       $('headerAddress').textContent = ip
         ? ('Đang điều khiển máy từ xa: ' + ip + ':' + port + ' (qua Hub LAN)')

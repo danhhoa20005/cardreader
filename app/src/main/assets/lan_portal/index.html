@@ -9,6 +9,18 @@
   <style>
     .brand-icon, .nav-tab .icon, .btn .icon, .offline-banner .icon { display: none !important; }
     .panel-sub { display: none; }
+    .lh-chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.74rem; font-weight: 700; background: var(--surface-2); color: var(--primary);
+      border: 1px solid var(--border); cursor: pointer; white-space: nowrap;
+    }
+    .id-guard-banner {
+      margin-bottom: 14px; padding: 10px 14px; border-radius: 10px;
+      background: var(--surface-2); border: 1.5px solid var(--border);
+      font-size: 0.84rem; line-height: 1.45;
+    }
+    html.is-central-proxy #multiBoxBar { display: none !important; }
   </style>
 </head>
 <body>
@@ -38,7 +50,8 @@
             <span id="headerShortId" class="id-pill" style="cursor:pointer" title="Mã ID gắn cố định với TV Box này (bấm để sao chép)">ID ---</span>
             <span class="sw-pill sw-card">PM Quẹt thẻ</span>
             <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
-            <span id="headerVersion" class="badge-ver" hidden>v3.0.4</span>
+            <span id="headerLocalhostChip" class="lh-chip" title="Địa chỉ Localhost riêng của TV Box này (bấm để sao chép)">http://dontra.local:8686</span>
+            <span id="headerVersion" class="badge-ver" hidden>v3.0.5</span>
           </div>
           <p id="headerAddress" class="brand-sub" hidden>dontra.local:8686</p>
         </div>
@@ -374,6 +387,10 @@
             <p class="panel-sub">Cài một lần duy nhất — TV Box sẽ tự nhớ và tự đăng nhập kể cả khi mất điện bật lại</p>
           </div>
           <span id="savedPassTag" class="tag tag-ok" hidden>Đã lưu mật khẩu</span>
+        </div>
+
+        <div id="settingsBoxIdentityBanner" class="id-guard-banner">
+          Đang cài đặt tài khoản cho TV Box: <b id="settingsBoxIdentityText">TV Box Đón Trả</b>
         </div>
 
         <form id="settingsForm" class="form-stack" autocomplete="off">

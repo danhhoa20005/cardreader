@@ -369,11 +369,13 @@ class LanControlService : Service(), LanCommandDispatcher {
         AppStateHub.httpPort = actualPort
 
         AppStateHub.getPeersSnapshot(cfg)
+        val assignedSid = AppStateHub.getCentralSnapshot().shortId.ifEmpty { com.example.cardreader.lan.HardwareBoxIdentity.getAssignedShortId() }
         val initialLabels = LanHostIdentity.buildResponderHostLabels(
             deviceName = cfg.deviceName,
             deviceId = cfg.deviceId,
             mdnsAlias = cfg.mdnsAlias,
-            claimSharedHost = AppStateHub.isSharedHostnameCoordinator
+            claimSharedHost = AppStateHub.isSharedHostnameCoordinator,
+            assignedShortId = assignedSid
         )
 
         if (mdnsResponder == null) {
@@ -436,11 +438,13 @@ class LanControlService : Service(), LanCommandDispatcher {
     private fun syncMdnsHostLabels() {
         val cfg = configStore.load()
         AppStateHub.getPeersSnapshot(cfg)
+        val assignedSid = AppStateHub.getCentralSnapshot().shortId.ifEmpty { com.example.cardreader.lan.HardwareBoxIdentity.getAssignedShortId() }
         val labels = LanHostIdentity.buildResponderHostLabels(
             deviceName = cfg.deviceName,
             deviceId = cfg.deviceId,
             mdnsAlias = cfg.mdnsAlias,
-            claimSharedHost = AppStateHub.isSharedHostnameCoordinator
+            claimSharedHost = AppStateHub.isSharedHostnameCoordinator,
+            assignedShortId = assignedSid
         )
         mdnsResponder?.updateHostConfiguration(
             uniqueHostLabel = cfg.uniqueHostLabel,

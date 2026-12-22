@@ -132,7 +132,8 @@ class LanPeerDiscovery(
             deviceName = initialCfg.deviceName,
             deviceId = initialCfg.deviceId,
             mdnsAlias = initialCfg.mdnsAlias,
-            claimSharedHost = AppStateHub.isSharedHostnameCoordinator
+            claimSharedHost = AppStateHub.isSharedHostnameCoordinator,
+            assignedShortId = AppStateHub.getCentralSnapshot().shortId.ifEmpty { HardwareBoxIdentity.getAssignedShortId() }
         )
 
         udpSocket = createBoundDiscoverySocket()
@@ -1277,7 +1278,8 @@ class LanPeerDiscovery(
             deviceName = cfg.deviceName,
             deviceId = cfg.deviceId,
             mdnsAlias = cfg.mdnsAlias,
-            claimSharedHost = currentCoordinator
+            claimSharedHost = currentCoordinator,
+            assignedShortId = AppStateHub.getCentralSnapshot().shortId.ifEmpty { HardwareBoxIdentity.getAssignedShortId() }
         )
         if (lastCoordinatorRole != currentCoordinator || lastResponderLabels != desiredLabels) {
             lastCoordinatorRole = currentCoordinator

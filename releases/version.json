@@ -1,7 +1,7 @@
 {
-  "versionCode": 30004,
-  "versionName": "3.0.4",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.4/CardReader_v3.0.4_LAN_8686.apk",
-  "sha256": "deb3fbde59ad7587bd581773741505ccf50327a3dd7dc229088eafeb8505d6d3",
-  "notes": "PM Quẹt thẻ v3.0.4: Ẩn gọn toàn bộ thông tin phụ mặc định (chỉ hiện khi bấm nút Xem chi tiết) trên TV & Web LAN :8686, tích hợp kết nối xuyên DNS về cmis.io.vn."
+  "versionCode": 30005,
+  "versionName": "3.0.5",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.5/CardReader_v3.0.5_LAN_8686.apk",
+  "sha256": "cdfc53d018091dc1161cd61d33f810072c53c75cde332cc28b2d2de8160eeeec",
+  "notes": "PM Quẹt thẻ v3.0.5: Tên miền Localhost .local định danh riêng từng TV Box (id-001-...local:8686), hiển thị rõ Tên Máy — Tên Trường và khóa cứng 1 máy khi mở qua Web Tổng."
 }

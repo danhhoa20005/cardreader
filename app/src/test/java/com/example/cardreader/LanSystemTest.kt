@@ -2881,5 +2881,21 @@ class LanSystemTest {
         assertFalse(CardReaderAccessibilityService.isPositiveLabelMatch("Huỷ"))
         assertFalse(CardReaderAccessibilityService.isPositiveLabelMatch("Cancel"))
         assertFalse(CardReaderAccessibilityService.isPositiveLabelMatch("Gỡ cài đặt"))
+
+        // Kiểm chứng tên miền Localhost định danh riêng theo mã ID 002 và tên TV Box
+        val uniqueIdHost = com.example.cardreader.lan.LanHostIdentity.buildShortIdLocalHostname(
+            assignedShortId = "002",
+            deviceName = "Cổng Chính",
+            fallbackUniqueHost = "diemdanh-cong-chinh-abc"
+        )
+        assertEquals("id-002-cong-chinh.local", uniqueIdHost)
+        val labelsWithSid = com.example.cardreader.lan.LanHostIdentity.buildResponderHostLabels(
+            deviceName = "Cổng Chính",
+            deviceId = "aabbcc11",
+            assignedShortId = "002",
+            claimSharedHost = false
+        )
+        assertTrue(labelsWithSid.contains("id-002-cong-chinh"))
+        assertTrue(labelsWithSid.contains("id-002"))
     }
 }
