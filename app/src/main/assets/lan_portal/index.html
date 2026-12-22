@@ -38,14 +38,14 @@
             <span id="headerShortId" class="id-pill" style="cursor:pointer" title="Mã ID gắn cố định với TV Box này (bấm để sao chép)">ID ---</span>
             <span class="sw-pill sw-card">PM Quẹt thẻ</span>
             <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
-            <span id="headerVersion" class="badge-ver">v3.0.3</span>
+            <span id="headerVersion" class="badge-ver" hidden>v3.0.4</span>
           </div>
-          <p id="headerAddress" class="brand-sub">dontra.local:8686</p>
+          <p id="headerAddress" class="brand-sub" hidden>dontra.local:8686</p>
         </div>
       </div>
 
       <div class="topbar-right">
-        <button id="centralTopBadge" type="button" class="btn btn-sm btn-outline">
+        <button id="centralTopBadge" type="button" class="btn btn-sm btn-outline" hidden>
           <span id="centralTopText">Mạng LAN</span>
         </button>
 
@@ -53,6 +53,10 @@
           <span class="dot" aria-hidden="true"></span>
           <span id="netStatusText">Đang kết nối</span>
         </span>
+
+        <button id="btnLanToggleDetails" type="button" class="btn btn-sm btn-outline">
+          <span>Xem chi tiết</span>
+        </button>
 
         <button id="btnUpdateNotice" type="button" class="btn btn-sm btn-accent" hidden>
           <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
@@ -139,6 +143,7 @@
          NGĂN 1: ĐIỀU KHIỂN MÀN HÌNH TV (DÙNG HÀNG NGÀY)
          ================================================================ -->
     <section id="tab-control" class="tab-panel">
+      <div id="lanFullDetailsDrawer" class="panel" style="margin-bottom:14px" hidden></div>
       <!-- Hướng dẫn thân thiện khi lắp máy lần đầu chưa nhập tài khoản -->
       <div id="firstRunCallout" class="callout-setup" hidden>
         <div class="callout-body">
@@ -177,8 +182,8 @@
             </div>
           </div>
 
-          <!-- Dải thông tin trạng thái đọc hiểu ngay trong 2 giây -->
-          <div class="status-bar" aria-live="polite">
+          <!-- Dải thông tin trạng thái (chỉ hiện khi bấm Xem chi tiết) -->
+          <div id="lanTechStatusBar" class="status-bar" aria-live="polite" hidden>
             <span id="tvSystemBadge" class="tag tag-info">Hệ thống: Đón Trả</span>
             <span id="tvScreenBadge" class="tag">Đang kiểm tra...</span>
             <span id="tvLoginBadge" class="tag">Chưa rõ tài khoản</span>

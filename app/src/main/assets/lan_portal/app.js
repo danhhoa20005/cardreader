@@ -58,6 +58,7 @@
 
   const state = {
     activeTab: 'control',
+    showTechDetails: false,
     selfDeviceId: '',
     selectedPeerKey: '',
     peers: [],
@@ -542,7 +543,7 @@
     // Thanh đầu trang
     const isRemotePeer = !!(state.selectedPeerKey && state.selectedPeerKey !== state.selfDeviceId);
     $('headerDeviceName').textContent = app.deviceName || cfg.deviceName || 'TV Box Đón Trả';
-    $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '3.0.3');
+    $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '3.0.4');
     const shortIdRaw = (central && central.shortId) || (app && app.shortId) || '';
     const sidEl = $('headerShortId');
     if (sidEl) {
@@ -568,6 +569,73 @@
     } else {
       $('headerAddress').textContent = ip ? (host + ':' + port + ' • IP: ' + ip + ':' + port) : (host + ':' + port);
     }
+
+    function syncLanTechDetailsUi() {
+      const show = !!state.showTechDetails;
+      if ($('headerVersion')) $('headerVersion').hidden = !show;
+      if ($('headerAddress')) $('headerAddress').hidden = !show;
+      if ($('centralTopBadge')) $('centralTopBadge').hidden = !show;
+      if ($('lanTechStatusBar')) $('lanTechStatusBar').hidden = !show;
+      const btnDet = $('btnLanToggleDetails');
+      if (btnDet) {
+        btnDet.textContent = show ? 'Ẩn chi tiết' : 'Xem chi tiết';
+        btnDet.className = 'btn btn-sm ' + (show ? 'btn-secondary' : 'btn-outline');
+      }
+      const drawer = $('lanFullDetailsDrawer');
+      if (drawer) {
+        drawer.hidden = !show;
+        if (show) {
+          const hwBoxId = (app && app.hwBoxId) || (central && central.hwBoxId) || 'TVB-000000';
+          const hwSrc = (app && app.hwSource) || '';
+          const scanCnt = Number(web.usbScannersCount) || 0;
+          const subIds = [];
+          if (scanCnt > 0 && shortIdRaw) {
+            for (let ui = 1; ui <= Math.min(scanCnt, 4); ui++) subIds.push(shortIdRaw + '-' + ui);
+          }
+          const rows = [
+            ['Mã ID hiển thị', shortIdRaw ? ('ID ' + shortIdRaw) : 'ID ---'],
+            ['Mã định danh cứng (lưu ngầm)', hwBoxId + (hwSrc ? (' · ' + hwSrc) : '')],
+            ['Đầu đọc thẻ USB', scanCnt > 0 ? (scanCnt + ' máy' + (subIds.length ? (' (' + subIds.join(', ') + ')') : '')) : '0 máy'],
+            ['Địa chỉ LAN & Tên nội bộ', (ip ? (ip + ':' + port + ' · ') : '') + host + ':' + port],
+            ['Mã ghép nối 6 số', central.pairingCode || '---'],
+            ['Phiên bản & Web Tổng', 'v' + (app.versionName || upd.currentVersion || '3.0.4') + ' · ' + (central.connected ? 'Đã nối Web Tổng' : 'Chế độ LAN')]
+          ];
+          drawer.textContent = '';
+          const grid = document.createElement('div');
+          grid.style.display = 'grid';
+          grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(220px, 1fr))';
+          grid.style.gap = '8px';
+          rows.forEach(function (pair) {
+            const cell = document.createElement('div');
+            cell.style.padding = '8px 10px';
+            cell.style.borderRadius = '8px';
+            cell.style.border = '1px solid var(--border)';
+            const k = document.createElement('div');
+            k.style.fontSize = '0.73rem';
+            k.style.opacity = '0.75';
+            k.textContent = pair[0];
+            const v = document.createElement('div');
+            v.style.fontWeight = '700';
+            v.style.fontSize = '0.83rem';
+            v.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+            v.textContent = pair[1];
+            cell.appendChild(k);
+            cell.appendChild(v);
+            grid.appendChild(cell);
+          });
+          drawer.appendChild(grid);
+        }
+      }
+    }
+    const btnLanDet = $('btnLanToggleDetails');
+    if (btnLanDet && !btnLanDet._bound) {
+      btnLanDet._bound = true;
+      btnLanDet.addEventListener('click', function () {
+        state.showTechDetails = !state.showTechDetails;
+        syncLanTechDetailsUi();
+      });
+    }
+    syncLanTechDetailsUi();
 
     $('btnPinUnlock').hidden = !app.pinRequired;
 

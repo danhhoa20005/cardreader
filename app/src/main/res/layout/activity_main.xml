@@ -296,7 +296,7 @@
                 android:id="@+id/btnSaveAndConnect"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
-                android:nextFocusRight="@+id/btnGithubUpdate"
+                android:nextFocusRight="@+id/btnTvToggleDetails"
                 android:text="Lưu &amp; Bắt Đầu"
                 android:textAllCaps="false"
                 android:textSize="15.5sp"
@@ -340,39 +340,12 @@
 
             <ImageView
                 android:id="@+id/ivLanQr"
-                android:layout_width="120dp"
-                android:layout_height="120dp"
+                android:layout_width="126dp"
+                android:layout_height="126dp"
                 android:background="@drawable/bg_tv_segmented_group"
                 android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:contentDescription="Mã QR điều khiển LAN"
-                android:layout_marginBottom="8dp" />
-
-            <TextView
-                android:id="@+id/tvLanDomainUrl"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="http://dontra.local:8686"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:textColor="#0F172A"
-                android:layout_marginBottom="2dp" />
-
-            <TextView
-                android:id="@+id/tvLanIpUrl"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Đang nhận IP..."
-                android:textSize="11.5sp"
-                android:textStyle="bold"
-                android:gravity="center"
-                android:textColor="#1D4ED8"
-                android:layout_marginBottom="10dp" />
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="#DFE7F2"
                 android:layout_marginBottom="10dp" />
 
             <TextView
@@ -381,70 +354,132 @@
                 android:layout_height="wrap_content"
                 android:text="ID ---"
                 android:typeface="monospace"
-                android:textSize="12.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="#0F172A"
-                android:layout_marginBottom="3dp" />
-
-            <TextView
-                android:id="@+id/tvCentralStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Tự động kết nối"
-                android:textSize="11sp"
-                android:textColor="#475569"
-                android:gravity="center"
-                android:layout_marginBottom="8dp" />
-
-            <EditText
-                android:id="@+id/etCentralServerUrl"
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:visibility="gone"
-                android:inputType="textUri"
-                android:maxLines="1" />
-
-            <TextView
-                android:id="@+id/tvVersionLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Phiên bản v3.0.3"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="#0F172A"
-                android:layout_marginBottom="4dp" />
-
-            <EditText
-                android:id="@+id/etGithubRepo"
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:visibility="gone"
-                android:inputType="textUri"
-                android:maxLines="1" />
-
-            <TextView
-                android:id="@+id/tvUpdateStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Tự động cập nhật"
-                android:textSize="11sp"
-                android:textColor="#475569"
-                android:gravity="center"
-                android:layout_marginBottom="8dp" />
+                android:layout_marginBottom="10dp" />
 
             <Button
-                android:id="@+id/btnGithubUpdate"
+                android:id="@+id/btnTvToggleDetails"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
+                android:layout_height="48dp"
                 android:nextFocusLeft="@+id/btnSaveAndConnect"
-                android:text="Cập nhật"
+                android:text="Xem chi tiết"
                 android:textAllCaps="false"
                 android:textSize="13sp"
                 android:textStyle="bold"
-                android:background="@drawable/bg_tv_btn_teal_selector"
+                android:background="@drawable/bg_tv_input_selector"
                 android:backgroundTint="@null"
                 android:stateListAnimator="@null"
-                android:textColor="#FFFFFF" />
+                android:textColor="#0F172A" />
+
+            <LinearLayout
+                android:id="@+id/layoutTvTechDetails"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center_horizontal"
+                android:layout_marginTop="10dp"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#DFE7F2"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:id="@+id/tvHwHiddenCode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Mã cứng: TVB-000000"
+                    android:typeface="monospace"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:textColor="#334155"
+                    android:layout_marginBottom="3dp" />
+
+                <TextView
+                    android:id="@+id/tvLanDomainUrl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="http://dontra.local:8686"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="#0F172A"
+                    android:layout_marginBottom="2dp" />
+
+                <TextView
+                    android:id="@+id/tvLanIpUrl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Đang nhận IP..."
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:gravity="center"
+                    android:textColor="#1D4ED8"
+                    android:layout_marginBottom="6dp" />
+
+                <TextView
+                    android:id="@+id/tvCentralStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Tự động kết nối"
+                    android:textSize="11sp"
+                    android:textColor="#475569"
+                    android:gravity="center"
+                    android:layout_marginBottom="6dp" />
+
+                <EditText
+                    android:id="@+id/etCentralServerUrl"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:visibility="gone"
+                    android:inputType="textUri"
+                    android:maxLines="1" />
+
+                <TextView
+                    android:id="@+id/tvVersionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Phiên bản v3.0.4"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:textColor="#0F172A"
+                    android:layout_marginBottom="3dp" />
+
+                <EditText
+                    android:id="@+id/etGithubRepo"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:visibility="gone"
+                    android:inputType="textUri"
+                    android:maxLines="1" />
+
+                <TextView
+                    android:id="@+id/tvUpdateStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Tự động cập nhật"
+                    android:textSize="11sp"
+                    android:textColor="#475569"
+                    android:gravity="center"
+                    android:layout_marginBottom="8dp" />
+
+                <Button
+                    android:id="@+id/btnGithubUpdate"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:nextFocusLeft="@+id/btnSaveAndConnect"
+                    android:text="Cập nhật"
+                    android:textAllCaps="false"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/bg_tv_btn_teal_selector"
+                    android:backgroundTint="@null"
+                    android:stateListAnimator="@null"
+                    android:textColor="#FFFFFF" />
+            </LinearLayout>
 
         </LinearLayout>
 

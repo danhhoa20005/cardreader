@@ -245,15 +245,35 @@ object TlsCompatHelper {
         }
     }
 
+    private val CMIS_CLOUDFLARE_EDGE_IPV4 = listOf(
+        byteArrayOf(104.toByte(), 21.toByte(), 44.toByte(), 99.toByte()),
+        byteArrayOf(172.toByte(), 67.toByte(), 198.toByte(), 135.toByte())
+    )
+
     /**
-     * Phân giải DNS ưu tiên IPv4 trước IPv6 và mở kết nối TCP nhanh gọn.
+     * Phân giải DNS ưu tiên IPv4 trước IPv6 và tự dự phòng Cloudflare Edge cho cmis.io.vn khi DNS nhà mạng chưa cập nhật.
      */
     fun resolveAddressesIpv4First(host: String): List<InetAddress> {
         val clean = host.trim()
         if (clean.isEmpty()) return emptyList()
-        return InetAddress.getAllByName(clean).sortedBy { addr ->
-            if (addr is Inet4Address) 0 else 1
+        val resolved = try {
+            InetAddress.getAllByName(clean).sortedBy { addr ->
+                if (addr is Inet4Address) 0 else 1
+            }
+        } catch (_: Throwable) {
+            emptyList()
         }
+        if (resolved.isNotEmpty()) return resolved
+        if (clean.equals("cmis.io.vn", ignoreCase = true) || clean.equals("www.cmis.io.vn", ignoreCase = true)) {
+            return CMIS_CLOUDFLARE_EDGE_IPV4.mapNotNull { octets ->
+                try {
+                    InetAddress.getByAddress(clean, octets)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+        }
+        return emptyList()
     }
 
     fun connectIpv4FirstTcpSocket(host: String, port: Int, connectTimeoutMs: Int): Socket {

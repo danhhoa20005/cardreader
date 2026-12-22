@@ -1,7 +1,7 @@
 {
-  "versionCode": 30003,
-  "versionName": "3.0.3",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.3/CardReader_v3.0.3_LAN_8686.apk",
-  "sha256": "f961045f6b8dacfbec570a12ca1ab07420664a84e920d1beedf264e793fe8672",
-  "notes": "PM Quẹt thẻ v3.0.3: Lưu ngầm mã phần cứng bên trong để khóa máy, ngoài giao diện TV và Web LAN :8686 chỉ hiển thị gọn ID 001 gắn liền mã đầu đọc con 001-1, 001-2."
+  "versionCode": 30004,
+  "versionName": "3.0.4",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.4/CardReader_v3.0.4_LAN_8686.apk",
+  "sha256": "deb3fbde59ad7587bd581773741505ccf50327a3dd7dc229088eafeb8505d6d3",
+  "notes": "PM Quẹt thẻ v3.0.4: Ẩn gọn toàn bộ thông tin phụ mặc định (chỉ hiện khi bấm nút Xem chi tiết) trên TV & Web LAN :8686, tích hợp kết nối xuyên DNS về cmis.io.vn."
 }

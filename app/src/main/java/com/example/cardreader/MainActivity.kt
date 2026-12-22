@@ -72,6 +72,11 @@ class MainActivity : FragmentActivity() {
     private lateinit var etGithubRepo: EditText
     private lateinit var tvUpdateStatus: TextView
     private lateinit var btnGithubUpdate: Button
+    private lateinit var btnTvToggleDetails: Button
+    private lateinit var layoutTvTechDetails: View
+    private lateinit var tvHwHiddenCode: TextView
+
+    private var isTvDetailsVisible = false
 
     private lateinit var configStore: AppConfigStore
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -207,6 +212,9 @@ class MainActivity : FragmentActivity() {
         etGithubRepo = findViewById(R.id.etGithubRepo)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         btnGithubUpdate = findViewById(R.id.btnGithubUpdate)
+        btnTvToggleDetails = findViewById(R.id.btnTvToggleDetails)
+        layoutTvTechDetails = findViewById(R.id.layoutTvTechDetails)
+        tvHwHiddenCode = findViewById(R.id.tvHwHiddenCode)
     }
 
     private fun setupListeners() {
@@ -269,9 +277,17 @@ class MainActivity : FragmentActivity() {
         }
         btnSaveAndConnect.setOnKeyListener(scannerKeyInterceptor)
         btnGithubUpdate.setOnKeyListener(scannerKeyInterceptor)
+        btnTvToggleDetails.setOnKeyListener(scannerKeyInterceptor)
         rbDomainDontra.setOnKeyListener(scannerKeyInterceptor)
         rbDomainDiemdanh.setOnKeyListener(scannerKeyInterceptor)
         rbDomainPaluzz.setOnKeyListener(scannerKeyInterceptor)
+
+        btnTvToggleDetails.setOnClickListener {
+            isTvDetailsVisible = !isTvDetailsVisible
+            layoutTvTechDetails.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
+            btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
+            renderLanAndUpdatePanel()
+        }
 
         btnSaveAndConnect.setOnClickListener {
             val user = etUsername.text.toString().trim()
@@ -505,7 +521,7 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        com.example.cardreader.lan.HardwareBoxIdentity.getFast(this)
+        val hwInfo = com.example.cardreader.lan.HardwareBoxIdentity.getFast(this)
         com.example.cardreader.lan.HardwareBoxIdentity.warmUpAsync(this)
         val central = AppStateHub.getCentralSnapshot()
         val assignedSid = central.shortId.ifEmpty {
@@ -514,7 +530,10 @@ class MainActivity : FragmentActivity() {
         val idDisplay = if (assignedSid.isNotEmpty()) "ID $assignedSid" else "ID ---"
         tvHwBoxBadge.text = idDisplay
         val pairingCode = central.pairingCode.ifEmpty { configStore.getOrCreateCentralPairingCode() }
-        tvCentralTitle.text = "$idDisplay · Ghép: $pairingCode"
+        tvCentralTitle.text = if (isTvDetailsVisible) "$idDisplay · Ghép: $pairingCode" else idDisplay
+        tvHwHiddenCode.text = "Mã định danh: ${hwInfo.hwBoxId} · Mã ghép: $pairingCode"
+        layoutTvTechDetails.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
+        btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
         if (central.connected) {
             tvCentralStatus.text = "Đã nối Web Tổng"
             tvCentralStatus.setTextColor(0xFF15803D.toInt())
