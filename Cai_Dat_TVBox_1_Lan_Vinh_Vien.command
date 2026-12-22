@@ -106,8 +106,24 @@ else
     echo "ℹ️ Đã bật Trợ năng Tự cài OTA không chạm (Box dùng chế độ Trợ năng & Android 12+ 4 tầng)."
 fi
 
-# Không tắt màn hình khi cắm nguồn điện trên TV Box
+# Chống tắt TV Box theo màn hình Tivi (HDMI-CEC), chống ngủ Wi-Fi, tự đồng bộ giờ NTP & tắt 100% animation OS để chạy 24/7 siêu nhẹ
 "$ADB_BIN" shell svc power stayon true >/dev/null 2>&1 || true
+"$ADB_BIN" shell settings put global stay_on_while_plugged_in 7 >/dev/null 2>&1 || true
+"$ADB_BIN" shell settings put secure screensaver_enabled 0 >/dev/null 2>&1 || true
+"$ADB_BIN" shell settings put global hdmi_control_auto_device_off_enabled 0 >/dev/null 2>&1 || true
+"$ADB_BIN" shell settings put global wifi_sleep_policy 2 >/dev/null 2>&1 || true
+"$ADB_BIN" shell settings put global auto_time 1 >/dev/null 2>&1 || true
+"$ADB_BIN" shell settings put global auto_time_zone 1 >/dev/null 2>&1 || true
+"$ADB_BIN" shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
+"$ADB_BIN" shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
+"$ADB_BIN" shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
+
+# Tự động mở thẳng ứng dụng ngay sau khi nạp xong (0 cần cầm Remote bấm mở)
+if [ "$MODE_CHOICE" = "2" ]; then
+  "$ADB_BIN" shell monkey -p com.example.cardreader -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+else
+  "$ADB_BIN" shell monkey -p com.edusing.chamcongtvbox -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+fi
 
 echo ""
 echo "🎉 HOÀN TẤT 100%! TV Box đã sẵn sàng đem lắp đặt cố định vĩnh viễn."

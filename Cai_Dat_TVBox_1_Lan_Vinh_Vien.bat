@@ -104,6 +104,20 @@ if "%MODE_CHOICE%"=="3" (
 )
 "%ADB_BIN%" shell settings put secure accessibility_enabled 1
 "%ADB_BIN%" shell svc power stayon true >nul 2>&1
+"%ADB_BIN%" shell settings put global stay_on_while_plugged_in 7 >nul 2>&1
+"%ADB_BIN%" shell settings put secure screensaver_enabled 0 >nul 2>&1
+"%ADB_BIN%" shell settings put global hdmi_control_auto_device_off_enabled 0 >nul 2>&1
+"%ADB_BIN%" shell settings put global wifi_sleep_policy 2 >nul 2>&1
+"%ADB_BIN%" shell settings put global auto_time 1 >nul 2>&1
+"%ADB_BIN%" shell settings put global auto_time_zone 1 >nul 2>&1
+"%ADB_BIN%" shell settings put global window_animation_scale 0 >nul 2>&1
+"%ADB_BIN%" shell settings put global transition_animation_scale 0 >nul 2>&1
+"%ADB_BIN%" shell settings put global animator_duration_scale 0 >nul 2>&1
+if "%MODE_CHOICE%"=="2" (
+  "%ADB_BIN%" shell monkey -p com.example.cardreader -c android.intent.category.LAUNCHER 1 >nul 2>&1
+) else (
+  "%ADB_BIN%" shell monkey -p com.edusing.chamcongtvbox -c android.intent.category.LAUNCHER 1 >nul 2>&1
+)
 
 echo.
 echo [HOAN TAT 100%%] TV Box da duoc cap du quyen 24/7 va tu dong cap nhat OTA vinh vien!

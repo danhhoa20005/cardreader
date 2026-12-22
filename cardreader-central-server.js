@@ -70,7 +70,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   }
 })();
 
-const SERVER_VERSION = '2.2.0';
+const SERVER_VERSION = '2.2.1';
 const OTA_RESTART_EXIT_CODE = 75;
 const DEFAULT_PORT = Number(process.env.PORT || 9090);
 const BIND_HOST = process.env.HOST || '0.0.0.0';
@@ -15025,12 +15025,21 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         bindUiEvents();
 
         state.shotTimer = setInterval(function () {
+          if (document.hidden || $('appView').hidden) return;
           if (state.mainTab === 'fleet') fetchLiveScreenshot();
           else if (state.mainTab === 'wall') refreshWallScreenshotsTick(false);
         }, 2400);
         setInterval(function () {
-          if (!$('appView').hidden) refreshOverview();
+          if (document.hidden || $('appView').hidden) return;
+          refreshOverview();
         }, 12000);
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden && !$('appView').hidden) {
+            refreshOverview();
+            if (state.mainTab === 'fleet') fetchLiveScreenshot();
+            else if (state.mainTab === 'wall') refreshWallScreenshotsTick(false);
+          }
+        });
 
         const me = await fetch('/api/auth/me', { headers: authHeaders(false) })
           .then(function (r) { return r.ok ? r.json() : null; })
