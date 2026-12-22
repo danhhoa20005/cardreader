@@ -1,12 +1,12 @@
 {
-  "version": "3.1.2",
+  "version": "3.1.3",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "86ef34562621dbe0e4064a8523c0096ef68da67adcea8f779901f5993a7c4a0d",
-  "notes": "CMIS Web + Web Tổng v3.1.2: Xử lý triệt để bão thông báo & bão gói tin 5.000+ TV Box (Leading-Edge + Trailing Digest 3.2s gom hàng trăm cảnh báo vào 1 bản tin Email/Telegram/Webhook, chống flapping 10 phút, Per-Device Flood Guard 24 gói/4s, Heartbeat thích ứng 30-48s + Delta Fast-Path O(1), Zero-Copy WebSocket frame, Async DB I/O và Single-Pass DOM + Toast Coalescing trên trình duyệt).",
-  "releasedAt": "2026-12-23T02:50:00.000Z"
+  "sha256": "75a0503b70c27d975ffe3fbb218b90f2243f452c44e25caa0c8d4635726ec83e",
+  "notes": "CMIS Web + Web Tổng v3.1.3: Tối ưu toàn diện trải nghiệm Quản lý & Setup dễ dàng (Setup Trọn Gói 1-Chạm gộp Gán Phân hiệu 4 cấp + Hệ thống Đón Trả/Điểm Danh/PALUZZ + Tài khoản trường + Tự kích hoạt trực, Tạo sẵn cấu hình chờ trước khi cắm điện theo Địa chỉ MAC, Sao chép nhanh từ Box mẫu, Gợi ý 1 chạm tài khoản trường, Nhập bảng Excel/Google Sheets/CSV hàng loạt kèm Kiểm tra trước dryRun, Trợ lý Setup ở Tổng quan & Chip lọc Chưa setup).",
+  "releasedAt": "2026-12-23T03:15:00.000Z"
 }

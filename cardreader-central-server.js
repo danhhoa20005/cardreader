@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.2';
+const SERVER_VERSION = '3.1.3';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -3161,7 +3161,7 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null, unitMaps = nul
     lastScreenshot: shotAtMs ? { atMs: shotAtMs } : null,
     config: {
       username: desired.username !== undefined ? desired.username : (reported.username || ''),
-      hasPassword: Boolean(desired.password || reported.hasPassword),
+      hasPassword: Boolean(desired.password || dev.cloneablePassword || reported.hasPassword),
       appMode: desired.appMode || reported.mode || 'PALUZZ',
       targetUrl: desired.targetUrl || reported.targetUrl || (isPaluzz ? 'https://paluzz.com' : 'https://dontrahs.com'),
       autoRouteAfterLogin: desired.autoRouteAfterLogin !== undefined
@@ -4167,7 +4167,22 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
 
   // Tự động khôi phục đúng bản ghi cũ (giữ nguyên ID 001 + Trường/Phân hiệu) qua chỉ mục phần cứng O(1)
   if (!dev && incomingHwIdent.hwLocked && incomingHwIdent.hwFingerprint) {
-    const cand = findDeviceByHwFingerprintFast(incomingCategory, incomingHwIdent.hwFingerprint);
+    let cand = findDeviceByHwFingerprintFast(incomingCategory, incomingHwIdent.hwFingerprint);
+    if (!cand) {
+      const altCat = incomingIsPaluzz ? 'TV_BOX' : 'PALUZZ_BOX';
+      const altCand = findDeviceByHwFingerprintFast(altCat, incomingHwIdent.hwFingerprint);
+      if (altCand && Number(altCand.lastSeenMs || 0) === 0) {
+        hwFingerprintDeviceIndex.delete(`${altCat}|${altCand.hwFingerprint}`);
+        altCand.deviceCategory = incomingCategory;
+        if (altCand.desiredConfig) {
+          altCand.desiredConfig.githubRepo = incomingIsPaluzz ? 'danhhoa20005/paluzz' : 'danhhoa20005/cardreader';
+          if (incomingIsPaluzz && !altCand.desiredConfig.appMode) {
+            altCand.desiredConfig.appMode = normalizeUnifiedSystemCode(altCand.desiredConfig.targetUrl) || 'PALUZZ';
+          }
+        }
+        cand = altCand;
+      }
+    }
     const rebound = (cand && !wsConnectedFor(cand.deviceId) && (now - (cand.lastSeenMs || 0)) > 3500) ? cand : null;
     if (rebound && rebound.deviceId && rebound.deviceId !== rawId) {
       rebound.allowTokenRebind = true;
@@ -4356,64 +4371,68 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
 
   const rep = body.status && typeof body.status === 'object' ? body.status : null;
   if (rep) {
-    const prevCachedUsers = dev.reportedStatus && dev.reportedStatus.cachedDeviceUsers ? dev.reportedStatus.cachedDeviceUsers : null;
-    const prevReportedLogs = (dev.reportedStatus && Array.isArray(dev.reportedStatus.logs)) ? dev.reportedStatus.logs : [];
+    const prevRep = (dev.reportedStatus && typeof dev.reportedStatus === 'object') ? dev.reportedStatus : {};
+    const prevDesired = (dev.desiredConfig && typeof dev.desiredConfig === 'object') ? dev.desiredConfig : {};
+    const prevCachedUsers = prevRep.cachedDeviceUsers || null;
+    const prevReportedLogs = Array.isArray(prevRep.logs) ? prevRep.logs : [];
     const isPaluzz = isPaluzzCategory(dev.deviceCategory);
     dev.reportedStatus = {
       deviceCategory: dev.deviceCategory,
-      deviceName: String(rep.deviceName || dev.deviceName || defaultTitle),
-      lanIp: String(rep.lanIp || ''),
-      lanPort: rep.lanPort !== undefined ? Number(rep.lanPort) : (isPaluzz ? 8080 : 8686),
-      webConsoleUrl: String(rep.webConsoleUrl || ''),
-      supportsWebConsoleTunnel: Boolean(rep.supportsWebConsoleTunnel !== false),
-      transport: String(rep.transport || 'LAN'),
-      internetConnected: rep.internetConnected !== false,
-      versionName: String(rep.versionName || '1.0'),
-      currentScreen: String(rep.currentScreen || (isPaluzz ? 'ATTENDANCE_STOPPED' : 'WEBVIEW')),
-      loginState: String(rep.loginState || 'IDLE'),
-      loggedInUser: String(rep.loggedInUser || ''),
-      currentUrl: String(rep.currentUrl || ''),
-      zoomPercent: Number(rep.zoomPercent) || 100,
-      usbScannersCount: Number(rep.usbScannersCount) || 0,
-      offlinePendingCards: Number(rep.offlinePendingCards) || 0,
-      uptimeSeconds: Number(rep.uptimeSeconds) || 0,
-      username: String(rep.username || ''),
-      hasPassword: Boolean(rep.hasPassword),
-      targetUrl: String(rep.targetUrl || (isPaluzz ? 'https://paluzz.com' : 'https://dontrahs.com')),
-      autoRouteAfterLogin: String(rep.autoRouteAfterLogin || ''),
-      countdownSeconds: Number(rep.countdownSeconds) || 30,
-      kioskWatchdogEnabled: rep.kioskWatchdogEnabled !== false,
-      githubRepo: String(rep.githubRepo || (isPaluzz ? 'danhhoa20005/paluzz' : 'danhhoa20005/cardreader')),
-      autoInstallUpdate: Boolean(rep.autoInstallUpdate),
-      pinRequired: Boolean(rep.pinRequired),
-      updateStatus: String(rep.updateStatus || 'IDLE'),
-      updateLatestVersion: String(rep.updateLatestVersion || ''),
-      updateAvailable: Boolean(rep.updateAvailable),
-      updateProgress: Number(rep.updateProgress) || 0,
-      updateMessage: String(rep.updateMessage || ''),
+      deviceName: String(rep.deviceName || prevRep.deviceName || dev.deviceName || defaultTitle),
+      lanIp: String(rep.lanIp !== undefined ? rep.lanIp : (prevRep.lanIp || '')),
+      lanPort: rep.lanPort !== undefined ? Number(rep.lanPort) : (prevRep.lanPort !== undefined ? Number(prevRep.lanPort) : (isPaluzz ? 8080 : 8686)),
+      webConsoleUrl: String(rep.webConsoleUrl !== undefined ? rep.webConsoleUrl : (prevRep.webConsoleUrl || '')),
+      supportsWebConsoleTunnel: rep.supportsWebConsoleTunnel !== undefined ? Boolean(rep.supportsWebConsoleTunnel !== false) : Boolean(prevRep.supportsWebConsoleTunnel !== false),
+      transport: String(rep.transport || prevRep.transport || 'LAN'),
+      internetConnected: rep.internetConnected !== undefined ? (rep.internetConnected !== false) : (prevRep.internetConnected !== false),
+      versionName: String(rep.versionName || prevRep.versionName || '1.0'),
+      currentScreen: String(rep.currentScreen || prevRep.currentScreen || (isPaluzz ? 'ATTENDANCE_STOPPED' : 'WEBVIEW')),
+      loginState: String(rep.loginState || prevRep.loginState || 'IDLE'),
+      loggedInUser: String(rep.loggedInUser !== undefined ? rep.loggedInUser : (prevRep.loggedInUser || '')),
+      currentUrl: String(rep.currentUrl !== undefined ? rep.currentUrl : (prevRep.currentUrl || '')),
+      zoomPercent: Number(rep.zoomPercent || prevRep.zoomPercent) || 100,
+      usbScannersCount: rep.usbScannersCount !== undefined ? (Number(rep.usbScannersCount) || 0) : (Number(prevRep.usbScannersCount) || 0),
+      offlinePendingCards: rep.offlinePendingCards !== undefined ? (Number(rep.offlinePendingCards) || 0) : (Number(prevRep.offlinePendingCards) || 0),
+      uptimeSeconds: rep.uptimeSeconds !== undefined ? (Number(rep.uptimeSeconds) || 0) : (Number(prevRep.uptimeSeconds) || 0),
+      username: rep.username !== undefined ? String(rep.username || '') : String(prevRep.username ?? prevDesired.username ?? ''),
+      hasPassword: rep.hasPassword !== undefined ? Boolean(rep.hasPassword) : Boolean(prevRep.hasPassword || dev.cloneablePassword),
+      targetUrl: String(rep.targetUrl || prevRep.targetUrl || prevDesired.targetUrl || (isPaluzz ? 'https://paluzz.com' : 'https://dontrahs.com')),
+      autoRouteAfterLogin: rep.autoRouteAfterLogin !== undefined ? String(rep.autoRouteAfterLogin || '') : String(prevRep.autoRouteAfterLogin ?? prevDesired.autoRouteAfterLogin ?? ''),
+      countdownSeconds: Number(rep.countdownSeconds || prevRep.countdownSeconds || prevDesired.countdownSeconds) || 30,
+      kioskWatchdogEnabled: rep.kioskWatchdogEnabled !== undefined ? (rep.kioskWatchdogEnabled !== false) : (prevRep.kioskWatchdogEnabled !== undefined ? prevRep.kioskWatchdogEnabled !== false : prevDesired.kioskWatchdogEnabled !== false),
+      githubRepo: String(rep.githubRepo || prevRep.githubRepo || prevDesired.githubRepo || (isPaluzz ? 'danhhoa20005/paluzz' : 'danhhoa20005/cardreader')),
+      autoInstallUpdate: rep.autoInstallUpdate !== undefined ? Boolean(rep.autoInstallUpdate) : Boolean(prevRep.autoInstallUpdate ?? prevDesired.autoInstallUpdate ?? true),
+      pinRequired: rep.pinRequired !== undefined ? Boolean(rep.pinRequired) : Boolean(prevRep.pinRequired),
+      updateStatus: String(rep.updateStatus || prevRep.updateStatus || 'IDLE'),
+      updateLatestVersion: String(rep.updateLatestVersion !== undefined ? rep.updateLatestVersion : (prevRep.updateLatestVersion || '')),
+      updateAvailable: rep.updateAvailable !== undefined ? Boolean(rep.updateAvailable) : Boolean(prevRep.updateAvailable),
+      updateProgress: rep.updateProgress !== undefined ? (Number(rep.updateProgress) || 0) : (Number(prevRep.updateProgress) || 0),
+      updateMessage: String(rep.updateMessage !== undefined ? rep.updateMessage : (prevRep.updateMessage || '')),
       // Trường dữ liệu Phân loại 2: TV Box Máy Chấm Công (paluzz)
-      mode: String(rep.mode || 'PALUZZ'),
-      modeLabel: String(rep.modeLabel || ''),
-      appBrand: String(rep.appBrand || ''),
-      appEditionLabel: String(rep.appEditionLabel || ''),
-      apiDomain: String(rep.apiDomain || ''),
-      deviceModel: String(rep.deviceModel || body.deviceModel || ''),
-      schoolId: String(rep.schoolId || ''),
-      orgName: String(rep.orgName || rep.schoolName || ''),
-      schoolName: String(rep.orgName || rep.schoolName || ''),
-      attendanceRunning: Boolean(rep.attendanceRunning),
-      busyScanningOrConnecting: Boolean(rep.busyScanningOrConnecting),
-      statusHint: String(rep.statusHint || ''),
-      totalCheckInsToday: Number(rep.totalCheckInsToday) || 0,
-      pendingCheckInCount: Number(rep.pendingCheckInCount || rep.offlinePendingCards) || 0,
-      lastAutoPushText: String(rep.lastAutoPushText || ''),
-      nextAutoPushText: String(rep.nextAutoPushText || ''),
-      hasSavedHikAuth: Boolean(rep.hasSavedHikAuth),
-      savedHikUser: String(rep.savedHikUser || 'admin'),
-      fkTerminalsTotal: Number(rep.fkTerminalsTotal) || 0,
-      fkTerminalsConnected: Number(rep.fkTerminalsConnected) || 0,
-      fkTerminals: Array.isArray(rep.fkTerminals) ? rep.fkTerminals.slice(0, 64) : [],
-      lastPushSummary: String(rep.lastPushSummary || ''),
+      mode: String(rep.mode || prevRep.mode || prevDesired.appMode || 'PALUZZ'),
+      modeLabel: String(rep.modeLabel !== undefined ? rep.modeLabel : (prevRep.modeLabel || '')),
+      appBrand: String(rep.appBrand !== undefined ? rep.appBrand : (prevRep.appBrand || '')),
+      appEditionLabel: String(rep.appEditionLabel !== undefined ? rep.appEditionLabel : (prevRep.appEditionLabel || '')),
+      apiDomain: String(rep.apiDomain !== undefined ? rep.apiDomain : (prevRep.apiDomain || '')),
+      deviceModel: String(rep.deviceModel || body.deviceModel || prevRep.deviceModel || ''),
+      schoolId: String(rep.schoolId !== undefined ? rep.schoolId : (prevRep.schoolId || '')),
+      orgName: String(rep.orgName || rep.schoolName || prevRep.orgName || ''),
+      schoolName: String(rep.orgName || rep.schoolName || prevRep.schoolName || ''),
+      attendanceRunning: rep.attendanceRunning !== undefined ? Boolean(rep.attendanceRunning) : Boolean(prevRep.attendanceRunning),
+      busyScanningOrConnecting: rep.busyScanningOrConnecting !== undefined ? Boolean(rep.busyScanningOrConnecting) : Boolean(prevRep.busyScanningOrConnecting),
+      statusHint: String(rep.statusHint !== undefined ? rep.statusHint : (prevRep.statusHint || '')),
+      totalCheckInsToday: rep.totalCheckInsToday !== undefined ? (Number(rep.totalCheckInsToday) || 0) : (Number(prevRep.totalCheckInsToday) || 0),
+      pendingCheckInCount: (rep.pendingCheckInCount !== undefined || rep.offlinePendingCards !== undefined)
+        ? (Number(rep.pendingCheckInCount ?? rep.offlinePendingCards) || 0)
+        : (Number(prevRep.pendingCheckInCount) || 0),
+      lastAutoPushText: String(rep.lastAutoPushText !== undefined ? rep.lastAutoPushText : (prevRep.lastAutoPushText || '')),
+      nextAutoPushText: String(rep.nextAutoPushText !== undefined ? rep.nextAutoPushText : (prevRep.nextAutoPushText || '')),
+      hasSavedHikAuth: rep.hasSavedHikAuth !== undefined ? Boolean(rep.hasSavedHikAuth) : Boolean(prevRep.hasSavedHikAuth),
+      savedHikUser: String(rep.savedHikUser || prevRep.savedHikUser || 'admin'),
+      fkTerminalsTotal: rep.fkTerminalsTotal !== undefined ? (Number(rep.fkTerminalsTotal) || 0) : (Number(prevRep.fkTerminalsTotal) || 0),
+      fkTerminalsConnected: rep.fkTerminalsConnected !== undefined ? (Number(rep.fkTerminalsConnected) || 0) : (Number(prevRep.fkTerminalsConnected) || 0),
+      fkTerminals: Array.isArray(rep.fkTerminals) ? rep.fkTerminals.slice(0, 64) : (Array.isArray(prevRep.fkTerminals) ? prevRep.fkTerminals : []),
+      lastPushSummary: String(rep.lastPushSummary !== undefined ? rep.lastPushSummary : (prevRep.lastPushSummary || '')),
       cachedDeviceUsers: (rep.cachedDeviceUsers && typeof rep.cachedDeviceUsers === 'object') ? rep.cachedDeviceUsers : prevCachedUsers,
       logs: Array.isArray(rep.logs) ? rep.logs.slice(0, 40) : prevReportedLogs
     };
@@ -4442,14 +4461,14 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
       dev.desiredConfig = {
         ...dev.desiredConfig,
         deviceName: dev.name || dev.deviceName || dev.reportedStatus.deviceName,
-        username: dev.reportedStatus.username,
-        appMode: isPaluzz ? dev.reportedStatus.mode : undefined,
-        targetUrl: normalizeTargetDomainUrl(dev.reportedStatus.targetUrl),
-        autoRouteAfterLogin: dev.reportedStatus.autoRouteAfterLogin,
-        countdownSeconds: dev.reportedStatus.countdownSeconds,
-        kioskWatchdogEnabled: dev.reportedStatus.kioskWatchdogEnabled,
-        githubRepo: dev.reportedStatus.githubRepo,
-        autoInstallUpdate: dev.reportedStatus.autoInstallUpdate
+        username: rep.username !== undefined ? dev.reportedStatus.username : (dev.desiredConfig && dev.desiredConfig.username) || dev.reportedStatus.username,
+        appMode: isPaluzz ? (rep.mode !== undefined ? dev.reportedStatus.mode : ((dev.desiredConfig && dev.desiredConfig.appMode) || dev.reportedStatus.mode)) : undefined,
+        targetUrl: rep.targetUrl !== undefined ? normalizeTargetDomainUrl(dev.reportedStatus.targetUrl) : normalizeTargetDomainUrl((dev.desiredConfig && dev.desiredConfig.targetUrl) || dev.reportedStatus.targetUrl),
+        autoRouteAfterLogin: rep.autoRouteAfterLogin !== undefined ? dev.reportedStatus.autoRouteAfterLogin : ((dev.desiredConfig && dev.desiredConfig.autoRouteAfterLogin) ?? dev.reportedStatus.autoRouteAfterLogin),
+        countdownSeconds: rep.countdownSeconds !== undefined ? dev.reportedStatus.countdownSeconds : ((dev.desiredConfig && dev.desiredConfig.countdownSeconds) || dev.reportedStatus.countdownSeconds),
+        kioskWatchdogEnabled: rep.kioskWatchdogEnabled !== undefined ? dev.reportedStatus.kioskWatchdogEnabled : ((dev.desiredConfig && dev.desiredConfig.kioskWatchdogEnabled) ?? dev.reportedStatus.kioskWatchdogEnabled),
+        githubRepo: rep.githubRepo !== undefined ? dev.reportedStatus.githubRepo : ((dev.desiredConfig && dev.desiredConfig.githubRepo) || dev.reportedStatus.githubRepo),
+        autoInstallUpdate: rep.autoInstallUpdate !== undefined ? dev.reportedStatus.autoInstallUpdate : ((dev.desiredConfig && dev.desiredConfig.autoInstallUpdate) ?? dev.reportedStatus.autoInstallUpdate)
       };
     }
   }
@@ -5547,8 +5566,10 @@ function applyDesiredConfigModification(dev, body) {
   if (typeof body.password === 'string') {
     if (body.password.length > 0) {
       desired.password = body.password;
+      dev.cloneablePassword = body.password;
     } else if (!body.keepExistingPassword) {
       desired.password = '';
+      dev.cloneablePassword = '';
     }
   }
   if (body.countdownSeconds !== undefined) {
@@ -6053,6 +6074,349 @@ function guessSchoolShortCode(schoolTitle) {
   const prefix = useWords.slice(0, -2).map((w) => w[0]).join('');
   const tail = useWords.slice(-2).map((w) => w.slice(0, 3)).join('');
   return (prefix + tail).slice(0, 8) || 'TR';
+}
+
+function findVnCatalogProvinceFuzzy(idOrText) {
+  const raw = String(idOrText || '').trim();
+  if (!raw) return null;
+  const directDb = db.provinces.find((p) => p.id === raw);
+  if (directDb) return directDb;
+  const cat = getVnAdminCatalog();
+  if (cat.provById.has(raw)) return ensureVnCatalogProvinceInDb(raw);
+  const norm = stripViAccentsServer(raw)
+    .replace(/^(?:tinh|thanh pho|tp\.?)\s+/i, '')
+    .trim();
+  if (!norm) return null;
+  const byDbName = db.provinces.find((p) => {
+    const pn = stripViAccentsServer(p.name).replace(/^(?:tinh|thanh pho|tp\.?)\s+/i, '').trim();
+    return pn === norm || stripViAccentsServer(p.code) === norm;
+  });
+  if (byDbName) return byDbName;
+  for (const cp of cat.provinces) {
+    const cpn = stripViAccentsServer(cp.name).replace(/^(?:tinh|thanh pho|tp\.?)\s+/i, '').trim();
+    const hintNorm = stripViAccentsServer(cp.hint || '');
+    if (cpn === norm || stripViAccentsServer(cp.code) === norm || (norm.length >= 4 && (cpn.includes(norm) || hintNorm.includes(norm)))) {
+      return ensureVnCatalogProvinceInDb(cp.id);
+    }
+  }
+  return null;
+}
+
+function findVnCatalogWardFuzzy(wardIdOrText, provObj) {
+  const raw = String(wardIdOrText || '').trim();
+  if (!raw) return null;
+  const directDb = db.wards.find((w) => w.id === raw && (!provObj || w.provinceId === provObj.id));
+  if (directDb) return directDb;
+  const cat = getVnAdminCatalog();
+  if (cat.wardById.has(raw)) {
+    return ensureVnCatalogWardInDb(raw, provObj ? provObj.id : '');
+  }
+  const norm = stripViAccentsServer(raw)
+    .replace(/^(?:phuong|xa|dac khu|thi tran|p\.|x\.)\s+/i, '')
+    .trim();
+  if (!norm) return null;
+  if (provObj) {
+    const dbHit = db.wards.find((w) => {
+      if (w.provinceId !== provObj.id) return false;
+      const wn = stripViAccentsServer(w.name).replace(/^(?:phuong|xa|dac khu|thi tran)\s+/i, '').trim();
+      return wn === norm || stripViAccentsServer(w.name) === stripViAccentsServer(raw);
+    });
+    if (dbHit) return dbHit;
+    const catProv = cat.provById.get(provObj.id) || cat.provinces.find((p) => stripViAccentsServer(p.name) === stripViAccentsServer(provObj.name));
+    if (catProv) {
+      const exactW = catProv.wards.find((w) => {
+        const wn = stripViAccentsServer(w.name).replace(/^(?:phuong|xa|dac khu)\s+/i, '').trim();
+        return wn === norm || stripViAccentsServer(w.name) === stripViAccentsServer(raw);
+      }) || catProv.wards.find((w) => stripViAccentsServer(w.name).includes(norm));
+      if (exactW) return ensureVnCatalogWardInDb(exactW.id, provObj.id);
+    }
+  }
+  // Tìm toàn quốc nếu người dùng chỉ gõ tên xã/phường (VD: "Thần Khê", "Cầu Giấy")
+  const globalExact = cat.allWardsFlat.find((it) => it.normShort === norm || stripViAccentsServer(it.ward.name) === stripViAccentsServer(raw))
+    || (norm.length >= 4 ? cat.allWardsFlat.find((it) => it.normShort.includes(norm)) : null);
+  if (globalExact) {
+    return ensureVnCatalogWardInDb(globalExact.ward.id, globalExact.prov.id);
+  }
+  return null;
+}
+
+function resolveOrCreateCmisBranchFromSpec(curUser, spec, dryRun = false) {
+  const b = spec || {};
+  if (b.branchId && b.branchId !== '__NEW__') {
+    const existingBr = db.branches.find((x) => x.id === b.branchId);
+    if (!existingBr) return { error: 'Không tìm thấy phân hiệu đã chọn.', status: 400 };
+    const ch = resolveDeviceBranchChain({ branchId: existingBr.id });
+    if ((curUser.provinceIds || []).length && (!ch.province || !curUser.provinceIds.includes(ch.province.id))) {
+      return { error: 'Phân hiệu nằm ngoài phạm vi Tỉnh/Thành được phân quyền.', status: 403 };
+    }
+    return { branch: existingBr, school: ch.school, ward: ch.ward, province: ch.province };
+  }
+
+  let targetSchool = (b.schoolId && b.schoolId !== '__NEW__') ? db.schools.find((x) => x.id === b.schoolId) : null;
+  let targetWard = targetSchool ? db.wards.find((x) => x.id === targetSchool.wardId) : null;
+  let targetProv = targetWard ? db.provinces.find((x) => x.id === targetWard.provinceId) : null;
+
+  if (!targetProv && (b.provinceId || b.provinceName)) {
+    const pRaw = cleanStr(b.provinceId || b.provinceName, 100);
+    if (dryRun) {
+      const cat = getVnAdminCatalog();
+      const normP = stripViAccentsServer(pRaw).replace(/^(?:tinh|thanh pho|tp\.?)\s+/i, '').trim();
+      targetProv = db.provinces.find((p) => p.id === pRaw || stripViAccentsServer(p.name).includes(normP))
+        || cat.provById.get(pRaw)
+        || cat.provinces.find((cp) => stripViAccentsServer(cp.name).includes(normP) || stripViAccentsServer(cp.hint || '').includes(normP))
+        || null;
+    } else {
+      targetProv = findVnCatalogProvinceFuzzy(pRaw);
+    }
+  }
+
+  if (!targetWard && (b.wardId || b.wardName)) {
+    const wRaw = cleanStr(b.wardId || b.wardName, 120);
+    if (dryRun) {
+      const cat = getVnAdminCatalog();
+      const normW = stripViAccentsServer(wRaw).replace(/^(?:phuong|xa|dac khu|thi tran)\s+/i, '').trim();
+      const normTargetProv = targetProv
+        ? stripViAccentsServer(targetProv.name).replace(/^(?:tinh|thanh pho|tp\.?)\s+/i, '').trim()
+        : '';
+      const matchesTargetProv = (it) => {
+        if (!targetProv) return true;
+        if (it.prov.id === targetProv.id) return true;
+        const itProvNorm = stripViAccentsServer(it.prov.name).replace(/^(?:tinh|thanh pho|tp\.?)\s+/i, '').trim();
+        return Boolean(normTargetProv && itProvNorm === normTargetProv);
+      };
+      const hitEntry = cat.wardById.get(wRaw)
+        || cat.allWardsFlat.find((it) => matchesTargetProv(it) && (it.normShort === normW || stripViAccentsServer(it.ward.name) === stripViAccentsServer(wRaw)))
+        || (normW.length >= 3 ? cat.allWardsFlat.find((it) => matchesTargetProv(it) && it.normShort.includes(normW)) : null);
+      if (hitEntry) {
+        targetWard = hitEntry.ward;
+        if (!targetProv) targetProv = hitEntry.prov;
+      } else {
+        targetWard = db.wards.find((w) => w.id === wRaw || ((targetProv ? w.provinceId === targetProv.id : true) && stripViAccentsServer(w.name).includes(normW))) || null;
+      }
+    } else {
+      targetWard = findVnCatalogWardFuzzy(wRaw, targetProv);
+      if (targetWard && !targetProv) {
+        targetProv = db.provinces.find((p) => p.id === targetWard.provinceId) || null;
+      }
+    }
+  }
+
+  if (!targetWard) {
+    return { error: 'Chưa xác định được Tỉnh/Thành phố & Phường/Xã hợp lệ.', status: 400 };
+  }
+  if (!targetProv) {
+    targetProv = db.provinces.find((p) => p.id === targetWard.provinceId) || null;
+  }
+  if ((curUser.provinceIds || []).length && (!targetProv || !curUser.provinceIds.includes(targetProv.id))) {
+    return { error: 'Tỉnh / Thành phố nằm ngoài phạm vi phân quyền của tài khoản.', status: 403 };
+  }
+
+  if (!targetSchool) {
+    const schoolTitle = cleanStr(b.newSchoolName || b.schoolName, 160);
+    if (!schoolTitle) {
+      return { error: 'Vui lòng chọn Trường hoặc nhập Tên Trường / Cơ quan.', status: 400 };
+    }
+    targetSchool = db.schools.find(
+      (s) => s.wardId === targetWard.id && stripViAccentsServer(s.name) === stripViAccentsServer(schoolTitle)
+    );
+    if (!targetSchool) {
+      targetSchool = {
+        id: dryRun ? 'preview_sc' : newEntityId('sc'),
+        wardId: targetWard.id,
+        name: schoolTitle,
+        code: guessSchoolShortCode(schoolTitle),
+        contact: cleanStr(b.contact, 120)
+      };
+      if (!dryRun) db.schools.push(targetSchool);
+    }
+  }
+
+  const branchTitle = cleanStr(b.newBranchName || b.branchName, 120) || 'Cơ sở chính';
+  let branch = (!dryRun && targetSchool.id !== 'preview_sc')
+    ? db.branches.find((br) => br.schoolId === targetSchool.id && stripViAccentsServer(br.name) === stripViAccentsServer(branchTitle))
+    : null;
+  if (!branch) {
+    const cat = getVnAdminCatalog();
+    const catProv = targetProv ? (cat.provById.get(targetProv.id) || cat.provByNormName.get(stripViAccentsServer(targetProv.name))) : null;
+    const brSuffix = stripViAccentsServer(branchTitle).includes('chinh')
+      ? 'A'
+      : (stripViAccentsServer(branchTitle).toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(-3) || 'A');
+    branch = {
+      id: dryRun ? 'preview_br' : newEntityId('br'),
+      schoolId: targetSchool.id,
+      name: branchTitle,
+      code: `${(targetProv && targetProv.code) || 'VN'}-${targetSchool.code || 'TR'}-${brSuffix}`,
+      address: cleanStr(b.address, 200) || `${targetSchool.name}, ${targetWard.name}${targetProv ? ', ' + targetProv.name : ''}`,
+      contact: cleanStr(b.contact, 120),
+      lat: catProv ? catProv.lat : null,
+      lng: catProv ? catProv.lng : null
+    };
+    if (!dryRun) db.branches.push(branch);
+  }
+  return { branch, school: targetSchool, ward: targetWard, province: targetProv };
+}
+
+function normalizeUnifiedSystemCode(rawSys) {
+  const s = stripViAccentsServer(rawSys || '').toUpperCase();
+  if (!s || s === 'KEEP' || s === 'GIU NGUYEN') return '';
+  if (s.includes('DONTRA') || s.includes('DON TRA')) return 'DONTRA';
+  if (s.includes('DIEMDANH') || s.includes('DIEM DANH')) return 'DIEMDANH';
+  if (s.includes('PALUZZ')) return 'PALUZZ';
+  return '';
+}
+
+function findDeviceByFlexibleLookup(rawIdent) {
+  const q = String(rawIdent || '').trim();
+  if (!q) return null;
+  const direct = findDeviceByIdOrKey(q, false);
+  if (direct && !direct.archived) return direct;
+
+  const pairNorm = normalizePairingCode(q);
+  const macCandidate = q.toUpperCase().replace(/-/g, ':');
+  const macHexOnly = q.toUpperCase().replace(/[^0-9A-F]/g, '');
+  const formattedMac = /^[0-9A-F]{12}$/.test(macHexOnly)
+    ? macHexOnly.match(/.{1,2}/g).join(':')
+    : (/^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/.test(macCandidate) ? macCandidate : '');
+  const shortNum = /^(?:id\s*[-#:]?\s*)?0*([1-9][0-9]{0,5})$/i.exec(q);
+  const wantedSeq = shortNum ? Number(shortNum[1]) : 0;
+
+  for (const d of Object.values(db.devices)) {
+    if (!d || d.archived) continue;
+    if (pairNorm && d.pairingCode === pairNorm) return d;
+    if (formattedMac && String(d.mac || '').toUpperCase() === formattedMac) return d;
+    if (wantedSeq > 0 && (Number(d.seqNum) === wantedSeq || Number(d.shortId) === wantedSeq)) return d;
+    if (String(d.hwBoxId || '').toUpperCase() === q.toUpperCase()) return d;
+    if (String(d.name || '').toUpperCase() === q.toUpperCase()) return d;
+  }
+  return null;
+}
+
+function preCreateOfflineDeviceByMac(rawMac, rawCategory) {
+  const hex = String(rawMac || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+  if (!/^[0-9A-F]{12}$/.test(hex) || hex === '020000000000' || hex === '000000000000' || hex === 'FFFFFFFFFFFF') {
+    return null;
+  }
+  const macFormatted = hex.match(/.{1,2}/g).join(':');
+  const cat = normalizeDeviceCategory(rawCategory, '');
+  const isPz = isPaluzzCategory(cat);
+  const fp = `MAC:${hex}`;
+  const existingFp = findDeviceByHwFingerprintFast(cat, fp);
+  if (existingFp && !existingFp.archived) return existingFp;
+
+  const devId = (isPz ? 'paluzz_pre_' : 'cr_pre_') + hex.slice(-8).toLowerCase();
+  if (db.devices[devId] && !db.devices[devId].archived) return db.devices[devId];
+  const now = Date.now();
+  const hwIdent = resolvePermanentHardwareIdentity({ deviceId: devId, mac: macFormatted }, { mac: macFormatted });
+  const dev = {
+    key: devId,
+    deviceId: devId,
+    deviceCategory: cat,
+    deviceToken: randomToken(24),
+    allowTokenRebind: true,
+    pairingCode: ensureUniquePairingCode('', devId),
+    approved: true,
+    mac: macFormatted,
+    hwBoxId: hwIdent.hwBoxId,
+    hwFingerprint: hwIdent.hwFingerprint || fp,
+    hwSource: hwIdent.hwSource || 'MAC',
+    hwLocked: true,
+    schoolGroup: '',
+    customTag: '',
+    deviceName: isPz ? `Box Chấm Công (${macFormatted.slice(-5)})` : `Box Quẹt Thẻ (${macFormatted.slice(-5)})`,
+    notes: 'Khởi tạo cấu hình chờ trước khi cắm điện',
+    firstSeenMs: now,
+    lastSeenMs: 0,
+    publicIp: '',
+    desiredRevision: 0,
+    appliedRevision: 0,
+    desiredConfig: {
+      deviceName: '',
+      username: '',
+      appMode: isPz ? 'PALUZZ' : undefined,
+      targetUrl: isPz ? 'https://paluzz.com' : 'https://dontrahs.com',
+      autoRouteAfterLogin: isPz ? '' : '/check-in-out',
+      countdownSeconds: 8,
+      kioskWatchdogEnabled: true,
+      autoInstallUpdate: true,
+      githubRepo: isPz ? 'danhhoa20005/paluzz' : 'danhhoa20005/cardreader'
+    },
+    pendingCommands: [],
+    reportedStatus: {}
+  };
+  db.devices[devId] = dev;
+  invalidateFastDeviceCount();
+  invalidateMacCountsCache();
+  allocateDeviceShortId(dev);
+  registerHwFingerprintIndex(dev);
+  return dev;
+}
+
+function applyUnifiedSoftwareSetupToDevice(dev, spec, templateDev = null) {
+  const b = spec || {};
+  const isPz = isPaluzzCategory(dev.deviceCategory);
+  const tplCfg = (templateDev && templateDev.desiredConfig) || {};
+  const tplRep = (templateDev && templateDev.reportedStatus) || {};
+
+  let sysCode = normalizeUnifiedSystemCode(b.systemMode);
+  if (!sysCode && templateDev) {
+    if (isPaluzzCategory(templateDev.deviceCategory)) {
+      sysCode = normalizeUnifiedSystemCode(tplCfg.appMode || tplRep.mode || 'PALUZZ');
+    } else {
+      sysCode = normalizeUnifiedSystemCode(tplCfg.targetUrl || tplRep.targetUrl || 'DONTRA');
+    }
+  }
+
+  const mod = {
+    keepExistingPassword: true,
+    connectNow: b.autoStartNow !== false
+  };
+  if (b.deviceName) mod.deviceName = b.deviceName;
+  if (b.schoolGroup !== undefined) mod.schoolGroup = b.schoolGroup;
+  if (b.location !== undefined) mod.customTag = b.location;
+
+  if (sysCode) {
+    const domainUrl = sysCode === 'PALUZZ'
+      ? 'https://paluzz.com'
+      : (sysCode === 'DIEMDANH' ? 'https://diemdanhhs.com' : 'https://dontrahs.com');
+    mod.targetUrl = domainUrl;
+    if (isPz) {
+      mod.appMode = sysCode;
+    } else {
+      const requestedRoute = typeof b.autoRouteAfterLogin === 'string' && b.autoRouteAfterLogin.trim()
+        ? b.autoRouteAfterLogin.trim()
+        : (tplCfg.autoRouteAfterLogin || '/check-in-out');
+      mod.autoRouteAfterLogin = normalizeRouteForDomain(domainUrl, requestedRoute);
+    }
+  } else if (!isPz && typeof b.autoRouteAfterLogin === 'string' && b.autoRouteAfterLogin.trim()) {
+    const curTarget = (dev.desiredConfig && dev.desiredConfig.targetUrl) || 'https://dontrahs.com';
+    mod.autoRouteAfterLogin = normalizeRouteForDomain(curTarget, b.autoRouteAfterLogin.trim());
+  }
+
+  const explicitUser = typeof b.username === 'string' ? b.username.trim() : '';
+  const inheritedUser = templateDev ? String(tplCfg.username || tplRep.username || tplRep.loggedInUser || '').trim() : '';
+  if (explicitUser) {
+    mod.username = explicitUser;
+  } else if (inheritedUser) {
+    mod.username = inheritedUser;
+  }
+
+  const explicitPass = typeof b.password === 'string' ? b.password : '';
+  const tplSavedPass = tplCfg.password || (templateDev && templateDev.cloneablePassword) || '';
+  if (explicitPass.length > 0) {
+    mod.password = explicitPass;
+  } else if (tplSavedPass && (!explicitUser || explicitUser === inheritedUser)) {
+    mod.password = tplSavedPass;
+  }
+
+  applyDesiredConfigModification(dev, mod);
+  const pushed = pushDesiredConfigToDeviceNow(dev);
+
+  if (pushed && b.autoStartNow !== false && isPz) {
+    const termsTotal = Number((dev.reportedStatus && dev.reportedStatus.fkTerminalsTotal) || 0);
+    const actToTrigger = termsTotal === 0 ? 'scan_lan' : 'start_attendance';
+    dispatchCommandToDevice(dev, 'chamcong', { action: actToTrigger, payload: {} }, { waitMs: 400, queueIfOffline: false }).catch(() => {});
+  }
+  return pushed;
 }
 
 function autoImportExistingGroupsToCmisUnits(user, autoAssignBoxes = true) {
@@ -7416,7 +7780,12 @@ async function handleHttpRequest(req, res) {
     );
     const isOperatorAllowed = (
       isViewerAllowed ||
-      (method === 'POST' && (pathname === '/api/admin/pair' || pathname === '/api/admin/batch')) ||
+      (method === 'POST' && (
+        pathname === '/api/admin/pair' ||
+        pathname === '/api/admin/batch' ||
+        pathname === '/api/admin/quick-setup' ||
+        pathname === '/api/admin/bulk-setup-import'
+      )) ||
       /^\/api\/admin\/devices\/[^/]+\/(classify|config|command|offline-cards-csv)$/i.test(pathname)
     );
     if (!isViewerAllowed && !canUserRole(adminSess.user, 'operator')) {
@@ -7617,6 +7986,397 @@ async function handleHttpRequest(req, res) {
           device: sanitizeDeviceForAdmin(matched)
         });
       }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/quick-setup') {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const curUser = adminSess.user;
+      const templateDev = body.cloneFromKey ? findDeviceByFlexibleLookup(body.cloneFromKey) : null;
+
+      // 1. Tập hợp danh sách TV Box đích (từ mảng deviceKeys, hoặc tra cứu theo Mã 6 số / MAC / ID, hoặc tạo trước Box chưa cắm điện theo MAC)
+      const targetDevices = [];
+      const seenSet = new Set();
+      let preCreatedCount = 0;
+
+      const rawKeys = Array.isArray(body.deviceKeys) ? body.deviceKeys.map((k) => cleanStr(k, 80)).filter(Boolean) : [];
+      for (const rk of rawKeys) {
+        const hit = findDeviceByFlexibleLookup(rk);
+        if (hit && !seenSet.has(hit)) {
+          seenSet.add(hit);
+          targetDevices.push(hit);
+        }
+      }
+
+      if (targetDevices.length === 0 && body.lookupIdentifier) {
+        const ident = cleanStr(body.lookupIdentifier, 80);
+        let hit = findDeviceByFlexibleLookup(ident);
+        if (!hit && body.preCreateIfMissing !== false) {
+          hit = preCreateOfflineDeviceByMac(ident, body.deviceCategory || (templateDev ? templateDev.deviceCategory : 'TV_BOX'));
+          if (hit) preCreatedCount++;
+        }
+        if (!hit) {
+          sendJson(res, 404, {
+            ok: false,
+            message: `Không tìm thấy TV Box khớp "${ident}". Nếu muốn tạo cấu hình chờ trước khi giao máy, hãy nhập đúng địa chỉ MAC 12 ký tự (VD: A8:5E:45:10:22:33).`
+          });
+          return;
+        }
+        seenSet.add(hit);
+        targetDevices.push(hit);
+      }
+
+      if (targetDevices.length === 0) {
+        sendJson(res, 400, { ok: false, message: 'Vui lòng chọn ít nhất 1 TV Box hoặc nhập Mã 6 số / Địa chỉ MAC để setup.' });
+        return;
+      }
+
+      const uMaps = buildUnitLookupMaps();
+      const mc = computeActiveMacCounts();
+      for (const d of targetDevices) {
+        const sv = sanitizeDeviceForAdmin(d, mc, uMaps, { compact: true });
+        if (!isDeviceVisibleToUser(sv, curUser, true)) {
+          sendJson(res, 403, { ok: false, message: `TV Box "${d.name || d.deviceName}" nằm ngoài phạm vi Tỉnh/Thành được phân quyền.` });
+          return;
+        }
+      }
+
+      // 2. Xác định Phân hiệu 4 cấp (nếu chọn gán / đổi phân hiệu hoặc kế thừa từ Box mẫu)
+      let resolvedUnit = null;
+      const wantsBranchSetup = Boolean(
+        !body.skipBranchChange && (
+          body.branchId || body.wardId || body.wardName || body.schoolId || body.newSchoolName ||
+          (templateDev && templateDev.branchId && !targetDevices[0].branchId)
+        )
+      );
+      if (wantsBranchSetup) {
+        const branchSpec = (body.branchId || body.wardId || body.wardName || body.schoolId || body.newSchoolName)
+          ? body
+          : { branchId: templateDev.branchId };
+        resolvedUnit = resolveOrCreateCmisBranchFromSpec(curUser, branchSpec, false);
+        if (resolvedUnit.error) {
+          sendJson(res, resolvedUnit.status || 400, { ok: false, message: resolvedUnit.error });
+          return;
+        }
+      }
+
+      // 3. Đặt tên chuẩn tự động (1 máy hoặc đánh số thứ tự -01, -02... cho nhiều máy) + áp dụng Phần mềm & Tài khoản trường
+      const usedNames = new Set();
+      let existingInBranch = 0;
+      for (const x of Object.values(db.devices)) {
+        if (x && !x.archived) {
+          if (x.name) usedNames.add(String(x.name).toUpperCase());
+          if (resolvedUnit && resolvedUnit.branch && x.branchId === resolvedUnit.branch.id && !seenSet.has(x)) {
+            existingInBranch++;
+          }
+        }
+      }
+
+      const isMulti = targetDevices.length > 1;
+      const locationStr = cleanStr(body.location || (templateDev && templateDev.location) || '', 80);
+      const allowResetFlag = body.allowReset !== undefined ? Boolean(body.allowReset) : true;
+      let seq = existingInBranch + 1;
+      let pushedLive = 0;
+
+      for (const d of targetDevices) {
+        d.approved = true;
+        d.blocked = false;
+        if (d.name) usedNames.delete(String(d.name).toUpperCase());
+
+        let finalBoxName = d.name || d.deviceName || '';
+        let groupTitle = d.schoolGroup || '';
+
+        if (resolvedUnit && resolvedUnit.branch) {
+          const br = resolvedUnit.branch;
+          const sc = resolvedUnit.school;
+          groupTitle = sc ? `${sc.name} - ${br.name}` : br.name;
+          if (!isMulti && body.name && cleanStr(body.name, 60) && !body.autoName) {
+            const candidateSingle = cleanStr(body.name, 60).toUpperCase();
+            if (!usedNames.has(candidateSingle)) {
+              finalBoxName = candidateSingle;
+            } else {
+              let k = 2;
+              while (usedNames.has(`${candidateSingle}-${String(k).padStart(2, '0')}`)) k++;
+              finalBoxName = `${candidateSingle}-${String(k).padStart(2, '0')}`;
+            }
+          } else {
+            const rawPrefix = cleanStr(body.namePrefix || body.name || br.code || 'CMIS', 40)
+              .toUpperCase()
+              .replace(/^BOX-/, '')
+              .replace(/-[0-9]+$/, '')
+              .replace(/[^A-Z0-9-]+/g, '') || 'CMIS';
+            do {
+              const pad = seq >= 100 ? String(seq) : String(seq).padStart(2, '0');
+              finalBoxName = `BOX-${rawPrefix}-${pad}`;
+              seq++;
+            } while (usedNames.has(finalBoxName));
+          }
+          d.branchId = br.id;
+          d.name = finalBoxName;
+          d.deviceName = finalBoxName;
+          d.assignedMs = Date.now();
+        } else if (!isMulti && body.name && cleanStr(body.name, 60)) {
+          finalBoxName = cleanStr(body.name, 60);
+          if (d.branchId) d.name = finalBoxName.toUpperCase();
+          d.deviceName = finalBoxName;
+        }
+        if (finalBoxName) usedNames.add(String(finalBoxName).toUpperCase());
+        if (locationStr) d.location = locationStr;
+        if (body.allowReset !== undefined) d.allowReset = allowResetFlag;
+
+        const pushed = applyUnifiedSoftwareSetupToDevice(
+          d,
+          {
+            ...body,
+            deviceName: finalBoxName || undefined,
+            schoolGroup: groupTitle || undefined,
+            location: locationStr || undefined
+          },
+          templateDev
+        );
+        if (pushed) pushedLive++;
+      }
+
+      const unitLabel = resolvedUnit && resolvedUnit.branch
+        ? `${resolvedUnit.province ? resolvedUnit.province.name + ' › ' : ''}${resolvedUnit.school ? resolvedUnit.school.name + ' › ' : ''}${resolvedUnit.branch.name}`
+        : 'Giữ nguyên phân hiệu';
+      recordAuditLog(
+        curUser,
+        `Setup nhanh ${targetDevices.length} TV Box`,
+        targetDevices.length === 1 ? (targetDevices[0].name || targetDevices[0].deviceName) : `${targetDevices.length} thiết bị`,
+        unitLabel
+      );
+      saveDatabaseNow();
+      broadcastAdminOverview();
+
+      const updatedSanitized = targetDevices.slice(0, 20).map((d) => sanitizeDeviceForAdmin(d));
+      sendJson(res, 200, {
+        ok: true,
+        affectedCount: targetDevices.length,
+        pushedLive,
+        preCreatedCount,
+        branchId: resolvedUnit && resolvedUnit.branch ? resolvedUnit.branch.id : null,
+        unitLabel,
+        device: updatedSanitized[0] || null,
+        devices: updatedSanitized,
+        message: preCreatedCount > 0
+          ? `Đã tạo sẵn & setup hoàn chỉnh cho TV Box (${targetDevices[0].mac}) vào ${unitLabel} — khi cắm điện Box sẽ tự nhận cấu hình 100%!`
+          : `Đã setup hoàn chỉnh ${targetDevices.length} TV Box (${pushedLive} máy áp dụng tức thì, ${targetDevices.length - pushedLive} máy lưu cấu hình chờ)!`
+      }, {}, req);
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/bulk-setup-import') {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const curUser = adminSess.user;
+      const rawText = String(body.rowsText || '').replace(/^\uFEFF/, '').trim();
+      const dryRun = Boolean(body.dryRun);
+      const preCreateOffline = body.preCreateOfflineMac !== false;
+      const defaultCategory = body.defaultCategory === 'PALUZZ_BOX' ? 'PALUZZ_BOX' : 'TV_BOX';
+
+      if (!rawText) {
+        sendJson(res, 400, { ok: false, message: 'Chưa có dữ liệu dòng nào để nhập. Hãy dán từ bảng Excel hoặc tải tệp CSV.' });
+        return;
+      }
+
+      const splitCsvOrTsvLine = (line, delim) => {
+        if (delim === '\t') return line.split('\t').map((s) => s.trim().replace(/^"|"$/g, ''));
+        const cols = [];
+        let cur = '';
+        let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+            else inQ = !inQ;
+          } else if (ch === delim && !inQ) {
+            cols.push(cur.trim());
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        cols.push(cur.trim());
+        return cols;
+      };
+
+      const rawLines = rawText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+      if (rawLines.length > 2000) {
+        sendJson(res, 400, { ok: false, message: 'Mỗi đợt nhập tối đa 2.000 dòng.' });
+        return;
+      }
+
+      const previewRows = [];
+      let appliedCount = 0;
+      let preCreatedCount = 0;
+      let pushedLive = 0;
+      let errorCount = 0;
+
+      const usedNames = new Set();
+      for (const x of Object.values(db.devices)) {
+        if (x && !x.archived && x.name) usedNames.add(String(x.name).toUpperCase());
+      }
+
+      rawLines.forEach((line, idx) => {
+        const delim = line.includes('\t') ? '\t' : (line.split(';').length >= 4 ? ';' : ',');
+        const cols = splitCsvOrTsvLine(line, delim);
+        const c0Norm = stripViAccentsServer(cols[0] || '');
+        const c1Norm = stripViAccentsServer(cols[1] || '');
+        if (
+          idx === 0 &&
+          (c0Norm === 'id' || c0Norm === 'stt' || c0Norm.includes('ma id') ||
+           (c0Norm.includes('mac') && !/^[0-9A-F]{2}[:\-][0-9A-F]{2}/i.test(cols[0] || '')) ||
+           c0Norm.includes('ma box') || c0Norm.includes('dinh danh') || c0Norm.includes('thiet bi') ||
+           c1Norm === 'tinh' || c1Norm.includes('tinh /') || c1Norm.includes('tinh/'))
+        ) {
+          return;
+        }
+        const ident = cleanStr(cols[0], 64);
+        const provTxt = cleanStr(cols[1], 100);
+        const wardTxt = cleanStr(cols[2], 120);
+        const schoolTxt = cleanStr(cols[3], 160);
+        const branchTxt = cleanStr(cols[4], 120) || 'Cơ sở chính';
+        const boxNameTxt = cleanStr(cols[5], 60);
+        const locTxt = cleanStr(cols[6], 80) || 'Cổng chính';
+        const sysTxt = cleanStr(cols[7], 40);
+        const userTxt = cleanStr(cols[8], 80);
+        const passTxt = String(cols[9] || '').trim();
+
+        if (!ident) {
+          errorCount++;
+          previewRows.push({ row: idx + 1, ident: '—', ok: false, error: 'Thiếu Mã ID / MAC / Mã 6 số ở cột 1' });
+          return;
+        }
+
+        let dev = findDeviceByFlexibleLookup(ident);
+        const cleanHexMac = ident.toUpperCase().replace(/[^0-9A-F]/g, '');
+        const isValidMac = /^[0-9A-F]{12}$/.test(cleanHexMac) && cleanHexMac !== '000000000000';
+        const willPreCreate = !dev && preCreateOffline && isValidMac;
+
+        if (!dev && !willPreCreate) {
+          errorCount++;
+          previewRows.push({ row: idx + 1, ident, ok: false, error: 'Không tìm thấy Box (nếu tạo trước khi cắm điện cần nhập MAC 12 ký tự)' });
+          return;
+        }
+
+        let unitRes = null;
+        if (provTxt || wardTxt || schoolTxt) {
+          unitRes = resolveOrCreateCmisBranchFromSpec(curUser, {
+            provinceName: provTxt,
+            wardName: wardTxt,
+            newSchoolName: schoolTxt,
+            newBranchName: branchTxt
+          }, dryRun);
+          if (unitRes.error) {
+            errorCount++;
+            previewRows.push({ row: idx + 1, ident, ok: false, error: unitRes.error });
+            return;
+          }
+        }
+
+        const sysCode = normalizeUnifiedSystemCode(sysTxt);
+        const resolvedChainTxt = unitRes
+          ? `${unitRes.province ? unitRes.province.name : ''} › ${unitRes.ward ? unitRes.ward.name : ''} › ${unitRes.school ? unitRes.school.name : ''} › ${unitRes.branch ? unitRes.branch.name : ''}`
+          : (dev && dev.branchId ? 'Giữ phân hiệu hiện tại' : 'Chưa gán phân hiệu');
+
+        if (dryRun) {
+          if (willPreCreate) preCreatedCount++;
+          appliedCount++;
+          previewRows.push({
+            row: idx + 1,
+            ident,
+            ok: true,
+            action: willPreCreate ? 'Tạo mới theo MAC' : `Cập nhật ID ${dev.shortId || '---'}`,
+            unit: resolvedChainTxt,
+            boxName: boxNameTxt || (dev && dev.name) || '(Tự đánh mã)',
+            system: sysCode || '(Giữ nguyên)',
+            username: userTxt || '(Giữ nguyên)'
+          });
+          return;
+        }
+
+        if (!dev && willPreCreate) {
+          const catHint = sysCode === 'PALUZZ' ? 'PALUZZ_BOX' : defaultCategory;
+          dev = preCreateOfflineDeviceByMac(ident, catHint);
+          if (dev) preCreatedCount++;
+        }
+        if (!dev) {
+          errorCount++;
+          return;
+        }
+
+        dev.approved = true;
+        dev.blocked = false;
+        if (dev.name) usedNames.delete(String(dev.name).toUpperCase());
+
+        let finalName = boxNameTxt ? boxNameTxt.toUpperCase() : (dev.name || '');
+        let groupTitle = dev.schoolGroup || '';
+        if (unitRes && unitRes.branch) {
+          groupTitle = `${unitRes.school.name} - ${unitRes.branch.name}`;
+          if (!finalName || usedNames.has(finalName)) {
+            const rawPrefix = cleanStr(boxNameTxt || unitRes.branch.code || 'CMIS', 40)
+              .toUpperCase()
+              .replace(/^BOX-/, '')
+              .replace(/-[0-9]+$/, '') || 'CMIS';
+            let seq = 1;
+            do {
+              finalName = `BOX-${rawPrefix}-${String(seq).padStart(2, '0')}`;
+              seq++;
+            } while (usedNames.has(finalName));
+          }
+          dev.branchId = unitRes.branch.id;
+          dev.name = finalName;
+          dev.deviceName = finalName;
+          dev.assignedMs = Date.now();
+        } else if (finalName) {
+          dev.deviceName = finalName;
+        }
+        if (finalName) usedNames.add(finalName);
+        if (locTxt) dev.location = locTxt;
+
+        const pushed = applyUnifiedSoftwareSetupToDevice(dev, {
+          deviceName: finalName || undefined,
+          schoolGroup: groupTitle || undefined,
+          location: locTxt,
+          systemMode: sysCode,
+          username: userTxt,
+          password: passTxt,
+          autoStartNow: true
+        }, null);
+        if (pushed) pushedLive++;
+        appliedCount++;
+        previewRows.push({
+          row: idx + 1,
+          ident,
+          ok: true,
+          action: willPreCreate ? `Đã tạo mới ID ${dev.shortId}` : `Đã cập nhật ID ${dev.shortId}`,
+          unit: resolvedChainTxt,
+          boxName: finalName || dev.deviceName,
+          system: sysCode || '(Giữ nguyên)',
+          username: userTxt || '(Giữ nguyên)'
+        });
+      });
+
+      if (!dryRun && appliedCount > 0) {
+        recordAuditLog(curUser, 'Nhập bảng Setup hàng loạt (Excel/CSV)', `${appliedCount} TV Box (${preCreatedCount} tạo mới theo MAC)`);
+        saveDatabaseNow();
+        broadcastAdminOverview();
+      }
+
+      sendJson(res, 200, {
+        ok: true,
+        dryRun,
+        appliedCount,
+        preCreatedCount,
+        pushedLive,
+        errorCount,
+        rows: previewRows.slice(0, 120),
+        message: dryRun
+          ? `Kiểm tra trước hoàn tất: ${appliedCount} dòng hợp lệ (${preCreatedCount} Box tạo trước theo MAC), ${errorCount} dòng lỗi.`
+          : `Đã nhập & setup thành công ${appliedCount} TV Box (${preCreatedCount} máy tạo trước theo MAC, ${pushedLive} máy đồng bộ tức thì)!`
+      }, {}, req);
       return;
     }
 
@@ -11168,7 +11928,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div class="cmis-logo" style="width:40px;height:40px;font-size:0.95rem">CM</div>
           <div style="min-width:0">
             <b>CMIS</b>
-            <span id="sideDomainText">Giám sát thiết bị điểm danh · v3.1.0</span>
+            <span id="sideDomainText">Giám sát thiết bị điểm danh · v3.1.3</span>
           </div>
         </div>
 
@@ -11227,7 +11987,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.0</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.3</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -11252,7 +12012,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <span id="topAlertCountTxt" class="mono">0</span>
             </button>
             <button id="btnCopyRemoteLink" type="button" class="btn btn-sm btn-outline" hidden title="Sao chép link truy cập Web Tổng từ xa">Link từ xa</button>
-            <button id="btnOpenPairModal" type="button" class="btn btn-sm btn-primary" data-min-role="operator">+ Thêm Box</button>
+            <button id="btnOpenBulkExcelTop" type="button" class="btn btn-sm btn-secondary" data-min-role="operator" title="Dán bảng Excel hoặc tải CSV để setup hàng trăm TV Box trong 10 giây">Nhập Excel</button>
+            <button id="btnOpenPairModal" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Setup nhanh TV Box đang kết nối hoặc tạo sẵn cấu hình theo MAC / Mã 6 số">+ Setup Box</button>
             <button id="btnTheme" type="button" class="btn btn-sm btn-outline">Nền tối</button>
             <div class="cmis-user-wrap" id="cmisUserMenuWrap">
               <button id="cmisUserMenuBtn" type="button" class="cmis-user-btn" aria-haspopup="menu">
@@ -11307,6 +12068,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   <button id="btnFleetSubModeConsole" type="button" class="box-mode-btn is-active">Điều khiển &amp; Localhost 1:1</button>
                   <button id="btnFleetSubModeTable" type="button" class="box-mode-btn">Bảng Thiết bị CMIS (Phân trang)</button>
                 </div>
+                <button id="btnFleetBulkExcelTop" type="button" class="btn btn-sm btn-secondary" data-min-role="operator">Nhập Excel / CSV</button>
                 <button id="btnFleetExportCsvTop" type="button" class="btn btn-sm btn-outline">Xuất CSV</button>
               </div>
             </div>
@@ -11316,11 +12078,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
             <div id="fleetConsoleSplitWrap" class="fleet-layout">
           <aside class="panel fleet-sidebar">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px">
               <h2 class="panel-title">Danh sách Box</h2>
               <span id="listCountTag" class="tag">0</span>
             </div>
-            <div class="segmented-3" style="margin-top:8px;margin-bottom:6px">
+            <input id="searchBoxInput" class="input" style="min-height:36px;margin-bottom:7px" type="text" placeholder="Tìm ID (001..5000), tên, trường, IP...">
+            <div class="segmented-3" style="margin-bottom:6px">
               <button type="button" class="seg-btn is-active" data-cat-filter="ALL">
                 <span>Tất cả</span><span id="catCountAll" class="seg-sub">0</span>
               </button>
@@ -11332,46 +12095,46 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               </button>
             </div>
 
-            <div id="hwTypeFilterBar" class="chip-strip" style="margin:0 0 6px">
-              <button type="button" class="filter-chip is-active" data-hw-filter="ALL">Mọi máy</button>
-              <button type="button" class="filter-chip" data-hw-filter="USB">Thẻ USB</button>
-              <button type="button" class="filter-chip" data-hw-filter="FACE">Khuôn mặt</button>
-              <button type="button" class="filter-chip" data-hw-filter="FP">Vân tay</button>
-            </div>
-
-            <div id="healthFilterBar" class="chip-strip" style="margin:0 0 8px">
+            <div id="healthFilterBar" class="chip-strip" style="margin:0 0 7px">
               <button type="button" class="filter-chip is-active" data-health-filter="ALL">Tất cả</button>
               <button type="button" class="filter-chip" data-health-filter="ONLINE">Đang bật</button>
               <button type="button" class="filter-chip" data-health-filter="OFFLINE">Đang tắt</button>
+              <button type="button" class="filter-chip" data-health-filter="UNSETUP">Chưa setup <span id="healthUnsetupCountTxt" class="mono">(0)</span></button>
               <button type="button" class="filter-chip" data-health-filter="ALERT">Có lỗi <span id="healthAlertCountTxt" class="mono">(0)</span></button>
             </div>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px" id="fleetGeoQuickFilterRow">
-              <select id="fleetProvinceSelect" class="input" style="min-height:32px;font-size:0.76rem;padding:3px 7px" aria-label="Lọc theo Tỉnh/Thành phố">
-                <option value="">Tất cả Tỉnh/Thành</option>
-              </select>
-              <select id="schoolFilterSelect" class="input" style="min-height:32px;font-size:0.76rem;padding:3px 7px" aria-label="Lọc theo Trường/Phân hiệu">
-                <option value="">Tất cả Trường</option>
-              </select>
-            </div>
-
-            <div id="groupChipsBar" class="chip-strip" style="margin-bottom:6px"></div>
-            <div id="tagChipsBar" hidden></div>
-
-            <div style="display:flex;flex-direction:column;gap:6px">
-              <div style="display:flex;gap:6px;align-items:center">
-                <select id="groupByModeSelect" class="input" style="min-height:32px;font-size:0.77rem;padding:4px 8px;flex:1" aria-label="Cách gom nhóm danh sách máy">
-                  <option value="PROVINCE_GROUP">Gom: Tỉnh/Thành › Trường</option>
-                  <option value="GROUP" selected>Gom: Theo trường / phân hiệu</option>
-                  <option value="SEQ_ID">Thứ tự: Mã ID (001 → 5000)</option>
-                  <option value="TREE_HOST_SW">Gom: Cây LAN › Box › PM</option>
-                  <option value="CATEGORY">Gom: Theo phần mềm</option>
-                  <option value="NAME_AZ">Gom: Tên A → Z</option>
-                </select>
-                <button id="btnFleetOpenFullDiagram" type="button" class="btn btn-sm btn-secondary" style="min-height:32px;padding:4px 9px;white-space:nowrap">Sơ đồ</button>
+            <details id="fleetAdvFilterFold" class="adv-fold" style="padding:7px 10px;margin-bottom:7px">
+              <summary style="font-size:0.77rem">Lọc nâng cao (Tỉnh · Trường · Gom nhóm)</summary>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <div id="hwTypeFilterBar" class="chip-strip" style="margin:0">
+                  <button type="button" class="filter-chip is-active" data-hw-filter="ALL">Mọi máy</button>
+                  <button type="button" class="filter-chip" data-hw-filter="USB">Thẻ USB</button>
+                  <button type="button" class="filter-chip" data-hw-filter="FACE">Khuôn mặt</button>
+                  <button type="button" class="filter-chip" data-hw-filter="FP">Vân tay</button>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px" id="fleetGeoQuickFilterRow">
+                  <select id="fleetProvinceSelect" class="input" style="min-height:32px;font-size:0.76rem;padding:3px 7px" aria-label="Lọc theo Tỉnh/Thành phố">
+                    <option value="">Tất cả Tỉnh/Thành</option>
+                  </select>
+                  <select id="schoolFilterSelect" class="input" style="min-height:32px;font-size:0.76rem;padding:3px 7px" aria-label="Lọc theo Trường/Phân hiệu">
+                    <option value="">Tất cả Trường</option>
+                  </select>
+                </div>
+                <div id="groupChipsBar" class="chip-strip" style="margin:0"></div>
+                <div id="tagChipsBar" hidden></div>
+                <div style="display:flex;gap:6px;align-items:center">
+                  <select id="groupByModeSelect" class="input" style="min-height:32px;font-size:0.77rem;padding:4px 8px;flex:1" aria-label="Cách gom nhóm danh sách máy">
+                    <option value="PROVINCE_GROUP">Gom: Tỉnh/Thành › Trường</option>
+                    <option value="GROUP" selected>Gom: Theo trường / phân hiệu</option>
+                    <option value="SEQ_ID">Thứ tự: Mã ID (001 → 5000)</option>
+                    <option value="TREE_HOST_SW">Gom: Cây LAN › Box › PM</option>
+                    <option value="CATEGORY">Gom: Theo phần mềm</option>
+                    <option value="NAME_AZ">Gom: Tên A → Z</option>
+                  </select>
+                  <button id="btnFleetOpenFullDiagram" type="button" class="btn btn-sm btn-secondary" style="min-height:32px;padding:4px 9px;white-space:nowrap">Sơ đồ</button>
+                </div>
               </div>
-              <input id="searchBoxInput" class="input" style="min-height:36px" type="text" placeholder="Tìm ID (001, 1..200), tên, trường, phân hiệu, IP...">
-            </div>
+            </details>
             <div id="deviceListContainer" class="device-list"></div>
             <div id="deviceListPagerBar" class="cmis-pager-compact" hidden></div>
           </aside>
@@ -11408,6 +12171,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   </div>
                   <button id="btnReloadLocalhostFrame" type="button" class="btn btn-sm btn-outline" title="Tải lại giao diện Localhost trực tiếp của máy đang chọn">Tải lại</button>
                   <button id="btnOpenFullPaluzzConsole" type="button" class="btn btn-sm btn-accent" title="Mở giao diện Localhost riêng của máy này sang một tab trình duyệt độc lập">Mở tab riêng</button>
+                  <button id="btnOpenQuickSetupCurrent" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Setup trọn gói 1 chạm: Phân hiệu 4 cấp + Hệ thống + Tài khoản trường">Setup nhanh</button>
                   <button id="btnOpenBoxResetModal" type="button" class="btn btn-sm btn-secondary" data-min-role="operator" title="Reset / Khởi động lại cứng TV Box từ xa &amp; can thiệp hệ thống vào thẳng App">Reset Box</button>
                   <button id="btnOpenClassifyCurrent" type="button" class="btn btn-sm btn-secondary">Đổi tên</button>
                   <button id="btnToggleDevDetails" type="button" class="btn btn-sm btn-outline">Xem chi tiết</button>
@@ -11845,11 +12609,17 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           </div>
           <div id="batchGroupQuickBar" class="chip-strip" style="margin:0"></div>
 
-          <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <span class="label" style="margin:0">Gán nhanh tên Nhóm Trường:</span>
-            <input id="batchAssignGroupInput" list="existingGroupsDatalist" class="input" style="max-width:260px;min-height:34px" type="text" placeholder="VD: Trường MN Thần Khê">
-            <input id="batchAssignTagInput" type="hidden" value="">
-            <button id="btnBatchAssignGroup" type="button" class="btn btn-sm btn-primary">Lưu gán nhóm</button>
+          <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button id="btnBatchOpenQuickSetup" type="button" class="btn btn-sm btn-primary">Setup Đơn vị 4 cấp &amp; Tài khoản cho máy đã chọn</button>
+              <button id="btnBatchOpenExcelModal" type="button" class="btn btn-sm btn-secondary">Nhập bảng Excel / CSV</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="label" style="margin:0">Hoặc đặt nhanh Nhóm Trường:</span>
+              <input id="batchAssignGroupInput" list="existingGroupsDatalist" class="input" style="max-width:230px;min-height:34px" type="text" placeholder="VD: Trường MN Thần Khê">
+              <input id="batchAssignTagInput" type="hidden" value="">
+              <button id="btnBatchAssignGroup" type="button" class="btn btn-sm btn-outline">Lưu nhóm</button>
+            </div>
           </div>
           <select id="batchScopeSelect" hidden><option value="ALL">ALL</option></select>
         </div>
@@ -12164,7 +12934,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.0</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.3</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -12283,7 +13053,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.1.2';
+      const PORTAL_UI_VERSION = '3.1.3';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY);
@@ -13560,8 +14330,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           } catch (_) {}
         }
         state.overview = data;
-        if ($('sideRunVerLine') && data && data.serverVersion) {
-          $('sideRunVerLine').innerHTML = '<span class="dot"></span> Máy chủ hoạt động · v' + escHtml(data.serverVersion);
+        if (data && data.serverVersion) {
+          if ($('sideRunVerLine')) {
+            $('sideRunVerLine').innerHTML = '<span class="dot"></span> Máy chủ hoạt động · v' + escHtml(data.serverVersion);
+          }
+          if ($('sideDomainText')) {
+            $('sideDomainText').textContent = 'Giám sát thiết bị điểm danh · v' + data.serverVersion;
+          }
+          if ($('srvOtaCurVerBadge')) {
+            $('srvOtaCurVerBadge').textContent = 'Web Tổng: v' + data.serverVersion;
+          }
         }
         if (data.currentUser) state.currentUser = data.currentUser;
         applyRbacUiVisibility();
@@ -13642,6 +14420,775 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         $('classifyModal').hidden = false;
         $('clsDeviceName').focus();
         $('clsDeviceName').select();
+      }
+
+      function hasDeviceSchoolAccount(d) {
+        if (!d) return false;
+        if (d.loginState === 'LOGGED_IN') return true;
+        if (d.loggedInUser && String(d.loggedInUser).trim()) return true;
+        if (d.config && d.config.username && String(d.config.username).trim()) return true;
+        return false;
+      }
+
+      function isDeviceNeedsSetup(d) {
+        if (!d || d.maintenance) return false;
+        if (d.approved === false) return true;
+        if (!d.branchId) return true;
+        if (!hasDeviceSchoolAccount(d)) return true;
+        return false;
+      }
+
+      function detectDeviceSystemCode(d) {
+        if (!d) return 'DONTRA';
+        if (isPaluzzBox(d)) {
+          const m = String(d.mode || (d.config && d.config.appMode) || 'PALUZZ').toUpperCase();
+          if (m.includes('DON')) return 'DONTRA';
+          if (m.includes('DIEM')) return 'DIEMDANH';
+          return 'PALUZZ';
+        }
+        const u = String((d.config && d.config.targetUrl) || d.currentUrl || 'https://dontrahs.com').toLowerCase();
+        if (u.includes('paluzz.com')) return 'PALUZZ';
+        if (u.includes('diemdanhhs.com')) return 'DIEMDANH';
+        return 'DONTRA';
+      }
+
+      function saveRecentSetupBranchId(branchId) {
+        if (!branchId) return;
+        try {
+          const prev = JSON.parse(localStorage.getItem('cmis_recent_setup_branches') || '[]');
+          const next = [branchId].concat((Array.isArray(prev) ? prev : []).filter(function (x) { return x && x !== branchId; })).slice(0, 6);
+          localStorage.setItem('cmis_recent_setup_branches', JSON.stringify(next));
+        } catch (_) {}
+      }
+
+      function getQuickBranchTemplates(U, allDevs) {
+        const out = [];
+        const seen = new Set();
+        let recentIds = [];
+        try {
+          const parsed = JSON.parse(localStorage.getItem('cmis_recent_setup_branches') || '[]');
+          if (Array.isArray(parsed)) recentIds = parsed;
+        } catch (_) {}
+
+        const pushBranch = function (brId) {
+          if (!brId || seen.has(brId)) return;
+          const br = (U.branches || []).find(function (x) { return x.id === brId; });
+          if (!br) return;
+          const sc = (U.schools || []).find(function (x) { return x.id === br.schoolId; });
+          const wd = sc ? (U.wards || []).find(function (x) { return x.id === sc.wardId; }) : null;
+          const pv = wd ? (U.provinces || []).find(function (x) { return x.id === wd.provinceId; }) : null;
+          if (!sc || !wd || !pv) return;
+          seen.add(brId);
+          const sib = (allDevs || []).find(function (d) { return d.branchId === brId && hasDeviceSchoolAccount(d); });
+          out.push({
+            branchId: br.id,
+            schoolId: sc.id,
+            wardId: wd.id,
+            provId: pv.id,
+            label: (sc.name || '') + (br.name && br.name !== 'Cơ sở chính' ? (' › ' + br.name) : '') + ' (' + pv.name + ')',
+            existingUser: sib ? ((sib.config && sib.config.username) || sib.loggedInUser || '') : '',
+            existingSys: sib ? detectDeviceSystemCode(sib) : '',
+            templateKey: sib ? (sib.key || sib.deviceId) : ''
+          });
+        };
+
+        recentIds.forEach(pushBranch);
+        (U.branches || []).forEach(function (b) {
+          if (out.length < 8) pushBranch(b.id);
+        });
+        return out;
+      }
+
+      function findSiblingSchoolAccountHint(allDevs, branchId, schoolName) {
+        const normSc = stripViAccents(schoolName || '');
+        for (let i = 0; i < (allDevs || []).length; i++) {
+          const d = allDevs[i];
+          const uname = String((d.config && d.config.username) || d.loggedInUser || '').trim();
+          if (!uname) continue;
+          if (branchId && d.branchId === branchId) {
+            return { username: uname, sys: detectDeviceSystemCode(d), devKey: d.key || d.deviceId, boxName: d.name || d.deviceName };
+          }
+          if (normSc && normSc.length >= 4 && stripViAccents(d.schoolName || d.schoolGroup || '') === normSc) {
+            return { username: uname, sys: detectDeviceSystemCode(d), devKey: d.key || d.deviceId, boxName: d.name || d.deviceName };
+          }
+        }
+        return null;
+      }
+
+      function openQuickSetupModal(opts) {
+        const options = opts || {};
+        if (!canUserMinRole('operator')) {
+          toast('Tài khoản Chỉ xem (Viewer) không có quyền thay đổi cấu hình.', true);
+          return;
+        }
+        const ov = state.overview;
+        if (!ov) return;
+        if (!state.vnCatalog && !state.vnCatalogLoading) {
+          loadVnAdminCatalogOnce().then(function () {
+            if ($('cmisDynamicModal') && !$('cmisDynamicModal').hidden && state._activeQuickSetupOpts) {
+              openQuickSetupModal(state._activeQuickSetupOpts);
+            }
+          });
+        }
+        state._activeQuickSetupOpts = options;
+
+        const U = getMergedUnitsWithVnCatalog(ov.cmisUnits);
+        const allDevs = ov.devices || [];
+        let targetDevs = [];
+        if (options.dev && typeof options.dev === 'object') {
+          targetDevs = [options.dev];
+        } else if (Array.isArray(options.deviceKeys) && options.deviceKeys.length) {
+          const kSet = new Set(options.deviceKeys);
+          targetDevs = allDevs.filter(function (d) { return kSet.has(d.deviceId) || kSet.has(d.key); });
+        } else if (options.deviceKey) {
+          const one = allDevs.find(function (d) { return d.deviceId === options.deviceKey || d.key === options.deviceKey; });
+          if (one) targetDevs = [one];
+        }
+
+        const isAddNew = Boolean(options.addNew || targetDevs.length === 0);
+        const isMulti = targetDevs.length > 1;
+        const primaryDev = targetDevs[0] || null;
+
+        let initP = '', initW = '', initS = '', initB = '';
+        if (primaryDev && primaryDev.branchId) {
+          const br = (U.branches || []).find(function (x) { return x.id === primaryDev.branchId; });
+          const sc = br ? (U.schools || []).find(function (x) { return x.id === br.schoolId; }) : null;
+          const wd = sc ? (U.wards || []).find(function (x) { return x.id === sc.wardId; }) : null;
+          if (br && sc && wd) {
+            initB = br.id;
+            initS = sc.id;
+            initW = wd.id;
+            initP = wd.provinceId;
+          }
+        }
+
+        const cleanExistingGrp = (primaryDev && primaryDev.schoolGroup && primaryDev.schoolGroup !== 'Chưa đặt nhóm phân loại' && primaryDev.schoolGroup !== 'Chưa phân nhóm trường')
+          ? primaryDev.schoolGroup
+          : '';
+        const qState = options._qState || {
+          lookup: options.prefillLookup || '',
+          deviceCategory: primaryDev ? (isPaluzzBox(primaryDev) ? 'PALUZZ_BOX' : 'TV_BOX') : 'TV_BOX',
+          cloneFromKey: options.cloneFromKey || '',
+          wardSearch: '',
+          p: initP,
+          w: initW,
+          s: initS,
+          b: initB,
+          newSchoolName: initS ? '' : cleanExistingGrp,
+          newBranchName: 'Cơ sở chính',
+          name: (!isMulti && primaryDev) ? (primaryDev.name || primaryDev.deviceName || '') : '',
+          autoName: isMulti || !primaryDev || !primaryDev.branchId,
+          location: (primaryDev && (primaryDev.location || primaryDev.customTag)) || 'Cổng chính',
+          systemMode: primaryDev ? detectDeviceSystemCode(primaryDev) : (isMulti ? '' : 'DONTRA'),
+          autoRoute: (primaryDev && primaryDev.config && primaryDev.config.autoRouteAfterLogin) || '/check-in-out',
+          username: (!isMulti && primaryDev) ? ((primaryDev.config && primaryDev.config.username) || primaryDev.loggedInUser || '') : '',
+          password: '',
+          autoStartNow: true,
+          allowReset: primaryDev ? (primaryDev.allowReset !== false) : true
+        };
+        options._qState = qState;
+
+        const configuredTemplates = allDevs.filter(function (d) {
+          return (!primaryDev || d.deviceId !== primaryDev.deviceId) && (d.branchId || hasDeviceSchoolAccount(d));
+        }).slice(0, 60);
+        const branchChips = getQuickBranchTemplates(U, allDevs);
+
+        const curProv = (U.provinces || []).find(function (x) { return x.id === qState.p; }) || null;
+        const wardsOfP = qState.p ? (U.wards || []).filter(function (x) { return x.provinceId === qState.p; }) : [];
+        const curWard = wardsOfP.find(function (x) { return x.id === qState.w; }) || null;
+        const schoolsOfW = qState.w ? (U.schools || []).filter(function (x) { return x.wardId === qState.w; }) : [];
+        const isNewSchool = Boolean(qState.w && (!schoolsOfW.length || qState.s === '__NEW__'));
+        if (qState.w && !schoolsOfW.length) qState.s = '__NEW__';
+        const curSchool = (!isNewSchool && qState.s) ? schoolsOfW.find(function (x) { return x.id === qState.s; }) : null;
+        const branchesOfS = curSchool ? (U.branches || []).filter(function (x) { return x.schoolId === curSchool.id; }) : [];
+        const isNewBranch = Boolean(isNewSchool || (curSchool && (!branchesOfS.length || qState.b === '__NEW__')));
+        if (curSchool && !branchesOfS.length) qState.b = '__NEW__';
+        const curBranch = (!isNewBranch && qState.b) ? branchesOfS.find(function (x) { return x.id === qState.b; }) : null;
+
+        if (qState.w && (!qState.name || qState.autoName)) {
+          const pCode = (curProv && curProv.code) ? curProv.code : 'VN';
+          const schTitle = isNewSchool ? (qState.newSchoolName || (curWard ? curWard.name : '')) : (curSchool ? curSchool.name : '');
+          const baseCode = (curBranch && curBranch.code)
+            ? curBranch.code
+            : (pCode + '-' + (stripViAccents(schTitle).toUpperCase().split(/[^A-Z0-9]+/).filter(function (w) { return w && !['TRUONG', 'PHUONG', 'XA'].includes(w); }).map(function (w) { return w.length <= 3 ? w : w[0]; }).join('').slice(0, 6) || 'CS'));
+          const prefix = 'BOX-' + String(baseCode).toUpperCase().replace(/[^A-Z0-9-]/g, '');
+          if (isMulti) {
+            qState.name = prefix;
+          } else {
+            let seq = (curBranch ? allDevs.filter(function (d) { return d.branchId === curBranch.id && (!primaryDev || d.deviceId !== primaryDev.deviceId); }).length : 0) + 1;
+            let cand = '';
+            do {
+              cand = prefix + '-' + (seq < 10 ? ('0' + seq) : String(seq));
+              seq++;
+            } while (allDevs.some(function (d) { return (!primaryDev || d.deviceId !== primaryDev.deviceId) && String(d.name || '').toUpperCase() === cand; }));
+            qState.name = cand;
+          }
+          qState.autoName = true;
+        }
+
+        const wqNorm = stripViAccents(qState.wardSearch || '');
+        const quickWardHits = [];
+        if (wqNorm.length >= 2) {
+          for (let pi = 0; pi < (U.provinces || []).length && quickWardHits.length < 10; pi++) {
+            const pv = U.provinces[pi];
+            const wList = (U.wards || []).filter(function (w) { return w.provinceId === pv.id; });
+            for (let wi = 0; wi < wList.length && quickWardHits.length < 10; wi++) {
+              if (stripViAccents(wList[wi].name).includes(wqNorm)) {
+                quickWardHits.push({ p: pv, w: wList[wi] });
+              }
+            }
+          }
+        }
+
+        const wardCore = curWard ? curWard.name.replace(/^(?:Phường|Xã|Đặc khu)\s+/i, '').trim() : '';
+        const schoolSugs = wardCore ? ['Trường Mầm non ' + wardCore, 'Trường Tiểu học ' + wardCore, 'Trường THCS ' + wardCore, 'Trường THPT ' + wardCore] : [];
+        const effSchoolNameForHint = isNewSchool ? qState.newSchoolName : (curSchool ? curSchool.name : '');
+        const siblingAcc = findSiblingSchoolAccountHint(allDevs, curBranch ? curBranch.id : '', effSchoolNameForHint);
+
+        const titleHtml = isAddNew
+          ? 'Setup TV Box mới hoặc Tạo sẵn cấu hình theo MAC'
+          : (isMulti
+              ? ('Setup trọn gói ' + fmtNumVi(targetDevs.length) + ' TV Box đã chọn')
+              : ('Setup trọn gói · ID ' + escHtml(getDevShortId(primaryDev)) + ' (' + escHtml(primaryDev.name || primaryDev.deviceName) + ')'));
+
+        const card = openCmisModal(
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
+            '<div>' +
+              '<h2 class="panel-title" style="font-size:1.1rem">' + titleHtml + '</h2>' +
+              '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Gán Đơn vị 4 cấp + Chọn Hệ thống + Đăng nhập Tài khoản trường chỉ trong 1 bước duy nhất</div>' +
+            '</div>' +
+            '<div style="display:flex;gap:6px;align-items:center">' +
+              '<button type="button" class="btn btn-sm btn-secondary" id="btnQsuSwitchExcel">Nhập bảng Excel / CSV</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnQsuCloseTop">Đóng</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<form id="cmisQuickSetupForm">' +
+            (isAddNew
+              ? ('<div class="panel" style="padding:10px 12px;background:var(--surface-2);margin-bottom:10px">' +
+                  '<div class="form-grid-2">' +
+                    '<div class="field" style="margin-bottom:0">' +
+                      '<label class="label">Mã 6 số trên TV, Mã ID hoặc Địa chỉ MAC 12 ký tự</label>' +
+                      '<input id="qsuLookupInput" class="input mono" required value="' + escHtml(qState.lookup) + '" placeholder="VD: 482-915 hoặc A8:5E:45:10:22:33 hoặc 001">' +
+                    '</div>' +
+                    '<div class="field" style="margin-bottom:0">' +
+                      '<label class="label">Phần mềm cài trên Box (khi tạo trước theo MAC)</label>' +
+                      '<select id="qsuCatSelect" class="input">' +
+                        '<option value="TV_BOX"' + (qState.deviceCategory === 'TV_BOX' ? ' selected' : '') + '>PM Quẹt thẻ (Đầu đọc USB)</option>' +
+                        '<option value="PALUZZ_BOX"' + (qState.deviceCategory === 'PALUZZ_BOX' ? ' selected' : '') + '>PM Chấm công (Khuôn mặt / Vân tay)</option>' +
+                      '</select>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="panel-sub" style="font-size:0.72rem;margin-top:5px">Mẹo: Nếu máy chưa mở điện, nhập <b>Địa chỉ MAC</b> in dưới đáy Box để tạo sẵn cấu hình chờ — khi cắm mạng tại trường máy tự chạy 100%.</div>' +
+                '</div>')
+              : '') +
+
+            (configuredTemplates.length
+              ? ('<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 11px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:10px">' +
+                  '<span class="label" style="margin:0;white-space:nowrap">Chép nhanh từ Box mẫu:</span>' +
+                  '<select id="qsuCloneFromSelect" class="input" style="flex:1;min-width:210px;min-height:33px;padding:4px 8px;font-size:0.78rem">' +
+                    '<option value="">— Tự nhập mới bên dưới —</option>' +
+                    configuredTemplates.map(function (td) {
+                      const uTxt = (td.config && td.config.username) || td.loggedInUser || '';
+                      const whereTxt = td.branchId ? (td.schoolName + ' › ' + td.branchName) : (td.schoolGroup || '');
+                      return '<option value="' + escHtml(td.key || td.deviceId) + '"' + (qState.cloneFromKey === (td.key || td.deviceId) ? ' selected' : '') + '>' +
+                        'ID ' + escHtml(getDevShortId(td)) + ' · ' + escHtml(td.name || td.deviceName) + (whereTxt ? (' [' + escHtml(whereTxt) + ']') : '') + (uTxt ? (' · TK: ' + escHtml(uTxt)) : '') +
+                      '</option>';
+                    }).join('') +
+                  '</select>' +
+                '</div>')
+              : '') +
+
+            '<div class="panel" style="padding:11px 13px;margin-bottom:10px">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px">' +
+                '<b style="font-size:0.86rem">Bước 1 · Đơn vị &amp; Phân hiệu lắp đặt (34 Tỉnh · 3.321 Phường/Xã)</b>' +
+                (primaryDev && primaryDev.branchId ? ('<span class="tag tag-ok" style="font-size:0.7rem">Đang ở: ' + escHtml(primaryDev.schoolName + ' › ' + primaryDev.branchName) + '</span>') : '') +
+              '</div>' +
+
+              (branchChips.length
+                ? ('<div style="margin-bottom:8px"><span class="panel-sub" style="font-size:0.72rem;display:block;margin-bottom:4px">Chọn 1 chạm trường / phân hiệu gần đây:</span>' +
+                    '<div class="chip-strip" style="margin:0">' +
+                      branchChips.map(function (bc) {
+                        const isCur = qState.b === bc.branchId && !isNewBranch;
+                        return '<button type="button" class="filter-chip' + (isCur ? ' is-active' : '') + '" data-qsu-brchip="' + escHtml(bc.branchId) + '">' + escHtml(bc.label) + '</button>';
+                      }).join('') +
+                    '</div></div>')
+                : '') +
+
+              '<div class="field" style="margin-bottom:8px">' +
+                '<input id="qsuWardQuickSearch" class="input" style="min-height:35px;font-size:0.81rem" value="' + escHtml(qState.wardSearch) + '" placeholder="Gõ nhanh tên Xã / Phường để tự điền Tỉnh + Xã (VD: Thần Khê, Cầu Giấy, Kinh Bắc...)">' +
+                (quickWardHits.length
+                  ? ('<div class="chip-strip" style="margin-top:6px">' +
+                      quickWardHits.map(function (m) {
+                        return '<button type="button" class="filter-chip" data-qsu-pickpw="' + escHtml(m.p.id + '::' + m.w.id) + '"><b>' + escHtml(m.w.name) + '</b> · ' + escHtml(m.p.displayLabel || m.p.name) + '</button>';
+                      }).join('') +
+                    '</div>')
+                  : '') +
+              '</div>' +
+
+              '<div class="form-grid-2">' +
+                '<div class="field">' +
+                  '<label class="label">Tỉnh / Thành phố</label>' +
+                  '<select id="qsuProvSel" class="input">' +
+                    '<option value="">' + (isMulti && !qState.p ? '— Giữ nguyên phân hiệu hiện tại —' : 'Chọn tỉnh/thành phố...') + '</option>' +
+                    (U.provinces || []).map(function (x) {
+                      return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.p ? ' selected' : '') + '>' + escHtml(x.displayLabel || x.name) + '</option>';
+                    }).join('') +
+                  '</select>' +
+                '</div>' +
+                '<div class="field">' +
+                  '<label class="label">Phường / Xã / Đặc khu</label>' +
+                  '<select id="qsuWardSel" class="input"' + (qState.p ? '' : ' disabled') + '>' +
+                    '<option value="">Chọn phường/xã...</option>' +
+                    wardsOfP.map(function (x) {
+                      return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.w ? ' selected' : '') + '>' + escHtml(x.name) + '</option>';
+                    }).join('') +
+                  '</select>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="form-grid-2">' +
+                '<div class="field">' +
+                  '<label class="label">Trường / Cơ quan</label>' +
+                  (schoolsOfW.length
+                    ? ('<select id="qsuSchoolSel" class="input">' +
+                        '<option value="">Chọn trường...</option>' +
+                        schoolsOfW.map(function (x) {
+                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.s ? ' selected' : '') + '>' + escHtml(x.name) + '</option>';
+                        }).join('') +
+                        '<option value="__NEW__"' + (qState.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường mới...</option>' +
+                      '</select>')
+                    : '') +
+                  (isNewSchool
+                    ? ('<input id="qsuNewSchoolInp" class="input" style="' + (schoolsOfW.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newSchoolName) + '" placeholder="Nhập tên Trường (hoặc bấm gợi ý)...">' +
+                        (schoolSugs.length
+                          ? ('<div class="chip-strip" style="margin-top:5px">' +
+                              schoolSugs.map(function (sg) {
+                                return '<button type="button" class="filter-chip" data-qsu-sugsch="' + escHtml(sg) + '">+ ' + escHtml(sg) + '</button>';
+                              }).join('') +
+                            '</div>')
+                          : ''))
+                    : (!qState.w ? '<input class="input" disabled placeholder="Chọn Tỉnh &amp; Phường/Xã trước...">' : '')) +
+                '</div>' +
+                '<div class="field">' +
+                  '<label class="label">Phân hiệu / Cơ sở</label>' +
+                  (!isNewSchool && branchesOfS.length
+                    ? ('<select id="qsuBranchSel" class="input">' +
+                        branchesOfS.map(function (x) {
+                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.b ? ' selected' : '') + '>' + escHtml(x.name) + '</option>';
+                        }).join('') +
+                        '<option value="__NEW__"' + (qState.b === '__NEW__' ? ' selected' : '') + '>+ Thêm Phân hiệu mới...</option>' +
+                      '</select>')
+                    : '') +
+                  (isNewBranch && qState.w
+                    ? '<input id="qsuNewBranchInp" class="input" style="' + (!isNewSchool && branchesOfS.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newBranchName) + '" placeholder="Cơ sở chính">'
+                    : (!qState.w ? '<input class="input" disabled value="Cơ sở chính">' : '')) +
+                '</div>' +
+              '</div>' +
+
+              '<div class="form-grid-2" style="margin-bottom:0">' +
+                '<div class="field" style="margin-bottom:0">' +
+                  '<label class="label">' + (isMulti ? 'Tiền tố mã Box (tự đánh -01, -02...)' : 'Tên định danh Box') + '</label>' +
+                  '<input id="qsuNameInp" class="input mono" value="' + escHtml(qState.name) + '" placeholder="VD: BOX-HY-MNTHK-01">' +
+                '</div>' +
+                '<div class="field" style="margin-bottom:0">' +
+                  '<label class="label">Vị trí lắp đặt</label>' +
+                  '<input id="qsuLocInp" class="input" value="' + escHtml(qState.location) + '" placeholder="Cổng chính">' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="panel" style="padding:11px 13px;margin-bottom:12px">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+                '<b style="font-size:0.86rem">Bước 2 · Hệ thống phần mềm &amp; Tài khoản trường</b>' +
+                (siblingAcc
+                  ? ('<button type="button" class="filter-chip is-active" id="btnQsuUseSiblingAcc" title="Điền nhanh tài khoản và mật khẩu đang dùng ở ' + escHtml(siblingAcc.boxName) + '">Dùng sẵn TK trường này: <b>' + escHtml(siblingAcc.username) + '</b></button>')
+                  : '') +
+              '</div>' +
+
+              '<div class="chip-strip" style="margin:0 0 9px">' +
+                [
+                  ['', 'Giữ nguyên hệ thống'],
+                  ['DONTRA', 'Đón Trả (dontrahs.com)'],
+                  ['DIEMDANH', 'Điểm Danh (diemdanhhs.com)'],
+                  ['PALUZZ', 'PALUZZ (paluzz.com)']
+                ].map(function (it) {
+                  return '<button type="button" class="filter-chip' + (qState.systemMode === it[0] ? ' is-active' : '') + '" data-qsu-sys="' + it[0] + '">' + escHtml(it[1]) + '</button>';
+                }).join('') +
+              '</div>' +
+
+              '<div class="form-grid-2">' +
+                '<div class="field">' +
+                  '<label class="label">Tài khoản đăng nhập trường</label>' +
+                  '<input id="qsuUserInp" class="input" autocomplete="off" value="' + escHtml(qState.username) + '" placeholder="Nhập tài khoản (trống = giữ nguyên)...">' +
+                '</div>' +
+                '<div class="field">' +
+                  '<label class="label">Mật khẩu trường</label>' +
+                  '<div class="pw-eye-wrap">' +
+                    '<input id="qsuPassInp" class="input" type="password" autocomplete="new-password" value="' + escHtml(qState.password) + '" placeholder="' + (qState.cloneFromKey ? 'Trống = kế thừa từ Box mẫu' : 'Trống = giữ mật khẩu hiện tại') + '">' +
+                    '<button type="button" class="pw-eye-btn" id="btnQsuTogglePass">Hiện</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+
+              '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">' +
+                '<label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-weight:600">' +
+                  '<input type="checkbox" id="qsuAutoStartChk"' + (qState.autoStartNow ? ' checked' : '') + '> Tự đăng nhập, mở màn điểm danh / quét máy chấm LAN &amp; trực ngay' +
+                '</label>' +
+                '<label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:7px;cursor:pointer">' +
+                  '<input type="checkbox" id="qsuAllowResetChk"' + (qState.allowReset ? ' checked' : '') + '> Cho phép Reset từ xa' +
+                '</label>' +
+              '</div>' +
+            '</div>' +
+
+            '<div style="display:flex;justify-content:flex-end;gap:8px">' +
+              '<button type="button" class="btn btn-outline" id="btnQsuCancel">Hủy</button>' +
+              '<button type="submit" class="btn btn-primary" id="btnQsuSubmit">' +
+                (isAddNew ? 'Lưu &amp; Setup ngay' : (isMulti ? ('Áp dụng Setup cho ' + fmtNumVi(targetDevs.length) + ' TV Box') : 'Lưu Gán &amp; Setup hoàn chỉnh')) +
+              '</button>' +
+            '</div>' +
+          '</form>',
+          690
+        );
+        if (!card) return;
+
+        const syncFormFieldsIntoQState = function () {
+          if ($('qsuLookupInput')) qState.lookup = $('qsuLookupInput').value.trim();
+          if ($('qsuCatSelect')) qState.deviceCategory = $('qsuCatSelect').value;
+          if ($('qsuNewSchoolInp')) qState.newSchoolName = $('qsuNewSchoolInp').value;
+          if ($('qsuNewBranchInp')) qState.newBranchName = $('qsuNewBranchInp').value;
+          if ($('qsuNameInp')) qState.name = $('qsuNameInp').value;
+          if ($('qsuLocInp')) qState.location = $('qsuLocInp').value;
+          if ($('qsuUserInp')) qState.username = $('qsuUserInp').value.trim();
+          if ($('qsuPassInp')) qState.password = $('qsuPassInp').value;
+          if ($('qsuAutoStartChk')) qState.autoStartNow = $('qsuAutoStartChk').checked;
+          if ($('qsuAllowResetChk')) qState.allowReset = $('qsuAllowResetChk').checked;
+        };
+        const rerenderQsu = function (focusId) {
+          syncFormFieldsIntoQState();
+          openQuickSetupModal(options);
+          if (focusId && $(focusId)) {
+            const elF = $(focusId);
+            elF.focus();
+            if (typeof elF.setSelectionRange === 'function' && elF.type === 'text') {
+              elF.setSelectionRange(elF.value.length, elF.value.length);
+            }
+          }
+        };
+
+        $('btnQsuCloseTop').onclick = closeCmisModal;
+        $('btnQsuCancel').onclick = closeCmisModal;
+        $('btnQsuSwitchExcel').onclick = function () { openBulkExcelSetupModal(); };
+
+        if ($('btnQsuTogglePass')) {
+          $('btnQsuTogglePass').onclick = function () {
+            const pInp = $('qsuPassInp');
+            if (!pInp) return;
+            const show = pInp.type === 'password';
+            pInp.type = show ? 'text' : 'password';
+            $('btnQsuTogglePass').textContent = show ? 'Ẩn' : 'Hiện';
+          };
+        }
+
+        if ($('qsuCloneFromSelect')) {
+          $('qsuCloneFromSelect').onchange = function (e) {
+            syncFormFieldsIntoQState();
+            const tplKey = e.target.value || '';
+            qState.cloneFromKey = tplKey;
+            const tpl = allDevs.find(function (d) { return d.key === tplKey || d.deviceId === tplKey; });
+            if (tpl) {
+              qState.systemMode = detectDeviceSystemCode(tpl);
+              qState.username = (tpl.config && tpl.config.username) || tpl.loggedInUser || qState.username;
+              if (tpl.branchId) {
+                const br = (U.branches || []).find(function (x) { return x.id === tpl.branchId; });
+                const sc = br ? (U.schools || []).find(function (x) { return x.id === br.schoolId; }) : null;
+                const wd = sc ? (U.wards || []).find(function (x) { return x.id === sc.wardId; }) : null;
+                if (br && sc && wd) {
+                  qState.p = wd.provinceId;
+                  qState.w = wd.id;
+                  qState.s = sc.id;
+                  qState.b = br.id;
+                  qState.autoName = true;
+                }
+              }
+            }
+            rerenderQsu();
+          };
+        }
+
+        card.querySelectorAll('[data-qsu-brchip]').forEach(function (btn) {
+          btn.onclick = function () {
+            syncFormFieldsIntoQState();
+            const bid = btn.getAttribute('data-qsu-brchip');
+            const hit = branchChips.find(function (x) { return x.branchId === bid; });
+            if (hit) {
+              qState.p = hit.provId;
+              qState.w = hit.wardId;
+              qState.s = hit.schoolId;
+              qState.b = hit.branchId;
+              qState.wardSearch = '';
+              qState.autoName = true;
+              if (!qState.username && hit.existingUser) {
+                qState.username = hit.existingUser;
+                qState.cloneFromKey = qState.cloneFromKey || hit.templateKey;
+              }
+              if (hit.existingSys) qState.systemMode = hit.existingSys;
+              rerenderQsu();
+            }
+          };
+        });
+
+        if ($('qsuWardQuickSearch')) {
+          $('qsuWardQuickSearch').oninput = function (e) {
+            qState.wardSearch = e.target.value;
+            rerenderQsu('qsuWardQuickSearch');
+          };
+        }
+        card.querySelectorAll('[data-qsu-pickpw]').forEach(function (chip) {
+          chip.onclick = function () {
+            syncFormFieldsIntoQState();
+            const parts = chip.getAttribute('data-qsu-pickpw').split('::');
+            qState.p = parts[0] || '';
+            qState.w = parts[1] || '';
+            qState.s = '';
+            qState.b = '';
+            qState.wardSearch = '';
+            qState.autoName = true;
+            rerenderQsu();
+          };
+        });
+
+        $('qsuProvSel').onchange = function (e) {
+          syncFormFieldsIntoQState();
+          qState.p = e.target.value;
+          qState.w = '';
+          qState.s = '';
+          qState.b = '';
+          qState.autoName = true;
+          rerenderQsu();
+        };
+        $('qsuWardSel').onchange = function (e) {
+          syncFormFieldsIntoQState();
+          qState.w = e.target.value;
+          qState.s = '';
+          qState.b = '';
+          qState.autoName = true;
+          rerenderQsu();
+        };
+        if ($('qsuSchoolSel')) {
+          $('qsuSchoolSel').onchange = function (e) {
+            syncFormFieldsIntoQState();
+            qState.s = e.target.value;
+            qState.b = '';
+            qState.autoName = true;
+            rerenderQsu();
+          };
+        }
+        if ($('qsuBranchSel')) {
+          $('qsuBranchSel').onchange = function (e) {
+            syncFormFieldsIntoQState();
+            qState.b = e.target.value;
+            qState.autoName = true;
+            rerenderQsu();
+          };
+        }
+        card.querySelectorAll('[data-qsu-sugsch]').forEach(function (chip) {
+          chip.onclick = function () {
+            syncFormFieldsIntoQState();
+            qState.newSchoolName = chip.getAttribute('data-qsu-sugsch') || '';
+            qState.autoName = true;
+            rerenderQsu();
+          };
+        });
+        if ($('qsuNameInp')) {
+          $('qsuNameInp').oninput = function () {
+            qState.name = $('qsuNameInp').value.toUpperCase();
+            qState.autoName = false;
+          };
+        }
+        if ($('btnQsuUseSiblingAcc') && siblingAcc) {
+          $('btnQsuUseSiblingAcc').onclick = function () {
+            syncFormFieldsIntoQState();
+            qState.username = siblingAcc.username;
+            qState.systemMode = siblingAcc.sys || qState.systemMode;
+            qState.cloneFromKey = siblingAcc.devKey || qState.cloneFromKey;
+            rerenderQsu();
+            toast('Đã điền sẵn tài khoản "' + siblingAcc.username + '" của trường!');
+          };
+        }
+        card.querySelectorAll('[data-qsu-sys]').forEach(function (chip) {
+          chip.onclick = function () {
+            syncFormFieldsIntoQState();
+            qState.systemMode = chip.getAttribute('data-qsu-sys') || '';
+            rerenderQsu();
+          };
+        });
+
+        $('cmisQuickSetupForm').onsubmit = async function (ev) {
+          ev.preventDefault();
+          syncFormFieldsIntoQState();
+          const hasUnitChoice = Boolean(qState.p && qState.w);
+          const payload = {
+            deviceKeys: isAddNew ? [] : targetDevs.map(function (d) { return d.key || d.deviceId; }),
+            lookupIdentifier: isAddNew ? qState.lookup : '',
+            deviceCategory: qState.deviceCategory,
+            preCreateIfMissing: true,
+            cloneFromKey: qState.cloneFromKey || '',
+            skipBranchChange: !hasUnitChoice && !qState.cloneFromKey,
+            provinceId: hasUnitChoice ? qState.p : '',
+            wardId: hasUnitChoice ? qState.w : '',
+            schoolId: hasUnitChoice ? (isNewSchool ? '__NEW__' : qState.s) : '',
+            branchId: hasUnitChoice ? (isNewBranch ? '__NEW__' : qState.b) : '',
+            newSchoolName: (hasUnitChoice && isNewSchool) ? (qState.newSchoolName || '').trim() : '',
+            newBranchName: (hasUnitChoice && isNewBranch) ? ((qState.newBranchName || 'Cơ sở chính').trim()) : '',
+            name: isMulti ? '' : (qState.name || '').trim(),
+            namePrefix: isMulti ? (qState.name || '').trim() : '',
+            autoName: Boolean(qState.autoName),
+            location: (qState.location || '').trim(),
+            allowReset: Boolean(qState.allowReset),
+            systemMode: qState.systemMode,
+            autoRouteAfterLogin: qState.autoRoute,
+            username: qState.username,
+            password: qState.password,
+            autoStartNow: Boolean(qState.autoStartNow)
+          };
+          if (hasUnitChoice && isNewSchool && !payload.newSchoolName) {
+            toast('Vui lòng nhập Tên Trường / Cơ quan ở Bước 1.', true);
+            if ($('qsuNewSchoolInp')) $('qsuNewSchoolInp').focus();
+            return;
+          }
+          const btn = $('btnQsuSubmit');
+          if (btn) btn.disabled = true;
+          const res = await api('POST', '/api/admin/quick-setup', payload);
+          if (btn) btn.disabled = false;
+          if (res) {
+            if (res.branchId) saveRecentSetupBranchId(res.branchId);
+            state._activeQuickSetupOpts = null;
+            closeCmisModal();
+            toast(res.message || 'Đã setup TV Box thành công!');
+            if (res.device && res.device.deviceId) {
+              state.selectedDeviceId = res.device.deviceId;
+            }
+            await refreshOverview();
+          }
+        };
+      }
+
+      function openBulkExcelSetupModal() {
+        if (!canUserMinRole('operator')) {
+          toast('Tài khoản Chỉ xem (Viewer) không có quyền nhập cấu hình hàng loạt.', true);
+          return;
+        }
+        const sampleRows =
+          'Mã_ID_hoặc_MAC\tTỉnh_Thành\tPhường_Xã\tTrường\tPhân_hiệu\tTên_Box\tVị_trí\tHệ_thống\tTài_khoản\tMật_khẩu\\n' +
+          '001\tHưng Yên\tXã Thần Khê\tTrường Mầm non Thần Khê\tCơ sở chính\tBOX-HY-MNTHK-01\tCổng chính\tDONTRA\tmn_thankhe\t123456\\n' +
+          'A8:5E:45:99:88:77\tHà Nội\tPhường Cầu Giấy\tTHCS Nguyễn Trãi\tCơ sở chính\t\tCổng phụ\tDIEMDANH\tthcs_nguyentrai\t123456';
+
+        const card = openCmisModal(
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
+            '<div>' +
+              '<h2 class="panel-title" style="font-size:1.1rem">Nhập bảng Excel / CSV — Setup hàng trăm TV Box trong 10 giây</h2>' +
+              '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Copy trực tiếp các cột từ Excel / Google Sheets rồi dán vào ô dưới, hoặc chọn file .csv</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sm btn-outline" id="btnCloseBulkExcel">Đóng</button>' +
+          '</div>' +
+
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-sm btn-secondary" id="btnBulkFillSample">Chèn dòng mẫu minh họa</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnBulkDownloadTpl">Tải file mẫu Excel (.csv)</button>' +
+              '<label class="btn btn-sm btn-outline" style="cursor:pointer;margin:0">Chọn file .CSV<input type="file" id="bulkCsvFileInp" accept=".csv,.tsv,.txt" hidden></label>' +
+            '</div>' +
+            '<select id="bulkDefaultCatSel" class="input" style="width:auto;min-height:32px;padding:3px 8px;font-size:0.77rem">' +
+              '<option value="TV_BOX">MAC mới mặc định: PM Quẹt thẻ</option>' +
+              '<option value="PALUZZ_BOX">MAC mới mặc định: PM Chấm công</option>' +
+            '</select>' +
+          '</div>' +
+
+          '<div class="panel-sub" style="font-size:0.73rem;padding:7px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:8px">' +
+            '<b>Thứ tự 10 cột (cách nhau bởi phím Tab khi copy từ Excel, dấu chấm phẩy ; hoặc dấu phẩy ,):</b><br>' +
+            '<span class="mono">1.Mã ID / MAC / Mã 6 số | 2.Tỉnh/Thành | 3.Phường/Xã | 4.Trường | 5.Phân hiệu | 6.Tên Box | 7.Vị trí | 8.Hệ thống (DONTRA / DIEMDANH / PALUZZ) | 9.Tài khoản | 10.Mật khẩu</span>' +
+          '</div>' +
+
+          '<textarea id="bulkRowsTextarea" class="input mono" rows="8" style="font-size:0.77rem;line-height:1.45;white-space:pre;overflow-x:auto" placeholder="Dán dữ liệu copy từ Excel vào đây..."></textarea>' +
+
+          '<div id="bulkPreviewMount" style="margin-top:10px;max-height:230px;overflow-y:auto" hidden></div>' +
+
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap">' +
+            '<span id="bulkStatusHint" class="panel-sub" style="font-size:0.78rem">Bấm "1. Kiểm tra trước" để đối chiếu Tỉnh/Xã &amp; danh sách Box trước khi lưu.</span>' +
+            '<div style="display:flex;gap:8px">' +
+              '<button type="button" class="btn btn-secondary" id="btnBulkDryRun">1. Kiểm tra trước</button>' +
+              '<button type="button" class="btn btn-primary" id="btnBulkApplyNow">2. Áp dụng Setup đồng loạt</button>' +
+            '</div>' +
+          '</div>',
+          780
+        );
+        if (!card) return;
+
+        $('btnCloseBulkExcel').onclick = closeCmisModal;
+        $('btnBulkFillSample').onclick = function () {
+          $('bulkRowsTextarea').value = sampleRows;
+        };
+        $('btnBulkDownloadTpl').onclick = function () {
+          const csvContent = '\uFEFFMa_ID_hoac_MAC,Tinh_Thanh,Phuong_Xa,Truong,Phan_hieu,Ten_Box,Vi_tri,He_thong,Tai_khoan,Mat_khau\\r\\n' +
+            '001,Tỉnh Hưng Yên,Xã Thần Khê,Trường Mầm non Thần Khê,Cơ sở chính,BOX-HY-MNTHK-01,Cổng chính,DONTRA,mn_thankhe,123456\\r\\n';
+          const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'mau_setup_hang_loat_tvbox_cmis.csv';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        };
+        $('bulkCsvFileInp').onchange = function (ev) {
+          const f = ev.target.files && ev.target.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = function () {
+            $('bulkRowsTextarea').value = String(reader.result || '');
+          };
+          reader.readAsText(f, 'utf-8');
+        };
+
+        const runImport = async function (isDry) {
+          const txt = ($('bulkRowsTextarea').value || '').trim();
+          if (!txt) {
+            toast('Hãy dán dữ liệu từ Excel hoặc bấm "Chèn dòng mẫu minh họa" để thử.', true);
+            $('bulkRowsTextarea').focus();
+            return;
+          }
+          const res = await api('POST', '/api/admin/bulk-setup-import', {
+            rowsText: txt,
+            dryRun: isDry,
+            preCreateOfflineMac: true,
+            defaultCategory: $('bulkDefaultCatSel').value
+          });
+          if (!res) return;
+          if ($('bulkStatusHint')) $('bulkStatusHint').textContent = res.message || '';
+          const mount = $('bulkPreviewMount');
+          if (mount && Array.isArray(res.rows)) {
+            mount.hidden = false;
+            mount.innerHTML = '<table class="cmis-tbl"><thead><tr><th>Dòng</th><th>Định danh</th><th>Kết quả</th><th>Đơn vị 4 cấp</th><th>Tên Box</th><th>Hệ thống / TK</th></tr></thead><tbody>' +
+              res.rows.map(function (r) {
+                if (!r.ok) {
+                  return '<tr><td>#' + r.row + '</td><td class="mono">' + escHtml(r.ident) + '</td><td colspan="4" style="color:var(--err-text);font-weight:700">' + escHtml(r.error) + '</td></tr>';
+                }
+                return '<tr><td>#' + r.row + '</td><td class="mono"><b>' + escHtml(r.ident) + '</b></td><td>' + cmisStatusTag('ok', r.action) + '</td><td>' + escHtml(r.unit) + '</td><td class="mono">' + escHtml(r.boxName) + '</td><td>' + escHtml(r.system + ' · ' + r.username) + '</td></tr>';
+              }).join('') +
+              '</tbody></table>';
+          }
+          if (!isDry && res.appliedCount > 0) {
+            toast(res.message);
+            await refreshOverview();
+          } else if (isDry) {
+            toast(res.message);
+          }
+        };
+
+        $('btnBulkDryRun').onclick = function () { runImport(true); };
+        $('btnBulkApplyNow').onclick = function () { runImport(false); };
       }
 
       function fmtNumVi(n) {
@@ -13780,7 +15327,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '<span class="box-lh-url">' + escHtml(getBoxLocalhostUrl(d)) + '</span>' +
               '</div>' +
               '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-                '<button type="button" class="btn btn-sm btn-primary" id="btnDrawerOpenEmbedLh">Mở Localhost 1:1</button>' +
+                (canOp ? ('<button type="button" class="btn btn-sm btn-primary" id="btnDrawerQuickSetup">Setup Đơn vị &amp; TK</button>') : '') +
+                (canOp ? ('<button type="button" class="btn btn-sm btn-outline" id="btnDrawerCloneSetup" title="Dùng cấu hình của Box này áp cho Box mới khác">Chép mẫu</button>') : '') +
+                '<button type="button" class="btn btn-sm btn-secondary" id="btnDrawerOpenEmbedLh">Mở Localhost 1:1</button>' +
                 ((d.online && d.wsConnected) ? ('<button type="button" class="btn btn-sm btn-accent" id="btnDrawerOpenTabLh">Mở Tab riêng</button>') : '') +
               '</div>' +
             '</div>' +
@@ -13848,6 +15397,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         if ($('btnCloseCmisDrawer')) $('btnCloseCmisDrawer').onclick = closeCmisDeviceDrawer;
         bindResetTrackerBannerEvents(dw);
+        if ($('btnDrawerQuickSetup')) {
+          $('btnDrawerQuickSetup').onclick = function () {
+            openQuickSetupModal({ dev: d });
+          };
+        }
+        if ($('btnDrawerCloneSetup')) {
+          $('btnDrawerCloneSetup').onclick = function () {
+            openQuickSetupModal({ addNew: true, cloneFromKey: d.key || d.deviceId });
+          };
+        }
         if ($('btnDrawerOpenEmbedLh')) {
           $('btnDrawerOpenEmbedLh').onclick = function () {
             const targetId = d.deviceId;
@@ -14060,8 +15619,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '<td class="mono" style="font-size:0.76rem">v' + escHtml(d.appVersion || d.versionName || '—') + '</td>' +
                 '<td style="white-space:nowrap;font-size:0.76rem">' + escHtml(cmisAgo(d.lastSeenMs)) + '</td>' +
                 '<td style="text-align:right;white-space:nowrap" data-stop-row="1">' +
+                  (canUserMinRole('operator') ? ('<button type="button" class="btn btn-sm btn-primary" data-quick-setup="' + escHtml(d.key) + '">Setup</button> ') : '') +
                   '<button type="button" class="btn btn-sm btn-secondary" data-dtbl-open-dw="' + escHtml(d.key) + '">Ngăn điều khiển</button> ' +
-                  '<button type="button" class="btn btn-sm btn-primary" data-dtbl-open-lh="' + escHtml(d.deviceId) + '">Localhost 1:1</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" data-dtbl-open-lh="' + escHtml(d.deviceId) + '">Localhost 1:1</button>' +
                   (d.branchId ? (' <button type="button" class="btn btn-sm btn-outline" data-dtbl-map="' + escHtml(d.branchId) + '" data-dtbl-box="' + escHtml(d.key) + '">Sơ đồ</button>') : '') +
                 '</td></tr>';
             }).join('') +
@@ -14621,6 +16181,26 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         nameWrap.appendChild(idTag);
         nameWrap.appendChild(nameTxt);
 
+        const actionWrap = document.createElement('div');
+        actionWrap.style.display = 'flex';
+        actionWrap.style.gap = '4px';
+        actionWrap.style.flexShrink = '0';
+
+        if (canUserMinRole('operator')) {
+          const setupBtn = document.createElement('button');
+          setupBtn.type = 'button';
+          setupBtn.className = 'dev-mini-btn';
+          setupBtn.style.fontWeight = '700';
+          setupBtn.style.color = isDeviceNeedsSetup(d) ? 'var(--primary)' : '';
+          setupBtn.textContent = 'Setup';
+          setupBtn.title = 'Setup nhanh Đơn vị 4 cấp, Hệ thống & Tài khoản trường';
+          setupBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            openQuickSetupModal({ dev: d });
+          });
+          actionWrap.appendChild(setupBtn);
+        }
+
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'dev-mini-btn';
@@ -14629,9 +16209,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           ev.stopPropagation();
           openClassifyModal(d);
         });
+        actionWrap.appendChild(editBtn);
 
         top.appendChild(nameWrap);
-        top.appendChild(editBtn);
+        top.appendChild(actionWrap);
 
         const badgeRow = document.createElement('div');
         badgeRow.style.display = 'flex';
@@ -14717,11 +16298,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
       function renderDeviceList(devices) {
         let alertCount = 0;
+        let unsetupCount = 0;
         for (let ai = 0; ai < devices.length; ai++) {
           if (getDeviceHealthAlerts(devices[ai]).length > 0) alertCount++;
+          if (isDeviceNeedsSetup(devices[ai])) unsetupCount++;
         }
         if ($('healthAlertCountTxt')) {
           $('healthAlertCountTxt').textContent = '(' + fmtNumVi(alertCount) + ')';
+        }
+        if ($('healthUnsetupCountTxt')) {
+          $('healthUnsetupCountTxt').textContent = '(' + fmtNumVi(unsetupCount) + ')';
+        }
+        if ($('fleetAdvFilterFold') && (state.hwTypeFilter !== 'ALL' || state.fleetProvinceFilter || state.schoolFilter)) {
+          $('fleetAdvFilterFold').open = true;
         }
         document.querySelectorAll('[data-health-filter]').forEach(function (b) {
           b.classList.toggle('is-active', b.getAttribute('data-health-filter') === state.healthFilter);
@@ -14747,6 +16336,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           if (!matchesHwTypeFilter(d, state.hwTypeFilter)) return false;
           if (state.healthFilter === 'ONLINE' && !d.online) return false;
           if (state.healthFilter === 'OFFLINE' && d.online) return false;
+          if (state.healthFilter === 'UNSETUP' && !isDeviceNeedsSetup(d)) return false;
           if (state.healthFilter === 'ALERT' && getDeviceHealthAlerts(d).length === 0) return false;
           if (state.fleetProvinceFilter && d.provinceId !== state.fleetProvinceFilter) return false;
           if (state.schoolFilter && d.schoolGroup !== state.schoolFilter) return false;
@@ -16555,13 +18145,28 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
         const versionsArr = Object.keys(versionsMap).map(function (k) { return [k, versionsMap[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
         const offlineList = [];
-        for (let oi = 0; oi < devs.length && offlineList.length < 10; oi++) {
-          if (!devs[oi].online && !devs[oi].maintenance) offlineList.push(devs[oi]);
+        let unapprovedCnt = 0, noAccountCnt = 0, stoppedPzIds = [], fullySetupCnt = 0;
+        const noAccountKeys = [];
+        for (let oi = 0; oi < devs.length; oi++) {
+          const dv = devs[oi];
+          if (!dv.online && !dv.maintenance && offlineList.length < 10) offlineList.push(dv);
+          if (dv.approved === false) unapprovedCnt++;
+          if (!hasDeviceSchoolAccount(dv)) {
+            noAccountCnt++;
+            if (noAccountKeys.length < 200) noAccountKeys.push(dv.key || dv.deviceId);
+          }
+          if (dv.online && !dv.maintenance && isPaluzzBox(dv) && !dv.attendanceRunning && hasDeviceSchoolAccount(dv)) {
+            stoppedPzIds.push(dv.deviceId);
+          }
+          if (dv.approved !== false && dv.branchId && hasDeviceSchoolAccount(dv)) {
+            fullySetupCnt++;
+          }
         }
 
         const ovSig = JSON.stringify([
           uTree.provinces.map(function (p) { return [p.id, p.name, p.stats]; }),
           totBoxes, onBoxes, totScan, okScan, alCnt, pendCnt,
+          unapprovedCnt, noAccountCnt, stoppedPzIds.length, fullySetupCnt,
           alerts.slice(0, 7).map(function (a) { return [a.id, a.ack]; }),
           offlineList.map(function (d) { return [d.key, d.lastSeenMs]; }),
           versionsArr
@@ -16609,13 +18214,42 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '<div><h1>Tổng quan vận hành</h1>' +
             '<p>Phạm vi: <b>' + escHtml(scopeTxt) + '</b> · PM Quẹt thẻ: <b>' + fmtNumVi(sum.tvBoxOnline || 0) + '/' + fmtNumVi(sum.tvBoxTotal || 0) + '</b> · PM Chấm công: <b>' + fmtNumVi(sum.paluzzBoxOnline || 0) + '/' + fmtNumVi(sum.paluzzBoxTotal || 0) + '</b> (' + fmtNumVi(sum.totalCheckInsToday || 0) + ' lượt chấm hôm nay)</p></div>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              (canUserMinRole('operator') ? '<button type="button" class="btn btn-sm btn-primary" id="btnOvQuickAddSetup">+ Setup Box mới / MAC</button>' : '') +
+              (canUserMinRole('operator') ? '<button type="button" class="btn btn-sm btn-secondary" id="btnOvBulkExcel">Nhập Excel / CSV</button>' : '') +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnOvOpenMap">Mở sơ đồ kết nối</button>' +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnOvOpenFleetTable">Bảng thiết bị (' + fmtNumVi(totBoxes) + ')</button>' +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnOvOpenFleet">Điều khiển Localhost 1:1</button>' +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnOvOpenDiag">Chẩn đoán lỗi</button>' +
-              (canUserMinRole('operator') && pendCnt > 0 ? ('<button type="button" class="btn btn-sm btn-primary" id="btnOvOpenAssign">' + fmtNumVi(pendCnt) + ' Box chờ gán phân hiệu</button>') : '') +
             '</div>' +
           '</div>' +
+
+          (canUserMinRole('operator')
+            ? ('<div class="panel" style="padding:12px 15px;margin-bottom:15px;border-left:4px solid ' + ((unapprovedCnt || pendCnt || noAccountCnt || stoppedPzIds.length) ? 'var(--primary)' : '#16A34A') + '">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
+                  '<div>' +
+                    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                      '<b style="font-size:0.9rem">Trợ lý Setup &amp; Quản lý nhanh</b>' +
+                      (totBoxes > 0
+                        ? cmisStatusTag(fullySetupCnt === totBoxes ? 'ok' : 'info', 'Đã hoàn tất setup ' + fmtNumVi(fullySetupCnt) + '/' + fmtNumVi(totBoxes) + ' Box')
+                        : cmisStatusTag('info', 'Sẵn sàng tiếp nhận TV Box đầu tiên')) +
+                    '</div>' +
+                    '<div class="panel-sub" style="font-size:0.76rem;margin-top:3px">' +
+                      (totBoxes === 0
+                        ? 'Cắm mạng cho TV Box để máy tự hiện lên đây, hoặc bấm "+ Setup Box mới / MAC" và "Nhập Excel / CSV" để cài sẵn trước khi lắp.'
+                        : ((unapprovedCnt || pendCnt || noAccountCnt || stoppedPzIds.length)
+                            ? 'Bấm trực tiếp vào các việc cần xử lý bên phải để hoàn tất cấu hình đơn vị &amp; tài khoản trường trong 1 chạm:'
+                            : '100% TV Box đã được gán Phân hiệu 4 cấp và cài đặt đầy đủ tài khoản trường!')) +
+                    '</div>' +
+                  '</div>' +
+                  '<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">' +
+                    (unapprovedCnt > 0 ? ('<button type="button" class="btn btn-sm btn-accent" id="btnOvApproveAllBoxes">Duyệt ' + fmtNumVi(unapprovedCnt) + ' Box chờ</button>') : '') +
+                    (pendCnt > 0 ? ('<button type="button" class="btn btn-sm btn-primary" id="btnOvOpenAssign">Gán &amp; Setup ' + fmtNumVi(pendCnt) + ' Box chưa có phân hiệu</button>') : '') +
+                    (noAccountCnt > 0 ? ('<button type="button" class="btn btn-sm btn-secondary" id="btnOvFilterNoAccount">Cài TK cho ' + fmtNumVi(noAccountCnt) + ' Box chưa đăng nhập</button>') : '') +
+                    (stoppedPzIds.length > 0 ? ('<button type="button" class="btn btn-sm btn-accent" id="btnOvStartStoppedPz">Bật trực ' + fmtNumVi(stoppedPzIds.length) + ' Box Chấm công</button>') : '') +
+                  '</div>' +
+                '</div>' +
+              '</div>')
+            : '') +
 
           '<div class="cmis-kpis-4">' +
             '<div class="cmis-kpi-box"><div class="cmis-kpi-ic">' + cmisDevIcon('branch', 30) + '</div><div><div class="kpi-label">Phân hiệu đang giám sát</div><div class="cmis-kpi-val">' + fmtNumVi(uTree.total.branches || 0) + '</div><div class="panel-sub">' + fmtNumVi(uTree.total.schools || 0) + ' trường · ' + fmtNumVi(uTree.provinces.length) + ' tỉnh/thành</div></div></div>' +
@@ -16677,6 +18311,41 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           };
         }
         if ($('btnOvOpenAssign')) $('btnOvOpenAssign').onclick = function () { switchMainTab('assign'); };
+        if ($('btnOvQuickAddSetup')) $('btnOvQuickAddSetup').onclick = function () { openQuickSetupModal({ addNew: true }); };
+        if ($('btnOvBulkExcel')) $('btnOvBulkExcel').onclick = function () { openBulkExcelSetupModal(); };
+        if ($('btnOvApproveAllBoxes')) {
+          $('btnOvApproveAllBoxes').onclick = async function () {
+            const unapp = devs.filter(function (d) { return d.approved === false; });
+            for (let i = 0; i < unapp.length; i++) {
+              await api('POST', '/api/admin/security', { action: 'approve_box', deviceId: unapp[i].deviceId });
+            }
+            toast('Đã duyệt ' + unapp.length + ' TV Box kết nối!');
+            refreshOverview();
+          };
+        }
+        if ($('btnOvFilterNoAccount')) {
+          $('btnOvFilterNoAccount').onclick = function () {
+            if (noAccountKeys.length === 1) {
+              openQuickSetupModal({ deviceKey: noAccountKeys[0] });
+            } else {
+              state.fleetSubMode = 'CONSOLE';
+              state.healthFilter = 'UNSETUP';
+              switchMainTab('fleet');
+            }
+          };
+        }
+        if ($('btnOvStartStoppedPz')) {
+          $('btnOvStartStoppedPz').onclick = async function () {
+            const res = await api('POST', '/api/admin/batch', {
+              targets: stoppedPzIds,
+              categoryFilter: 'PALUZZ_BOX',
+              operation: 'command',
+              commandType: 'chamcong',
+              payload: { action: 'start_attendance', payload: {} }
+            });
+            if (res) { toast(res.message); refreshOverview(); }
+          };
+        }
         if ($('btnOvSeeAllAlerts')) $('btnOvSeeAllAlerts').onclick = function () { switchMainTab('alerts'); };
         if ($('btnOvGoUnits')) $('btnOvGoUnits').onclick = function () { switchMainTab('units'); };
         if ($('btnOvAutoImportUnits')) {
@@ -18646,7 +20315,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             location: devObj.location || devObj.customTag || 'Cổng chính',
             allowReset: devObj.allowReset !== false,
             scannerIps: (devObj.discovered || []).map(function (x) { return x.ip; }),
-            replaceKey: ''
+            replaceKey: '',
+            systemMode: '',
+            username: '',
+            password: '',
+            cloneFromKey: '',
+            autoStartNow: true
           };
         };
 
@@ -18963,7 +20637,45 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                          : '<div class="panel-sub">Box chưa báo máy quét (có thể gán trước, máy quét cắm vào sau sẽ tự hiện).</div>') +
                      '</div>')
                    : '') +
-                 '<label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-bottom:12px;cursor:pointer"><input type="checkbox" name="allowReset"' + (f.allowReset ? ' checked' : '') + '> Cho phép khởi động lại Box từ xa</label>' +
+                 '<label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;margin-bottom:10px;cursor:pointer"><input type="checkbox" name="allowReset"' + (f.allowReset ? ' checked' : '') + '> Cho phép khởi động lại Box từ xa</label>' +
+
+                 '<div class="panel" style="background:var(--surface-2);padding:10px 12px;margin-bottom:12px">' +
+                   '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px">' +
+                     '<b style="font-size:0.81rem">5. Setup luôn Hệ thống &amp; Tài khoản trường (Tùy chọn — 1 bước xong luôn)</b>' +
+                   '</div>' +
+                   '<div class="form-grid-2" style="margin-bottom:8px">' +
+                     '<div class="field" style="margin-bottom:0">' +
+                       '<label class="label">Hệ thống phần mềm</label>' +
+                       '<select name="systemMode" class="input">' +
+                         '<option value=""' + (!f.systemMode ? ' selected' : '') + '>Giữ nguyên trên Box</option>' +
+                         '<option value="DONTRA"' + (f.systemMode === 'DONTRA' ? ' selected' : '') + '>Đón Trả (dontrahs.com)</option>' +
+                         '<option value="DIEMDANH"' + (f.systemMode === 'DIEMDANH' ? ' selected' : '') + '>Điểm Danh (diemdanhhs.com)</option>' +
+                         '<option value="PALUZZ"' + (f.systemMode === 'PALUZZ' ? ' selected' : '') + '>PALUZZ (paluzz.com)</option>' +
+                       '</select>' +
+                     '</div>' +
+                     '<div class="field" style="margin-bottom:0">' +
+                       '<label class="label">Hoặc chép cấu hình từ Box mẫu</label>' +
+                       '<select name="cloneFromKey" class="input">' +
+                         '<option value="">— Không sao chép —</option>' +
+                         assigned.filter(function (ad) { return hasDeviceSchoolAccount(ad); }).slice(0, 50).map(function (ad) {
+                           const uTxt = (ad.config && ad.config.username) || ad.loggedInUser || '';
+                           return '<option value="' + escHtml(ad.key) + '"' + (f.cloneFromKey === ad.key ? ' selected' : '') + '>ID ' + escHtml(getDevShortId(ad)) + ' · ' + escHtml(ad.schoolName || ad.name) + ' (' + escHtml(uTxt) + ')</option>';
+                         }).join('') +
+                       '</select>' +
+                     '</div>' +
+                   '</div>' +
+                   '<div class="form-grid-2" style="margin-bottom:0">' +
+                     '<div class="field" style="margin-bottom:0">' +
+                       '<label class="label">Tài khoản trường</label>' +
+                       '<input name="setupUser" class="input" autocomplete="off" value="' + escHtml(f.username || '') + '" placeholder="Trống = chỉ gán phân hiệu">' +
+                     '</div>' +
+                     '<div class="field" style="margin-bottom:0">' +
+                       '<label class="label">Mật khẩu trường</label>' +
+                       '<input name="setupPass" type="password" class="input" autocomplete="new-password" value="' + escHtml(f.password || '') + '" placeholder="Trống = giữ nguyên / theo mẫu">' +
+                     '</div>' +
+                   '</div>' +
+                 '</div>' +
+
                  '<div style="display:flex;gap:8px">' +
                    '<button id="btnSubmitAssignBox" type="submit" class="btn btn-primary" style="flex:1"' + (canSubmitAssign ? '' : ' disabled') + '>' +
                      (isBulkAssignMode ? ('Gán hàng loạt ' + fmtNumVi(S.multiKeys.size) + ' TV Box vào phân hiệu') : (S.moving ? 'Lưu chuyển phân hiệu' : 'Lưu gán vào phân hiệu')) +
@@ -19018,9 +20730,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         el.innerHTML =
           '<div class="cmis-page-head">' +
-            '<div><h1>Gán box cho phân hiệu (34 Tỉnh · 3.321 Phường/Xã)</h1>' +
-            '<p>Gán từng TV Box hoặc gán hàng loạt nhiều Box vào Tỉnh › Phường/Xã › Trường › Phân hiệu và tự động đẩy tên định danh xuống thiết bị</p></div>' +
-            (canUserMinRole('admin') && pending.length > 0 ? '<button type="button" class="btn btn-sm btn-accent" id="btnAsgAutoImport">Tự gán từ Nhóm Trường (' + fmtNumVi(pending.length) + ')</button>' : '') +
+            '<div><h1>Gán &amp; Setup Box cho phân hiệu (34 Tỉnh · 3.321 Phường/Xã)</h1>' +
+            '<p>Gán từng TV Box hoặc hàng loạt nhiều Box vào Tỉnh › Phường/Xã › Trường › Phân hiệu và cài luôn Hệ thống + Tài khoản trường trong 1 bước</p></div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-sm btn-secondary" id="btnAsgOpenExcel">Nhập bảng Excel / CSV</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnAsgPreCreateMac">+ Tạo sẵn theo MAC</button>' +
+              (canUserMinRole('admin') && pending.length > 0 ? '<button type="button" class="btn btn-sm btn-accent" id="btnAsgAutoImport">Tự gán từ Nhóm Trường (' + fmtNumVi(pending.length) + ')</button>' : '') +
+            '</div>' +
           '</div>' +
           '<div class="cmis-steps" style="margin-bottom:14px">' +
             '<div class="cmis-step"><span class="cmis-step-n">1</span><div><b>Cắm nguồn &amp; mạng cho Box</b><span>TV Box tự kết nối về máy chủ qua WebSocket</span></div></div>' +
@@ -19040,6 +20756,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             if (res) { toast(res.message); refreshOverview(); }
           };
         }
+        if ($('btnAsgOpenExcel')) $('btnAsgOpenExcel').onclick = function () { openBulkExcelSetupModal(); };
+        if ($('btnAsgPreCreateMac')) $('btnAsgPreCreateMac').onclick = function () { openQuickSetupModal({ addNew: true }); };
         el.querySelectorAll('[data-asg-tab]').forEach(function (b) {
           b.onclick = function () { S.tab = b.getAttribute('data-asg-tab'); S.moving = null; renderCmisAssignTab(true); };
         });
@@ -19287,6 +21005,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           fm.name.oninput = function () { f.name = fm.name.value.toUpperCase(); f.autoName = false; syncSubmitBtnState(); };
           fm.location.oninput = function () { f.location = fm.location.value; };
           fm.allowReset.onchange = function () { f.allowReset = fm.allowReset.checked; };
+          if (fm.systemMode) fm.systemMode.onchange = function () { f.systemMode = fm.systemMode.value; };
+          if (fm.cloneFromKey) fm.cloneFromKey.onchange = function () { f.cloneFromKey = fm.cloneFromKey.value; };
+          if (fm.setupUser) fm.setupUser.oninput = function () { f.username = fm.setupUser.value; };
+          if (fm.setupPass) fm.setupPass.oninput = function () { f.password = fm.setupPass.value; };
           fm.querySelectorAll('[name="scanIp"]').forEach(function (cb) {
             cb.onchange = function () {
               f.scannerIps = Array.from(fm.querySelectorAll('[name="scanIp"]:checked')).map(function (x) { return x.value; });
@@ -19317,6 +21039,45 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             const schObj = (!isNewSch && f.s) ? schoolsNow.find(function (x) { return x.id === f.s; }) : null;
             const brsNow = schObj ? U.branches.filter(function (x) { return x.schoolId === schObj.id; }) : [];
             const isNewBr = isNewSch || !brsNow.length || f.b === '__NEW__';
+
+            const wantsCombinedQuickSetup = Boolean(
+              (f.systemMode && f.systemMode.trim()) ||
+              (f.username && f.username.trim()) ||
+              (f.password && f.password.length > 0) ||
+              (f.cloneFromKey && f.cloneFromKey.trim())
+            );
+            if (wantsCombinedQuickSetup) {
+              const qRes = await api('POST', '/api/admin/quick-setup', {
+                deviceKeys: isBulkAssignMode ? Array.from(S.multiKeys) : [activeDev.key],
+                cloneFromKey: f.cloneFromKey || '',
+                provinceId: f.p,
+                wardId: f.w,
+                schoolId: isNewSch ? '__NEW__' : f.s,
+                branchId: isNewBr ? '__NEW__' : f.b,
+                newSchoolName: isNewSch ? (f.newSchoolName || '').trim() : '',
+                newBranchName: isNewBr ? ((f.newBranchName || 'Cơ sở chính').trim()) : '',
+                name: isBulkAssignMode ? '' : f.name.trim(),
+                namePrefix: isBulkAssignMode ? f.name.trim() : '',
+                autoName: Boolean(f.autoName),
+                location: (f.location || '').trim(),
+                allowReset: f.allowReset,
+                systemMode: f.systemMode || '',
+                username: (f.username || '').trim(),
+                password: f.password || '',
+                autoStartNow: true
+              });
+              if (qRes) {
+                if (qRes.branchId) saveRecentSetupBranchId(qRes.branchId);
+                toast(qRes.message || 'Đã gán phân hiệu & setup tài khoản hoàn chỉnh!');
+                S.moving = null;
+                if (isBulkAssignMode) S.multiKeys.clear();
+                else S.multiKeys.delete(activeDev.key);
+                S.selKey = '';
+                S.form = null;
+                refreshOverview();
+              }
+              return;
+            }
 
             if (isBulkAssignMode) {
               const res = await api('POST', '/api/devices/batch-assign', {
@@ -20037,6 +21798,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             if (matchesShortIdOrText(d, q, '')) {
               devMatches.push({
                 kind: 'box',
+                devKey: d.key || d.deviceId,
                 idBadge: 'ID ' + getDevShortId(d),
                 title: (d.name || d.deviceName) + ' (' + (isPaluzzBox(d) ? 'PM Chấm công' : 'PM Quẹt thẻ') + ')',
                 sub: (d.online ? '● Đang bật' : '○ Đang tắt') + ' · ' + (d.lanIp || d.mac) + ' · ' + (d.branchId ? (d.schoolName + ' › ' + d.branchName) : d.schoolGroup),
@@ -20097,10 +21859,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               const badgeHtml = it.badge
                 ? ('<span class="mono tag ' + (it.level === 'critical' ? 'tag-err' : 'tag-warn') + '" style="font-size:0.66rem;padding:1px 6px;margin-right:4px">' + escHtml(it.badge) + '</span>')
                 : (it.idBadge ? ('<span class="id-pill" style="margin-right:5px">' + escHtml(it.idBadge) + '</span>') : '');
-              btn.innerHTML = cmisDevIcon(it.kind, 25) + '<div style="min-width:0;flex:1"><b style="display:block;font-size:0.81rem">' + badgeHtml + escHtml(it.title) + '</b><span class="panel-sub" style="font-size:0.72rem">' + escHtml(it.sub) + '</span></div>';
-              btn.onclick = function () {
+              const quickSetupHtml = (it.devKey && canUserMinRole('operator'))
+                ? ('<span class="dev-mini-btn" data-gsearch-setup="' + escHtml(it.devKey) + '" style="margin-left:8px;flex-shrink:0;font-weight:700;color:var(--primary)">Setup</span>')
+                : '';
+              btn.innerHTML = cmisDevIcon(it.kind, 25) + '<div style="min-width:0;flex:1"><b style="display:block;font-size:0.81rem">' + badgeHtml + escHtml(it.title) + '</b><span class="panel-sub" style="font-size:0.72rem">' + escHtml(it.sub) + '</span></div>' + quickSetupHtml;
+              btn.onclick = function (ev) {
+                const qBtn = ev.target && ev.target.closest ? ev.target.closest('[data-gsearch-setup]') : null;
                 box.hidden = true;
                 inp.value = '';
+                if (qBtn) {
+                  openQuickSetupModal({ deviceKey: qBtn.getAttribute('data-gsearch-setup') });
+                  return;
+                }
                 it.onPick();
               };
               box.appendChild(btn);
@@ -20335,8 +22105,40 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             ev.preventDefault();
             ev.stopPropagation();
             openDeviceDetailsModal(detBtn.getAttribute('data-dev-detail'));
+            return;
+          }
+          const qsBtn = ev.target && ev.target.closest ? ev.target.closest('[data-quick-setup]') : null;
+          if (qsBtn) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            openQuickSetupModal({ deviceKey: qsBtn.getAttribute('data-quick-setup') });
           }
         });
+        if ($('btnOpenQuickSetupCurrent')) {
+          $('btnOpenQuickSetupCurrent').addEventListener('click', function () {
+            const dev = getSelectedDevice();
+            if (dev) openQuickSetupModal({ dev: dev });
+          });
+        }
+        if ($('btnOpenBulkExcelTop')) {
+          $('btnOpenBulkExcelTop').addEventListener('click', function () { openBulkExcelSetupModal(); });
+        }
+        if ($('btnFleetBulkExcelTop')) {
+          $('btnFleetBulkExcelTop').addEventListener('click', function () { openBulkExcelSetupModal(); });
+        }
+        if ($('btnBatchOpenExcelModal')) {
+          $('btnBatchOpenExcelModal').addEventListener('click', function () { openBulkExcelSetupModal(); });
+        }
+        if ($('btnBatchOpenQuickSetup')) {
+          $('btnBatchOpenQuickSetup').addEventListener('click', function () {
+            const targets = Array.from(state.batchSelectedIds);
+            if (!targets.length) {
+              toast('Hãy tích chọn ít nhất 1 TV Box bên dưới trước khi Setup hàng loạt.', true);
+              return;
+            }
+            openQuickSetupModal({ deviceKeys: targets });
+          });
+        }
         setupCmisGlobalSearch();
 
         $('loginForm').addEventListener('submit', async function (ev) {
@@ -21649,10 +23451,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
         });
 
-        // Modal ghép nối mã 6 số
+        // Nút "+ Setup Box" mở hộp thoại Setup trọn gói 1 chạm (hỗ trợ cả Mã 6 số, Mã ID, lẫn tạo sẵn theo MAC)
         $('btnOpenPairModal').addEventListener('click', function () {
-          $('pairModal').hidden = false;
-          $('pairCodeInput').focus();
+          openQuickSetupModal({ addNew: true });
         });
         $('btnClosePairModal').addEventListener('click', function () {
           $('pairModal').hidden = true;
