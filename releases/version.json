@@ -1,7 +1,7 @@
 {
-  "versionCode": 10032,
-  "versionName": "1.0.32",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.32/CardReader_v1.0.32_LAN_8686.apk",
-  "sha256": "de3273a0ab4dce256f407e0e64130624b30afcda9efff0855e8e9cd11c3c3f18",
-  "notes": "Hệ sinh thái CMIS v1.0.32: Hỗ trợ chứng chỉ SSL Let's Encrypt ISRG Root X1 trực tiếp trong WebView cho Android TV Box 6.0-7.1.1, tự phục hồi kết nối HTTPS khi mất điện bật lại đồng hồ CMOS về 1970, tắt windowAnimationStyle & overscroll GPU, chống tắt Box theo màn hình Tivi (HDMI-CEC) và tự dừng chụp màn hình ngầm khi ẩn tab trình duyệt."
+  "versionCode": 10033,
+  "versionName": "1.0.33",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.33/CardReader_v1.0.33_LAN_8686.apk",
+  "sha256": "cb010c1bf18136d740fa0878b5d3bb044983f90e4f9911f0ef7160b7784d865e",
+  "notes": "CardReader v1.0.33: Tự động cập nhật APK không cần bấm hộp thoại 'Cập nhật / Hủy' trên TV Box (hỗ trợ cài ngầm 100% qua AOSP Root su 0 trên TV Box Rockchip/Allwinner/Amlogic + Trợ năng tự nhận diện bấm nút Cập nhật chuẩn Android TV Leanback trong 0.35 giây)."
 }

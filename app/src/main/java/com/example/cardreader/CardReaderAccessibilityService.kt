@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Path
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
@@ -24,10 +26,24 @@ import java.util.Locale
  */
 class CardReaderAccessibilityService : AccessibilityService() {
 
+    private val otaPollHandler = Handler(Looper.getMainLooper())
+    private val otaPollRunnable = object : Runnable {
+        override fun run() {
+            if (SystemClock.elapsedRealtime() >= otaArmedUntilElapsedMs) return
+            tryAutoConfirmVerifiedSelfOta("")
+            if (SystemClock.elapsedRealtime() < otaArmedUntilElapsedMs) {
+                otaPollHandler.postDelayed(this, 350L)
+            }
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         AppStateHub.log("SUCCESS", "Trợ năng Điều khiển từ xa & Tự cài OTA không chạm đã sẵn sàng.")
+        if (SystemClock.elapsedRealtime() < otaArmedUntilElapsedMs) {
+            startArmedPolling()
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -39,10 +55,20 @@ class CardReaderAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        otaPollHandler.removeCallbacksAndMessages(null)
         if (instance === this) {
             instance = null
         }
         super.onDestroy()
+    }
+
+    internal fun startArmedPolling() {
+        otaPollHandler.removeCallbacks(otaPollRunnable)
+        otaPollHandler.postDelayed(otaPollRunnable, 200L)
+    }
+
+    internal fun stopArmedPolling() {
+        otaPollHandler.removeCallbacks(otaPollRunnable)
     }
 
     fun performSystemKey(rawKeyName: String): Boolean {
@@ -101,24 +127,90 @@ class CardReaderAccessibilityService : AccessibilityService() {
         return w to h
     }
 
+    private fun collectCandidateRoots(): List<AccessibilityNodeInfo> {
+        val roots = ArrayList<AccessibilityNodeInfo>(4)
+        runCatching {
+            windows?.forEach { win ->
+                win.root?.let { roots.add(it) }
+            }
+        }
+        rootInActiveWindow?.let { active ->
+            if (roots.none { it == active }) roots.add(0, active)
+        }
+        return roots
+    }
+
     private fun tryAutoConfirmVerifiedSelfOta(activePackage: String) {
         val now = SystemClock.elapsedRealtime()
         if (now >= otaArmedUntilElapsedMs) return
-        if (now - lastAutoClickElapsedMs < 1_100L) return
-
-        val root = rootInActiveWindow ?: return
-        val pkg = (root.packageName?.toString()?.ifBlank { activePackage } ?: activePackage).lowercase(Locale.ROOT)
-        if (!pkg.contains("packageinstaller") && !pkg.contains("apkinstaller")) return
+        if (now - lastAutoClickElapsedMs < 750L) return
 
         val appLabelLower = otaExpectedLabel.lowercase(Locale.ROOT)
         val appPkgLower = packageName.lowercase(Locale.ROOT)
-        if (!windowContainsAnyText(root, listOf(appLabelLower, appPkgLower, "cardreader", "đón trả"))) return
 
-        val btn = findConfirmButton(root, POSITIVE_INSTALL_LABELS) ?: return
-        if (clickNodeOrClickableParent(btn)) {
-            lastAutoClickElapsedMs = now
-            AppStateHub.log("SUCCESS", "Trợ năng TV Box đã tự động xác nhận cài đặt bản cập nhật OTA không chạm.")
+        for (root in collectCandidateRoots()) {
+            val pkg = (root.packageName?.toString()?.ifBlank { activePackage } ?: activePackage).lowercase(Locale.ROOT)
+            val isInstallerPkg = INSTALLER_PKG_HINTS.any { pkg.contains(it) }
+            val isSettingsUnknownSource = pkg.contains("settings") &&
+                windowContainsAnyText(root, listOf(appLabelLower, appPkgLower, "cardreader", "không rõ nguồn", "unknown apps", "nguồn này", "this source"))
+
+            if (!isInstallerPkg && !isSettingsUnknownSource) continue
+
+            if (isSettingsUnknownSource) {
+                if (toggleAllowUnknownSourceSwitchIfPresent(root)) {
+                    lastAutoClickElapsedMs = now
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    AppStateHub.log("SUCCESS", "Trợ năng TV Box đã tự động bật quyền cài đặt cập nhật và quay lại cài ngay.")
+                    return
+                }
+                continue
+            }
+
+            // Trên Android TV (Leanback PackageInstaller), đôi khi hộp thoại con chỉ hiển thị câu hỏi "Bạn có muốn cập nhật ứng dụng này?" kèm nút Cập nhật / Hủy
+            val mentionsSelfOrUpdatePrompt = windowContainsAnyText(
+                root,
+                listOf(
+                    appLabelLower,
+                    appPkgLower,
+                    "cardreader",
+                    "đón trả",
+                    "chấm công",
+                    "điểm danh",
+                    "paluzz",
+                    "cập nhật ứng dụng",
+                    "cài đặt ứng dụng",
+                    "update this app",
+                    "install this app",
+                    "bản cập nhật"
+                )
+            )
+            if (!mentionsSelfOrUpdatePrompt) continue
+
+            val btn = findConfirmButton(root, POSITIVE_INSTALL_LABELS) ?: continue
+            if (clickOrDpadConfirmNode(btn)) {
+                lastAutoClickElapsedMs = now
+                AppStateHub.log("SUCCESS", "Trợ năng TV Box đã tự động bấm 'Cập nhật' bỏ qua hộp thoại cài đặt không cần Remote.")
+                return
+            }
         }
+    }
+
+    private fun toggleAllowUnknownSourceSwitchIfPresent(root: AccessibilityNodeInfo): Boolean {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 100) {
+            val node = queue.removeFirst()
+            visited++
+            val cls = node.className?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            if ((cls.contains("switch") || cls.contains("checkbox") || node.isCheckable) && !node.isChecked && node.isEnabled) {
+                if (clickNodeOrClickableParent(node)) return true
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::add)
+            }
+        }
+        return false
     }
 
     private fun tryAutoConfirmOwnUsbReaderDialog(activePackage: String) {
@@ -179,12 +271,35 @@ class CardReaderAccessibilityService : AccessibilityService() {
         return false
     }
 
+    private fun extractDirectOrChildLabel(node: AccessibilityNodeInfo, maxDepth: Int = 2): String {
+        val direct = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().trim()
+        if (direct.isNotEmpty()) return direct
+        if (maxDepth <= 0) return ""
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val sub = extractDirectOrChildLabel(child, maxDepth - 1)
+            if (sub.isNotEmpty()) return sub
+        }
+        return ""
+    }
+
+    private fun hasClickableOrFocusableAncestor(node: AccessibilityNodeInfo): Boolean {
+        var cur: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (cur != null && depth < 6) {
+            if (cur.isEnabled && (cur.isClickable || cur.isFocusable)) return true
+            cur = cur.parent
+            depth++
+        }
+        return false
+    }
+
     private fun findConfirmButton(root: AccessibilityNodeInfo, positiveLabels: Set<String>): AccessibilityNodeInfo? {
         for (id in CONFIRM_BUTTON_IDS) {
             val matches = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull().orEmpty()
             for (node in matches) {
-                val label = node.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                if (node.isEnabled && label !in NEGATIVE_LABELS && (label.isEmpty() || positiveLabels.any { label == it || label.startsWith(it) })) {
+                val label = extractDirectOrChildLabel(node).lowercase(Locale.ROOT)
+                if (node.isEnabled && label !in NEGATIVE_LABELS && (label.isEmpty() || isPositiveLabelMatch(label, positiveLabels))) {
                     return node
                 }
             }
@@ -192,13 +307,14 @@ class CardReaderAccessibilityService : AccessibilityService() {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
-        while (queue.isNotEmpty() && visited < 140) {
+        while (queue.isNotEmpty() && visited < 180) {
             val node = queue.removeFirst()
             visited++
-            val cls = node.className?.toString()?.lowercase(Locale.ROOT).orEmpty()
-            val label = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().trim().lowercase(Locale.ROOT)
-            val isButton = cls.contains("button") || node.isClickable
-            if (node.isEnabled && isButton && label.isNotEmpty() && label !in NEGATIVE_LABELS && label in positiveLabels) {
+            // Hỗ trợ cả Button chuẩn lẫn dòng GuidedAction của Android TV Leanback (LinearLayout clickable chứa TextView "Cập nhật" con bên trong)
+            val ownLabel = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().trim().lowercase(Locale.ROOT)
+            if (node.isEnabled && ownLabel.isNotEmpty() && ownLabel !in NEGATIVE_LABELS &&
+                isPositiveLabelMatch(ownLabel, positiveLabels) && hasClickableOrFocusableAncestor(node)
+            ) {
                 return node
             }
             for (i in 0 until node.childCount) {
@@ -211,9 +327,28 @@ class CardReaderAccessibilityService : AccessibilityService() {
     private fun clickNodeOrClickableParent(node: AccessibilityNodeInfo): Boolean {
         var cur: AccessibilityNodeInfo? = node
         var depth = 0
-        while (cur != null && depth < 4) {
+        while (cur != null && depth < 6) {
             if (cur.isClickable && cur.isEnabled) {
                 if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            }
+            cur = cur.parent
+            depth++
+        }
+        return false
+    }
+
+    private fun clickOrDpadConfirmNode(node: AccessibilityNodeInfo): Boolean {
+        if (clickNodeOrClickableParent(node)) return true
+        var cur: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (cur != null && depth < 6) {
+            if (cur.isEnabled && cur.isFocusable) {
+                cur.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                cur.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+                if (cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && performGlobalAction(GLOBAL_ACTION_DPAD_CENTER)) {
+                    return true
+                }
             }
             cur = cur.parent
             depth++
@@ -235,10 +370,22 @@ class CardReaderAccessibilityService : AccessibilityService() {
         @Volatile
         private var lastAutoClickElapsedMs: Long = 0L
 
+        private val INSTALLER_PKG_HINTS = listOf(
+            "packageinstaller",
+            "apkinstaller",
+            "permissioncontroller",
+            "appinstaller",
+            "installer",
+        )
+
         private val CONFIRM_BUTTON_IDS = listOf(
             "com.android.packageinstaller:id/ok_button",
             "com.google.android.packageinstaller:id/ok_button",
+            "com.android.permissioncontroller:id/continue_button",
+            "com.google.android.permissioncontroller:id/continue_button",
             "android:id/button1",
+            "com.android.packageinstaller:id/guidedactions_item_content",
+            "com.google.android.packageinstaller:id/guidedactions_item_content",
             "com.miui.packageinstaller:id/install_btn",
         )
 
@@ -251,6 +398,12 @@ class CardReaderAccessibilityService : AccessibilityService() {
             "continue",
             "cài đặt ngay",
             "install anyway",
+            "cài đặt bất chấp",
+            "mở",
+            "open",
+            "cho phép",
+            "allow",
+            "đồng ý",
         )
 
         private val NEGATIVE_LABELS = setOf(
@@ -262,15 +415,28 @@ class CardReaderAccessibilityService : AccessibilityService() {
             "dừng",
             "từ chối",
             "deny",
+            "xong",
+            "done",
         )
+
+        internal fun isPositiveLabelMatch(rawLabel: String, positiveLabels: Set<String> = POSITIVE_INSTALL_LABELS): Boolean {
+            val clean = rawLabel.trim().lowercase(Locale.ROOT)
+            if (clean.isEmpty() || clean in NEGATIVE_LABELS) return false
+            if (clean in positiveLabels) return true
+            return positiveLabels.any { pos ->
+                pos.length >= 4 && (clean == pos || clean.startsWith("$pos ") || clean.endsWith(" $pos"))
+            }
+        }
 
         fun armSelfOtaAutoConfirm(context: Context, durationMs: Long = 90_000L) {
             otaExpectedLabel = runCatching { context.getString(R.string.app_name).trim() }.getOrDefault("CardReader")
             otaArmedUntilElapsedMs = SystemClock.elapsedRealtime() + durationMs.coerceIn(15_000L, 180_000L)
+            instance?.startArmedPolling()
         }
 
         fun disarmSelfOtaAutoConfirm() {
             otaArmedUntilElapsedMs = 0L
+            instance?.stopArmedPolling()
         }
 
         fun isEnabled(context: Context): Boolean {

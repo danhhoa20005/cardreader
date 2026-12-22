@@ -2743,6 +2743,8 @@ class LanSystemTest {
                 environment()["CARDREADER_DATA_DIR"] = tempDir.absolutePath
                 environment()["CR_NO_SUPERVISOR"] = "1"
                 environment()["CR_DISABLE_MDNS"] = "1"
+                environment()["PUBLIC_SERVER_URL"] = ""
+                environment()["CLOUDFLARE_TUNNEL_TOKEN"] = ""
                 redirectErrorStream(true)
             }.start()
 
@@ -2757,14 +2759,7 @@ class LanSystemTest {
             }
             assertTrue("CMIS Central Server phải khởi động thành công", serverReady)
 
-            e2eClient.start()
-            val wsDeadline = System.currentTimeMillis() + 8_000L
-            while (System.currentTimeMillis() < wsDeadline && !AppStateHub.getCentralSnapshot().connected) {
-                Thread.sleep(80L)
-            }
-            assertTrue("CardReader phải kết nối WebSocket thành công tới CMIS Server", AppStateHub.getCentralSnapshot().connected)
-
-            // Đăng nhập Admin & kiểm tra MAC + bộ lệnh CMIS chuẩn (/api/devices/cre2e01/commands)
+            // Đăng nhập Admin trước rồi chờ Box cre2e01 đăng ký hoàn tất vào danh sách thiết bị trên Server
             val loginConn = (URL("http://127.0.0.1:$freePort/api/auth/login").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
@@ -2772,6 +2767,25 @@ class LanSystemTest {
                 outputStream.use { it.write("""{"username":"admin","password":"admin123"}""".toByteArray()) }
             }
             val adminToken = JSONObject(loginConn.inputStream.bufferedReader().readText()).getString("token")
+
+            e2eClient.start()
+            val wsDeadline = System.currentTimeMillis() + 8_000L
+            var deviceRegisteredOnServer = false
+            while (System.currentTimeMillis() < wsDeadline) {
+                val registered = runCatching {
+                    val c = (URL("http://127.0.0.1:$freePort/api/devices").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        setRequestProperty("Authorization", "Bearer $adminToken")
+                    }
+                    c.responseCode == 200 && c.inputStream.bufferedReader().readText().contains("cre2e01")
+                }.getOrDefault(false)
+                if (registered && AppStateHub.getCentralSnapshot().connected) {
+                    deviceRegisteredOnServer = true
+                    break
+                }
+                Thread.sleep(80L)
+            }
+            assertTrue("CardReader cre2e01 phải kết nối WebSocket & đăng ký thành công trên CMIS Server", deviceRegisteredOnServer)
 
             for (actBody in listOf(
                 """{"action":"tap","x":0.3,"y":0.7}""",
@@ -2856,5 +2870,16 @@ class LanSystemTest {
         val kpg = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }
         assertNotNull(kpg)
         assertTrue(com.example.cardreader.lan.TlsCompatHelper.SAFE_MIN_VALID_CLOCK_MS >= 1_735_689_600_000L)
+
+        // Kiểm chứng tự động nhận diện nút "Cập nhật" và chặn tuyệt đối nút "Hủy / Huỷ" trên hộp thoại TV Box
+        assertTrue(CardReaderAccessibilityService.isPositiveLabelMatch("Cập nhật"))
+        assertTrue(CardReaderAccessibilityService.isPositiveLabelMatch("CẬP NHẬT"))
+        assertTrue(CardReaderAccessibilityService.isPositiveLabelMatch("Cài đặt"))
+        assertTrue(CardReaderAccessibilityService.isPositiveLabelMatch("Update"))
+        assertTrue(CardReaderAccessibilityService.isPositiveLabelMatch("Mở"))
+        assertFalse(CardReaderAccessibilityService.isPositiveLabelMatch("Hủy"))
+        assertFalse(CardReaderAccessibilityService.isPositiveLabelMatch("Huỷ"))
+        assertFalse(CardReaderAccessibilityService.isPositiveLabelMatch("Cancel"))
+        assertFalse(CardReaderAccessibilityService.isPositiveLabelMatch("Gỡ cài đặt"))
     }
 }

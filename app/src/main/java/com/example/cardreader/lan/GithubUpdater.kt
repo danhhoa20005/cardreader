@@ -242,13 +242,19 @@ class GithubUpdater(
     @Volatile
     private var lastAutoCheckAtMs: Long = 0L
 
-    private val rootSuPaths = listOf(
-        "/system/bin/su",
+    private val rootSuCandidates = listOf(
         "/system/xbin/su",
+        "/system/bin/su",
         "/sbin/su",
+        "/vendor/bin/su",
+        "/product/bin/su",
         "/su/bin/su",
-        "/system/su/bin/su"
+        "/system/su/bin/su",
+        "su"
     )
+
+    @Volatile
+    private var cachedRootSuAvailable: Boolean? = null
 
     fun triggerAutoCheckIfDue(minIntervalMs: Long = 10L * 60L * 1000L) {
         val cfg = configStore.load()
@@ -706,7 +712,8 @@ class GithubUpdater(
             AppStateHub.log("SUCCESS", "Đã tải & xác minh hoàn tất APK ${release.versionTag} (${finalApkFile.length() / 1024} KB).")
 
             if (backgroundAutoInstall) {
-                if (!isSilentInstallCapable()) {
+                val canProceedUnattended = isSilentInstallCapable() || canInstallUnknownSources()
+                if (!canProceedUnattended) {
                     val safeStandbyMsg =
                         "Đã tự tải sẵn & xác minh ${release.versionTag} (${finalApkFile.length() / 1024} KB) — Giữ nguyên màn hình Đón Trả không gián đoạn máy quét USB. Bấm 'Tải & Cập nhật ngay' khi có người trực TV."
                     AppStateHub.updateGithubState {
@@ -795,10 +802,60 @@ class GithubUpdater(
             }
         }
         if (hasRootSuBinary()) {
-            try {
-                Runtime.getRuntime().exec(arrayOf("su", "-c", "svc power reboot || reboot"))
+            if (runRootShellCommand("svc power reboot || reboot", timeoutSec = 4L)) {
                 return true
-            } catch (_: Throwable) {
+            }
+        }
+        return false
+    }
+
+    /**
+     * Thực thi lệnh Root tương thích toàn diện cả 3 chuẩn Android TV Box:
+     * 1. AOSP TV Box (`su 0 sh -c "<cmd>"` — dùng trên Rockchip RK3566/RK3328, Allwinner H616/H313, Amlogic S905...)
+     * 2. Magisk / SuperSU (`su -c "<cmd>"`)
+     * 3. Pipe qua `stdin` của `su` (khi ROM giới hạn cờ dòng lệnh).
+     */
+    private fun runRootShellCommand(
+        script: String,
+        timeoutSec: Long = 10L,
+        requireOutputToken: String? = null
+    ): Boolean {
+        for (suBin in rootSuCandidates) {
+            if (suBin.startsWith("/") && !File(suBin).exists()) continue
+            val invocations = listOf<Pair<Array<String>, String?>>(
+                arrayOf(suBin, "0", "sh", "-c", script) to null,
+                arrayOf(suBin, "-c", script) to null,
+                arrayOf(suBin) to "$script\nexit\n"
+            )
+            for ((cmdArr, stdinPayload) in invocations) {
+                var proc: Process? = null
+                try {
+                    proc = Runtime.getRuntime().exec(cmdArr)
+                    if (stdinPayload != null) {
+                        proc.outputStream.use { out ->
+                            out.write(stdinPayload.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        }
+                    } else {
+                        try { proc.outputStream.close() } catch (_: Throwable) {}
+                    }
+                    val finished = proc.waitFor(timeoutSec, java.util.concurrent.TimeUnit.SECONDS)
+                    if (!finished) {
+                        proc.destroyForcibly()
+                        continue
+                    }
+                    if (proc.exitValue() == 0) {
+                        if (requireOutputToken == null) return true
+                        val stdout = try {
+                            proc.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                        } catch (_: Throwable) {
+                            ""
+                        }
+                        if (stdout.contains(requireOutputToken)) return true
+                    }
+                } catch (_: Throwable) {
+                    try { proc?.destroyForcibly() } catch (_: Throwable) {}
+                }
             }
         }
         return false
@@ -806,7 +863,7 @@ class GithubUpdater(
 
     /**
      * Tự động cấp trọn bộ quyền vận hành 24/7 không chạm (Zero-Touch Setup) ngay khi mở máy
-     * trên các dòng TV Box có sẵn Root `su` hoặc Device Owner — kỹ thuật viên không cần cầm Remote mở Cài đặt Android!
+     * trên các dòng TV Box có sẵn Root `su` (kể cả AOSP `su 0`) hoặc Device Owner — kỹ thuật viên không cần cầm Remote!
      */
     fun autoProvisionZeroTouchPermissions() {
         executor.execute {
@@ -831,24 +888,39 @@ class GithubUpdater(
             }
             if (!hasRootSuBinary()) return@execute
             try {
-                val a11yComp = "$pkg/com.example.cardreader.CardReaderAccessibilityService"
+                val ownA11y = "$pkg/com.example.cardreader.CardReaderAccessibilityService"
+                val siblingPaluzzPkg = "com.edusing.chamcongtvbox"
+                val siblingPaluzzInstalled = try {
+                    appContext.packageManager.getPackageInfo(siblingPaluzzPkg, 0) != null
+                } catch (_: Throwable) {
+                    false
+                }
+                val siblingA11y = "$siblingPaluzzPkg/com.edusing.chamcongtvbox.service.remote.TvRemoteAccessibilityService"
                 val curServices = try {
                     Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
                 } catch (_: Throwable) {
                     ""
                 }
-                val nextServices = if (curServices.contains(a11yComp)) {
-                    curServices
-                } else if (curServices.isBlank()) {
-                    a11yComp
-                } else {
-                    "$curServices:$a11yComp"
+                val parts = curServices.split(':').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+                if (parts.none { it.equals(ownA11y, ignoreCase = true) }) {
+                    parts.add(ownA11y)
                 }
+                if (siblingPaluzzInstalled && parts.none { it.equals(siblingA11y, ignoreCase = true) }) {
+                    parts.add(siblingA11y)
+                }
+                val nextServices = parts.joinToString(":")
+
                 val cmds = buildString {
                     append("dumpsys deviceidle whitelist +$pkg >/dev/null 2>&1; ")
                     append("appops set $pkg SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; ")
                     append("appops set $pkg REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1; ")
                     append("appops set $pkg RUN_IN_BACKGROUND allow >/dev/null 2>&1; ")
+                    if (siblingPaluzzInstalled) {
+                        append("dumpsys deviceidle whitelist +$siblingPaluzzPkg >/dev/null 2>&1; ")
+                        append("appops set $siblingPaluzzPkg SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; ")
+                        append("appops set $siblingPaluzzPkg REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1; ")
+                        append("appops set $siblingPaluzzPkg RUN_IN_BACKGROUND allow >/dev/null 2>&1; ")
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         append("pm grant $pkg android.permission.POST_NOTIFICATIONS >/dev/null 2>&1; ")
                     }
@@ -864,21 +936,24 @@ class GithubUpdater(
                     append("settings put global transition_animation_scale 0 >/dev/null 2>&1; ")
                     append("settings put global animator_duration_scale 0 >/dev/null 2>&1")
                 }
-                Runtime.getRuntime().exec(arrayOf("su", "-c", cmds)).waitFor(4, java.util.concurrent.TimeUnit.SECONDS)
+                runRootShellCommand(cmds, timeoutSec = 8L)
             } catch (_: Throwable) {
             }
         }
     }
 
     private fun hasRootSuBinary(): Boolean {
-        return rootSuPaths.any { path ->
-            try {
-                val f = File(path)
-                f.exists() && f.canExecute()
-            } catch (_: Throwable) {
-                false
-            }
+        cachedRootSuAvailable?.let { return it }
+        val hasCandidateFile = rootSuCandidates.any { path ->
+            path == "su" || try { File(path).exists() } catch (_: Throwable) { false }
         }
+        if (!hasCandidateFile) {
+            cachedRootSuAvailable = false
+            return false
+        }
+        val ok = runRootShellCommand("id", timeoutSec = 3L, requireOutputToken = "uid=0")
+        cachedRootSuAvailable = ok
+        return ok
     }
 
     private fun trySilentInstallViaRootSu(apkFile: File, versionTag: String): Boolean {
@@ -887,15 +962,21 @@ class GithubUpdater(
             AppStateHub.updateGithubState {
                 it.copy(
                     status = UpdateStatus.INSTALLING,
-                    message = "Đang tự động cài đè âm thầm bản $versionTag trên TV Box (Root)..."
+                    message = "Đang tự động cài đè âm thầm bản $versionTag trên TV Box (0 cần bấm Cập nhật)..."
                 )
             }
+            val pkg = appContext.packageName
             val safePath = apkFile.absolutePath.replace("'", "'\\''")
-            val cmd = "cp '$safePath' /data/local/tmp/cardreader_ota.apk && pm install -r -g /data/local/tmp/cardreader_ota.apk && rm -f /data/local/tmp/cardreader_ota.apk"
-            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))
-            val code = proc.waitFor()
-            if (code == 0) {
-                AppStateHub.log("SUCCESS", "Đã tự động cài đặt âm thầm bản $versionTag thành công (Root) — ứng dụng tự khởi động lại!")
+            val cmd = buildString {
+                append("cp '$safePath' /data/local/tmp/cardreader_ota.apk && ")
+                append("chmod 644 /data/local/tmp/cardreader_ota.apk && ")
+                append("(nohup sh -c \"sleep 4; monkey -p $pkg -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || am start -n $pkg/.MainActivity >/dev/null 2>&1\" >/dev/null 2>&1 &) && ")
+                append("(pm install -r -g -d /data/local/tmp/cardreader_ota.apk || pm install -r -g /data/local/tmp/cardreader_ota.apk || cmd package install -r -g /data/local/tmp/cardreader_ota.apk) && ")
+                append("rm -f /data/local/tmp/cardreader_ota.apk")
+            }
+            val ok = runRootShellCommand(cmd, timeoutSec = 90L)
+            if (ok) {
+                AppStateHub.log("SUCCESS", "Đã tự động cài đặt âm thầm bản $versionTag thành công (0 hộp thoại) — ứng dụng tự khởi động lại!")
                 true
             } else {
                 false
