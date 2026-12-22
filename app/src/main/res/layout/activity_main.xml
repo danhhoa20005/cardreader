@@ -29,7 +29,7 @@
                 android:id="@+id/tvDeviceTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="PM QUẸT THẺ · ĐẦU ĐỌC USB · v1.0.35"
+                android:text="PM QUẸT THẺ · ĐẦU ĐỌC USB · v3.0.0"
                 android:textSize="18sp"
                 android:textStyle="bold"
                 android:textColor="#F8FAFC"

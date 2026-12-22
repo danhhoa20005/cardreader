@@ -1,7 +1,7 @@
 {
-  "versionCode": 10033,
-  "versionName": "1.0.33",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v1.0.33/CardReader_v1.0.33_LAN_8686.apk",
-  "sha256": "cb010c1bf18136d740fa0878b5d3bb044983f90e4f9911f0ef7160b7784d865e",
-  "notes": "CardReader v1.0.33: Tự động cập nhật APK không cần bấm hộp thoại 'Cập nhật / Hủy' trên TV Box (hỗ trợ cài ngầm 100% qua AOSP Root su 0 trên TV Box Rockchip/Allwinner/Amlogic + Trợ năng tự nhận diện bấm nút Cập nhật chuẩn Android TV Leanback trong 0.35 giây)."
+  "versionCode": 30000,
+  "versionName": "3.0.0",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.0/CardReader_v3.0.0_LAN_8686.apk",
+  "sha256": "db0f485e0d9838fa9dd5134ba2f347e0987be810b47ff8fddabb4f9cd42198a4",
+  "notes": "PM Quẹt thẻ v3.0.0 (Bước nhảy vọt lớn): Hệ sinh thái đồng bộ v3.0.0, giao diện tối giản phân biệt rõ Đầu đọc thẻ USB, tự động cập nhật OTA ngầm 4 tầng 0 hộp thoại."
 }
