@@ -75,11 +75,16 @@ class CentralServerClient(
         private val BASE64_LOOKUP = IntArray(256) { -1 }.apply {
             for (i in BASE64_CHARS.indices) this[BASE64_CHARS[i].code] = i
         }
-        private const val HEARTBEAT_INTERVAL_MS = 12_000L
+        private const val HEARTBEAT_CHECK_TICK_MS = 4_000L
+        private const val DEFAULT_HEARTBEAT_INTERVAL_MS = 18_000L
+        private const val MIN_ADAPTIVE_HEARTBEAT_MS = 12_000L
+        private const val MAX_ADAPTIVE_HEARTBEAT_MS = 48_000L
+        private const val RUSH_HOUR_COALESCE_WINDOW_MS = 2_800L
+        private const val FULL_LOGS_REFRESH_INTERVAL_MS = 120_000L
         private const val SCREENSHOT_STREAM_INTERVAL_MS = 2_100L
         private const val UDP_DISCOVER_INTERVAL_MS = 15_000L
         private const val TCP_CONNECT_TIMEOUT_MS = 3_800
-        private const val WS_READ_IDLE_TIMEOUT_MS = 38_000
+        private const val WS_READ_IDLE_TIMEOUT_MS = 78_000
         private const val HTTP_TIMEOUT_MS = 5_500
         private const val MAX_WS_MESSAGE_BYTES = 8 * 1024 * 1024L
         private const val MDNS_MULTICAST_GROUP = "224.0.0.251"
@@ -238,7 +243,22 @@ class CentralServerClient(
     private val triedSiblingSync = AtomicBoolean(false)
 
     @Volatile
-    private var lastLiveStateSig: String = ""
+    private var lastCriticalLiveSig: String = ""
+
+    @Volatile
+    private var lastHighFreqLiveSig: String = ""
+
+    @Volatile
+    private var serverRecommendedHeartbeatMs: Long = DEFAULT_HEARTBEAT_INTERVAL_MS
+
+    @Volatile
+    private var lastAnySyncSentAtMs: Long = 0L
+
+    @Volatile
+    private var lastSentLogsSig: String = ""
+
+    @Volatile
+    private var lastFullLogsSentAtMs: Long = 0L
 
     private val hubLiveStateListener: () -> Unit = {
         onLocalLiveStateMayHaveChanged()
@@ -309,11 +329,11 @@ class CentralServerClient(
         }
         wsWorkerThread = worker
 
-        // Định kỳ gửi nhịp tim / đồng bộ HTTP dự phòng
+        // Định kỳ kiểm tra nhịp tim thích ứng (tự giãn 18s..48s theo điều phối từ Server Trung Tâm)
         exec.scheduleWithFixedDelay(
             { periodicSyncTick() },
-            4_000L,
-            HEARTBEAT_INTERVAL_MS,
+            HEARTBEAT_CHECK_TICK_MS,
+            HEARTBEAT_CHECK_TICK_MS,
             TimeUnit.MILLISECONDS
         )
 
@@ -627,10 +647,24 @@ class CentralServerClient(
         val tcpReachableButUpgradeRejected: Boolean
     )
 
+    internal fun getRecommendedHeartbeatMs(): Long = serverRecommendedHeartbeatMs
+
+    internal fun computeJitteredReconnectDelayMs(baseMs: Long, wasActiveSessionDrop: Boolean): Long {
+        if (allowLoopbackForTest) return baseMs
+        if (wasActiveSessionDrop) {
+            // Trải đều 5.000 TV Box trên cửa sổ ngẫu nhiên 1.5s..5.8s khi Server vừa khởi động lại sau OTA (chống Thundering Herd)
+            return baseMs + 600L + secureRandom.nextInt(3_701).toLong()
+        }
+        // Decorrelated Jitter ±30% cho các chu kỳ thử lại để các đợt retry không bao giờ cộng hưởng cùng nhịp
+        val factorPermille = 700L + secureRandom.nextInt(601).toLong()
+        return ((baseMs * factorPermille) / 1_000L).coerceAtLeast(1_200L)
+    }
+
     private fun runPersistentConnectionLoop() {
-        // Nhường 1.6s đầu tiên lúc mới mở máy cho sóng UDP/mDNS LAN tìm Server nội bộ trước khi tự nối Cloud cmis.io.vn
+        // Nhường 1.6s..3.2s đầu tiên lúc mới mở máy cho sóng UDP/mDNS LAN tìm Server nội bộ trước khi tự nối Cloud cmis.io.vn
         if (enableDefaultCloudFallback && enableUdpLanBeaconDiscovery && configProvider().centralServerUrl.isBlank()) {
-            waitInterruptibly(1_600L)
+            val startupWaitMs = if (allowLoopbackForTest) 1_600L else (1_600L + secureRandom.nextInt(1_601).toLong())
+            waitInterruptibly(startupWaitMs)
         }
         var failStreak = 0
         while (running.get() && !Thread.currentThread().isInterrupted) {
@@ -647,12 +681,14 @@ class CentralServerClient(
                 val ws = attempt.connection
                 if (ws != null) {
                     activeWs = ws
+                    lastSentLogsSig = ""
                     failStreak = 0
                     connectedOnce = true
                     markCentralConnected(serverUrl, "WEBSOCKET")
 
                     // Gửi ngay bản tin hello đồng bộ trạng thái ban đầu (không làm gián đoạn WebView đang quẹt thẻ!)
-                    ws.sendJson(buildSyncPayloadJson("hello"))
+                    lastAnySyncSentAtMs = clockMs()
+                    ws.sendJson(buildSyncPayloadJson("hello", forceFullLogs = true))
                     ws.runReadLoop { incomingJson ->
                         handleServerWsMessage(serverUrl, ws, incomingJson)
                     }
@@ -660,6 +696,7 @@ class CentralServerClient(
                     if (activeWs === ws) {
                         activeWs = null
                     }
+                    lastSentLogsSig = ""
                     ws.closeQuietly()
                     break
                 } else if (attempt.tcpReachableButUpgradeRejected) {
@@ -667,7 +704,7 @@ class CentralServerClient(
                     if (performHttpSyncFallback(serverUrl)) {
                         failStreak = 0
                         connectedOnce = true
-                        waitInterruptibly(4_500L)
+                        waitInterruptibly(computeJitteredReconnectDelayMs(5_000L, wasActiveSessionDrop = false))
                         break
                     }
                 }
@@ -685,18 +722,19 @@ class CentralServerClient(
                         message = "Server Trung Tâm tạm ngắt ($firstTarget) — TV Box vẫn hoạt động độc lập bình thường, tự nối lại ngay khi Server bật."
                     )
                 }
-                // Nhịp thử lại mượt: 2s -> 4s -> 6s -> 8s -> tối đa 12s (tự nối lại cực nhanh ngay khi Server bật lại mà không tốn pin/RAM)
-                val backoffMs = when (failStreak) {
+                // Nhịp thử lại có Decorrelated Jitter: ~2s -> 4s -> 6s -> 9s -> 14s (chống bão kết nối đồng loạt 5.000 Box)
+                val baseBackoffMs = when (failStreak) {
                     1 -> 2_000L
                     2 -> 4_000L
                     3 -> 6_000L
                     4 -> 9_000L
-                    else -> 12_000L
+                    5 -> 12_000L
+                    else -> 15_000L
                 }
-                waitInterruptibly(backoffMs)
+                waitInterruptibly(computeJitteredReconnectDelayMs(baseBackoffMs, wasActiveSessionDrop = false))
             } else {
-                // Vừa ngắt kết nối (ví dụ Server vừa restart) -> thử nối lại ngay sau 1.5s!
-                waitInterruptibly(1_500L)
+                // Vừa ngắt phiên đang chạy (ví dụ Server vừa restart sau OTA) -> rải Jitter chống Thundering Herd
+                waitInterruptibly(computeJitteredReconnectDelayMs(1_500L, wasActiveSessionDrop = true))
             }
         }
     }
@@ -705,18 +743,24 @@ class CentralServerClient(
         if (!running.get()) return
         val ws = activeWs
         if (ws != null && !ws.isClosed()) {
-            if (!ws.sendJson(buildSyncPayloadJson("sync"))) {
+            val now = clockMs()
+            if (pendingHttpAcks.isEmpty() && (now - lastAnySyncSentAtMs) < serverRecommendedHeartbeatMs) {
+                return
+            }
+            lastAnySyncSentAtMs = now
+            if (!ws.sendJson(buildSyncPayloadJson("sync", forceFullLogs = false))) {
                 ws.closeQuietly()
                 wakeWorkerNow()
             }
         }
     }
 
-    private fun pushImmediateStatusIfConnected() {
+    private fun pushImmediateStatusIfConnected(forceFullLogs: Boolean = false) {
         if (!running.get()) return
         val ws = activeWs
         if (ws != null && !ws.isClosed()) {
-            ws.sendJson(buildSyncPayloadJson("sync"))
+            lastAnySyncSentAtMs = clockMs()
+            ws.sendJson(buildSyncPayloadJson("sync", forceFullLogs = forceFullLogs))
         }
     }
 
@@ -762,23 +806,41 @@ class CentralServerClient(
     // 3. Đóng gói dữ liệu đồng bộ, nhận Desired Config & Thực thi Lệnh từ xa
     // =========================================================================
 
-    private fun buildSyncPayloadJson(messageType: String): JSONObject {
+    internal fun buildSyncPayloadJson(messageType: String, forceFullLogs: Boolean = false): JSONObject {
+        val now = clockMs()
         val cfg = configProvider()
         val net = AppStateHub.getNetworkSnapshot()
         val web = AppStateHub.getWebViewSnapshot()
         val upd = AppStateHub.getUpdateSnapshot()
         val selfPeer = AppStateHub.buildSelfPeerInfo(cfg)
 
-        val logsArray = JSONArray()
-        for (entry in AppStateHub.getLogs().take(30)) {
-            logsArray.put(
-                JSONObject().apply {
-                    put("timestampMs", entry.timestampMs)
-                    put("time", entry.timeFormatted)
-                    put("level", entry.level)
-                    put("message", entry.message)
+        val recentLogs = AppStateHub.getLogs().take(30)
+        val topLog = recentLogs.firstOrNull()
+        val currentLogsSig = if (topLog != null) "${recentLogs.size}:${topLog.timestampMs}:${topLog.message.hashCode()}" else "0"
+        val shouldIncludeLogs =
+            messageType == "hello" ||
+                forceFullLogs ||
+                now < watchScreenUntilMs ||
+                currentLogsSig != lastSentLogsSig ||
+                (now - lastFullLogsSentAtMs) >= FULL_LOGS_REFRESH_INTERVAL_MS
+
+        val logsArray: JSONArray? = if (shouldIncludeLogs) {
+            lastSentLogsSig = currentLogsSig
+            lastFullLogsSentAtMs = now
+            JSONArray().also { arr ->
+                for (entry in recentLogs) {
+                    arr.put(
+                        JSONObject().apply {
+                            put("timestampMs", entry.timestampMs)
+                            put("time", entry.timeFormatted)
+                            put("level", entry.level)
+                            put("message", entry.message)
+                        }
+                    )
                 }
-            )
+            }
+        } else {
+            null
         }
 
         val acksArray = JSONArray()
@@ -862,14 +924,16 @@ class CentralServerClient(
                     put("updateAvailable", upd.updateAvailable)
                     put("updateProgress", upd.downloadProgress)
                     put("updateMessage", upd.message)
-                    put("logs", logsArray)
+                    if (logsArray != null) {
+                        put("logs", logsArray)
+                    }
                 }
             )
         }
     }
 
     private fun onLocalLiveStateMayHaveChanged() {
-        if (!running.get()) return
+        if (!running.get() || applyingServerConfig.get()) return
         val ws = activeWs ?: return
         if (ws.isClosed()) return
         val cfg = configProvider()
@@ -877,16 +941,26 @@ class CentralServerClient(
         val net = AppStateHub.getNetworkSnapshot()
         val upd = AppStateHub.getUpdateSnapshot()
         val topLogTs = AppStateHub.getLogs().firstOrNull()?.timestampMs ?: 0L
-        // Loại trừ centralState để không gây vòng lặp tự kích hoạt
-        val sig = "${AppStateHub.getScreenType().name}|${web.loginState.name}|${web.currentUrl}|${web.usbScannersCount}|${web.offlinePendingCards}|${net.internetConnected}|${upd.status.name}|${upd.downloadProgress / 5}|${upd.latestVersion}|$topLogTs|${cfg.deviceName}|${cfg.schoolGroup}|${cfg.username}|${cfg.targetUrl}|${cfg.autoInstallUpdate}"
-        if (sig == lastLiveStateSig) return
-        lastLiveStateSig = sig
+        // Tách trạng thái điều khiển quan trọng (đẩy nhanh 240ms) khỏi biến động bộ đếm/log dồn dập giờ cao điểm (gộp 2.8s)
+        val criticalSig = "${AppStateHub.getScreenType().name}|${web.loginState.name}|${web.currentUrl}|${web.usbScannersCount}|${net.internetConnected}|${upd.status.name}|${upd.downloadProgress / 10}|${upd.latestVersion}|${cfg.deviceName}|${cfg.schoolGroup}|${cfg.username}|${cfg.targetUrl}|${cfg.autoInstallUpdate}"
+        val highFreqSig = "${web.offlinePendingCards}|$topLogTs"
+        val criticalChanged = criticalSig != lastCriticalLiveSig
+        val highFreqChanged = highFreqSig != lastHighFreqLiveSig
+        if (!criticalChanged && !highFreqChanged) return
+        lastCriticalLiveSig = criticalSig
+        lastHighFreqLiveSig = highFreqSig
         if (!livePushScheduled.compareAndSet(false, true)) return
+        val delayMs = if (criticalChanged) {
+            240L
+        } else {
+            val elapsedSinceLastSync = (clockMs() - lastAnySyncSentAtMs).coerceAtLeast(0L)
+            (RUSH_HOUR_COALESCE_WINDOW_MS - elapsedSinceLastSync).coerceIn(300L, RUSH_HOUR_COALESCE_WINDOW_MS)
+        }
         try {
             scheduler?.schedule({
                 livePushScheduled.set(false)
                 pushImmediateStatusIfConnected()
-            }, 240L, TimeUnit.MILLISECONDS)
+            }, delayMs, TimeUnit.MILLISECONDS)
         } catch (_: Throwable) {
             livePushScheduled.set(false)
         }
@@ -1127,6 +1201,11 @@ class CentralServerClient(
         val publicUrl = AppConfigStore.normalizeSingleCentralServerUrl(resp.optString("publicServerUrl", ""))
         if (publicUrl.isNotEmpty()) {
             adoptServerPublicUrlIfAppropriate(publicUrl)
+        }
+
+        val serverHbSec = resp.optInt("heartbeatSeconds", 0)
+        if (serverHbSec in 10..120) {
+            serverRecommendedHeartbeatMs = (serverHbSec * 1_000L).coerceIn(MIN_ADAPTIVE_HEARTBEAT_MS, MAX_ADAPTIVE_HEARTBEAT_MS)
         }
 
         val approved = resp.optBoolean("approved", true)
@@ -1624,35 +1703,54 @@ class CentralServerClient(
             val maskKey = ByteArray(4)
             rng.nextBytes(maskKey)
             val len = payload.size
+            val headerLen = when {
+                len < 126 -> 2
+                len < 65536 -> 4
+                else -> 10
+            }
+            val frame = ByteArray(headerLen + 4 + len)
+            frame[0] = (0x80 or (opcode and 0x0F)).toByte()
+            when {
+                len < 126 -> {
+                    frame[1] = (0x80 or len).toByte()
+                }
+                len < 65536 -> {
+                    frame[1] = (0x80 or 126).toByte()
+                    frame[2] = ((len ushr 8) and 0xFF).toByte()
+                    frame[3] = (len and 0xFF).toByte()
+                }
+                else -> {
+                    frame[1] = (0x80 or 127).toByte()
+                    val bigLen = len.toLong()
+                    var p = 2
+                    for (shift in 56 downTo 0 step 8) {
+                        frame[p++] = ((bigLen ushr shift) and 0xFFL).toByte()
+                    }
+                }
+            }
+            System.arraycopy(maskKey, 0, frame, headerLen, 4)
+            val dataOffset = headerLen + 4
+            val m0 = maskKey[0].toInt()
+            val m1 = maskKey[1].toInt()
+            val m2 = maskKey[2].toInt()
+            val m3 = maskKey[3].toInt()
+            var i = 0
+            val fastLimit = len - 3
+            while (i < fastLimit) {
+                frame[dataOffset + i] = (payload[i].toInt() xor m0).toByte()
+                frame[dataOffset + i + 1] = (payload[i + 1].toInt() xor m1).toByte()
+                frame[dataOffset + i + 2] = (payload[i + 2].toInt() xor m2).toByte()
+                frame[dataOffset + i + 3] = (payload[i + 3].toInt() xor m3).toByte()
+                i += 4
+            }
+            while (i < len) {
+                frame[dataOffset + i] = (payload[i].toInt() xor maskKey[i and 3].toInt()).toByte()
+                i++
+            }
 
             synchronized(writeLock) {
                 return try {
-                    output.write(0x80 or (opcode and 0x0F))
-                    when {
-                        len < 126 -> {
-                            output.write(0x80 or len)
-                        }
-                        len < 65536 -> {
-                            output.write(0x80 or 126)
-                            output.write((len ushr 8) and 0xFF)
-                            output.write(len and 0xFF)
-                        }
-                        else -> {
-                            output.write(0x80 or 127)
-                            val bigLen = len.toLong()
-                            for (shift in 56 downTo 0 step 8) {
-                                output.write(((bigLen ushr shift) and 0xFFL).toInt())
-                            }
-                        }
-                    }
-                    output.write(maskKey)
-                    val masked = ByteArray(len)
-                    for (i in 0 until len) {
-                        masked[i] = (payload[i].toInt() xor maskKey[i and 3].toInt()).toByte()
-                    }
-                    if (len > 0) {
-                        output.write(masked)
-                    }
+                    output.write(frame)
                     output.flush()
                     true
                 } catch (_: Throwable) {

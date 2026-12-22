@@ -1,7 +1,7 @@
 {
-  "versionCode": 30007,
-  "versionName": "3.0.7",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.7/CardReader_v3.0.7_LAN_8686.apk",
-  "sha256": "321802f17f29827648d66c33acc5207424bfcc795ace7b539c1781e2ad3fe8e4",
-  "notes": "PM Quẹt thẻ v3.0.7: Hoàn thiện Hệ thống Reset 4 Cấp (Khởi động lại cứng TV Box + Watchdog chống kẹt Menu Nguồn 6.5s, Cold Reset 3s qua AlarmManager kép chống chặn Android 10-14, Reset Đầu đọc USB & Phiên Web, Khôi phục gốc App giữ kết nối Web Tổng)."
+  "versionCode": 30008,
+  "versionName": "3.0.8",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.8/CardReader_v3.0.8_LAN_8686.apk",
+  "sha256": "003ceac6c2a16d4581958d7245dc1001f211b5b711d3d33ee5cac683815c91e0",
+  "notes": "PM Quẹt thẻ v3.0.8: Chống bão gói tin giờ cao điểm (gộp sự kiện 2.8s), lược mảng logs trên gói Heartbeat Delta tiết kiệm 70% băng thông, tự thích ứng nhịp Heartbeat 12s..48s theo điều phối của Web Tổng và Decorrelated Random Jitter chống nghẽn kết nối lại đồng loạt."
 }

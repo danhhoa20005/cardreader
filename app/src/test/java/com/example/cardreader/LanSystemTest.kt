@@ -2936,5 +2936,16 @@ class LanSystemTest {
         assertEquals("https://cmis.io.vn", afterResetCfg.centralServerUrl)
         assertEquals("enr_key_01", afterResetCfg.centralEnrollmentKey)
         assertTrue(afterResetCfg.kioskWatchdogEnabled)
+
+        // Kiểm chứng Decorrelated Reconnect Jitter (chống Thundering Herd 5.000 Box) & Delta Log Suppression
+        val sessionDropDelay = zeroTouchClient.computeJitteredReconnectDelayMs(1_500L, wasActiveSessionDrop = true)
+        assertTrue("Phiên rớt trong môi trường thực phải cộng Jitter 2.100..5.800ms", sessionDropDelay in 2_100L..5_800L)
+        val retryJitterDelay = zeroTouchClient.computeJitteredReconnectDelayMs(6_000L, wasActiveSessionDrop = false)
+        assertTrue("Backoff retry thực tế phải trải Jitter ±30%", retryJitterDelay in 4_200L..7_800L)
+        AppStateHub.log("INFO", "Log kiểm thử Delta Heartbeat v3.0.8")
+        val helloPayload = zeroTouchClient.buildSyncPayloadJson("hello")
+        assertTrue("Gói hello đầu tiên bắt buộc gửi kèm mảng logs", helloPayload.getJSONObject("status").has("logs"))
+        val deltaSyncPayload = zeroTouchClient.buildSyncPayloadJson("sync")
+        assertFalse("Gói sync định kỳ khi log chưa đổi phải lược bỏ mảng logs để tiết kiệm băng thông", deltaSyncPayload.getJSONObject("status").has("logs"))
     }
 }
