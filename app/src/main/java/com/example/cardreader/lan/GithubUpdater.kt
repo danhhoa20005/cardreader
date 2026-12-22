@@ -284,7 +284,11 @@ class GithubUpdater(
     /**
      * Khởi chạy kiểm tra bản cập nhật mới từ GitHub bất đồng bộ.
      */
-    fun triggerCheckAsync(repoOverride: String = "", backgroundAutoCheck: Boolean = false): CommandResult {
+    fun triggerCheckAsync(
+        repoOverride: String = "",
+        backgroundAutoCheck: Boolean = false,
+        forceAutoInstall: Boolean? = null
+    ): CommandResult {
         val config = configStore.load()
         val effectiveRepo = repoOverride.trim().ifEmpty { config.githubRepo }
         val spec = GithubReleaseParser.resolveTargetSpec(effectiveRepo)
@@ -312,8 +316,10 @@ class GithubUpdater(
             var shouldAutoInstallAfterCheck = false
             try {
                 val parsed = performCheckInternal(spec, config.githubToken, backgroundAutoCheck, config)
-                if (parsed != null && parsed.isNewer && config.autoInstallUpdate) {
-                    val isDismissed = config.dismissedUpdateVersion.isNotEmpty() &&
+                val shouldAutoInstallSetting = forceAutoInstall ?: config.autoInstallUpdate
+                if (parsed != null && parsed.isNewer && shouldAutoInstallSetting) {
+                    val isDismissed = forceAutoInstall != true &&
+                        config.dismissedUpdateVersion.isNotEmpty() &&
                         config.dismissedUpdateVersion.equals(parsed.versionTag, ignoreCase = true)
                     if (!isDismissed) {
                         shouldAutoInstallAfterCheck = true
@@ -769,6 +775,88 @@ class GithubUpdater(
             dpm?.isDeviceOwnerApp(appContext.packageName) == true
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    /**
+     * Thực hiện khởi động lại phần cứng TV Box từ xa nếu thiết bị là Device Owner (API 24+) hoặc có sẵn Root `su`.
+     */
+    fun tryHardwareReboot(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isDeviceOwnerApp()) {
+            try {
+                val dpm = appContext.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+                val adminComp = android.content.ComponentName(
+                    appContext,
+                    com.example.cardreader.CardReaderDeviceAdminReceiver::class.java
+                )
+                dpm?.reboot(adminComp)
+                return true
+            } catch (_: Throwable) {
+            }
+        }
+        if (hasRootSuBinary()) {
+            try {
+                Runtime.getRuntime().exec(arrayOf("su", "-c", "svc power reboot || reboot"))
+                return true
+            } catch (_: Throwable) {
+            }
+        }
+        return false
+    }
+
+    /**
+     * Tự động cấp trọn bộ quyền vận hành 24/7 không chạm (Zero-Touch Setup) ngay khi mở máy
+     * trên các dòng TV Box có sẵn Root `su` hoặc Device Owner — kỹ thuật viên không cần cầm Remote mở Cài đặt Android!
+     */
+    fun autoProvisionZeroTouchPermissions() {
+        executor.execute {
+            val pkg = appContext.packageName
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && isDeviceOwnerApp()) {
+                try {
+                    val dpm = appContext.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+                    val adminComp = android.content.ComponentName(
+                        appContext,
+                        com.example.cardreader.CardReaderDeviceAdminReceiver::class.java
+                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        dpm?.setPermissionGrantState(
+                            adminComp,
+                            pkg,
+                            android.Manifest.permission.POST_NOTIFICATIONS,
+                            DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
+                        )
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+            if (!hasRootSuBinary()) return@execute
+            try {
+                val a11yComp = "$pkg/com.example.cardreader.CardReaderAccessibilityService"
+                val curServices = try {
+                    Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+                } catch (_: Throwable) {
+                    ""
+                }
+                val nextServices = if (curServices.contains(a11yComp)) {
+                    curServices
+                } else if (curServices.isBlank()) {
+                    a11yComp
+                } else {
+                    "$curServices:$a11yComp"
+                }
+                val cmds = buildString {
+                    append("dumpsys deviceidle whitelist +$pkg >/dev/null 2>&1; ")
+                    append("appops set $pkg SYSTEM_ALERT_WINDOW allow >/dev/null 2>&1; ")
+                    append("appops set $pkg REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1; ")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        append("pm grant $pkg android.permission.POST_NOTIFICATIONS >/dev/null 2>&1; ")
+                    }
+                    append("settings put secure enabled_accessibility_services '$nextServices' >/dev/null 2>&1; ")
+                    append("settings put secure accessibility_enabled 1 >/dev/null 2>&1")
+                }
+                Runtime.getRuntime().exec(arrayOf("su", "-c", cmds)).waitFor(4, java.util.concurrent.TimeUnit.SECONDS)
+            } catch (_: Throwable) {
+            }
         }
     }
 

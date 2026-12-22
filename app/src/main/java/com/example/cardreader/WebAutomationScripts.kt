@@ -759,4 +759,25 @@ object WebAutomationScripts {
             })();
         """.trimIndent()
     }
+
+    /**
+     * Tắt toàn bộ CSS Animation / Transition / Blur nặng GPU bên trong WebView TV Box để tiết kiệm tối đa CPU/RAM
+     * khi chạy xuyên suốt 24/7 nhiều tuần liên tục, vẫn giữ 0.001ms để các sự kiện transitionend/animationend của React không bị treo.
+     */
+    fun buildZeroAnimationLiteModeScript(): String {
+        return """
+            (function() {
+                try {
+                    if (document.getElementById('__cr_zero_anim_lite')) return 'ALREADY_APPLIED';
+                    const st = document.createElement('style');
+                    st.id = '__cr_zero_anim_lite';
+                    st.textContent = '*,*::before,*::after{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important;scroll-behavior:auto !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;}';
+                    (document.head || document.documentElement).appendChild(st);
+                    return 'APPLIED';
+                } catch (_) {
+                    return 'ERR';
+                }
+            })();
+        """.trimIndent()
+    }
 }

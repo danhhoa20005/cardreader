@@ -37,13 +37,13 @@ class LanPeerDiscovery(
 ) : LanPeerController {
 
     companion object {
-        private const val HEARTBEAT_INTERVAL_MS = 4_000L
+        private const val HEARTBEAT_INTERVAL_MS = 5_000L
         private const val INITIAL_SUBNET_SCAN_DELAY_MS = 1_200L
         private const val FOLLOWUP_BOOT_SCAN_DELAY_MS = 8_000L
-        private const val PERIODIC_SUBNET_SCAN_MS = 45_000L
-        private const val PEER_REFRESH_INTERVAL_MS = 10_000L
+        private const val PERIODIC_SUBNET_SCAN_MS = 300_000L
+        private const val PEER_REFRESH_INTERVAL_MS = 15_000L
         private const val PORTAL_AUTO_SCAN_COOLDOWN_MS = 12_000L
-        private const val SUBNET_SCAN_CONCURRENCY = 64
+        private const val SUBNET_SCAN_CONCURRENCY = 16
         private const val TCP_PRIMARY_CONNECT_TIMEOUT_MS = 230
         private const val TCP_LEGACY_CONNECT_TIMEOUT_MS = 150
         private const val HTTP_IDENTITY_PROBE_TIMEOUT_MS = 900
@@ -153,7 +153,7 @@ class LanPeerDiscovery(
         }
 
         subnetScanExecutor = ThreadPoolExecutor(
-            SUBNET_SCAN_CONCURRENCY,
+            2,
             SUBNET_SCAN_CONCURRENCY,
             15L,
             TimeUnit.SECONDS,

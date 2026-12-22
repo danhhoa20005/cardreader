@@ -335,6 +335,17 @@ class WebViewActivity : FragmentActivity() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW && ::webView.isInitialized && !isFinishing && !isDestroyed) {
+            try {
+                // Giải phóng cache ảnh giải mã trên RAM mà không xóa ổ đĩa / phiên đăng nhập
+                webView.clearCache(false)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -351,6 +362,8 @@ class WebViewActivity : FragmentActivity() {
                     WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
             )
         }
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
         setContentView(R.layout.activity_webview)
 
         LanControlService.ensureStarted(this)
@@ -513,6 +526,7 @@ class WebViewActivity : FragmentActivity() {
                 hasMainFrameLoadError = false
                 isWebPageReadyForScan = false
                 mainHandler.removeCallbacks(automationRunnable)
+                view?.evaluateJavascript(WebAutomationScripts.buildZeroAnimationLiteModeScript(), null)
                 view?.evaluateJavascript(WebAutomationScripts.buildKioskDialogAndLogoutGuardScript(), null)
                 AppStateHub.updateWebView {
                     it.copy(currentUrl = url.orEmpty(), isLoading = true, progress = 10)
@@ -556,6 +570,7 @@ class WebViewActivity : FragmentActivity() {
                 }
                 isEditableInputFocusedInWeb = false
                 isWebPageReadyForScan = true
+                view?.evaluateJavascript(WebAutomationScripts.buildZeroAnimationLiteModeScript(), null)
                 view?.evaluateJavascript(WebAutomationScripts.buildKioskDialogAndLogoutGuardScript(), null)
                 view?.evaluateJavascript(WebAutomationScripts.buildInputFocusTrackerScript(), null)
                 view?.evaluateJavascript(WebAutomationScripts.buildOfflineFetchGuardScript(), null)

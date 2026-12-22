@@ -450,9 +450,14 @@
             <summary class="fold-title">Kết nối Server Trung Tâm (điều khiển từ nhà), Mã PIN &amp; Tùy chọn nâng cao</summary>
             <div class="fold-body form-stack">
               <div class="field">
-                <label for="cfgCentralServerUrl" class="label">Địa chỉ Server Trung Tâm Từ Xa (điều khiển từ nhà)</label>
-                <input id="cfgCentralServerUrl" type="text" class="input" placeholder="VD: https://box.tenban.com hoặc 192.168.1.50:9090">
-                <p id="centralStatusHint" class="hint">Mã ghép nối Box: --- • Tự động nhận nếu máy tính Server cắm cùng dây LAN.</p>
+                <label for="cfgCentralServerUrl" class="label">Địa chỉ Server Trung Tâm CMIS (điều khiển từ xa / Internet)</label>
+                <input id="cfgCentralServerUrl" type="text" class="input" placeholder="VD: https://cmis.io.vn hoặc cmis.local:9090 (trống = tự dò LAN)">
+                <div class="row-form" style="margin-top:6px;flex-wrap:wrap;gap:6px">
+                  <button type="button" class="btn btn-sm btn-outline" data-central-preset="https://cmis.io.vn">🌐 Điền nhanh: https://cmis.io.vn</button>
+                  <button type="button" class="btn btn-sm btn-outline" data-central-preset="http://cmis.local:9090">🏠 LAN: cmis.local:9090</button>
+                  <button type="button" class="btn btn-sm btn-outline" data-central-preset="">📡 Tự dò LAN tự động</button>
+                </div>
+                <p id="centralStatusHint" class="hint">Mã ghép nối Box: --- • Tự động nhận qua UDP &amp; mDNS cmis.local nếu cắm cùng mạng LAN.</p>
               </div>
               <div class="form-grid-2">
                 <div class="field">

@@ -158,6 +158,7 @@ class LanControlService : Service(), LanCommandDispatcher {
         }
         startForegroundSafely()
         acquireHardwareKeepAliveLocks()
+        githubUpdater.autoProvisionZeroTouchPermissions()
         startServers()
         registerLanNetworkMonitor()
         scheduleInitialUpdateCheckIfConfigured()
@@ -549,9 +550,43 @@ class LanControlService : Service(), LanCommandDispatcher {
     }
 
     override fun onUpdateCheckRequested(repoOverride: String): CommandResult {
-        val safeBg = repoOverride == "__SAFE_BG__"
-        val cleanRepo = if (safeBg) "" else repoOverride
-        return githubUpdater.triggerCheckAsync(cleanRepo, backgroundAutoCheck = safeBg)
+        var rest = repoOverride
+        var safeBg = false
+        var forceAutoInstall: Boolean? = null
+        while (true) {
+            when {
+                rest == "__SAFE_BG__" -> {
+                    safeBg = true
+                    rest = ""
+                }
+                rest.startsWith("__SAFE_BG__|") -> {
+                    safeBg = true
+                    rest = rest.removePrefix("__SAFE_BG__|")
+                }
+                rest == "__AUTO_INSTALL_TRUE__" -> {
+                    forceAutoInstall = true
+                    rest = ""
+                }
+                rest.startsWith("__AUTO_INSTALL_TRUE__|") -> {
+                    forceAutoInstall = true
+                    rest = rest.removePrefix("__AUTO_INSTALL_TRUE__|")
+                }
+                rest == "__AUTO_INSTALL_FALSE__" -> {
+                    forceAutoInstall = false
+                    rest = ""
+                }
+                rest.startsWith("__AUTO_INSTALL_FALSE__|") -> {
+                    forceAutoInstall = false
+                    rest = rest.removePrefix("__AUTO_INSTALL_FALSE__|")
+                }
+                else -> break
+            }
+        }
+        return githubUpdater.triggerCheckAsync(
+            repoOverride = rest,
+            backgroundAutoCheck = safeBg,
+            forceAutoInstall = forceAutoInstall
+        )
     }
 
     override fun onUpdateInstallRequested(forceInstall: Boolean, directApkUrl: String): CommandResult {
@@ -583,7 +618,7 @@ class LanControlService : Service(), LanCommandDispatcher {
                 AppStateHub.log("INFO", "Nhận lệnh từ LAN: Chuyển TV Box về màn hình Cài đặt.")
                 val intent = Intent(this, MainActivity::class.java).apply {
                     putExtra("pause_auto_countdown", true)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 }
                 startActivity(intent)
                 (AppStateHub.getActiveActivity() as? WebViewActivity)?.finish()
@@ -618,6 +653,23 @@ class LanControlService : Service(), LanCommandDispatcher {
             "key" -> {
                 val keyName = payload.optString("key", "").trim().uppercase(Locale.ROOT)
                 runOnMainSync {
+                    if (keyName == "HOME") {
+                        AppStateHub.pauseKioskWatchdogForSystemFlow()
+                        val sysHome = CardReaderAccessibilityService.instance?.performSystemKey("HOME") == true
+                        if (sysHome) {
+                            return@runOnMainSync CommandResult(ok = true, message = "Đã gửi phím HOME về màn hình chính TV Box.")
+                        }
+                        return@runOnMainSync try {
+                            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                                addCategory(Intent.CATEGORY_HOME)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(homeIntent)
+                            CommandResult(ok = true, message = "Đã chuyển TV Box về màn hình chính (HOME).")
+                        } catch (_: Throwable) {
+                            CommandResult(ok = false, message = "Không thể mở màn hình chính TV Box.")
+                        }
+                    }
                     val active = AppStateHub.getActiveActivity()
                     if (active == null || active.isFinishing) {
                         val sysOk = CardReaderAccessibilityService.instance?.performSystemKey(keyName) == true
@@ -632,6 +684,71 @@ class LanControlService : Service(), LanCommandDispatcher {
                         dispatchKeyToActivity(active, keyName)
                     }
                 }
+            }
+
+            "ping", "refresh_info" -> {
+                schedulePeerAnnounceSoon()
+                CommandResult(ok = true, message = "TV Box đang kết nối thông suốt và đã đồng bộ trạng thái mới nhất.")
+            }
+
+            "restart_app" -> {
+                val cfg = configStore.load()
+                AppStateHub.log("INFO", "Nhận lệnh khởi động lại ứng dụng từ xa trên ${cfg.deviceName}.")
+                mainHandler.postDelayed({
+                    try {
+                        (AppStateHub.getActiveActivity() as? WebViewActivity)?.finish()
+                        if (cfg.hasCredentials) {
+                            val webIntent = Intent(this, WebViewActivity::class.java).apply {
+                                putExtra("username", cfg.username)
+                                putExtra("password", cfg.password)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            }
+                            startActivity(webIntent)
+                        } else {
+                            val mainIntent = Intent(this, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            }
+                            startActivity(mainIntent)
+                        }
+                        schedulePeerAnnounceSoon()
+                    } catch (_: Throwable) {
+                    }
+                }, 450L)
+                CommandResult(ok = true, message = "Đang khởi động làm mới ứng dụng trên ${cfg.deviceName}...")
+            }
+
+            "reboot_device" -> {
+                val cfg = configStore.load()
+                AppStateHub.log("WARN", "Nhận lệnh khởi động lại TV Box từ xa trên ${cfg.deviceName}.")
+                mainHandler.postDelayed({
+                    val hwRebooted = githubUpdater.tryHardwareReboot()
+                    if (!hwRebooted) {
+                        try {
+                            (AppStateHub.getActiveActivity() as? WebViewActivity)?.finish()
+                            if (cfg.hasCredentials) {
+                                startActivity(
+                                    Intent(this, WebViewActivity::class.java).apply {
+                                        putExtra("username", cfg.username)
+                                        putExtra("password", cfg.password)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                    }
+                                )
+                            } else {
+                                startActivity(
+                                    Intent(this, MainActivity::class.java).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                    }
+                                )
+                            }
+                            schedulePeerAnnounceSoon()
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }, 650L)
+                CommandResult(
+                    ok = true,
+                    message = "Đã nhận lệnh khởi động lại từ xa trên ${cfg.deviceName} (tự thực thi sau 1 giây)."
+                )
             }
 
             "open_accessibility" -> {
@@ -724,6 +841,17 @@ class LanControlService : Service(), LanCommandDispatcher {
             "input_text" -> runOnMainSync {
                 val webActivity = AppStateHub.getActiveActivity() as? WebViewActivity
                 if (webActivity == null || webActivity.isFinishing) {
+                    if (normalizedAction in listOf("relogin", "reload", "hard_reload")) {
+                        val cfg = configStore.load()
+                        if (cfg.hasCredentials) {
+                            launchOrUpdateWebView(cfg)
+                            schedulePeerAnnounceSoon()
+                            return@runOnMainSync CommandResult(
+                                ok = true,
+                                message = "Đã mở màn hình Đón Trả và tự động đăng nhập trên ${cfg.deviceName}."
+                            )
+                        }
+                    }
                     if (normalizedAction == "tap") {
                         val nx = payload.optDouble("nx", payload.optDouble("x", -1.0)).toFloat()
                         val ny = payload.optDouble("ny", payload.optDouble("y", -1.0)).toFloat()
@@ -809,7 +937,7 @@ class LanControlService : Service(), LanCommandDispatcher {
                     putExtra("username", finalConfig.username)
                     putExtra("password", finalConfig.password)
                     putExtra("initial_url", destinationUrl)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 }
                 startActivity(intent)
                 if (active is MainActivity && !active.isFinishing) {
@@ -864,7 +992,7 @@ class LanControlService : Service(), LanCommandDispatcher {
             val intent = Intent(this, WebViewActivity::class.java).apply {
                 putExtra("username", config.username)
                 putExtra("password", config.password)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
             startActivity(intent)
             if (active is MainActivity && !active.isFinishing) {

@@ -358,7 +358,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="46dp"
                 android:nextFocusLeft="@+id/etPassword"
-                android:hint="Link Web Tổng (trống = tự dò LAN :9090)"
+                android:hint="VD: cmis.io.vn hoặc trống = tự dò LAN :9090"
                 android:textColorHint="#64748B"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"

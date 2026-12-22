@@ -515,4 +515,69 @@ object NetworkUtils {
             ((bytes[2].toInt() and 0xFF) shl 8) or
             (bytes[3].toInt() and 0xFF)
     }
+
+    /**
+     * Đọc địa chỉ MAC phần cứng thực của Android TV Box (ưu tiên cổng mạng dây `eth0`, rồi đến `wlan0`),
+     * loại trừ địa chỉ ảo ẩn danh `02:00:00:00:00:00` của Android 6+.
+     * Nếu hệ điều hành chặn hoàn toàn MAC phần cứng, sinh mã MAC cục bộ bền vững `02:C5:XX:XX:XX:XX` từ `fallbackId`.
+     */
+    fun getHardwareMacAddress(fallbackId: String = ""): String {
+        val sysPaths = listOf("/sys/class/net/eth0/address", "/sys/class/net/wlan0/address")
+        for (path in sysPaths) {
+            try {
+                val f = java.io.File(path)
+                if (f.isFile && f.canRead()) {
+                    val mac = normalizeValidHardwareMac(f.readText())
+                    if (mac.isNotEmpty()) return mac
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        try {
+            val nifs = NetworkInterface.getNetworkInterfaces()
+            if (nifs != null) {
+                val candidates = mutableListOf<Pair<Int, String>>()
+                while (nifs.hasMoreElements()) {
+                    val nif = try { nifs.nextElement() } catch (_: Throwable) { continue }
+                    val name = nif.name.orEmpty().lowercase(Locale.ROOT)
+                    if (IGNORED_INTERFACE_PREFIXES.any { name.startsWith(it) }) continue
+                    val hw = try { nif.hardwareAddress } catch (_: Throwable) { null } ?: continue
+                    if (hw.size != 6) continue
+                    val formatted = hw.joinToString(":") { "%02X".format(it) }
+                    val valid = normalizeValidHardwareMac(formatted)
+                    if (valid.isNotEmpty()) {
+                        val rank = interfacePriorityRank(name, isSiteLocal = true)
+                        candidates.add(rank to valid)
+                    }
+                }
+                val best = candidates.minByOrNull { it.first }?.second
+                if (!best.isNullOrEmpty()) return best
+            }
+        } catch (_: Throwable) {
+        }
+
+        val seed = fallbackId.trim().ifEmpty { "cardreader-box" }
+        return try {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(seed.toByteArray(Charsets.UTF_8))
+            "02:C5:%02X:%02X:%02X:%02X".format(
+                digest[0].toInt() and 0xFF,
+                digest[1].toInt() and 0xFF,
+                digest[2].toInt() and 0xFF,
+                digest[3].toInt() and 0xFF
+            )
+        } catch (_: Throwable) {
+            "02:C5:00:00:00:01"
+        }
+    }
+
+    private fun normalizeValidHardwareMac(raw: String): String {
+        val clean = raw.trim().uppercase(Locale.ROOT).replace('-', ':')
+        if (!clean.matches(Regex("^[0-9A-F]{2}(:[0-9A-F]{2}){5}$"))) return ""
+        if (clean == "02:00:00:00:00:00" || clean == "00:00:00:00:00:00" || clean == "FF:FF:FF:FF:FF:FF") {
+            return ""
+        }
+        return clean
+    }
 }

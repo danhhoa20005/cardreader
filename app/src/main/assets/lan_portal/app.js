@@ -1821,15 +1821,6 @@
       const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
       const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
 
-      const ripple = document.createElement('span');
-      ripple.className = 'tap-ripple';
-      ripple.style.left = (nx * 100) + '%';
-      ripple.style.top = (ny * 100) + '%';
-      $('previewRippleLayer').appendChild(ripple);
-      setTimeout(function () {
-        if (ripple.parentNode) ripple.parentNode.removeChild(ripple);
-      }, 500);
-
       await apiPost('/api/action', { action: 'tap', payload: { nx: nx, ny: ny } });
       setTimeout(fetchScreenshot, 480);
     });
@@ -2111,6 +2102,17 @@
     $('btnSaveOnly').addEventListener('click', function () {
       submitSettings(false, $('btnSaveOnly'));
     });
+
+    const centralPresetBtns = document.querySelectorAll('[data-central-preset]');
+    for (let i = 0; i < centralPresetBtns.length; i++) {
+      centralPresetBtns[i].addEventListener('click', function () {
+        const inp = $('cfgCentralServerUrl');
+        if (!inp) return;
+        inp.value = this.getAttribute('data-central-preset') || '';
+        state.isSettingsDirty = true;
+        inp.focus();
+      });
+    }
 
     $('btnSetPin').addEventListener('click', function () {
       const newPin = $('cfgNewPin').value.trim();

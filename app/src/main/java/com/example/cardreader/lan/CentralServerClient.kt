@@ -50,6 +50,7 @@ class CentralServerClient(
     private val screenshotProvider: () -> ByteArray? = { AppStateHub.captureScreenshotJpeg(maxWidth = 854, quality = 65) },
     private val enableUdpLanBeaconDiscovery: Boolean = true,
     private val allowLoopbackForTest: Boolean = false,
+    private val enableDefaultCloudFallback: Boolean = !allowLoopbackForTest,
     private val clockMs: () -> Long = System::currentTimeMillis
 ) {
 
@@ -78,8 +79,110 @@ class CentralServerClient(
         private const val SCREENSHOT_STREAM_INTERVAL_MS = 2_100L
         private const val UDP_DISCOVER_INTERVAL_MS = 15_000L
         private const val TCP_CONNECT_TIMEOUT_MS = 3_800
-        private const val WS_READ_IDLE_TIMEOUT_MS = 28_000
+        private const val WS_READ_IDLE_TIMEOUT_MS = 38_000
         private const val HTTP_TIMEOUT_MS = 5_500
+        private const val MAX_WS_MESSAGE_BYTES = 8 * 1024 * 1024L
+        private const val MDNS_MULTICAST_GROUP = "224.0.0.251"
+        private const val MDNS_UDP_PORT = 5353
+        private const val DEFAULT_CENTRAL_LAN_PORT = 9090
+        private val ACCEPTED_CENTRAL_MDNS_HOSTS = setOf(
+            "cmis.local",
+            "webtong.local",
+            "serverchamcong.local"
+        )
+
+        internal fun buildMdnsCentralServerQueryPacket(txId: Int = 0x434D): ByteArray {
+            val out = ByteArrayOutputStream(64)
+            fun writeU16(v: Int) {
+                out.write((v ushr 8) and 0xFF)
+                out.write(v and 0xFF)
+            }
+            fun writeQName(fqdn: String) {
+                for (label in fqdn.split('.')) {
+                    if (label.isEmpty()) continue
+                    val b = label.toByteArray(Charsets.UTF_8)
+                    out.write(b.size and 0x3F)
+                    out.write(b)
+                }
+                out.write(0)
+            }
+            writeU16(txId and 0xFFFF)
+            writeU16(0x0000) // Standard query
+            writeU16(2)      // QDCOUNT = 2 (cmis.local + webtong.local)
+            writeU16(0)
+            writeU16(0)
+            writeU16(0)
+            for (host in listOf("cmis.local", "webtong.local")) {
+                writeQName(host)
+                writeU16(1)      // TYPE A
+                writeU16(0x8001) // CLASS IN + Unicast-Response (QU)
+            }
+            return out.toByteArray()
+        }
+
+        internal fun parseMdnsCentralServerIpv4(data: ByteArray, offset: Int, length: Int): String? {
+            if (length < 24 || offset < 0 || offset + length > data.size) return null
+            val end = offset + length
+            fun u16(pos: Int): Int =
+                ((data[pos].toInt() and 0xFF) shl 8) or (data[pos + 1].toInt() and 0xFF)
+
+            val flags = u16(offset + 2)
+            if ((flags and 0x8000) == 0 || (flags and 0x000F) != 0) return null
+            val qdCount = u16(offset + 4)
+            val anCount = u16(offset + 6)
+            if (anCount !in 1..24 || qdCount !in 0..24) return null
+
+            fun readName(startPos: Int): Pair<String, Int>? {
+                val labels = mutableListOf<String>()
+                var p = startPos
+                var nextPos = -1
+                var jumps = 0
+                while (p < end && jumps < 12) {
+                    val len = data[p].toInt() and 0xFF
+                    if (len == 0) {
+                        if (nextPos < 0) nextPos = p + 1
+                        return labels.joinToString(".").lowercase(Locale.ROOT) to nextPos
+                    }
+                    if ((len and 0xC0) == 0xC0) {
+                        if (p + 1 >= end) return null
+                        if (nextPos < 0) nextPos = p + 2
+                        val ptr = offset + (((len and 0x3F) shl 8) or (data[p + 1].toInt() and 0xFF))
+                        if (ptr < offset || ptr >= end) return null
+                        p = ptr
+                        jumps++
+                        continue
+                    }
+                    if ((len and 0xC0) != 0 || p + 1 + len > end) return null
+                    labels.add(String(data, p + 1, len, Charsets.UTF_8))
+                    p += 1 + len
+                }
+                return null
+            }
+
+            var pos = offset + 12
+            for (q in 0 until qdCount) {
+                val (_, afterName) = readName(pos) ?: return null
+                if (afterName + 4 > end) return null
+                pos = afterName + 4
+            }
+            for (a in 0 until anCount) {
+                val (rrName, afterName) = readName(pos) ?: return null
+                if (afterName + 10 > end) return null
+                val rrType = u16(afterName)
+                val rdLen = u16(afterName + 8)
+                val rdataPos = afterName + 10
+                if (rdataPos + rdLen > end) return null
+                if (rrType == 1 && rdLen == 4 && rrName in ACCEPTED_CENTRAL_MDNS_HOSTS) {
+                    val b0 = data[rdataPos].toInt() and 0xFF
+                    val b1 = data[rdataPos + 1].toInt() and 0xFF
+                    val b2 = data[rdataPos + 2].toInt() and 0xFF
+                    val b3 = data[rdataPos + 3].toInt() and 0xFF
+                    return "$b0.$b1.$b2.$b3"
+                }
+                pos = rdataPos + rdLen
+            }
+            return null
+        }
 
         /**
          * Mã hóa Base64 thuần Kotlin tương thích từ Android 6.0 (API 23) lẫn môi trường kiểm thử JUnit JVM.
@@ -131,6 +234,8 @@ class CentralServerClient(
     private val pendingHttpAcks = ConcurrentLinkedQueue<JSONObject>()
     private val secureRandom = SecureRandom()
     private val wakeLockObj = Object()
+    private val startedAtMs = clockMs()
+    private val triedSiblingSync = AtomicBoolean(false)
 
     @Volatile
     private var lastLiveStateSig: String = ""
@@ -182,7 +287,7 @@ class CentralServerClient(
                 message = if (initialCfg.centralServerUrl.isNotEmpty()) {
                     "Đang kết nối tới Server Trung Tâm (${initialCfg.centralServerUrl})..."
                 } else {
-                    "Mã Box: $code • Đang tự dò máy tính Server trong mạng LAN..."
+                    "Mã Box: $code • Tự động kết nối hệ sinh thái CMIS (LAN cmis.local / cmis.io.vn)"
                 }
             )
         }
@@ -195,6 +300,7 @@ class CentralServerClient(
 
         if (enableUdpLanBeaconDiscovery) {
             startUdpBeaconListener(exec)
+            exec.execute { syncFromLocalPaluzzSiblingIfUnconfigured() }
         }
 
         val worker = Thread({ runPersistentConnectionLoop() }, "CardReader-CentralClient-WS").apply {
@@ -301,21 +407,56 @@ class CentralServerClient(
         }
     }
 
-    private fun resolveCandidateServerUrls(cfg: AppConfig = configProvider()): List<String> {
+    internal fun resolveCandidateServerUrls(cfg: AppConfig = configProvider()): List<String> {
         val list = LinkedHashSet<String>()
-        // Hỗ trợ nhập 1 hoặc nhiều địa chỉ Server dự phòng ngăn cách bởi dấu phẩy / chấm phẩy
-        val rawParts = cfg.centralServerUrl.split(',', ';')
-        for (part in rawParts) {
-            val normalized = AppConfigStore.normalizeCentralServerUrl(part)
-            if (normalized.isNotEmpty()) {
-                list.add(normalized)
+        val explicitUrls = AppConfigStore.splitCentralServerUrls(cfg.centralServerUrl)
+        val lanDiscovered = AppConfigStore.normalizeSingleCentralServerUrl(discoveredLanServerUrl)
+        if (explicitUrls.isNotEmpty()) {
+            list.addAll(explicitUrls)
+            if (lanDiscovered.isNotEmpty()) list.add(lanDiscovered)
+        } else {
+            // Chế độ Zero-Touch (0 cần cài đặt): ưu tiên Server LAN (0ms) -> tự động kết nối hệ sinh thái https://cmis.io.vn
+            if (lanDiscovered.isNotEmpty()) {
+                list.add(lanDiscovered)
+            }
+            if (enableDefaultCloudFallback && !AppConfigStore.isExplicitLanOnlyServerSetting(cfg.centralServerUrl)) {
+                list.add(LanConstants.DEFAULT_ECOSYSTEM_CENTRAL_URL)
             }
         }
-        val lanDiscovered = AppConfigStore.normalizeCentralServerUrl(discoveredLanServerUrl)
-        if (lanDiscovered.isNotEmpty()) {
-            list.add(lanDiscovered)
-        }
         return list.toList()
+    }
+
+    /**
+     * Đồng bộ hệ sinh thái trên cùng TV Box: nếu máy cũng đang cài ứng dụng Chấm công `paluzz` (:8080)
+     * và đã cấu hình Tên trường / Nhóm hoặc Server riêng, tự động thừa hưởng để kỹ thuật không phải nhập 2 lần.
+     */
+    private fun syncFromLocalPaluzzSiblingIfUnconfigured() {
+        if (!triedSiblingSync.compareAndSet(false, true)) return
+        val cur = configProvider()
+        if (cur.centralServerUrl.isNotEmpty() && cur.schoolGroup.isNotEmpty()) return
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL("http://127.0.0.1:8080/api/status").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 450
+                readTimeout = 600
+            }
+            if (conn.responseCode != 200) return
+            val json = JSONObject(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            val cs = json.optJSONObject("centralServer")
+            val siblingUrl = AppConfigStore.normalizeCentralServerUrl(cs?.optString("serverUrl", "").orEmpty())
+            val siblingGroup = cs?.optString("groupName", "")?.trim().orEmpty()
+                .ifEmpty { json.optString("orgName", "").trim() }
+            val nextUrl = cur.centralServerUrl.ifEmpty { siblingUrl }
+            val nextGroup = cur.schoolGroup.ifEmpty { siblingGroup }
+            if (nextUrl != cur.centralServerUrl || nextGroup != cur.schoolGroup) {
+                configSaver(cur.copy(centralServerUrl = nextUrl, schoolGroup = nextGroup))
+                wakeWorkerNow()
+            }
+        } catch (_: Throwable) {
+        } finally {
+            try { conn?.disconnect() } catch (_: Throwable) {}
+        }
     }
 
     // =========================================================================
@@ -405,12 +546,34 @@ class CentralServerClient(
             } catch (_: Throwable) {
             }
         }
+        // Kênh dò dự phòng thứ 2 qua mDNS chuẩn (224.0.0.251:5353 hỏi cmis.local & webtong.local) xuyên Switch chặn cổng 53541
+        try {
+            val mdnsQuery = buildMdnsCentralServerQueryPacket()
+            val mdnsGroup = InetAddress.getByName(MDNS_MULTICAST_GROUP)
+            sock.send(DatagramPacket(mdnsQuery, mdnsQuery.size, mdnsGroup, MDNS_UDP_PORT))
+        } catch (_: Throwable) {
+        }
     }
 
     private fun handleIncomingBeaconPacket(packet: DatagramPacket) {
         if (packet.length <= 2 || packet.length > 4096) return
         val senderIp = packet.address?.hostAddress?.trim().orEmpty()
         if (!NetworkUtils.isAllowedLanPeerIpv4(senderIp, allowLoopback = allowLoopbackForTest)) return
+
+        val firstByte = packet.data[packet.offset].toInt() and 0xFF
+        if (firstByte != '{'.code) {
+            val mdnsIp = parseMdnsCentralServerIpv4(packet.data, packet.offset, packet.length) ?: return
+            if (!NetworkUtils.isAllowedLanPeerIpv4(mdnsIp, allowLoopback = allowLoopbackForTest)) return
+            val mdnsLanUrl = AppConfigStore.normalizeSingleCentralServerUrl("http://$mdnsIp:$DEFAULT_CENTRAL_LAN_PORT")
+            if (mdnsLanUrl.isNotEmpty() && mdnsLanUrl != discoveredLanServerUrl) {
+                discoveredLanServerUrl = mdnsLanUrl
+                AppStateHub.updateCentralState { it.copy(discoveredLanUrl = mdnsLanUrl) }
+                if (activeWs?.isClosed() != false) {
+                    wakeWorkerNow()
+                }
+            }
+            return
+        }
 
         val json = try {
             JSONObject(String(packet.data, packet.offset, packet.length, Charsets.UTF_8))
@@ -419,11 +582,11 @@ class CentralServerClient(
         }
         if (json.optString("type", "") != "CARDREADER_CENTRAL_SERVER_BEACON") return
 
-        val port = json.optInt("port", 9090).takeIf { it in 1..65535 } ?: 9090
+        val port = json.optInt("port", DEFAULT_CENTRAL_LAN_PORT).takeIf { it in 1..65535 } ?: DEFAULT_CENTRAL_LAN_PORT
         val rawLanUrl = json.optString("lanServerUrl", "").trim()
             .ifEmpty { "http://$senderIp:$port" }
-        val normalizedLanUrl = AppConfigStore.normalizeCentralServerUrl(rawLanUrl)
-        val publicUrl = AppConfigStore.normalizeCentralServerUrl(json.optString("publicServerUrl", ""))
+        val normalizedLanUrl = AppConfigStore.normalizeSingleCentralServerUrl(rawLanUrl)
+        val publicUrl = AppConfigStore.normalizeSingleCentralServerUrl(json.optString("publicServerUrl", ""))
         val enrollKey = json.optString("enrollmentKey", "").trim()
 
         var shouldWake = false
@@ -465,6 +628,10 @@ class CentralServerClient(
     )
 
     private fun runPersistentConnectionLoop() {
+        // Nhường 1.6s đầu tiên lúc mới mở máy cho sóng UDP/mDNS LAN tìm Server nội bộ trước khi tự nối Cloud cmis.io.vn
+        if (enableDefaultCloudFallback && enableUdpLanBeaconDiscovery && configProvider().centralServerUrl.isBlank()) {
+            waitInterruptibly(1_600L)
+        }
         var failStreak = 0
         while (running.get() && !Thread.currentThread().isInterrupted) {
             val candidates = resolveCandidateServerUrls()
@@ -620,12 +787,28 @@ class CentralServerClient(
             acksArray.put(ack)
         }
 
+        val hwMac = NetworkUtils.getHardwareMacAddress(selfPeer.deviceId)
+        val hwManufacturer = try { android.os.Build.MANUFACTURER?.trim().orEmpty() } catch (_: Throwable) { "" }
+        val hwModel = try { android.os.Build.MODEL?.trim().orEmpty() } catch (_: Throwable) { "" }
+        val hwAndroidVer = try { android.os.Build.VERSION.RELEASE?.trim().orEmpty() } catch (_: Throwable) { "" }
+        val combinedModel = "$hwManufacturer $hwModel".trim().ifEmpty { "Android TV Box" }
+
         return JSONObject().apply {
             put("type", messageType)
             put("deviceId", selfPeer.deviceId)
             put("deviceToken", deviceTokenProvider())
             put("pairingCode", pairingCodeProvider())
             put("enrollmentKey", cfg.centralEnrollmentKey)
+            put("mac", hwMac)
+            put("deviceModel", combinedModel)
+            put(
+                "hardware",
+                JSONObject().apply {
+                    put("manufacturer", hwManufacturer.ifEmpty { "Android" })
+                    put("model", hwModel.ifEmpty { "TV Box" })
+                    put("androidVersion", hwAndroidVer.ifEmpty { "Android" })
+                }
+            )
             put("schoolGroup", cfg.schoolGroup)
             put("deviceName", cfg.deviceName)
             put("appliedRevision", appliedRevisionProvider())
@@ -637,6 +820,8 @@ class CentralServerClient(
                 JSONObject().apply {
                     put("deviceName", cfg.deviceName)
                     put("schoolGroup", cfg.schoolGroup)
+                    put("mac", hwMac)
+                    put("deviceModel", combinedModel)
                     val primaryLanIp = net.lanIps.firstOrNull().orEmpty()
                     put("lanIp", primaryLanIp)
                     put("lanPort", AppStateHub.httpPort)
@@ -748,7 +933,7 @@ class CentralServerClient(
             }
 
             "server_endpoint_update" -> {
-                val pub = AppConfigStore.normalizeCentralServerUrl(msg.optString("publicServerUrl", ""))
+                val pub = AppConfigStore.normalizeSingleCentralServerUrl(msg.optString("publicServerUrl", ""))
                 if (pub.isNotEmpty()) {
                     adoptServerPublicUrlIfAppropriate(pub)
                 }
@@ -757,6 +942,23 @@ class CentralServerClient(
             "rotate_device_id" -> {
                 val suggestedId = msg.optString("newDeviceId", "").trim()
                 rotateClonedDeviceIdentityAndReconnect(suggestedId, ws)
+            }
+
+            "ping" -> {
+                ws.sendJson(JSONObject().put("type", "pong").put("ts", clockMs()))
+            }
+
+            "auth_error" -> {
+                val errCode = msg.optString("error", "AUTH_ERROR").trim()
+                val errMsg = msg.optString("message", "Máy chủ từ chối khóa xác thực thiết bị.").trim()
+                AppStateHub.updateCentralState {
+                    it.copy(
+                        connected = false,
+                        transportMode = "AUTH_ERROR",
+                        message = "⚠️ Server Trung Tâm từ chối kết nối ($errCode): $errMsg"
+                    )
+                }
+                AppStateHub.log("WARN", "Central Server ($serverUrl) từ chối xác thực [$errCode]: $errMsg")
             }
         }
     }
@@ -905,7 +1107,7 @@ class CentralServerClient(
         if (returnedCode.isNotEmpty()) {
             pairingCodeSaver(returnedCode)
         }
-        val publicUrl = AppConfigStore.normalizeCentralServerUrl(resp.optString("publicServerUrl", ""))
+        val publicUrl = AppConfigStore.normalizeSingleCentralServerUrl(resp.optString("publicServerUrl", ""))
         if (publicUrl.isNotEmpty()) {
             adoptServerPublicUrlIfAppropriate(publicUrl)
         }
@@ -1014,7 +1216,7 @@ class CentralServerClient(
             } else {
                 current.adminPin
             }
-            val incomingCentralUrl = AppConfigStore.normalizeCentralServerUrl(desired.optString("centralServerUrl", ""))
+            val incomingCentralUrl = AppConfigStore.normalizeSingleCentralServerUrl(desired.optString("centralServerUrl", ""))
             val isEphemeralQuickUrl = incomingCentralUrl.lowercase(Locale.ROOT).contains(".trycloudflare.com")
             val nextCentralUrl = if (incomingCentralUrl.isNotEmpty() &&
                 !isEphemeralQuickUrl &&
@@ -1040,7 +1242,7 @@ class CentralServerClient(
                 centralServerUrl = nextCentralUrl
             )
 
-            val shouldConnectNow = desired.optBoolean("connectNow", false) && merged.hasCredentials
+            val shouldConnectNow = desired.optBoolean("connectNow", !current.hasCredentials) && merged.hasCredentials
             dispatcher.onConfigUpdated(merged, connectNow = shouldConnectNow)
             appliedRevisionSaver(rev)
             AppStateHub.updateCentralState { it.copy(appliedRevision = rev) }
@@ -1061,10 +1263,25 @@ class CentralServerClient(
 
         val result: CommandResult = try {
             when (cmdType) {
-                "action" -> {
+                "action", "chamcong" -> {
                     val actionName = payload.optString("action", "").trim()
                     val innerPayload = payload.optJSONObject("payload") ?: payload
                     dispatcher.onActionRequested(actionName, innerPayload)
+                }
+
+                "tap", "touch" -> {
+                    val innerPayload = payload.optJSONObject("payload") ?: payload
+                    dispatcher.onActionRequested("tap", innerPayload)
+                }
+
+                "key" -> {
+                    val innerPayload = payload.optJSONObject("payload") ?: payload
+                    dispatcher.onActionRequested("key", innerPayload)
+                }
+
+                "ping", "refresh_info", "restart_app", "reboot_device" -> {
+                    val innerPayload = payload.optJSONObject("payload") ?: payload
+                    dispatcher.onActionRequested(cmdType, innerPayload)
                 }
 
                 "card_scan" -> {
@@ -1077,8 +1294,22 @@ class CentralServerClient(
                 "update_check" -> {
                     val repoOverride = payload.optString("repoOverride", "").trim()
                         .ifEmpty { payload.optString("githubRepo", "").trim() }
-                    val safeBg = payload.optBoolean("safeBackground", false) && repoOverride.isEmpty()
-                    dispatcher.onUpdateCheckRequested(if (safeBg) "__SAFE_BG__" else repoOverride)
+                    val safeBg = payload.optBoolean("safeBackground", false)
+                    val flags = mutableListOf<String>()
+                    if (payload.has("autoInstall") && !payload.isNull("autoInstall")) {
+                        flags.add(
+                            if (payload.optBoolean("autoInstall", false)) "__AUTO_INSTALL_TRUE__" else "__AUTO_INSTALL_FALSE__"
+                        )
+                    }
+                    if (safeBg) {
+                        flags.add("__SAFE_BG__")
+                    }
+                    val encodedArg = when {
+                        flags.isEmpty() -> repoOverride
+                        repoOverride.isEmpty() -> flags.joinToString("|")
+                        else -> flags.joinToString("|") + "|" + repoOverride
+                    }
+                    dispatcher.onUpdateCheckRequested(encodedArg)
                 }
 
                 "update_install" -> {
@@ -1128,13 +1359,31 @@ class CentralServerClient(
     // 4. Giao tiếp HTTP Sync Dự Phòng & RFC 6455 WebSocket Client
     // =========================================================================
 
-    private fun performHttpSyncFallback(serverUrl: String): Boolean {
+    private fun resolveRedirectBaseUrl(currentBaseUrl: String, locationHeader: String?): String {
+        val loc = locationHeader?.trim().orEmpty()
+        if (loc.isEmpty()) return ""
+        val resolvedRaw = try {
+            if (loc.startsWith("http://", true) || loc.startsWith("https://", true) ||
+                loc.startsWith("ws://", true) || loc.startsWith("wss://", true)
+            ) {
+                loc
+            } else {
+                URI(currentBaseUrl).resolve(loc).toString()
+            }
+        } catch (_: Throwable) {
+            loc
+        }
+        return AppConfigStore.normalizeSingleCentralServerUrl(resolvedRaw)
+    }
+
+    private fun performHttpSyncFallback(serverUrl: String, redirectDepth: Int = 0): Boolean {
         val endpoint = "${serverUrl.trimEnd('/')}/api/device/sync"
         var conn: HttpURLConnection? = null
         return try {
             val bodyBytes = buildSyncPayloadJson("sync").toString().toByteArray(Charsets.UTF_8)
             conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 TlsCompatHelper.configureHttpsConnection(this)
+                instanceFollowRedirects = false
                 requestMethod = "POST"
                 doOutput = true
                 useCaches = false
@@ -1148,6 +1397,14 @@ class CentralServerClient(
                 out.flush()
             }
             val code = conn.responseCode
+            if (code in listOf(301, 302, 307, 308) && redirectDepth < 2) {
+                val nextBase = resolveRedirectBaseUrl(serverUrl, conn.getHeaderField("Location"))
+                if (nextBase.isNotEmpty() && nextBase != serverUrl) {
+                    try { conn.disconnect() } catch (_: Throwable) {}
+                    conn = null
+                    return performHttpSyncFallback(nextBase, redirectDepth + 1)
+                }
+            }
             if (code == 200) {
                 val respText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val respJson = JSONObject(respText)
@@ -1170,13 +1427,15 @@ class CentralServerClient(
         serverUrl: String,
         deviceId: String,
         deviceToken: String,
-        jpegBytes: ByteArray
+        jpegBytes: ByteArray,
+        redirectDepth: Int = 0
     ) {
         val endpoint = "${serverUrl.trimEnd('/')}/api/device/screenshot"
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 TlsCompatHelper.configureHttpsConnection(this)
+                instanceFollowRedirects = false
                 requestMethod = "POST"
                 doOutput = true
                 useCaches = false
@@ -1191,7 +1450,15 @@ class CentralServerClient(
                 out.write(jpegBytes)
                 out.flush()
             }
-            conn.responseCode
+            val code = conn.responseCode
+            if (code in listOf(301, 302, 307, 308) && redirectDepth < 2) {
+                val nextBase = resolveRedirectBaseUrl(serverUrl, conn.getHeaderField("Location"))
+                if (nextBase.isNotEmpty() && nextBase != serverUrl) {
+                    try { conn.disconnect() } catch (_: Throwable) {}
+                    conn = null
+                    postBinaryScreenshotHttp(nextBase, deviceId, deviceToken, jpegBytes, redirectDepth + 1)
+                }
+            }
         } catch (_: Throwable) {
         } finally {
             try {
@@ -1201,7 +1468,11 @@ class CentralServerClient(
         }
     }
 
-    private fun tryConnectWebSocket(baseServerUrl: String): WsConnectAttempt {
+    private fun tryConnectWebSocket(
+        baseServerUrl: String,
+        redirectDepth: Int = 0,
+        logicalBaseUrl: String = baseServerUrl
+    ): WsConnectAttempt {
         var rawSocket: Socket? = null
         var finalSocket: Socket? = null
         var tcpConnected = false
@@ -1232,8 +1503,8 @@ class CentralServerClient(
             }
             finalSocket = socket
 
-            val input = BufferedInputStream(socket.getInputStream(), 16_384)
-            val output = BufferedOutputStream(socket.getOutputStream(), 16_384)
+            val input = BufferedInputStream(socket.getInputStream(), 32_768)
+            val output = BufferedOutputStream(socket.getOutputStream(), 32_768)
 
             val keyBytes = ByteArray(16)
             secureRandom.nextBytes(keyBytes)
@@ -1275,6 +1546,20 @@ class CentralServerClient(
             val headerStr = headerBytes.toString(Charsets.ISO_8859_1.name())
             val lines = headerStr.split("\r\n")
             val statusLine = lines.firstOrNull().orEmpty()
+            if (redirectDepth < 2 &&
+                (statusLine.contains(" 301 ") || statusLine.contains(" 302 ") ||
+                    statusLine.contains(" 307 ") || statusLine.contains(" 308 "))
+            ) {
+                val locHeader = lines.firstOrNull { it.startsWith("Location:", ignoreCase = true) }
+                    ?.substringAfter(':')
+                    ?.trim()
+                try { socket.close() } catch (_: Throwable) {}
+                val nextBase = resolveRedirectBaseUrl(baseServerUrl, locHeader)
+                if (nextBase.isNotEmpty() && nextBase != baseServerUrl) {
+                    return tryConnectWebSocket(nextBase, redirectDepth + 1, logicalBaseUrl)
+                }
+                return WsConnectAttempt(null, true)
+            }
             if (!statusLine.contains(" 101 ")) {
                 try { socket.close() } catch (_: Throwable) {}
                 return WsConnectAttempt(null, true)
@@ -1291,7 +1576,7 @@ class CentralServerClient(
                 return WsConnectAttempt(null, true)
             }
 
-            WsConnectAttempt(CentralWsConnection(baseServerUrl, socket, input, output, secureRandom), false)
+            WsConnectAttempt(CentralWsConnection(logicalBaseUrl, socket, input, output, secureRandom), false)
         } catch (_: Throwable) {
             try { finalSocket?.close() } catch (_: Throwable) {}
             try { rawSocket?.close() } catch (_: Throwable) {}
@@ -1361,6 +1646,8 @@ class CentralServerClient(
         }
 
         fun runReadLoop(onTextJson: (JSONObject) -> Unit) {
+            var fragOpcode = 0
+            val fragBuffer = ByteArrayOutputStream()
             try {
                 while (!isClosed()) {
                     val b0 = input.read()
@@ -1368,6 +1655,7 @@ class CentralServerClient(
                     val b1 = input.read()
                     if (b1 == -1) break
 
+                    val isFin = (b0 and 0x80) != 0
                     val opcode = b0 and 0x0F
                     val isMasked = (b1 and 0x80) != 0
                     var payloadLen = (b1 and 0x7F).toLong()
@@ -1384,7 +1672,7 @@ class CentralServerClient(
                         payloadLen = v
                     }
 
-                    if (payloadLen < 0L || payloadLen > 4 * 1024 * 1024L) {
+                    if (payloadLen < 0L || payloadLen > MAX_WS_MESSAGE_BYTES) {
                         break
                     }
 
@@ -1397,13 +1685,46 @@ class CentralServerClient(
                     }
 
                     when (opcode) {
-                        0x08 -> break
+                        0x08 -> {
+                            sendMaskedFrame(0x08, ByteArray(0))
+                            break
+                        }
                         0x09 -> sendMaskedFrame(0x0A, payload)
-                        0x01 -> {
-                            try {
-                                val json = JSONObject(String(payload, Charsets.UTF_8))
-                                onTextJson(json)
-                            } catch (_: Throwable) {
+                        0x0A -> Unit
+                        0x01, 0x02 -> {
+                            if (isFin) {
+                                fragOpcode = 0
+                                fragBuffer.reset()
+                                if (opcode == 0x01) {
+                                    try {
+                                        onTextJson(JSONObject(String(payload, Charsets.UTF_8)))
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            } else {
+                                fragOpcode = opcode
+                                fragBuffer.reset()
+                                fragBuffer.write(payload)
+                            }
+                        }
+                        0x00 -> {
+                            if (fragOpcode != 0) {
+                                if (fragBuffer.size().toLong() + payload.size.toLong() > MAX_WS_MESSAGE_BYTES) {
+                                    break
+                                }
+                                fragBuffer.write(payload)
+                                if (isFin) {
+                                    val completedOpcode = fragOpcode
+                                    val fullBytes = fragBuffer.toByteArray()
+                                    fragOpcode = 0
+                                    fragBuffer.reset()
+                                    if (completedOpcode == 0x01) {
+                                        try {
+                                            onTextJson(JSONObject(String(fullBytes, Charsets.UTF_8)))
+                                        } catch (_: Throwable) {
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

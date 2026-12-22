@@ -43,8 +43,9 @@ object LanConstants {
     const val DONTRA_TARGET_URL = "https://dontrahs.com"
     const val DIEMDANH_TARGET_URL = "https://diemdanhhs.com"
     const val PALUZZ_TARGET_URL = "https://paluzz.com"
+    const val DEFAULT_ECOSYSTEM_CENTRAL_URL = "https://cmis.io.vn"
     const val DEFAULT_GITHUB_REPO = "danhhoa20005/cardreader"
-    const val DEFAULT_COUNTDOWN_SECONDS = 30
+    const val DEFAULT_COUNTDOWN_SECONDS = 8
     const val DEFAULT_DEVICE_NAME = "TV Box Đón Trả"
     const val APP_VERSION_NAME = BuildConfig.VERSION_NAME
 
@@ -709,16 +710,109 @@ class AppConfigStore(context: Context) {
             }
         }
 
-        fun normalizeCentralServerUrl(rawUrl: String): String {
-            val trimmed = rawUrl.trim().trimEnd('/')
-            if (trimmed.isEmpty()) return ""
-            return if (trimmed.startsWith("http://", ignoreCase = true) ||
-                trimmed.startsWith("https://", ignoreCase = true)
-            ) {
-                trimmed
-            } else {
-                "http://$trimmed"
+        private const val DEFAULT_CENTRAL_LAN_PORT = 9090
+        private val IPV4_LITERAL_REGEX = Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$")
+        private val PRIVATE_172_REGEX = Regex("^172\\.(1[6-9]|2[0-9]|3[0-1])\\..*")
+
+        fun isExplicitLanOnlyServerSetting(rawUrl: String): Boolean {
+            val clean = rawUrl.trim().lowercase(Locale.ROOT)
+            return clean == "local" || clean == "lan" || clean == "off" || clean == "none"
+        }
+
+        fun normalizeSingleCentralServerUrl(rawUrl: String): String {
+            var s = rawUrl.trim()
+            if (s.isEmpty() || isExplicitLanOnlyServerSetting(s)) return ""
+            s = s.substringBefore('#').substringBefore('?').trim()
+            if (s.isEmpty()) return ""
+
+            var autoAttachLanPort = false
+            s = when {
+                s.startsWith("ws://", ignoreCase = true) -> "http://" + s.substring(5)
+                s.startsWith("wss://", ignoreCase = true) -> "https://" + s.substring(6)
+                s.startsWith("http://", ignoreCase = true) || s.startsWith("https://", ignoreCase = true) -> s
+                !s.contains("://") -> {
+                    val hostAndPort = s.substringBefore('/')
+                    val rawHost: String
+                    val explicitPort: Int?
+                    if (hostAndPort.startsWith("[")) {
+                        rawHost = hostAndPort.substringBefore(']', hostAndPort) + "]"
+                        explicitPort = hostAndPort.substringAfter("]:", "").toIntOrNull()
+                    } else if (hostAndPort.count { it == ':' } == 1) {
+                        rawHost = hostAndPort.substringBefore(':')
+                        explicitPort = hostAndPort.substringAfter(':').toIntOrNull()
+                    } else {
+                        rawHost = hostAndPort
+                        explicitPort = null
+                    }
+                    val lowerHost = rawHost.lowercase(Locale.ROOT)
+                    val isLocalHost = lowerHost == "localhost" ||
+                        lowerHost == "[::1]" ||
+                        lowerHost.startsWith("127.") ||
+                        lowerHost.startsWith("10.") ||
+                        lowerHost.startsWith("192.168.") ||
+                        PRIVATE_172_REGEX.matches(lowerHost) ||
+                        lowerHost.endsWith(".local")
+                    val isIpv4 = IPV4_LITERAL_REGEX.matches(lowerHost)
+                    when {
+                        explicitPort == 443 -> "https://$s"
+                        isLocalHost || isIpv4 -> {
+                            if (explicitPort == null) autoAttachLanPort = true
+                            "http://$s"
+                        }
+                        explicitPort != null -> "http://$s"
+                        else -> "https://$s"
+                    }
+                }
+                else -> return ""
             }
+
+            return try {
+                val uri = java.net.URI(s)
+                val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return ""
+                if (scheme != "http" && scheme != "https") return ""
+                val host = uri.host?.lowercase(Locale.ROOT)?.trim() ?: return ""
+                if (host.isEmpty()) return ""
+                val resolvedPort = when {
+                    uri.port > 0 -> uri.port
+                    autoAttachLanPort && scheme == "http" -> DEFAULT_CENTRAL_LAN_PORT
+                    else -> -1
+                }
+                val portPart = if (resolvedPort > 0 &&
+                    !((scheme == "http" && resolvedPort == 80) || (scheme == "https" && resolvedPort == 443))
+                ) {
+                    ":$resolvedPort"
+                } else {
+                    ""
+                }
+                var cleanPath = (uri.rawPath ?: "").trimEnd('/')
+                val lowerPath = cleanPath.lowercase(Locale.ROOT)
+                for (suffix in listOf("/ws/device", "/ws/admin", "/api/device/sync", "/api/health", "/index.html")) {
+                    if (lowerPath.endsWith(suffix)) {
+                        cleanPath = cleanPath.dropLast(suffix.length).trimEnd('/')
+                        break
+                    }
+                }
+                "$scheme://$host$portPart$cleanPath"
+            } catch (_: Throwable) {
+                ""
+            }
+        }
+
+        fun normalizeCentralServerUrl(rawUrl: String): String {
+            if (rawUrl.isBlank()) return ""
+            return rawUrl.split(',', ';')
+                .map { normalizeSingleCentralServerUrl(it) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .joinToString(", ")
+        }
+
+        fun splitCentralServerUrls(rawUrl: String): List<String> {
+            if (rawUrl.isBlank()) return emptyList()
+            return rawUrl.split(',', ';')
+                .map { normalizeSingleCentralServerUrl(it) }
+                .filter { it.isNotEmpty() }
+                .distinct()
         }
     }
 

@@ -2524,4 +2524,332 @@ class LanSystemTest {
             tmpCacheRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun centralClient_smartUrlNormalization_mdnsDiscovery_wsFragmentation_andCmisServerE2e() {
+        // 1. Chuẩn hóa URL thông minh cho cả tên miền Internet (cmis.io.vn) và mạng LAN (cmis.local / IP)
+        assertEquals(
+            "https://cmis.io.vn",
+            com.example.cardreader.lan.AppConfigStore.normalizeCentralServerUrl("cmis.io.vn")
+        )
+        assertEquals(
+            "https://cmis.io.vn",
+            com.example.cardreader.lan.AppConfigStore.normalizeCentralServerUrl("wss://cmis.io.vn/ws/device?box=1")
+        )
+        assertEquals(
+            "http://cmis.local:9090",
+            com.example.cardreader.lan.AppConfigStore.normalizeCentralServerUrl("cmis.local")
+        )
+        assertEquals(
+            "http://192.168.1.28:9090",
+            com.example.cardreader.lan.AppConfigStore.normalizeCentralServerUrl("192.168.1.28")
+        )
+        assertEquals(
+            "http://cmis.local:9090, https://cmis.io.vn",
+            com.example.cardreader.lan.AppConfigStore.normalizeCentralServerUrl("cmis.local; cmis.io.vn/")
+        )
+
+        // 2. Truy vấn & giải mã phản hồi mDNS cmis.local -> IP LAN Server
+        val mdnsQuery = com.example.cardreader.lan.CentralServerClient.buildMdnsCentralServerQueryPacket(0x434D)
+        assertTrue(mdnsQuery.size >= 28)
+        val fakeMdnsAnswer = ByteArrayOutputStream().apply {
+            val dos = DataOutputStream(this)
+            dos.writeShort(0x434D)
+            dos.writeShort(0x8400) // QR=1, AA=1
+            dos.writeShort(0)      // QD=0
+            dos.writeShort(1)      // AN=1
+            dos.writeShort(0)
+            dos.writeShort(0)
+            dos.writeByte(4); dos.write("cmis".toByteArray(Charsets.UTF_8))
+            dos.writeByte(5); dos.write("local".toByteArray(Charsets.UTF_8))
+            dos.writeByte(0)
+            dos.writeShort(1)      // TYPE A
+            dos.writeShort(0x8001) // CLASS IN + flush
+            dos.writeInt(120)      // TTL
+            dos.writeShort(4)      // RDLENGTH 4
+            dos.write(byteArrayOf(192.toByte(), 168.toByte(), 1.toByte(), 28.toByte()))
+            dos.flush()
+        }.toByteArray()
+        assertEquals(
+            "192.168.1.28",
+            com.example.cardreader.lan.CentralServerClient.parseMdnsCentralServerIpv4(fakeMdnsAnswer, 0, fakeMdnsAnswer.size)
+        )
+
+        // 3. Kiểm chứng ghép mảnh khung WebSocket RFC 6455 (FIN=0 + opcode=0x00) & Redirect HTTP 307 -> WS thật
+        val fragReceived = AtomicReference<String>("")
+        val wsTestServer = java.net.ServerSocket(0)
+        val redirectServer = java.net.ServerSocket(0)
+        val wsThread = Thread {
+            try {
+                wsTestServer.soTimeout = 5000
+                val sock = wsTestServer.accept()
+                sock.use { s ->
+                    val inp = s.getInputStream()
+                    val out = s.getOutputStream()
+                    val hdr = ByteArrayOutputStream()
+                    while (true) {
+                        val b = inp.read()
+                        if (b == -1) break
+                        hdr.write(b)
+                        val arr = hdr.toByteArray()
+                        val n = arr.size
+                        if (n >= 4 && arr[n - 4] == '\r'.code.toByte() && arr[n - 2] == '\r'.code.toByte()) break
+                    }
+                    val reqLines = hdr.toString(Charsets.ISO_8859_1.name()).split("\r\n")
+                    val key = reqLines.first { it.startsWith("Sec-WebSocket-Key:", true) }.substringAfter(':').trim()
+                    val accept = com.example.cardreader.lan.CentralServerClient.encodeBase64(
+                        java.security.MessageDigest.getInstance("SHA-1")
+                            .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray(Charsets.US_ASCII))
+                    )
+                    out.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                    out.flush()
+
+                    // Gửi gói command cắt làm 2 mảnh RFC 6455 (FIN=0 opcode=0x01, xen Ping 0x09 ở giữa, rồi FIN=1 opcode=0x00)
+                    val fullJson = """{"type":"command","command":{"cmdId":"frag_1","commandType":"tap","payload":{"nx":0.4,"ny":0.6}}}""".toByteArray(Charsets.UTF_8)
+                    val part1 = fullJson.copyOfRange(0, 35)
+                    val part2 = fullJson.copyOfRange(35, fullJson.size)
+                    out.write(byteArrayOf(0x01, part1.size.toByte())) // FIN=0, opcode=Text
+                    out.write(part1)
+                    out.write(byteArrayOf(0x89.toByte(), 0x02, 'O'.code.toByte(), 'K'.code.toByte())) // Interleaved Ping
+                    out.write(byteArrayOf(0x80.toByte(), part2.size.toByte())) // FIN=1, opcode=Continuation
+                    out.write(part2)
+                    out.flush()
+                    Thread.sleep(500L)
+                }
+            } catch (_: Throwable) {}
+        }.apply { isDaemon = true; start() }
+
+        val redirectThread = Thread {
+            try {
+                redirectServer.soTimeout = 5000
+                redirectServer.accept().use { s ->
+                    val inp = s.getInputStream()
+                    val hdr = ByteArrayOutputStream()
+                    while (true) {
+                        val b = inp.read()
+                        if (b == -1) break
+                        hdr.write(b)
+                        val arr = hdr.toByteArray()
+                        val n = arr.size
+                        if (n >= 4 && arr[n - 4] == '\r'.code.toByte() && arr[n - 2] == '\r'.code.toByte()) break
+                    }
+                    val resp = "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:${wsTestServer.localPort}/ws/device\r\nConnection: close\r\n\r\n"
+                    s.getOutputStream().write(resp.toByteArray(Charsets.US_ASCII))
+                    s.getOutputStream().flush()
+                }
+            } catch (_: Throwable) {}
+        }.apply { isDaemon = true; start() }
+
+        val fragCfg = AtomicReference(
+            AppConfig(
+                deviceId = "crfrag01",
+                deviceName = "Box Test Fragment",
+                centralServerUrl = "http://127.0.0.1:${redirectServer.localPort}"
+            )
+        )
+        val fragClient = com.example.cardreader.lan.CentralServerClient(
+            configProvider = fragCfg::get,
+            configSaver = { fragCfg.set(it); it },
+            deviceTokenProvider = { "tok_frag_0123456789abcdef0123456789" },
+            deviceTokenSaver = {},
+            pairingCodeProvider = { "123-456" },
+            pairingCodeSaver = {},
+            appliedRevisionProvider = { 0 },
+            appliedRevisionSaver = {},
+            dispatcher = object : LanCommandDispatcher {
+                override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean) = CommandResult(true, "ok")
+                override fun onActionRequested(action: String, payload: JSONObject): CommandResult {
+                    fragReceived.set("$action:${payload.optDouble("nx")}:${payload.optDouble("ny")}")
+                    return CommandResult(true, "tapped")
+                }
+                override fun onCardScanRequested(cardCode: String, submit: Boolean) = CommandResult(true, "ok")
+            },
+            screenshotProvider = { null },
+            enableUdpLanBeaconDiscovery = false,
+            allowLoopbackForTest = true
+        )
+        try {
+            fragClient.start()
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (System.currentTimeMillis() < deadline && fragReceived.get().isEmpty()) {
+                Thread.sleep(60L)
+            }
+            assertEquals("Phải tự nâng cấp qua Redirect 307 và ghép mảnh RFC 6455 chuẩn xác", "tap:0.4:0.6", fragReceived.get())
+        } finally {
+            fragClient.stop()
+            runCatching { wsTestServer.close() }
+            runCatching { redirectServer.close() }
+            wsThread.join(1000)
+            redirectThread.join(1000)
+        }
+
+        // 4. Kiểm thử End-to-End thật giữa CentralServerClient (CardReader) và cardreader-central-server.js (CMIS v2.1.1)
+        val serverScript = listOf(
+            java.io.File("../Server_TrungTam/cardreader-central-server.js"),
+            java.io.File("../../Server_TrungTam/cardreader-central-server.js")
+        ).firstOrNull { it.exists() }?.canonicalFile
+        assertNotNull("Phải tìm thấy cardreader-central-server.js để chạy E2E", serverScript)
+
+        val freePort = java.net.ServerSocket(0).use { it.localPort }
+        val tempDir = java.nio.file.Files.createTempDirectory("cr_cmis_e2e_").toFile()
+        var proc: Process? = null
+        val executedActions = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val boxCfg = AtomicReference(
+            AppConfig(
+                deviceId = "cre2e01",
+                deviceName = "TV Box Cổng Trường E2E",
+                schoolGroup = "Trường TH Thần Khê",
+                username = "thankhe",
+                password = "pw",
+                centralServerUrl = "127.0.0.1:$freePort"
+            )
+        )
+        val tokRef = AtomicReference("abcdef0123456789abcdef0123456789abcdef01")
+        val pairRef = AtomicReference("777-888")
+        val revRef = AtomicReference(0)
+        val e2eClient = com.example.cardreader.lan.CentralServerClient(
+            configProvider = boxCfg::get,
+            configSaver = { boxCfg.set(it); it },
+            deviceTokenProvider = tokRef::get,
+            deviceTokenSaver = tokRef::set,
+            pairingCodeProvider = pairRef::get,
+            pairingCodeSaver = pairRef::set,
+            appliedRevisionProvider = revRef::get,
+            appliedRevisionSaver = revRef::set,
+            dispatcher = object : LanCommandDispatcher {
+                override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult {
+                    boxCfg.set(newConfig)
+                    return CommandResult(true, "saved")
+                }
+                override fun onActionRequested(action: String, payload: JSONObject): CommandResult {
+                    val key = payload.optString("key", "")
+                    executedActions.add(if (key.isNotEmpty()) "$action:$key" else action)
+                    return CommandResult(true, "done:$action")
+                }
+                override fun onCardScanRequested(cardCode: String, submit: Boolean) = CommandResult(true, "scanned:$cardCode")
+                override fun onUpdateCheckRequested(repoOverride: String): CommandResult {
+                    executedActions.add("update_check:$repoOverride")
+                    return CommandResult(true, "checking")
+                }
+            },
+            screenshotProvider = { byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()) },
+            enableUdpLanBeaconDiscovery = false,
+            allowLoopbackForTest = true
+        )
+        try {
+            proc = ProcessBuilder("node", serverScript!!.absolutePath).apply {
+                environment()["PORT"] = freePort.toString()
+                environment()["HOST"] = "127.0.0.1"
+                environment()["CARDREADER_DATA_DIR"] = tempDir.absolutePath
+                environment()["CR_NO_SUPERVISOR"] = "1"
+                environment()["CR_DISABLE_MDNS"] = "1"
+                redirectErrorStream(true)
+            }.start()
+
+            val healthDeadline = System.currentTimeMillis() + 8_000L
+            var serverReady = false
+            while (System.currentTimeMillis() < healthDeadline) {
+                if (runCatching { (URL("http://127.0.0.1:$freePort/api/health").openConnection() as HttpURLConnection).responseCode == 200 }.getOrDefault(false)) {
+                    serverReady = true
+                    break
+                }
+                Thread.sleep(80L)
+            }
+            assertTrue("CMIS Central Server phải khởi động thành công", serverReady)
+
+            e2eClient.start()
+            val wsDeadline = System.currentTimeMillis() + 8_000L
+            while (System.currentTimeMillis() < wsDeadline && !AppStateHub.getCentralSnapshot().connected) {
+                Thread.sleep(80L)
+            }
+            assertTrue("CardReader phải kết nối WebSocket thành công tới CMIS Server", AppStateHub.getCentralSnapshot().connected)
+
+            // Đăng nhập Admin & kiểm tra MAC + bộ lệnh CMIS chuẩn (/api/devices/cre2e01/commands)
+            val loginConn = (URL("http://127.0.0.1:$freePort/api/auth/login").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                outputStream.use { it.write("""{"username":"admin","password":"admin123"}""".toByteArray()) }
+            }
+            val adminToken = JSONObject(loginConn.inputStream.bufferedReader().readText()).getString("token")
+
+            for (actBody in listOf(
+                """{"action":"tap","x":0.3,"y":0.7}""",
+                """{"action":"home"}""",
+                """{"action":"back"}""",
+                """{"action":"relogin"}""",
+                """{"action":"check_update"}""",
+                """{"action":"reboot_device"}"""
+            )) {
+                val cmdConn = (URL("http://127.0.0.1:$freePort/api/devices/cre2e01/commands").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $adminToken")
+                    outputStream.use { it.write(actBody.toByteArray()) }
+                }
+                assertEquals(200, cmdConn.responseCode)
+                val cmdJson = JSONObject(cmdConn.inputStream.bufferedReader().readText())
+                assertTrue(cmdJson.optBoolean("ok"))
+                assertEquals("Lệnh $actBody phải hoàn tất done", "done", cmdJson.getJSONObject("command").getString("status"))
+            }
+            assertTrue(executedActions.contains("tap"))
+            assertTrue(executedActions.contains("key:HOME"))
+            assertTrue(executedActions.contains("key:BACK"))
+            assertTrue(executedActions.contains("relogin"))
+            assertTrue(executedActions.contains("reboot_device"))
+            assertTrue(executedActions.any { it.startsWith("update_check:__AUTO_INSTALL_FALSE__") })
+        } finally {
+            e2eClient.stop()
+            runCatching {
+                proc?.destroy()
+                if (proc?.waitFor(3, java.util.concurrent.TimeUnit.SECONDS) == false) proc.destroyForcibly()
+            }
+            runCatching { tempDir.deleteRecursively() }
+        }
+    }
+
+    @Test
+    fun zeroTouchEcosystemAndZeroAnimationLiteMode_worksOutOfTheBox() {
+        assertEquals("https://cmis.io.vn", com.example.cardreader.lan.LanConstants.DEFAULT_ECOSYSTEM_CENTRAL_URL)
+        assertEquals(8, com.example.cardreader.lan.LanConstants.DEFAULT_COUNTDOWN_SECONDS)
+        assertTrue(com.example.cardreader.lan.AppConfigStore.isExplicitLanOnlyServerSetting("local"))
+        assertTrue(com.example.cardreader.lan.AppConfigStore.isExplicitLanOnlyServerSetting("LAN"))
+        assertFalse(com.example.cardreader.lan.AppConfigStore.isExplicitLanOnlyServerSetting(""))
+
+        val cfgRef = AtomicReference(AppConfig(deviceId = "zt01", centralServerUrl = ""))
+        val zeroTouchClient = com.example.cardreader.lan.CentralServerClient(
+            configProvider = cfgRef::get,
+            configSaver = { cfgRef.set(it); it },
+            deviceTokenProvider = { "tok_zt01" },
+            deviceTokenSaver = {},
+            pairingCodeProvider = { "123-456" },
+            pairingCodeSaver = {},
+            appliedRevisionProvider = { 0 },
+            appliedRevisionSaver = {},
+            dispatcher = object : LanCommandDispatcher {
+                override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean) = CommandResult(true, "ok")
+                override fun onActionRequested(action: String, payload: JSONObject) = CommandResult(true, "ok")
+                override fun onCardScanRequested(cardCode: String, submit: Boolean) = CommandResult(true, "ok")
+            },
+            enableUdpLanBeaconDiscovery = false,
+            allowLoopbackForTest = false,
+            enableDefaultCloudFallback = true
+        )
+        assertEquals(
+            "Khi để trống URL Server, Box mới phải tự kết nối hệ sinh thái https://cmis.io.vn (Zero-Touch)",
+            listOf("https://cmis.io.vn"),
+            zeroTouchClient.resolveCandidateServerUrls()
+        )
+        cfgRef.set(cfgRef.get().copy(centralServerUrl = "local"))
+        assertTrue(
+            "Khi đặt 'local' tường minh, Box chỉ nghe mạng LAN nội bộ, không tự gọi Cloud",
+            zeroTouchClient.resolveCandidateServerUrls().isEmpty()
+        )
+
+        val liteCssScript = WebAutomationScripts.buildZeroAnimationLiteModeScript()
+        assertTrue(liteCssScript.contains("__cr_zero_anim_lite"))
+        assertTrue(liteCssScript.contains("animation-duration:0.001ms !important"))
+        assertTrue(liteCssScript.contains("backdrop-filter:none !important"))
+    }
 }

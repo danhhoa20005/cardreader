@@ -27,8 +27,8 @@
   --err-bg: rgba(239, 68, 68, 0.16);
   --err-border: rgba(248, 113, 113, 0.4);
   --err-text: #fca5a5;
-  --shadow-panel: 0 10px 26px rgba(2, 6, 23, 0.34);
-  --shadow-float: 0 14px 32px rgba(2, 6, 23, 0.48);
+  --shadow-panel: none;
+  --shadow-float: 0 4px 12px rgba(2, 6, 23, 0.25);
   --radius: 12px;
   --radius-sm: 8px;
   color-scheme: dark;
@@ -63,8 +63,8 @@ html[data-theme="light"] {
   --err-bg: #fee2e2;
   --err-border: #fca5a5;
   --err-text: #991b1b;
-  --shadow-panel: 0 6px 18px rgba(15, 23, 42, 0.06);
-  --shadow-float: 0 12px 28px rgba(15, 23, 42, 0.16);
+  --shadow-panel: none;
+  --shadow-float: 0 4px 12px rgba(15, 23, 42, 0.12);
   color-scheme: light;
 }
 
@@ -72,6 +72,8 @@ html[data-theme="light"] {
 *::before,
 *::after {
   box-sizing: border-box;
+  animation: none !important;
+  transition: none !important;
 }
 
 [hidden] {
@@ -349,12 +351,7 @@ html[data-theme="light"] .brand-icon {
 }
 
 .fleet-dot.is-scanning {
-  animation: pulseDot 1s ease-in-out infinite;
-}
-
-@keyframes pulseDot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.75); }
+  opacity: 0.85;
 }
 
 .chip-list {
@@ -615,26 +612,7 @@ html[data-theme="light"] .brand-icon {
 }
 
 .tap-ripple {
-  position: absolute;
-  width: 28px;
-  height: 28px;
-  margin-left: -14px;
-  margin-top: -14px;
-  border-radius: 50%;
-  border: 2px solid #34d399;
-  background: rgba(52, 211, 153, 0.28);
-  animation: rippleOut 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes rippleOut {
-  from {
-    transform: scale(0.45);
-    opacity: 1;
-  }
-  to {
-    transform: scale(1.75);
-    opacity: 0;
-  }
+  display: none;
 }
 
 /* Dải thẻ trạng thái */

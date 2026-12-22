@@ -138,6 +138,8 @@ class MainActivity : FragmentActivity() {
                     WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
             )
         }
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
         setContentView(R.layout.activity_main)
 
         LanControlService.ensureStarted(this)
@@ -150,27 +152,7 @@ class MainActivity : FragmentActivity() {
         isNetworkConnected = checkInitialNetworkState()
         setupNetworkMonitoring()
 
-        // Chỉ gợi mở màn hình quyền SYSTEM_ALERT_WINDOW 1 lần duy nhất khi cài đặt ban đầu trên Android 10+ (chưa có tài khoản);
-        // tuyệt đối không tự bung màn Cài đặt hệ thống làm kẹt TV Box khi trường mất điện bật lại đã có sẵn tài khoản!
-        val initialCfg = configStore.load()
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
-            !initialCfg.hasCredentials &&
-            !hasPromptedOverlayOnceInSession &&
-            !Settings.canDrawOverlays(this) &&
-            !LanControlService.getUpdater(this).isDeviceOwner()
-        ) {
-            hasPromptedOverlayOnceInSession = true
-            try {
-                AppStateHub.pauseKioskWatchdogForSystemFlow()
-                val overlayIntent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-                startActivity(overlayIntent)
-            } catch (_: Exception) {
-            }
-        }
-
+        // Zero-Touch Kiosk: tuyệt đối không tự bật màn Cài đặt Android che mất ứng dụng khi cắm TV Box mới tại trường!
         setupListeners()
         AppConfigStore.addListener(configListener)
         AppStateHub.addStateListener(hubStateListener)
@@ -540,8 +522,8 @@ class MainActivity : FragmentActivity() {
             tvCentralStatus.text = "● Đang kết nối tới $target..."
             tvCentralStatus.setTextColor(0xFFFBBF24.toInt())
         } else {
-            tvCentralStatus.text = "Tự nhận máy tính Server cùng LAN hoặc nhập link bên dưới"
-            tvCentralStatus.setTextColor(0xFF94A3B8.toInt())
+            tvCentralStatus.text = "🌐 Tự nhận LAN (cmis.local) & Tự nối hệ sinh thái cmis.io.vn (0 cần cài đặt)"
+            tvCentralStatus.setTextColor(0xFF93C5FD.toInt())
         }
         if (!etCentralServerUrl.hasFocus() && etCentralServerUrl.text.toString() != cfg.centralServerUrl) {
             isProgrammaticUpdate = true
@@ -816,9 +798,14 @@ class MainActivity : FragmentActivity() {
         val intent = Intent(this, WebViewActivity::class.java).apply {
             putExtra("username", user)
             putExtra("password", pass)
+            addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         }
         startActivity(intent)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
         finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     override fun onDestroy() {
