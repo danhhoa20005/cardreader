@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.0.6';
+const SERVER_VERSION = '3.0.7';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -1523,6 +1523,88 @@ function resolveCloudflaredDownloadSpec() {
   return null;
 }
 
+function slugifyAsciiDnsLabel(raw, maxLen = 32) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen)
+    .replace(/^-+|-+$/g, '');
+}
+
+function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverride = '', groupOverride = '') {
+  if (!dev) {
+    return {
+      shortId: '000',
+      port: 8080,
+      localhostHost: 'tvbox.local',
+      localhostUrl: 'http://tvbox.local:8080',
+      boxSlug: '000-tvbox',
+      boxConsolePath: '/box/000-tvbox/'
+    };
+  }
+  const shortId = String(shortIdOverride || dev.shortId || allocateDeviceShortId(dev) || '001').trim();
+  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
+  const isPaluzz = isPaluzzCategory(dev.deviceCategory || (dev.reportedStatus && dev.reportedStatus.deviceCategory));
+  const reported = dev.reportedStatus || {};
+  const desired = dev.desiredConfig || {};
+  const port = reported.lanPort !== undefined ? (Number(reported.lanPort) || (isPaluzz ? 8080 : 8686)) : (isPaluzz ? 8080 : 8686);
+  const rawTitle = String(displayTitleOverride || dev.name || desired.deviceName || reported.deviceName || dev.deviceName || '').trim();
+  const cleanNameSlug = slugifyAsciiDnsLabel(rawTitle, 26)
+    .replace(/^(?:tv-box-|tvbox-|cham-cong-|chamcong-|don-tra-|dontra-|diem-danh-|diemdanh-)/, '')
+    .replace(/^-+|-+$/g, '');
+  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
+  let groupSlug = slugifyAsciiDnsLabel(rawGroup, 24);
+  if (
+    groupSlug.startsWith('chua-phan-nhom') ||
+    groupSlug.startsWith('chua-dat-nhom') ||
+    groupSlug.startsWith('chua-gan')
+  ) {
+    groupSlug = '';
+  }
+  const localhostHost = cleanNameSlug ? `id-${sidSlug}-${cleanNameSlug}.local` : `id-${sidSlug}.local`;
+  const localhostUrl = `http://${localhostHost}:${port}`;
+  const slugParts = [sidSlug];
+  if (cleanNameSlug) slugParts.push(cleanNameSlug);
+  if (groupSlug && (!cleanNameSlug || !cleanNameSlug.includes(groupSlug))) slugParts.push(groupSlug);
+  const boxSlug = slugParts.join('-').slice(0, 58).replace(/-+$/g, '') || sidSlug;
+  return {
+    shortId,
+    port,
+    localhostHost,
+    localhostUrl,
+    boxSlug,
+    boxConsolePath: `/box/${boxSlug}/`
+  };
+}
+
+function resolveBoxSlugOrKeyToDevice(rawSegment, includeArchived = false) {
+  const clean = String(rawSegment || '').trim();
+  if (!clean) return null;
+  const direct = findDeviceByIdOrKey(clean, includeArchived);
+  if (direct) return direct;
+  const slugSeqMatch = clean.match(/^(?:id-)?0*([1-9][0-9]*)(?:-|$)/i);
+  if (slugSeqMatch) {
+    const bySeq = findDeviceByIdOrKey(slugSeqMatch[1], includeArchived);
+    if (bySeq) return bySeq;
+  }
+  for (const dev of Object.values(db.devices)) {
+    if (!dev || (!includeArchived && dev.archived)) continue;
+    const ident = buildBoxLocalhostIdentity(dev);
+    if (ident.boxSlug === clean.toLowerCase() || ident.localhostHost === clean.toLowerCase()) {
+      return dev;
+    }
+  }
+  return null;
+}
+
 function downloadStreamToFile(rawUrl, destFile, onProgressBytes, timeoutMs = 180000, redirectsLeft = 6) {
   return new Promise((resolve, reject) => {
     let parsed;
@@ -1879,6 +1961,88 @@ async function probeDomainPublicDnsActive(domainName) {
   return null;
 }
 
+function slugifyAsciiDnsLabel(raw, maxLen = 32) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen)
+    .replace(/^-+|-+$/g, '');
+}
+
+function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverride = '', groupOverride = '') {
+  if (!dev) {
+    return {
+      shortId: '000',
+      port: 8080,
+      localhostHost: 'tvbox.local',
+      localhostUrl: 'http://tvbox.local:8080',
+      boxSlug: '000-tvbox',
+      boxConsolePath: '/box/000-tvbox/'
+    };
+  }
+  const shortId = String(shortIdOverride || dev.shortId || allocateDeviceShortId(dev) || '001').trim();
+  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
+  const isPaluzz = isPaluzzCategory(dev.deviceCategory || (dev.reportedStatus && dev.reportedStatus.deviceCategory));
+  const reported = dev.reportedStatus || {};
+  const desired = dev.desiredConfig || {};
+  const port = reported.lanPort !== undefined ? (Number(reported.lanPort) || (isPaluzz ? 8080 : 8686)) : (isPaluzz ? 8080 : 8686);
+  const rawTitle = String(displayTitleOverride || dev.name || desired.deviceName || reported.deviceName || dev.deviceName || '').trim();
+  const cleanNameSlug = slugifyAsciiDnsLabel(rawTitle, 26)
+    .replace(/^(?:tv-box-|tvbox-|cham-cong-|chamcong-|don-tra-|dontra-|diem-danh-|diemdanh-)/, '')
+    .replace(/^-+|-+$/g, '');
+  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
+  let groupSlug = slugifyAsciiDnsLabel(rawGroup, 24);
+  if (
+    groupSlug.startsWith('chua-phan-nhom') ||
+    groupSlug.startsWith('chua-dat-nhom') ||
+    groupSlug.startsWith('chua-gan')
+  ) {
+    groupSlug = '';
+  }
+  const localhostHost = cleanNameSlug ? `id-${sidSlug}-${cleanNameSlug}.local` : `id-${sidSlug}.local`;
+  const localhostUrl = `http://${localhostHost}:${port}`;
+  const slugParts = [sidSlug];
+  if (cleanNameSlug) slugParts.push(cleanNameSlug);
+  if (groupSlug && (!cleanNameSlug || !cleanNameSlug.includes(groupSlug))) slugParts.push(groupSlug);
+  const boxSlug = slugParts.join('-').slice(0, 58).replace(/-+$/g, '') || sidSlug;
+  return {
+    shortId,
+    port,
+    localhostHost,
+    localhostUrl,
+    boxSlug,
+    boxConsolePath: `/box/${boxSlug}/`
+  };
+}
+
+function resolveBoxSlugOrKeyToDevice(rawSegment, includeArchived = false) {
+  const clean = String(rawSegment || '').trim();
+  if (!clean) return null;
+  const direct = findDeviceByIdOrKey(clean, includeArchived);
+  if (direct) return direct;
+  const slugSeqMatch = clean.match(/^(?:id-)?0*([1-9][0-9]*)(?:-|$)/i);
+  if (slugSeqMatch) {
+    const bySeq = findDeviceByIdOrKey(slugSeqMatch[1], includeArchived);
+    if (bySeq) return bySeq;
+  }
+  for (const dev of Object.values(db.devices)) {
+    if (!dev || (!includeArchived && dev.archived)) continue;
+    const ident = buildBoxLocalhostIdentity(dev);
+    if (ident.boxSlug === clean.toLowerCase() || ident.localhostHost === clean.toLowerCase()) {
+      return dev;
+    }
+  }
+  return null;
+}
+
 function stopBackupQuickTunnel() {
   if (backupQuickTunnel.reconnectTimer) {
     clearTimeout(backupQuickTunnel.reconnectTimer);
@@ -2091,6 +2255,88 @@ function findDeviceByIdOrKey(rawKey, includeArchived = false) {
     if (dev.mac && (`MAC:${dev.mac.toUpperCase()}` === upper || dev.mac.toUpperCase() === upper)) return dev;
     if (upper.startsWith('TVB-') && resolvePermanentHardwareIdentity(dev).hwBoxId === upper) return dev;
     if (wantedSeq > 0 && Number(dev.seqNum) === wantedSeq) return dev;
+  }
+  return null;
+}
+
+function slugifyAsciiDnsLabel(raw, maxLen = 32) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen)
+    .replace(/^-+|-+$/g, '');
+}
+
+function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverride = '', groupOverride = '') {
+  if (!dev) {
+    return {
+      shortId: '000',
+      port: 8080,
+      localhostHost: 'tvbox.local',
+      localhostUrl: 'http://tvbox.local:8080',
+      boxSlug: '000-tvbox',
+      boxConsolePath: '/box/000-tvbox/'
+    };
+  }
+  const shortId = String(shortIdOverride || dev.shortId || allocateDeviceShortId(dev) || '001').trim();
+  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
+  const isPaluzz = isPaluzzCategory(dev.deviceCategory || (dev.reportedStatus && dev.reportedStatus.deviceCategory));
+  const reported = dev.reportedStatus || {};
+  const desired = dev.desiredConfig || {};
+  const port = reported.lanPort !== undefined ? (Number(reported.lanPort) || (isPaluzz ? 8080 : 8686)) : (isPaluzz ? 8080 : 8686);
+  const rawTitle = String(displayTitleOverride || dev.name || desired.deviceName || reported.deviceName || dev.deviceName || '').trim();
+  const cleanNameSlug = slugifyAsciiDnsLabel(rawTitle, 26)
+    .replace(/^(?:tv-box-|tvbox-|cham-cong-|chamcong-|don-tra-|dontra-|diem-danh-|diemdanh-)/, '')
+    .replace(/^-+|-+$/g, '');
+  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
+  let groupSlug = slugifyAsciiDnsLabel(rawGroup, 24);
+  if (
+    groupSlug.startsWith('chua-phan-nhom') ||
+    groupSlug.startsWith('chua-dat-nhom') ||
+    groupSlug.startsWith('chua-gan')
+  ) {
+    groupSlug = '';
+  }
+  const localhostHost = cleanNameSlug ? `id-${sidSlug}-${cleanNameSlug}.local` : `id-${sidSlug}.local`;
+  const localhostUrl = `http://${localhostHost}:${port}`;
+  const slugParts = [sidSlug];
+  if (cleanNameSlug) slugParts.push(cleanNameSlug);
+  if (groupSlug && (!cleanNameSlug || !cleanNameSlug.includes(groupSlug))) slugParts.push(groupSlug);
+  const boxSlug = slugParts.join('-').slice(0, 58).replace(/-+$/g, '') || sidSlug;
+  return {
+    shortId,
+    port,
+    localhostHost,
+    localhostUrl,
+    boxSlug,
+    boxConsolePath: `/box/${boxSlug}/`
+  };
+}
+
+function resolveBoxSlugOrKeyToDevice(rawSegment, includeArchived = false) {
+  const clean = String(rawSegment || '').trim();
+  if (!clean) return null;
+  const direct = findDeviceByIdOrKey(clean, includeArchived);
+  if (direct) return direct;
+  const slugSeqMatch = clean.match(/^(?:id-)?0*([1-9][0-9]*)(?:-|$)/i);
+  if (slugSeqMatch) {
+    const bySeq = findDeviceByIdOrKey(slugSeqMatch[1], includeArchived);
+    if (bySeq) return bySeq;
+  }
+  for (const dev of Object.values(db.devices)) {
+    if (!dev || (!includeArchived && dev.archived)) continue;
+    const ident = buildBoxLocalhostIdentity(dev);
+    if (ident.boxSlug === clean.toLowerCase() || ident.localhostHost === clean.toLowerCase()) {
+      return dev;
+    }
   }
   return null;
 }
@@ -2318,6 +2564,7 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null) {
     dev.hwSource = hwIdent.hwSource;
     dev.hwLocked = hwIdent.hwLocked;
   }
+  const lhIdent = buildBoxLocalhostIdentity(dev, shortId, displayTitle, effectiveGroup);
 
   return {
     // Trường khóa chung cho cả cmis-web (key/mac/name) và Server_TrungTam (deviceId/deviceName)
@@ -2326,6 +2573,10 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null) {
     seqNum,
     shortId,
     idLabel: `ID ${shortId}`,
+    localhostHost: lhIdent.localhostHost,
+    localhostUrl: lhIdent.localhostUrl,
+    boxSlug: lhIdent.boxSlug,
+    boxConsolePath: lhIdent.boxConsolePath,
     hwBoxId: hwIdent.hwBoxId,
     hwFingerprint: hwIdent.hwFingerprint,
     hwSource: hwIdent.hwSource,
@@ -4077,6 +4328,88 @@ function decodeDnsQName(buf, startOffset) {
     }
     labels.push(buf.subarray(pos + 1, pos + 1 + len).toString('utf8'));
     pos += 1 + len;
+  }
+  return null;
+}
+
+function slugifyAsciiDnsLabel(raw, maxLen = 32) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen)
+    .replace(/^-+|-+$/g, '');
+}
+
+function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverride = '', groupOverride = '') {
+  if (!dev) {
+    return {
+      shortId: '000',
+      port: 8080,
+      localhostHost: 'tvbox.local',
+      localhostUrl: 'http://tvbox.local:8080',
+      boxSlug: '000-tvbox',
+      boxConsolePath: '/box/000-tvbox/'
+    };
+  }
+  const shortId = String(shortIdOverride || dev.shortId || allocateDeviceShortId(dev) || '001').trim();
+  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
+  const isPaluzz = isPaluzzCategory(dev.deviceCategory || (dev.reportedStatus && dev.reportedStatus.deviceCategory));
+  const reported = dev.reportedStatus || {};
+  const desired = dev.desiredConfig || {};
+  const port = reported.lanPort !== undefined ? (Number(reported.lanPort) || (isPaluzz ? 8080 : 8686)) : (isPaluzz ? 8080 : 8686);
+  const rawTitle = String(displayTitleOverride || dev.name || desired.deviceName || reported.deviceName || dev.deviceName || '').trim();
+  const cleanNameSlug = slugifyAsciiDnsLabel(rawTitle, 26)
+    .replace(/^(?:tv-box-|tvbox-|cham-cong-|chamcong-|don-tra-|dontra-|diem-danh-|diemdanh-)/, '')
+    .replace(/^-+|-+$/g, '');
+  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
+  let groupSlug = slugifyAsciiDnsLabel(rawGroup, 24);
+  if (
+    groupSlug.startsWith('chua-phan-nhom') ||
+    groupSlug.startsWith('chua-dat-nhom') ||
+    groupSlug.startsWith('chua-gan')
+  ) {
+    groupSlug = '';
+  }
+  const localhostHost = cleanNameSlug ? `id-${sidSlug}-${cleanNameSlug}.local` : `id-${sidSlug}.local`;
+  const localhostUrl = `http://${localhostHost}:${port}`;
+  const slugParts = [sidSlug];
+  if (cleanNameSlug) slugParts.push(cleanNameSlug);
+  if (groupSlug && (!cleanNameSlug || !cleanNameSlug.includes(groupSlug))) slugParts.push(groupSlug);
+  const boxSlug = slugParts.join('-').slice(0, 58).replace(/-+$/g, '') || sidSlug;
+  return {
+    shortId,
+    port,
+    localhostHost,
+    localhostUrl,
+    boxSlug,
+    boxConsolePath: `/box/${boxSlug}/`
+  };
+}
+
+function resolveBoxSlugOrKeyToDevice(rawSegment, includeArchived = false) {
+  const clean = String(rawSegment || '').trim();
+  if (!clean) return null;
+  const direct = findDeviceByIdOrKey(clean, includeArchived);
+  if (direct) return direct;
+  const slugSeqMatch = clean.match(/^(?:id-)?0*([1-9][0-9]*)(?:-|$)/i);
+  if (slugSeqMatch) {
+    const bySeq = findDeviceByIdOrKey(slugSeqMatch[1], includeArchived);
+    if (bySeq) return bySeq;
+  }
+  for (const dev of Object.values(db.devices)) {
+    if (!dev || (!includeArchived && dev.archived)) continue;
+    const ident = buildBoxLocalhostIdentity(dev);
+    if (ident.boxSlug === clean.toLowerCase() || ident.localhostHost === clean.toLowerCase()) {
+      return dev;
+    }
   }
   return null;
 }
@@ -6963,8 +7296,8 @@ async function handleHttpRequest(req, res) {
     }
   }
 
-  // 5. Đường hầm WebSocket Reverse-Proxy mở nguyên vẹn giao diện 5 phân khu gốc của Box Chấm Công (paluzz) xuyên Internet
-  const remoteConsoleMatch = parsedUrl.pathname.match(/^\/remote-console\/([^/]+)(\/.*)?$/i);
+  // 5. Đường hầm WebSocket Reverse-Proxy mở nguyên vẹn giao diện Localhost gốc 1:1 của từng TV Box (/box/:slug/... & /remote-console/:deviceId/...)
+  const remoteConsoleMatch = parsedUrl.pathname.match(/^\/(remote-console|box)\/([^/]+)(\/.*)?$/i);
   if (remoteConsoleMatch) {
     const adminSess = extractAdminSession(req);
     if (!adminSess) {
@@ -6972,27 +7305,29 @@ async function handleHttpRequest(req, res) {
       res.end();
       return;
     }
-    const deviceId = decodeURIComponent(remoteConsoleMatch[1]);
-    const subPath = remoteConsoleMatch[2] || '/';
+    const routePrefix = '/' + String(remoteConsoleMatch[1] || 'box').toLowerCase();
+    const rawBoxSegment = decodeURIComponent(remoteConsoleMatch[2]);
+    const subPath = remoteConsoleMatch[3] || '/';
     if (!parsedUrl.pathname.endsWith('/') && subPath === '/' && method === 'GET') {
-      res.writeHead(302, { Location: `/remote-console/${encodeURIComponent(deviceId)}/` });
+      res.writeHead(302, { Location: `${routePrefix}/${encodeURIComponent(rawBoxSegment)}/${parsedUrl.search || ''}` });
       res.end();
       return;
     }
-    const dev = findDeviceByIdOrKey(deviceId, false);
-    const canonicalDevId = dev ? dev.deviceId : deviceId;
-    const ws = deviceSockets.get(canonicalDevId) || deviceSockets.get(deviceId);
+    const dev = resolveBoxSlugOrKeyToDevice(rawBoxSegment, false);
+    const canonicalDevId = dev ? dev.deviceId : rawBoxSegment;
+    const ws = deviceSockets.get(canonicalDevId) || deviceSockets.get(rawBoxSegment);
     if (!dev || !ws || ws.closed) {
       const appTitle = (dev && isPaluzzCategory(dev.deviceCategory)) ? 'TV Box Máy Chấm Công (paluzz)' : 'TV Box Quẹt Thẻ (cardreader)';
+      const devSidOff = dev ? (dev.shortId || allocateDeviceShortId(dev)) : '---';
       if (subPath.startsWith('/api/')) {
-        sendJson(res, 503, { ok: false, error: `${appTitle} hiện đang tắt hoặc mất kết nối WebSocket với Server Trung Tâm.` });
+        sendJson(res, 503, { ok: false, error: `[ID ${devSidOff}] ${appTitle} hiện đang tắt hoặc mất kết nối WebSocket với Server Trung Tâm.` });
       } else {
         const offHtml = Buffer.from(
-          `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Thiết Bị Ngoại Tuyến</title></head>` +
+          `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>[ID ${escapeXml(devSidOff)}] Thiết Bị Ngoại Tuyến</title></head>` +
           `<body style="font-family:sans-serif;background:#0b1120;color:#f1f5f9;padding:40px;text-align:center">` +
-          `<h2>${escapeXml(appTitle)} (${escapeXml(dev ? dev.deviceName : deviceId)}) hiện đang ngoại tuyến</h2>` +
-          `<p>Khi Box bật nguồn / có Internet trở lại, kết nối sẽ tự khôi phục trong vài giây. Bạn vẫn có thể đặt sẵn Cấu hình chờ trên Server Trung Tâm.</p>` +
-          `<p><a href="/" style="color:#60a5fa;font-weight:bold">← Quay về Server Trung Tâm</a></p></body></html>`,
+          `<h2>[ID ${escapeXml(devSidOff)}] ${escapeXml(appTitle)} (${escapeXml(dev ? (dev.name || dev.deviceName) : rawBoxSegment)}) hiện đang ngoại tuyến</h2>` +
+          `<p>Khi Box bật nguồn / có Internet trở lại, giao diện Localhost riêng của máy sẽ tự khôi phục trong vài giây. Bạn vẫn có thể đặt sẵn Cấu hình chờ trên Web Tổng.</p>` +
+          `<p><a href="/" style="color:#60a5fa;font-weight:bold">← Quay về Web Tổng</a></p></body></html>`,
           'utf8'
         );
         res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': offHtml.length });
@@ -7041,13 +7376,88 @@ async function handleHttpRequest(req, res) {
 
     let outBuf = proxyReply.bodyBuf;
     const contentType = String(proxyReply.contentType || 'application/octet-stream');
+    const chainInfo = resolveDeviceBranchChain(dev);
+    const effGroup = (chainInfo.branch && chainInfo.school)
+      ? `${chainInfo.school.name} › ${chainInfo.branch.name}`
+      : resolveEffectiveGroup(dev);
+    const cleanGroup = (effGroup && effGroup !== 'Chưa đặt nhóm phân loại' && effGroup !== 'Chưa phân nhóm trường') ? effGroup : '';
+    const effTitle = String(dev.name || (dev.desiredConfig && dev.desiredConfig.deviceName) || (dev.reportedStatus && dev.reportedStatus.deviceName) || dev.deviceName || canonicalDevId).trim();
+    const effSid = dev.shortId || allocateDeviceShortId(dev);
+    const lhIdent = buildBoxLocalhostIdentity(dev, effSid, effTitle, cleanGroup);
+    const isPzBox = isPaluzzCategory(dev.deviceCategory);
+
+    // Tự động đồng bộ nhãn định danh chuẩn từ Web Tổng vào gói /api/status của Box để cả Box cũ lẫn mới đều hiện đúng ID + Tên máy + Tên trường + Localhost
+    if (subPath === '/api/status' && method === 'GET' && contentType.toLowerCase().includes('application/json')) {
+      try {
+        const statusObj = JSON.parse(outBuf.toString('utf8'));
+        if (statusObj && typeof statusObj === 'object') {
+          statusObj.shortId = effSid;
+          statusObj.uniqueLocalHost = lhIdent.localhostHost;
+          statusObj.uniqueLocalUrl = lhIdent.localhostUrl;
+          if (isPzBox) {
+            statusObj.boxDisplayName = effTitle;
+            if (cleanGroup) statusObj.assignedSchoolGroup = cleanGroup;
+            statusObj.centralServer = Object.assign({}, statusObj.centralServer || {}, {
+              shortId: effSid,
+              boxName: effTitle,
+              groupName: cleanGroup || (statusObj.centralServer && statusObj.centralServer.groupName) || ''
+            });
+          } else {
+            if (statusObj.app && typeof statusObj.app === 'object') {
+              statusObj.app.shortId = effSid;
+              statusObj.app.deviceName = effTitle;
+            }
+            if (statusObj.config && typeof statusObj.config === 'object') {
+              statusObj.config.deviceName = effTitle;
+              if (cleanGroup) statusObj.config.schoolGroup = cleanGroup;
+            }
+            statusObj.central = Object.assign({}, statusObj.central || {}, {
+              shortId: effSid
+            });
+          }
+          outBuf = Buffer.from(JSON.stringify(statusObj), 'utf8');
+        }
+      } catch (_) {}
+    }
+
     if ((subPath === '/' || subPath === '/index.html') && contentType.toLowerCase().includes('text/html')) {
-      const basePrefix = `/remote-console/${encodeURIComponent(deviceId)}`;
-      const boxTitleSafe = escapeXml(dev.deviceName || deviceId);
+      const basePrefix = `${routePrefix}/${encodeURIComponent(rawBoxSegment)}`;
+      const isEmbed = parsedUrl.searchParams.get('embed') === '1';
+      const reportedOrg = String((dev.reportedStatus && (dev.reportedStatus.orgName || dev.reportedStatus.schoolName)) || '').trim();
+      const boxMetaJson = JSON.stringify({
+        deviceId: canonicalDevId,
+        shortId: effSid,
+        isPaluzz: isPzBox,
+        swLabel: isPzBox ? 'PM Chấm công' : 'PM Quẹt thẻ',
+        deviceName: effTitle,
+        schoolGroup: cleanGroup,
+        reportedOrgName: reportedOrg,
+        loggedInUser: String((dev.reportedStatus && (dev.reportedStatus.loggedInUser || dev.reportedStatus.username)) || ''),
+        localhostHost: lhIdent.localhostHost,
+        localhostUrl: lhIdent.localhostUrl,
+        boxConsolePath: lhIdent.boxConsolePath
+      });
       const bridgeScript =
         `<script>(function(){` +
         `var BASE=${JSON.stringify(basePrefix)};` +
-        `try{localStorage.setItem('cc_console_token','central_proxy_trusted');}catch(_){}` +
+        `var META=${boxMetaJson};` +
+        `var IS_EMBED=${isEmbed ? 'true' : 'false'};` +
+        `window.__CENTRAL_PROXY_BOX__=true;` +
+        `window.__CENTRAL_EMBEDDED_BOX__=IS_EMBED;` +
+        `window.__CENTRAL_BOX_IDENTITY__=META;` +
+        // Cô lập hoàn toàn localStorage & sessionStorage theo từng TV Box để mở nhiều tab/máy không bao giờ đè phiên hay token
+        `var SCOPE='boxscope_'+META.deviceId+'_';` +
+        `function scKey(k){var s=String(k||'');return (s==='cr_central_theme'||s==='cr_simple_theme')?s:(SCOPE+s);}` +
+        `try{` +
+        `[window.localStorage,window.sessionStorage].forEach(function(st){` +
+        `if(!st)return;` +
+        `var gi=st.getItem.bind(st),si=st.setItem.bind(st),ri=st.removeItem.bind(st);` +
+        `Object.defineProperty(st,'getItem',{value:function(k){return gi(scKey(k));}});` +
+        `Object.defineProperty(st,'setItem',{value:function(k,v){return si(scKey(k),v);}});` +
+        `Object.defineProperty(st,'removeItem',{value:function(k){return ri(scKey(k));}});` +
+        `});` +
+        `localStorage.setItem('cc_console_token','central_proxy_trusted');` +
+        `}catch(_){}` +
         `function rw(u){if(typeof u!=='string')return u;if(u.indexOf('/api/')===0)return BASE+u;if(u.indexOf('api/')===0)return BASE+'/'+u;return u;}` +
         `function rwIn(i){if(typeof i==='string')return rw(i);if(i&&typeof i.url==='string'){try{var u=new URL(i.url,location.href);if(u.origin===location.origin&&u.pathname.indexOf('/api/')===0)return new Request(BASE+u.pathname+u.search,i);}catch(_){}}return i;}` +
         `var of=window.fetch;window.fetch=function(i,init){return of.call(this,rwIn(i),init);};` +
@@ -7060,12 +7470,23 @@ async function handleHttpRequest(req, res) {
         `var d=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');` +
         `if(d&&d.set){Object.defineProperty(HTMLImageElement.prototype,'src',{get:d.get,set:function(v){d.set.call(this,rw(v));}});}` +
         `document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(a){var h=a.getAttribute('href')||'';if(h.indexOf('/api/')===0)a.setAttribute('href',BASE+h);else if(h.indexOf('api/')===0)a.setAttribute('href',BASE+'/'+h);}},true);` +
+        `var fullLabel='[ID '+META.shortId+'] '+META.deviceName+(META.schoolGroup&&META.deviceName.toLowerCase().indexOf(META.schoolGroup.toLowerCase())<0?(' — '+META.schoolGroup):'');` +
+        `document.title=fullLabel+' • '+META.localhostUrl;` +
+        `if(!IS_EMBED){` +
         `document.addEventListener('DOMContentLoaded',function(){` +
+        `function escH(x){return String(x||'').replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}` +
         `var b=document.createElement('div');` +
-        `b.style.cssText='max-width:1100px;margin:0 auto 10px;padding:9px 14px;border-radius:12px;background:#091e3a;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:600;flex-wrap:wrap';` +
-        `b.innerHTML='<span>🌐 Điều khiển trực tiếp từ xa qua Server Trung Tâm: <b>${boxTitleSafe}</b></span><a href="/" style="color:#93c5fd;text-decoration:none;padding:4px 10px;border:1px solid #60a5fa;border-radius:8px">← Về Server Trung Tâm</a>';` +
+        `b.style.cssText='max-width:1100px;margin:0 auto 12px;padding:10px 14px;border-radius:12px;background:#0f172a;color:#f8fafc;border:1.5px solid #334155;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:600;flex-wrap:wrap';` +
+        `b.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'` +
+        `+'<span style="padding:2px 8px;border-radius:6px;background:#38bdf8;color:#0f172a;font-family:monospace;font-weight:800">ID '+escH(META.shortId)+'</span>'` +
+        `+'<span style="padding:2px 8px;border-radius:6px;background:'+(META.isPaluzz?'#065f46':'#1e40af')+';color:#fff;font-size:11.5px;font-weight:700">'+escH(META.swLabel)+'</span>'` +
+        `+'<b style="font-size:14px">'+escH(META.deviceName+(META.schoolGroup&&META.deviceName.toLowerCase().indexOf(META.schoolGroup.toLowerCase())<0?(' — '+META.schoolGroup):''))+'</b>'` +
+        `+'<code style="padding:2px 8px;border-radius:6px;background:#1e293b;color:#93c5fd;border:1px solid #475569;font-size:12px">'+escH(META.localhostUrl)+'</code>'` +
+        `+'</div>'` +
+        `+'<a href="/" style="color:#93c5fd;text-decoration:none;padding:5px 11px;border:1px solid #60a5fa;border-radius:8px;white-space:nowrap">← Về Web Tổng</a>';` +
         `document.body.insertBefore(b,document.body.firstChild);` +
         `});` +
+        `}` +
         `})();</script>`;
       const htmlStr = outBuf.toString('utf8');
       const injected = htmlStr.includes('<head>')
@@ -7185,8 +7606,8 @@ function handleWebSocketUpgrade(req, socket) {
     return;
   }
 
-  // Cầu nối WebSocket trực tiếp xuyên Internet khi mở Giao Diện Localhost Từ Xa (/remote-console/:deviceId/ws)
-  const remoteWsMatch = pathname.match(/^\/remote-console\/([^/]+)\/ws$/i);
+  // Cầu nối WebSocket trực tiếp xuyên Internet khi mở Giao Diện Localhost Từ Xa (/box/:slug/ws & /remote-console/:deviceId/ws)
+  const remoteWsMatch = pathname.match(/^\/(?:remote-console|box)\/([^/]+)\/ws$/i);
   if (remoteWsMatch) {
     const sess = extractAdminSession(req);
     if (!sess) {
@@ -7195,7 +7616,7 @@ function handleWebSocketUpgrade(req, socket) {
       return;
     }
     const rawWsDevId = decodeURIComponent(remoteWsMatch[1]);
-    const dev = findDeviceByIdOrKey(rawWsDevId, false);
+    const dev = resolveBoxSlugOrKeyToDevice(rawWsDevId, false);
     const deviceId = dev ? dev.deviceId : rawWsDevId;
     if (!dev || !wsConnectedFor(deviceId)) {
       socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
@@ -9177,6 +9598,95 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     details.adv-fold > summary::after { content: "▾"; font-size: 0.85rem; color: var(--text-muted); }
     details.adv-fold[open] > summary { color: var(--text); margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
     details.adv-fold[open] > summary::after { content: "▴"; }
+    .box-lh-header {
+      border-left: 5px solid var(--primary);
+      padding: 13px 16px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .box-lh-addrbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 7px 11px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+    }
+    .box-lh-url {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.79rem;
+      font-weight: 700;
+      color: var(--primary);
+      cursor: pointer;
+      word-break: break-all;
+    }
+    .box-mode-switch {
+      display: inline-flex;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .box-mode-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      min-height: 30px;
+    }
+    .box-mode-btn.is-active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+    .localhost-embed-wrap {
+      position: relative;
+      border: 1.5px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--surface);
+      min-height: 78vh;
+    }
+    .localhost-embed-frame {
+      display: block;
+      width: 100%;
+      height: 80vh;
+      min-height: 680px;
+      border: 0;
+      background: var(--bg);
+    }
+    .localhost-loading-bar {
+      padding: 9px 14px;
+      background: var(--info-bg);
+      border-bottom: 1px solid var(--info-border);
+      color: var(--info-text);
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .org-mismatch-strip {
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: var(--err-bg);
+      border: 1.5px solid var(--err-border);
+      color: var(--err-text);
+      font-size: 0.81rem;
+      font-weight: 700;
+      line-height: 1.45;
+    }
   </style>
 </head>
 <body>
@@ -9226,7 +9736,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div class="cmis-logo" style="width:38px;height:38px;font-size:0.9rem">CM</div>
           <div style="min-width:0">
             <b>Web Tổng TV Box</b>
-            <span id="sideDomainText">Điều khiển tập trung · v3.0.6</span>
+            <span id="sideDomainText">Điều khiển tập trung · v3.0.7</span>
           </div>
         </div>
 
@@ -9256,7 +9766,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Đang chạy 24/7 · v3.0.6</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Đang chạy 24/7 · v3.0.7</b>
           <div id="sideLiveSummaryText">0/0 Box trực tuyến</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -9367,30 +9877,64 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           </div>
 
           <div id="deviceDetailPanel" hidden>
-            <div class="panel" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-              <div>
-                <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-                  <span id="detShortIdTag" class="id-pill" style="cursor:pointer" title="Mã ID gắn cố định với TV Box này (bấm để sao chép)">ID 001</span>
-                  <span id="detCategoryTag" class="sw-pill sw-card">PM Quẹt thẻ</span>
-                  <span id="detHwTypeTag" class="hw-pill hw-usb" hidden>Thẻ USB</span>
-                  <h2 id="detTitle" class="panel-title" style="font-size:1.1rem">Thiết bị</h2>
-                  <span id="detSchoolTag" class="tag" hidden>Nhóm</span>
-                  <span id="detCustomTagBadge" class="tag tag-info" hidden></span>
-                  <span id="detOnlineTag" class="tag tag-ok">Đang bật</span>
-                  <span id="detPendingSyncTag" class="tag tag-warn" hidden>Chờ nạp</span>
+            <div id="detHeaderCard" class="panel box-lh-header">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <div>
+                  <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                    <span id="detShortIdTag" class="id-pill" style="cursor:pointer" title="Mã ID gắn cố định với TV Box này (bấm để sao chép)">ID 001</span>
+                    <span id="detCategoryTag" class="sw-pill sw-card">PM Quẹt thẻ</span>
+                    <span id="detHwTypeTag" class="hw-pill hw-usb" hidden>Thẻ USB</span>
+                    <h2 id="detTitle" class="panel-title" style="font-size:1.12rem">Thiết bị</h2>
+                    <span id="detSchoolInlineTag" class="tag tag-info">Chưa gán trường</span>
+                    <span id="detSchoolTag" class="tag" hidden>Nhóm</span>
+                    <span id="detCustomTagBadge" class="tag tag-info" hidden></span>
+                    <span id="detOnlineTag" class="tag tag-ok">Đang bật</span>
+                    <span id="detPendingSyncTag" class="tag tag-warn" hidden>Chờ nạp</span>
+                  </div>
+                  <p id="detSubMeta" class="panel-sub mono" style="margin-top:4px" hidden></p>
                 </div>
-                <p id="detSubMeta" class="panel-sub mono" style="margin-top:4px" hidden></p>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <div id="detViewModeSwitch" class="box-mode-switch" role="tablist" aria-label="Chế độ giao diện TV Box">
+                    <button id="btnDetModeLocalhost" type="button" class="box-mode-btn is-active">Giao diện máy (Localhost)</button>
+                    <button id="btnDetModeQuick" type="button" class="box-mode-btn">Bảng nhanh / Cấu hình chờ</button>
+                  </div>
+                  <button id="btnReloadLocalhostFrame" type="button" class="btn btn-sm btn-outline" title="Tải lại giao diện Localhost trực tiếp của máy đang chọn">Tải lại</button>
+                  <button id="btnOpenFullPaluzzConsole" type="button" class="btn btn-sm btn-accent" title="Mở giao diện Localhost riêng của máy này sang một tab trình duyệt độc lập">Mở tab riêng</button>
+                  <button id="btnOpenClassifyCurrent" type="button" class="btn btn-sm btn-secondary">Đổi tên</button>
+                  <button id="btnToggleDevDetails" type="button" class="btn btn-sm btn-outline">Xem chi tiết</button>
+                  <a id="btnOpenDirectLanUrl" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline" hidden>Mạng LAN</a>
+                  <button id="btnDeleteDevice" type="button" class="btn btn-sm btn-danger">Xóa</button>
+                </div>
               </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <button id="btnToggleDevDetails" type="button" class="btn btn-sm btn-outline">Xem chi tiết</button>
-                <button id="btnOpenClassifyCurrent" type="button" class="btn btn-sm btn-secondary">Đổi tên</button>
-                <a id="btnOpenDirectLanUrl" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline" hidden>Mạng LAN</a>
-                <button id="btnOpenFullPaluzzConsole" type="button" class="btn btn-sm btn-accent">Trang riêng</button>
-                <button id="btnDeleteDevice" type="button" class="btn btn-sm btn-danger">Xóa</button>
+
+              <!-- Thanh địa chỉ kiểu trình duyệt Localhost riêng cho từng TV Box & Cảnh báo chống nhầm đơn vị -->
+              <div id="detLocalhostAddrBar" class="box-lh-addrbar">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0">
+                  <span class="label" style="margin:0;font-size:0.73rem">Localhost máy:</span>
+                  <span id="detLocalhostUrlText" class="box-lh-url" title="Bấm để sao chép địa chỉ Localhost riêng của TV Box này">http://id-001.local:8080</span>
+                  <span id="detBoxPathBadge" class="tag mono" style="font-size:0.72rem;cursor:pointer" title="Đường dẫn định danh riêng trên Web Tổng (bấm để mở tab mới)">/box/001/</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span id="detAccountSourcePill" class="tag">TK trên Box: —</span>
+                </div>
               </div>
+
+              <div id="detOrgMismatchBanner" class="org-mismatch-strip" hidden></div>
             </div>
 
             <div id="devTechDetailsPanel" class="panel" style="margin-bottom:12px" hidden></div>
+
+            <div id="detOfflineFallbackNotice" class="panel" style="margin-bottom:12px;padding:10px 14px;background:var(--warn-bg);border-color:var(--warn-border);font-size:0.83rem;font-weight:600" hidden>
+              TV Box này hiện đang tắt nguồn hoặc mất Internet — đang hiển thị <b>Bảng Cấu hình chờ</b> của riêng máy (cấu hình sẽ tự đẩy xuống ngay khi máy có mạng lại).
+            </div>
+
+            <!-- KHUNG GIAO DIỆN LOCALHOST GỐC 1:1 CỦA CHÍNH CHIẾC TV BOX ĐANG CHỌN -->
+            <div id="liveLocalhostEmbedWrap" class="localhost-embed-wrap" style="margin-bottom:12px" hidden>
+              <div id="liveLocalhostLoadingBar" class="localhost-loading-bar" hidden>
+                <span id="liveLocalhostLoadingText">Đang mở giao diện Localhost trực tiếp của TV Box...</span>
+              </div>
+              <iframe id="liveBoxLocalhostFrame" class="localhost-embed-frame" title="Giao diện Localhost trực tiếp của TV Box"></iframe>
+            </div>
 
             <!-- PHẦN MỀM 1: QUẸT THẺ ĐẦU ĐỌC USB -->
             <div id="tvBoxDetailSection" class="detail-grid">
@@ -10187,7 +10731,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.0.6';
+      const PORTAL_UI_VERSION = '3.0.7';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY);
@@ -10229,6 +10773,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         overview: null,
         selectedDeviceId: '',
         showDevDetails: false,
+        detailViewMode: 'LOCALHOST',
+        loadedIframeDeviceId: '',
+        loadedIframeSrc: '',
         mainTab: 'fleet',
         categoryFilter: 'ALL',
         healthFilter: 'ALL',
@@ -10680,6 +11227,98 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         return 'Mã định danh lưu bền vững';
       }
 
+      const BOX_ACCENT_COLORS = ['#2563eb', '#059669', '#7c3aed', '#0284c7', '#d97706', '#db2777'];
+
+      function slugifyClientDns(raw, maxLen) {
+        const lim = maxLen || 28;
+        return stripViAccents(raw || '')
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/-{2,}/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, lim)
+          .replace(/^-+|-+$/g, '');
+      }
+
+      function getBoxLocalhostUrl(d) {
+        if (!d) return 'http://tvbox.local:8080';
+        if (d.localhostUrl) return d.localhostUrl;
+        const sid = slugifyClientDns(getDevShortId(d), 10) || '001';
+        const nm = slugifyClientDns(d.deviceName || d.name || '', 24);
+        const port = d.lanPort || (isPaluzzBox(d) ? 8080 : 8686);
+        return 'http://' + (nm ? ('id-' + sid + '-' + nm) : ('id-' + sid)) + '.local:' + port;
+      }
+
+      function getBoxLocalhostPath(d) {
+        if (!d) return '/';
+        if (d.boxConsolePath) return d.boxConsolePath;
+        const sid = slugifyClientDns(getDevShortId(d), 10) || '001';
+        const nm = slugifyClientDns(d.deviceName || d.name || '', 24);
+        return '/box/' + (nm ? (sid + '-' + nm) : sid) + '/';
+      }
+
+      function checkPortalOrgMismatch(assignedGrp, reportedOrg) {
+        const g = String(assignedGrp || '').trim();
+        const o = String(reportedOrg || '').trim();
+        if (!g || !o) return false;
+        const gClean = g.split('›')[0].trim();
+        const gn = slugifyClientDns(gClean, 80).replace(/-/g, ' ');
+        const on = slugifyClientDns(o, 80).replace(/-/g, ' ');
+        if (!gn || !on) return false;
+        if (gn.indexOf('chua ') === 0) return false;
+        if (gn === on || gn.indexOf(on) >= 0 || on.indexOf(gn) >= 0) return false;
+        const stop = { truong: 1, mam: 1, non: 1, mn: 1, tieu: 1, hoc: 1, th: 1, thcs: 1, thpt: 1, co: 1, so: 1, phan: 1, hieu: 1, ubnd: 1, xa: 1, phuong: 1, tinh: 1, thanh: 1, pho: 1, don: 1, vi: 1 };
+        const gt = gn.split(' ').filter(function (w) { return w.length > 1 && !stop[w]; });
+        const ot = on.split(' ').filter(function (w) { return w.length > 1 && !stop[w]; });
+        if (!gt.length || !ot.length) return false;
+        return !gt.some(function (w) { return ot.indexOf(w) >= 0; });
+      }
+
+      function unloadEmbeddedLocalhostFrame() {
+        const frame = $('liveBoxLocalhostFrame');
+        if (frame && state.loadedIframeSrc) {
+          frame.src = 'about:blank';
+        }
+        state.loadedIframeDeviceId = '';
+        state.loadedIframeSrc = '';
+        if ($('liveLocalhostLoadingBar')) $('liveLocalhostLoadingBar').hidden = true;
+      }
+
+      function syncEmbeddedLocalhostFrame(dev, forceReload) {
+        const wrap = $('liveLocalhostEmbedWrap');
+        const frame = $('liveBoxLocalhostFrame');
+        const loadBar = $('liveLocalhostLoadingBar');
+        const loadTxt = $('liveLocalhostLoadingText');
+        if (!wrap || !frame || !dev) return;
+        const basePath = getBoxLocalhostPath(dev);
+        const targetSrc = basePath + '?embed=1&_box=' + encodeURIComponent(dev.deviceId);
+        if (!forceReload && state.loadedIframeDeviceId === dev.deviceId && state.loadedIframeSrc === targetSrc) {
+          return;
+        }
+        // Xoá trắng phiên khung cũ ngay lập tức khi chuyển sang TV Box khác để không bao giờ nhìn nhầm hoặc bấm nhầm máy cũ
+        if (state.loadedIframeDeviceId && state.loadedIframeDeviceId !== dev.deviceId) {
+          try { frame.src = 'about:blank'; } catch (_) {}
+        }
+        state.loadedIframeDeviceId = dev.deviceId;
+        state.loadedIframeSrc = targetSrc;
+        if (loadBar && loadTxt) {
+          loadTxt.textContent = 'Đang mở giao diện Localhost riêng của [ID ' + getDevShortId(dev) + '] ' + (dev.deviceName || dev.name || '') + ' (' + getBoxLocalhostUrl(dev) + ')...';
+          loadBar.hidden = false;
+        }
+        if (!frame._onloadBound) {
+          frame._onloadBound = true;
+          frame.addEventListener('load', function () {
+            if ($('liveLocalhostLoadingBar')) $('liveLocalhostLoadingBar').hidden = true;
+            try {
+              const curTheme = document.documentElement.getAttribute('data-theme') || 'light';
+              if (frame.contentDocument && frame.contentDocument.documentElement) {
+                frame.contentDocument.documentElement.setAttribute('data-theme', curTheme);
+              }
+            } catch (_) {}
+          });
+        }
+        frame.src = forceReload ? (targetSrc + '&_r=' + Date.now()) : targetSrc;
+      }
+
       function buildDeviceDetailRowsHtml(d) {
         const isPz = isPaluzzBox(d);
         const hw = describeBoxHardware(d);
@@ -10699,6 +11338,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           : (d.loginState === 'LOGGED_IN' ? (d.loggedInUser || (d.config && d.config.username) || 'Đã đăng nhập') : ((d.config && d.config.username) || 'Chưa cài tài khoản'));
         const rows = [
           ['Mã ID hiển thị', 'ID ' + sid],
+          ['Tên miền Localhost riêng', getBoxLocalhostUrl(d) + ' · ' + getBoxLocalhostPath(d)],
           ['Mã định danh cứng (lưu ngầm)', hwCode + ' · ' + describeHwSourceVi(d) + (d.hwFingerprint ? (' (' + d.hwFingerprint + ')') : '')],
           ['Phần mềm & Loại máy', hw.swLabel + ' · ' + hw.hwSummary],
           ['Danh sách máy quét con', subIdsTxt],
@@ -10739,7 +11379,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           buildDeviceDetailRowsHtml(d) +
           '<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px">' +
             (lanUrl ? ('<a href="' + escHtml(lanUrl) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline">Mở LAN trực tiếp</a>') : '') +
-            '<button type="button" class="btn btn-sm btn-primary" id="btnModalJumpDevice">Mở điều khiển</button>' +
+            ((d.online && d.wsConnected) ? ('<a href="' + escHtml(getBoxLocalhostPath(d)) + '" target="_blank" rel="noopener" class="btn btn-sm btn-accent">Mở tab Localhost riêng</a>') : '') +
+            '<button type="button" class="btn btn-sm btn-primary" id="btnModalJumpDevice">Mở giao diện máy</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseDevDetail">Đóng</button>' +
           '</div>',
           640
@@ -11207,7 +11848,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             btnWeb.className = 'dev-mini-btn';
             btnWeb.textContent = 'Trang riêng';
             btnWeb.addEventListener('click', function () {
-              window.open('/remote-console/' + encodeURIComponent(d.deviceId) + '/', '_blank');
+              window.open(getBoxLocalhostPath(d), '_blank');
             });
             btnWrap.appendChild(btnWeb);
           }
@@ -12001,18 +12642,26 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       }
 
       function selectDevice(deviceId) {
-        if (state.selectedDeviceId && state.ws && state.ws.readyState === 1) {
+        if (state.selectedDeviceId && state.selectedDeviceId !== deviceId && state.ws && state.ws.readyState === 1) {
           state.ws.send(JSON.stringify({ type: 'unwatch_device', deviceId: state.selectedDeviceId }));
         }
+        const changedBox = state.selectedDeviceId !== deviceId;
         state.selectedDeviceId = deviceId;
         state.formDirtyForDevice = '';
+        if (changedBox) {
+          unloadEmbeddedLocalhostFrame();
+        }
         renderAll();
         if (deviceId) {
-          if (state.ws && state.ws.readyState === 1) {
-            state.ws.send(JSON.stringify({ type: 'watch_device', deviceId: deviceId }));
+          const selDev = getSelectedDevice();
+          const useLiveEmbed = Boolean(selDev && selDev.online && selDev.wsConnected && selDev.supportsWebConsoleTunnel !== false && state.detailViewMode === 'LOCALHOST');
+          if (!useLiveEmbed) {
+            if (state.ws && state.ws.readyState === 1) {
+              state.ws.send(JSON.stringify({ type: 'watch_device', deviceId: deviceId }));
+            }
+            api('POST', '/api/admin/devices/' + encodeURIComponent(deviceId) + '/watch', {});
+            setTimeout(fetchLiveScreenshot, 350);
           }
-          api('POST', '/api/admin/devices/' + encodeURIComponent(deviceId) + '/watch', {});
-          setTimeout(fetchLiveScreenshot, 350);
         }
       }
 
@@ -12035,6 +12684,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       function renderSelectedDevice() {
         const dev = getSelectedDevice();
         if (!dev) {
+          unloadEmbeddedLocalhostFrame();
           $('emptySelectionPanel').hidden = false;
           $('deviceDetailPanel').hidden = true;
           return;
@@ -12044,6 +12694,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         const isPaluzz = isPaluzzBox(dev);
         const hw = describeBoxHardware(dev);
+        const devSid = getDevShortId(dev);
+        const accentColor = BOX_ACCENT_COLORS[((Number(dev.seqNum) || 1) - 1) % BOX_ACCENT_COLORS.length];
+        if ($('detHeaderCard')) {
+          $('detHeaderCard').style.borderLeftColor = accentColor;
+        }
         $('detCategoryTag').textContent = hw.swLabel;
         $('detCategoryTag').className = hw.swClass;
         if ($('detHwTypeTag')) {
@@ -12051,8 +12706,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('detHwTypeTag').className = hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill';
           $('detHwTypeTag').hidden = !state.showDevDetails;
         }
+        const canTunnelLive = Boolean(dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false);
         $('btnOpenFullPaluzzConsole').hidden = false;
-        $('btnOpenFullPaluzzConsole').textContent = 'Trang riêng';
+        $('btnOpenFullPaluzzConsole').textContent = 'Mở tab riêng';
         const directLanBtn = $('btnOpenDirectLanUrl');
         if (directLanBtn) {
           const lanUrl = dev.webConsoleUrl || (dev.lanIp ? ('http://' + dev.lanIp + ':' + (dev.lanPort || (isPaluzz ? 8080 : 8686))) : '');
@@ -12066,8 +12722,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
 
         if ($('detShortIdTag')) {
-          const sidTxt = 'ID ' + getDevShortId(dev);
+          const sidTxt = 'ID ' + devSid;
           $('detShortIdTag').textContent = sidTxt;
+          $('detShortIdTag').style.background = accentColor;
+          $('detShortIdTag').style.color = '#ffffff';
+          $('detShortIdTag').style.borderColor = accentColor;
           $('detShortIdTag').onclick = function () {
             if (navigator.clipboard && navigator.clipboard.writeText) {
               navigator.clipboard.writeText(sidTxt).then(function () { toast('Đã sao chép ' + sidTxt); }).catch(function () {});
@@ -12075,8 +12734,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           };
         }
         $('detTitle').textContent = dev.deviceName;
-        $('detSchoolTag').textContent = dev.schoolGroup || dev.schoolName || 'Chưa gán trường';
-        $('detSchoolTag').hidden = !state.showDevDetails;
+        const cleanGrp = (dev.schoolGroup && dev.schoolGroup !== 'Chưa đặt nhóm phân loại' && dev.schoolGroup !== 'Chưa phân nhóm trường')
+          ? dev.schoolGroup
+          : (dev.schoolName || '');
+        if ($('detSchoolInlineTag')) {
+          $('detSchoolInlineTag').textContent = cleanGrp || 'Chưa gán trường';
+          $('detSchoolInlineTag').className = 'tag ' + (cleanGrp ? 'tag-info' : '');
+        }
+        $('detSchoolTag').textContent = cleanGrp || 'Chưa gán trường';
+        $('detSchoolTag').hidden = true;
         if ($('detCustomTagBadge')) {
           $('detCustomTagBadge').hidden = !state.showDevDetails || !dev.customTag;
           $('detCustomTagBadge').textContent = dev.customTag || '';
@@ -12089,6 +12755,47 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           (dev.lanIp ? ('LAN ' + dev.lanIp + ':' + dev.lanPort + ' · ') : '') +
           'v' + dev.versionName +
           (dev.pairingCode ? (' · Mã ' + dev.pairingCode) : '');
+
+        // Thanh địa chỉ Localhost định danh riêng cho từng TV Box + Kiểm tra lệch đơn vị nhân sự
+        const lhUrl = getBoxLocalhostUrl(dev);
+        const lhPath = getBoxLocalhostPath(dev);
+        if ($('detLocalhostUrlText')) {
+          $('detLocalhostUrlText').textContent = lhUrl;
+          $('detLocalhostUrlText').onclick = function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(lhUrl).then(function () { toast('Đã sao chép địa chỉ Localhost: ' + lhUrl); }).catch(function () {});
+            }
+          };
+        }
+        if ($('detBoxPathBadge')) {
+          $('detBoxPathBadge').textContent = lhPath;
+          $('detBoxPathBadge').onclick = function () {
+            if (canTunnelLive) window.open(lhPath, '_blank');
+            else toast('TV Box hiện đang ngoại tuyến — chưa mở tab Localhost trực tiếp được.', true);
+          };
+        }
+        const repOrg = String(dev.reportedOrgName || (isPaluzz ? dev.schoolName : '') || '').trim();
+        const repUser = String(dev.loggedInUser || (dev.config && dev.config.username) || '').trim();
+        if ($('detAccountSourcePill')) {
+          if (isPaluzz) {
+            $('detAccountSourcePill').textContent = (repOrg || repUser)
+              ? ('Nguồn nhân sự: ' + (repOrg || repUser) + (repUser && repOrg && repOrg !== repUser ? (' (' + repUser + ')') : ''))
+              : 'Chưa đăng nhập TK đơn vị';
+            $('detAccountSourcePill').className = 'tag ' + ((repOrg || repUser) ? 'tag-ok' : 'tag-warn');
+          } else {
+            $('detAccountSourcePill').textContent = repUser ? ('TK trên Box: ' + repUser) : 'Chưa cài TK';
+            $('detAccountSourcePill').className = 'tag ' + (repUser ? 'tag-ok' : 'tag-warn');
+          }
+        }
+        const hasOrgMismatch = isPaluzz && checkPortalOrgMismatch(cleanGrp, repOrg);
+        if ($('detOrgMismatchBanner')) {
+          $('detOrgMismatchBanner').hidden = !hasOrgMismatch;
+          if (hasOrgMismatch) {
+            $('detOrgMismatchBanner').textContent =
+              'CẢNH BÁO LỆCH ĐƠN VỊ TRÊN [ID ' + devSid + ']: TV Box đang gán cho "' + cleanGrp + '" nhưng tài khoản nhân sự đang đăng nhập trên Box lại là "' + repOrg + '"' +
+              (repUser ? (' (TK: ' + repUser + ')') : '') + '. Hãy kiểm tra đúng tài khoản trường trước khi đồng bộ nhân sự!';
+          }
+        }
 
         if ($('btnToggleDevDetails')) {
           $('btnToggleDevDetails').textContent = state.showDevDetails ? 'Ẩn chi tiết' : 'Xem chi tiết';
@@ -12108,6 +12815,37 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '</div>' +
               buildDeviceDetailRowsHtml(dev);
           }
+        }
+
+        const wantLiveLocalhost = state.detailViewMode === 'LOCALHOST';
+        const showLiveIframe = wantLiveLocalhost && canTunnelLive;
+        if ($('btnDetModeLocalhost')) {
+          $('btnDetModeLocalhost').classList.toggle('is-active', showLiveIframe);
+          $('btnDetModeLocalhost').disabled = !canTunnelLive;
+          $('btnDetModeLocalhost').title = canTunnelLive
+            ? 'Hiển thị trực tiếp giao diện Localhost gốc 1:1 của chính chiếc TV Box này'
+            : 'TV Box đang ngoại tuyến — sẽ tự mở giao diện Localhost khi máy kết nối lại';
+        }
+        if ($('btnDetModeQuick')) {
+          $('btnDetModeQuick').classList.toggle('is-active', !showLiveIframe);
+        }
+        if ($('btnReloadLocalhostFrame')) {
+          $('btnReloadLocalhostFrame').hidden = !showLiveIframe;
+        }
+        if ($('detOfflineFallbackNotice')) {
+          $('detOfflineFallbackNotice').hidden = canTunnelLive || !wantLiveLocalhost;
+        }
+        if ($('liveLocalhostEmbedWrap')) {
+          $('liveLocalhostEmbedWrap').hidden = !showLiveIframe;
+        }
+        if (showLiveIframe) {
+          syncEmbeddedLocalhostFrame(dev, false);
+          $('tvBoxDetailSection').hidden = true;
+          $('chamCongDetailSection').hidden = true;
+          return;
+        }
+        if (!canTunnelLive) {
+          unloadEmbeddedLocalhostFrame();
         }
 
         $('tvBoxDetailSection').hidden = isPaluzz;
@@ -12770,6 +13508,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
       async function fetchLiveScreenshot() {
         if (state.isFetchingShot || document.hidden || state.mainTab !== 'fleet' || !state.selectedDeviceId) return;
+        if ($('liveLocalhostEmbedWrap') && !$('liveLocalhostEmbedWrap').hidden) return;
         const dev = getSelectedDevice();
         const isPaluzz = isPaluzzBox(dev);
         const img = $(isPaluzz ? 'ccPreviewImg' : 'remotePreviewImg');
@@ -13304,7 +14043,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         containerEl.querySelectorAll('[data-topo-web]').forEach(function (btn) {
           btn.onclick = function (ev) {
             ev.stopPropagation();
-            window.open('/remote-console/' + encodeURIComponent(btn.getAttribute('data-topo-web')) + '/', '_blank');
+            const rawId = btn.getAttribute('data-topo-web');
+            const targetDev = ((state.overview && state.overview.devices) || []).find(function (x) { return x.deviceId === rawId || x.key === rawId; });
+            window.open(targetDev ? getBoxLocalhostPath(targetDev) : ('/remote-console/' + encodeURIComponent(rawId) + '/'), '_blank');
           };
         });
         containerEl.querySelectorAll('[data-topo-assign]').forEach(function (btn) {
@@ -13966,7 +14707,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           btn.onclick = function () { jumpToFleetDevice(btn.getAttribute('data-br-fleet')); };
         });
         $('cmisBranchDevTableCard').querySelectorAll('[data-br-web]').forEach(function (btn) {
-          btn.onclick = function () { window.open('/remote-console/' + encodeURIComponent(btn.getAttribute('data-br-web')) + '/', '_blank'); };
+          btn.onclick = function () {
+            const rawId = btn.getAttribute('data-br-web');
+            const targetDev = ((state.overview && state.overview.devices) || []).find(function (x) { return x.deviceId === rawId || x.key === rawId; });
+            window.open(targetDev ? getBoxLocalhostPath(targetDev) : ('/remote-console/' + encodeURIComponent(rawId) + '/'), '_blank');
+          };
         });
         $('cmisBranchDevTableCard').querySelectorAll('[data-br-maint]').forEach(function (btn) {
           btn.onclick = async function () {
@@ -15792,6 +16537,35 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             renderSelectedDevice();
           });
         }
+        if ($('btnDetModeLocalhost')) {
+          $('btnDetModeLocalhost').addEventListener('click', function () {
+            state.detailViewMode = 'LOCALHOST';
+            renderSelectedDevice();
+          });
+        }
+        if ($('btnDetModeQuick')) {
+          $('btnDetModeQuick').addEventListener('click', function () {
+            state.detailViewMode = 'QUICK';
+            renderSelectedDevice();
+            const dev = getSelectedDevice();
+            if (dev && dev.online) {
+              if (state.ws && state.ws.readyState === 1) {
+                state.ws.send(JSON.stringify({ type: 'watch_device', deviceId: dev.deviceId }));
+              }
+              api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/watch', {});
+              setTimeout(fetchLiveScreenshot, 250);
+            }
+          });
+        }
+        if ($('btnReloadLocalhostFrame')) {
+          $('btnReloadLocalhostFrame').addEventListener('click', function () {
+            const dev = getSelectedDevice();
+            if (dev && dev.online && dev.wsConnected) {
+              syncEmbeddedLocalhostFrame(dev, true);
+              toast('Đang tải lại giao diện Localhost của ID ' + getDevShortId(dev));
+            }
+          });
+        }
         if ($('btnCopyRemoteLink')) {
           $('btnCopyRemoteLink').addEventListener('click', function () {
             const url = this._remoteUrl || '';
@@ -15873,6 +16647,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           try {
             localStorage.setItem(UNIFIED_THEME_KEY, next);
             localStorage.setItem('cr_simple_theme', next);
+          } catch (_) {}
+          try {
+            const fr = $('liveBoxLocalhostFrame');
+            if (fr && fr.contentDocument && fr.contentDocument.documentElement) {
+              fr.contentDocument.documentElement.setAttribute('data-theme', next);
+            }
           } catch (_) {}
           syncThemeButtonLabel();
         });
@@ -16133,10 +16913,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const dev = getSelectedDevice();
           if (!dev) return;
           if (!dev.online || !dev.wsConnected) {
-            toast('Thiết bị hiện đang ngoại tuyến — nếu đang ở cùng mạng LAN bạn có thể bấm nút "Localhost LAN", hoặc dùng Cấu hình chờ bên dưới.', true);
+            toast('Thiết bị hiện đang ngoại tuyến — bạn vẫn có thể đặt Cấu hình chờ bên dưới.', true);
             return;
           }
-          window.open('/remote-console/' + encodeURIComponent(dev.deviceId) + '/', '_blank');
+          window.open(getBoxLocalhostPath(dev), '_blank');
         }
         $('btnOpenFullPaluzzConsole').addEventListener('click', openFullPaluzzRemoteConsole);
         $('btnOpenFullPaluzzConsole2').addEventListener('click', openFullPaluzzRemoteConsole);
@@ -16238,7 +17018,30 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('ccNewTermHikPass').value = '';
         });
         $('btnCcPushMembers').addEventListener('click', function () {
-          const selVal = $('ccTargetTerminalSelect').value || 'ALL';
+          const dev = getSelectedDevice();
+          if (!dev) return;
+          const sid = getDevShortId(dev);
+          const cleanGrp = (dev.schoolGroup && dev.schoolGroup !== 'Chưa đặt nhóm phân loại' && dev.schoolGroup !== 'Chưa phân nhóm trường')
+            ? dev.schoolGroup
+            : 'Chưa gán trường';
+          const repOrg = String(dev.reportedOrgName || dev.schoolName || '').trim();
+          const repUser = String(dev.loggedInUser || (dev.config && dev.config.username) || '').trim();
+          const selEl = $('ccTargetTerminalSelect');
+          const selVal = selEl.value || 'ALL';
+          const selLabel = (selEl.options[selEl.selectedIndex] && selEl.options[selEl.selectedIndex].textContent) || selVal;
+          const mismatch = checkPortalOrgMismatch(cleanGrp, repOrg);
+          const confirmLines = [
+            'XÁC NHẬN ĐỒNG BỘ NHÂN SỰ XUỐNG ĐÚNG TV BOX:',
+            '• TV Box đích: [ID ' + sid + '] ' + (dev.deviceName || dev.name) + ' (' + getBoxLocalhostUrl(dev) + ')',
+            '• Trường gán cho Box: ' + cleanGrp,
+            '• Tài khoản nguồn nhân sự trên Box: ' + (repOrg || repUser || 'Chưa rõ') + (repUser ? (' (TK: ' + repUser + ')') : ''),
+            '• Máy chấm công nhận dữ liệu: ' + selLabel
+          ];
+          if (mismatch) {
+            confirmLines.push('');
+            confirmLines.push('⚠️ CẢNH BÁO: Tên trường gán cho Box ("' + cleanGrp + '") đang KHÁC với tài khoản nhân sự trên Box ("' + repOrg + '")!');
+          }
+          if (!window.confirm(confirmLines.join(String.fromCharCode(10)))) return;
           sendDeviceCommand('chamcong', {
             action: 'push_members',
             payload: { targetKey: selVal, targetIp: selVal }

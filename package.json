@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "3.0.6",
+  "version": "3.0.7",
   "private": true,
-  "description": "Web Tong dieu khien TV Box toi gian (v3.0.6), thong bao loi tu dong Email/Telegram/Webhook, bao mat 2FA OTP & duyet Box la",
+  "description": "Web Tong dieu khien TV Box toi gian (v3.0.7), giao dien Localhost 1:1 rieng tung TV Box chong dong bo nham nhan su, bao loi Email/Telegram & bao mat 2FA",
   "main": "cardreader-central-server.js",
   "engines": {
     "node": ">=18"
