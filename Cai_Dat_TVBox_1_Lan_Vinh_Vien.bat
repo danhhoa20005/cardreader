@@ -41,7 +41,7 @@ set "MODE_CHOICE=3"
 set /p MODE_CHOICE="Lua chon (1/2/3, Enter = 3): "
 
 set "PALUZZ_APK="
-for /f "delims=" %%F in ('dir /b /o-d "..\paluzz-v*.apk" "paluzz-v*.apk" "%USERPROFILE%\Downloads\paluzz-v*.apk" 2^>nul') do (
+for /f "delims=" %%F in ('dir /b /o-d "..\ChamCong_DiemDanh_v*.apk" "..\paluzz-v*.apk" "ChamCong_DiemDanh_v*.apk" "paluzz-v*.apk" "%USERPROFILE%\Downloads\ChamCong_DiemDanh_v*.apk" "%USERPROFILE%\Downloads\paluzz-v*.apk" 2^>nul') do (
   if "!PALUZZ_APK!"=="" (
     if exist "..\%%F" set "PALUZZ_APK=..\%%F"
     if exist "%%F" set "PALUZZ_APK=%%F"
@@ -50,7 +50,7 @@ for /f "delims=" %%F in ('dir /b /o-d "..\paluzz-v*.apk" "paluzz-v*.apk" "%USERP
 )
 
 set "CARD_APK="
-for /f "delims=" %%F in ('dir /b /o-d "..\cardreader-v*.apk" "cardreader-v*.apk" "%USERPROFILE%\Downloads\cardreader-v*.apk" 2^>nul') do (
+for /f "delims=" %%F in ('dir /b /o-d "..\CardReader_v*.apk" "..\cardreader-v*.apk" "CardReader_v*.apk" "cardreader-v*.apk" "%USERPROFILE%\Downloads\CardReader_v*.apk" "%USERPROFILE%\Downloads\cardreader-v*.apk" 2^>nul') do (
   if "!CARD_APK!"=="" (
     if exist "..\%%F" set "CARD_APK=..\%%F"
     if exist "%%F" set "CARD_APK=%%F"
@@ -65,7 +65,7 @@ goto CHECK_CARD
 :INSTALL_PALUZZ
 if not "%PALUZZ_APK%"=="" (
   echo [+] Dang cai dat Paluzz tu: %PALUZZ_APK%
-  "%ADB_BIN%" install -r -g "%PALUZZ_APK%"
+  "%ADB_BIN%" install -r -g -i com.edusing.chamcongtvbox "%PALUZZ_APK%" || "%ADB_BIN%" install -r -g "%PALUZZ_APK%"
 )
 "%ADB_BIN%" shell dumpsys deviceidle whitelist +com.edusing.chamcongtvbox >nul 2>&1
 "%ADB_BIN%" shell cmd appops set com.edusing.chamcongtvbox SYSTEM_ALERT_WINDOW allow >nul 2>&1
@@ -81,7 +81,7 @@ goto ENABLE_A11Y
 :INSTALL_CARD
 if not "%CARD_APK%"=="" (
   echo [+] Dang cai dat CardReader tu: %CARD_APK%
-  "%ADB_BIN%" install -r -g "%CARD_APK%"
+  "%ADB_BIN%" install -r -g -i com.example.cardreader "%CARD_APK%" || "%ADB_BIN%" install -r -g "%CARD_APK%"
 )
 "%ADB_BIN%" shell dumpsys deviceidle whitelist +com.example.cardreader >nul 2>&1
 "%ADB_BIN%" shell cmd appops set com.example.cardreader SYSTEM_ALERT_WINDOW allow >nul 2>&1

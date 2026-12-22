@@ -49,8 +49,8 @@ printf "Lựa chọn (1/2/3, Enter = 3): "
 read -r MODE_CHOICE
 MODE_CHOICE="${MODE_CHOICE:-3}"
 
-PALUZZ_APK="$(ls -t ./paluzz-v*.apk ../paluzz-v*.apk "$HOME/Downloads"/paluzz-v*.apk 2>/dev/null | head -n 1 || true)"
-CARD_APK="$(ls -t ./cardreader-v*.apk ../cardreader-v*.apk "$HOME/Downloads"/cardreader-v*.apk 2>/dev/null | head -n 1 || true)"
+PALUZZ_APK="$(ls -t ./ChamCong_DiemDanh_v*.apk ./paluzz-v*.apk ../ChamCong_DiemDanh_v*.apk ../paluzz-v*.apk "$HOME/Downloads"/ChamCong_DiemDanh_v*.apk "$HOME/Downloads"/paluzz-v*.apk 2>/dev/null | head -n 1 || true)"
+CARD_APK="$(ls -t ./CardReader_v*.apk ./cardreader-v*.apk ../CardReader_v*.apk ../cardreader-v*.apk "$HOME/Downloads"/CardReader_v*.apk "$HOME/Downloads"/cardreader-v*.apk 2>/dev/null | head -n 1 || true)"
 
 grant_permanent_permissions() {
   PKG="$1"
@@ -80,7 +80,7 @@ enable_accessibility_service() {
 if [ "$MODE_CHOICE" = "1" ] || [ "$MODE_CHOICE" = "3" ]; then
   if [ -n "$PALUZZ_APK" ] && [ -f "$PALUZZ_APK" ]; then
     echo "📦 Đang cài đặt Paluzz từ: $PALUZZ_APK"
-    "$ADB_BIN" install -r -g "$PALUZZ_APK"
+    "$ADB_BIN" install -r -g -i com.edusing.chamcongtvbox "$PALUZZ_APK" || "$ADB_BIN" install -r -g "$PALUZZ_APK"
   fi
   grant_permanent_permissions "com.edusing.chamcongtvbox"
   enable_accessibility_service "com.edusing.chamcongtvbox/com.edusing.chamcongtvbox.service.remote.TvRemoteAccessibilityService"
@@ -89,7 +89,7 @@ fi
 if [ "$MODE_CHOICE" = "2" ] || [ "$MODE_CHOICE" = "3" ]; then
   if [ -n "$CARD_APK" ] && [ -f "$CARD_APK" ]; then
     echo "📦 Đang cài đặt CardReader từ: $CARD_APK"
-    "$ADB_BIN" install -r -g "$CARD_APK"
+    "$ADB_BIN" install -r -g -i com.example.cardreader "$CARD_APK" || "$ADB_BIN" install -r -g "$CARD_APK"
   fi
   grant_permanent_permissions "com.example.cardreader"
   enable_accessibility_service "com.example.cardreader/com.example.cardreader.CardReaderAccessibilityService"
