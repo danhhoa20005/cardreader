@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.0';
+const SERVER_VERSION = '3.1.1';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -2545,6 +2545,194 @@ function projectUnifiedScannersForDevice(dev, online) {
   };
 }
 
+const RESET_TRACKED_ACTIONS = {
+  reboot_device: { label: 'Khởi động lại cứng TV Box & Vào thẳng App', rebootsProcess: true },
+  reset_app: { label: 'Reset nhanh tiến trình App & Mở thẳng giao diện', rebootsProcess: true },
+  restart_app: { label: 'Khởi động làm mới ứng dụng', rebootsProcess: false },
+  reset_peripherals: { label: 'Reset kết nối Máy quét & Đăng nhập lại phiên', rebootsProcess: false },
+  factory_reset_app: { label: 'Khôi phục gốc cấu hình trường trên Box (giữ kết nối Web Tổng)', rebootsProcess: false }
+};
+
+function extractEffectiveActionCode(commandType, payload) {
+  const ct = String(commandType || '').trim().toLowerCase();
+  if (ct === 'action' || ct === 'chamcong' || ct === 'paluzz' || ct === 'lan_action') {
+    const innerAct = payload && typeof payload === 'object' ? String(payload.action || '').trim().toLowerCase() : '';
+    return innerAct || ct;
+  }
+  return ct;
+}
+
+function isDestructiveResetLockedAction(actionCode) {
+  return actionCode === 'reboot_device' || actionCode === 'factory_reset_app';
+}
+
+function hasQueuedResetInPending(pendingCommands) {
+  if (!Array.isArray(pendingCommands) || !pendingCommands.length) return false;
+  return pendingCommands.some((c) => Boolean(c && RESET_TRACKED_ACTIONS[extractEffectiveActionCode(c.commandType, c.payload)]));
+}
+
+function sanitizeResetTrackerForAdmin(rawTracker, pendingCommands, now = Date.now()) {
+  const hasQueued = hasQueuedResetInPending(pendingCommands);
+  if (!rawTracker || typeof rawTracker !== 'object') {
+    if (!hasQueued) return null;
+    return {
+      action: 'reboot_device',
+      label: 'Lệnh Reset đang chờ trong hàng đợi',
+      state: 'queued',
+      requestedAtMs: now,
+      completedAtMs: 0,
+      requestedBy: 'admin',
+      message: 'Đang chờ TV Box có mạng / bật nguồn để tự thực thi.',
+      hasQueuedReset: true
+    };
+  }
+  const ageMs = now - (Number(rawTracker.requestedAtMs) || now);
+  if (rawTracker.state === 'completed' && (now - (Number(rawTracker.completedAtMs) || now)) > 10 * 60 * 1000) {
+    return null;
+  }
+  if (rawTracker.state !== 'completed' && ageMs > 35 * 60 * 1000 && !hasQueued) {
+    return null;
+  }
+  return {
+    action: String(rawTracker.action || 'reboot_device'),
+    label: String(rawTracker.label || 'Reset TV Box'),
+    state: String(rawTracker.state || 'rebooting'),
+    requestedAtMs: Number(rawTracker.requestedAtMs) || now,
+    completedAtMs: Number(rawTracker.completedAtMs) || 0,
+    requestedBy: String(rawTracker.requestedBy || 'admin'),
+    message: String(rawTracker.message || ''),
+    hasQueuedReset: hasQueued || rawTracker.state === 'queued'
+  };
+}
+
+function armDeviceResetTracker(dev, actionCode, user, dispatchResult) {
+  const meta = RESET_TRACKED_ACTIONS[actionCode];
+  if (!dev || !meta || !dispatchResult || dispatchResult.ok === false) return;
+  const now = Date.now();
+  const isQueued = Boolean(dispatchResult.queued);
+  const nextState = isQueued
+    ? 'queued'
+    : (meta.rebootsProcess ? 'rebooting' : 'completed');
+  dev.resetTracker = {
+    action: actionCode,
+    label: meta.label,
+    rebootsProcess: Boolean(meta.rebootsProcess),
+    state: nextState,
+    requestedAtMs: now,
+    dispatchedAtMs: isQueued ? 0 : now,
+    completedAtMs: nextState === 'completed' ? now : 0,
+    baselineUptimeSec: Number((dev.reportedStatus && dev.reportedStatus.uptimeSeconds) || (dev.runtime && dev.runtime.uptimeSeconds) || 0),
+    disconnectedObserved: false,
+    requestedBy: (user && (user.name || user.username)) || 'admin',
+    message: dispatchResult.message || (isQueued
+      ? 'Box đang mất mạng — Đã xếp lệnh vào hàng đợi, tự thực thi ngay khi có mạng.'
+      : (meta.rebootsProcess ? 'Đã gửi lệnh xuống TV Box — đang khởi động lại & vào thẳng App...' : 'Đã thực thi hoàn tất trên TV Box.'))
+  };
+}
+
+function evaluateResetTrackerOnDeviceReport(dev, body, now = Date.now()) {
+  if (!dev || !dev.resetTracker || typeof dev.resetTracker !== 'object') return;
+  const tr = dev.resetTracker;
+  if (tr.state === 'completed') return;
+  const rep = (body && body.status && typeof body.status === 'object') ? body.status : ((body && body.runtime) || {});
+  const curUptime = Number(rep.uptimeSeconds || 0);
+
+  if (tr.state === 'queued' && dev.approved !== false) {
+    if (tr.rebootsProcess) {
+      tr.state = 'rebooting';
+      tr.dispatchedAtMs = now;
+      tr.baselineUptimeSec = curUptime || tr.baselineUptimeSec || 0;
+      tr.message = 'TV Box vừa kết nối lại và nhận lệnh từ hàng đợi — đang khởi động lại...';
+    } else {
+      tr.state = 'completed';
+      tr.completedAtMs = now;
+      tr.message = 'TV Box vừa kết nối lại và đã thực thi lệnh hoàn tất!';
+    }
+    return;
+  }
+
+  if (tr.state === 'rebooting') {
+    const sinceDispMs = now - (Number(tr.dispatchedAtMs || tr.requestedAtMs) || now);
+    const isFreshHello = Boolean(body && body.type === 'hello' && sinceDispMs >= 900);
+    const uptimeDropped = curUptime > 0 && tr.baselineUptimeSec > 0 && (curUptime + 5 < tr.baselineUptimeSec);
+    if (tr.disconnectedObserved || isFreshHello || uptimeDropped || sinceDispMs >= 2500) {
+      tr.state = 'completed';
+      tr.completedAtMs = now;
+      tr.message = 'TV Box đã khởi động lại thành công & vào thẳng giao diện trực 24/7!';
+      appendFleetEvent(
+        'SUCCESS',
+        'Reset / Khởi động lại TV Box hoàn tất',
+        `[ID ${dev.shortId || allocateDeviceShortId(dev)}] "${dev.name || dev.deviceName}" đã lên nguồn trực tuyến trở lại sau lệnh "${tr.label}".`,
+        dev.deviceId
+      );
+    }
+  }
+}
+
+function recordDirectAdminCommandHistory(user, dev, commandType, payload, dispatchResult) {
+  if (!dev || !dispatchResult) return null;
+  const now = Date.now();
+  const actCode = extractEffectiveActionCode(commandType, payload);
+  const actDef = CMIS_REMOTE_ACTIONS[actCode] || RESET_TRACKED_ACTIONS[actCode];
+  const label = (actDef && actDef.label)
+    ? actDef.label
+    : (actCode ? ('Điều khiển trực tiếp: ' + actCode) : ('Lệnh từ xa: ' + commandType));
+  const canonicalKey = dev.key || dev.deviceId;
+  const rec = {
+    id: newEntityId('cmd'),
+    deviceKey: canonicalKey,
+    action: actCode || String(commandType || 'action'),
+    label,
+    type: String(commandType || 'action'),
+    payload: payload || {},
+    requestedBy: (user && user.username) || 'admin',
+    requestedByName: (user && (user.name || user.username)) || 'admin',
+    status: dispatchResult.queued ? 'queued' : (dispatchResult.ok !== false ? 'done' : 'failed'),
+    message: cleanStr(dispatchResult.message || '', 300),
+    createdMs: now,
+    updatedMs: now,
+    expiresAtMs: now + COMMAND_TTL_MS
+  };
+  db.commands.push(rec);
+  if (db.commands.length > 3000) db.commands = db.commands.slice(-3000);
+  return rec;
+}
+
+function cancelPendingResetForDevice(dev, user) {
+  if (!dev) return { cancelledCount: 0 };
+  let cancelledCount = 0;
+  if (Array.isArray(dev.pendingCommands) && dev.pendingCommands.length) {
+    const kept = [];
+    for (const c of dev.pendingCommands) {
+      const actCode = extractEffectiveActionCode(c && c.commandType, c && c.payload);
+      if (RESET_TRACKED_ACTIONS[actCode]) {
+        cancelledCount++;
+      } else {
+        kept.push(c);
+      }
+    }
+    dev.pendingCommands = kept;
+  }
+  const now = Date.now();
+  const matchKeys = new Set([dev.key, dev.deviceId].filter(Boolean));
+  for (const c of db.commands) {
+    if (c && matchKeys.has(c.deviceKey) && (c.status === 'queued' || c.status === 'sent') && RESET_TRACKED_ACTIONS[c.action]) {
+      c.status = 'expired';
+      c.message = 'Đã hủy lệnh Reset đang chờ theo yêu cầu Quản trị viên.';
+      c.updatedMs = now;
+      cancelledCount++;
+    }
+  }
+  if (dev.resetTracker && dev.resetTracker.state !== 'completed') {
+    cancelledCount = Math.max(1, cancelledCount);
+  }
+  dev.resetTracker = null;
+  recordAuditLog(user, 'Hủy lệnh Reset đang chờ', dev.name || dev.deviceName || dev.deviceId);
+  scheduleSaveDatabase();
+  broadcastDeviceUpdateToAdmins(dev);
+  return { cancelledCount };
+}
+
 function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null, unitMaps = null, options = null) {
   const compact = Boolean(options && options.compact);
   const now = Date.now();
@@ -2632,6 +2820,7 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null, unitMaps = nul
     provinceId: chain.province ? chain.province.id : null,
     location: String(dev.location || dev.customTag || ''),
     allowReset: dev.allowReset !== false,
+    resetTracker: sanitizeResetTrackerForAdmin(dev.resetTracker, dev.pendingCommands, now),
     maintenance: Boolean(dev.maintenance),
     status: cmisStatus,
     duplicateMac,
@@ -3989,6 +4178,7 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
   }
 
   const assignedShortId = allocateDeviceShortId(dev);
+  evaluateResetTrackerOnDeviceReport(dev, body, now);
   scheduleSaveDatabase();
 
   const responsePayload = {
@@ -4089,6 +4279,8 @@ function dispatchCommandToDevice(dev, commandType, payload, options = {}) {
     'action:reboot_device',
     'action:reset_app',
     'action:restart_app',
+    'action:reset_peripherals',
+    'action:factory_reset_app',
     'chamcong:start_attendance',
     'chamcong:stop_attendance',
     'chamcong:scan_lan',
@@ -4096,9 +4288,13 @@ function dispatchCommandToDevice(dev, commandType, payload, options = {}) {
     'chamcong:reboot_device',
     'chamcong:reset_app',
     'chamcong:restart_app',
+    'chamcong:reset_peripherals',
+    'chamcong:factory_reset_app',
     'reboot_device',
     'reset_app',
-    'restart_app'
+    'restart_app',
+    'reset_peripherals',
+    'factory_reset_app'
   ];
   const sig = (commandType === 'action' || commandType === 'chamcong')
     ? `${commandType}:${(payload && payload.action) || ''}`
@@ -4995,8 +5191,10 @@ const CMIS_UNIT_CHILD = {
 };
 
 const CMIS_REMOTE_ACTIONS = {
-  reboot_device: { type: 'reboot_device', label: 'Reset (khởi động lại hệ thống) box & vào thẳng App' },
-  reset_app: { type: 'reset_app', label: 'Reset sạch tiến trình App & vào thẳng giao diện' },
+  reboot_device: { type: 'reboot_device', label: 'Khởi động lại cứng hệ thống TV Box & vào thẳng App' },
+  reset_app: { type: 'reset_app', label: 'Reset nhanh tiến trình App & vào thẳng giao diện (3s)' },
+  reset_peripherals: { type: 'reset_peripherals', label: 'Reset kết nối Máy quét & đăng nhập lại phiên' },
+  factory_reset_app: { type: 'factory_reset_app', label: 'Khôi phục gốc cấu hình trường trên Box (giữ kết nối Web Tổng)' },
   restart_app: { type: 'restart_app', label: 'Khởi động lại ứng dụng' },
   set_system_home: { type: 'set_system_home', label: 'Can thiệp hệ thống: Khóa Màn hình chính TV Box' },
   open_attendance: { type: 'lan_action', payload: { action: 'connect_now' }, label: 'Mở màn điểm danh và tự đăng nhập' },
@@ -5098,6 +5296,7 @@ function handleCmisAgentHeartbeat(req, body, clientIp) {
   }
   db.devices[key] = dev;
   allocateDeviceShortId(dev);
+  evaluateResetTrackerOnDeviceReport(dev, body, now);
 
   const ackResults = [];
   for (const r of (Array.isArray(body.results) ? body.results.slice(0, 50) : [])) {
@@ -5167,8 +5366,8 @@ async function executeUnifiedCmisAction(user, dev, actionName, extra = {}) {
   if (!actDef) {
     return { status: 400, json: { ok: false, message: 'Thao tác lệnh từ xa không hợp lệ.' } };
   }
-  if (actionName === 'reboot_device' && dev.allowReset === false) {
-    return { status: 403, json: { ok: false, message: 'Box này đang khóa chức năng Reset từ xa (có thể mở lại trong mục Gán box).' } };
+  if (isDestructiveResetLockedAction(actionName) && dev.allowReset === false) {
+    return { status: 403, json: { ok: false, message: 'Box này đang khóa chức năng Reset cứng / Khôi phục gốc từ xa (có thể mở khóa ngay trong hộp thoại Reset hoặc mục Gán box).' } };
   }
   const now = Date.now();
   let payload = actDef.payload ? JSON.parse(JSON.stringify(actDef.payload)) : {};
@@ -5208,6 +5407,7 @@ async function executeUnifiedCmisAction(user, dev, actionName, extra = {}) {
   const liveWs = deviceSockets.get(dev.deviceId) || deviceSockets.get(canonicalKey);
   const isHeartbeatOnly = dev.agentProtocol === 'CMIS_HEARTBEAT' && (!liveWs || liveWs.closed);
   if (isHeartbeatOnly) {
+    armDeviceResetTracker(dev, actionName, user, { ok: true, queued: true, message: 'Đã xếp lệnh chờ nhịp Heartbeat kế tiếp của Box.' });
     scheduleSaveDatabase();
     return { status: 200, json: { ok: true, command: formatCommandRecordForView(cmdRec) } };
   }
@@ -5283,10 +5483,10 @@ async function executeUnifiedCmisAction(user, dev, actionName, extra = {}) {
   } else if (isPaluzz && (actionName === 'reload' || actionName === 'hard_reload' || actionName === 'sync_offline_now')) {
     wsCmdType = 'chamcong';
     wsCmdPayload = { action: 'reconnect_all', payload: {} };
-  } else if (isPaluzz && (actionName === 'relogin' || actionName === 'restart_app' || actionName === 'reset_app' || actionName === 'reboot_device' || actionName === 'set_system_home')) {
+  } else if (isPaluzz && (actionName === 'relogin' || actionName === 'restart_app' || actionName === 'reset_app' || actionName === 'reboot_device' || actionName === 'set_system_home' || actionName === 'reset_peripherals' || actionName === 'factory_reset_app')) {
     wsCmdType = 'chamcong';
     wsCmdPayload = { action: actionName, payload: payload };
-  } else if (!isPaluzz && (actionName === 'reboot_device' || actionName === 'reset_app' || actionName === 'set_system_home')) {
+  } else if (!isPaluzz && (actionName === 'reboot_device' || actionName === 'reset_app' || actionName === 'set_system_home' || actionName === 'reset_peripherals' || actionName === 'factory_reset_app')) {
     wsCmdType = 'action';
     wsCmdPayload = { action: actionName, payload: payload };
   } else {
@@ -5295,6 +5495,7 @@ async function executeUnifiedCmisAction(user, dev, actionName, extra = {}) {
   }
 
   const disp = await dispatchCommandToDevice(dev, wsCmdType, wsCmdPayload, { waitMs: 3800, queueIfOffline: true });
+  armDeviceResetTracker(dev, actionName, user, disp);
   cmdRec.status = disp.queued ? 'queued' : (disp.ok ? 'done' : 'failed');
   cmdRec.message = disp.message || '';
   cmdRec.updatedMs = Date.now();
@@ -6438,6 +6639,17 @@ async function handleHttpRequest(req, res) {
         sendJson(res, outcome.status, outcome.json);
         return;
       }
+
+      if (sub === '/cancel-reset' && method === 'POST') {
+        const out = cancelPendingResetForDevice(d, curUser);
+        sendJson(res, 200, {
+          ok: true,
+          cancelledCount: out.cancelledCount,
+          device: sanitizeDeviceForAdmin(d),
+          message: out.cancelledCount > 0 ? 'Đã hủy lệnh Reset đang chờ của TV Box.' : 'Không còn lệnh Reset nào đang chờ.'
+        });
+        return;
+      }
     }
 
     if (pathname === '/api/commands' && method === 'GET') {
@@ -7478,8 +7690,10 @@ async function handleHttpRequest(req, res) {
 
       const commandType = String(body.commandType || 'action');
       const cmdPayload = body.payload || {};
-      const isBatchReboot = commandType === 'reboot_device' || (cmdPayload && cmdPayload.action === 'reboot_device');
+      const batchActCode = extractEffectiveActionCode(commandType, cmdPayload);
+      const isBatchReboot = isDestructiveResetLockedAction(batchActCode);
       let skippedLocked = 0;
+      let loggedHistCount = 0;
       const isLargeBatch = targetDevices.length > 40;
       const chunkSize = 50;
       const perCmdWaitMs = isLargeBatch ? 350 : 2500;
@@ -7492,11 +7706,17 @@ async function handleHttpRequest(req, res) {
               return;
             }
             const r = await dispatchCommandToDevice(dev, commandType, cmdPayload, { waitMs: perCmdWaitMs, queueIfOffline: true });
+            armDeviceResetTracker(dev, batchActCode, adminSess.user, r);
+            if (loggedHistCount < 200) {
+              loggedHistCount++;
+              recordDirectAdminCommandHistory(adminSess.user, dev, commandType, cmdPayload, r);
+            }
             if (r.queued) queuedOffline++;
             else if (r.ok) pushedLive++;
           })
         );
       }
+      scheduleSaveDatabase();
       broadcastAdminOverview();
       const lockSkipNote = skippedLocked > 0 ? ` (${skippedLocked} máy đang khóa chống Reset)` : '';
       sendJson(res, 200, {
@@ -7654,20 +7874,36 @@ async function handleHttpRequest(req, res) {
         return;
       }
 
+      if (method === 'POST' && subAction === 'cancel-reset') {
+        const out = cancelPendingResetForDevice(dev, adminSess.user);
+        sendJson(res, 200, {
+          ok: true,
+          cancelledCount: out.cancelledCount,
+          device: sanitizeDeviceForAdmin(dev),
+          message: out.cancelledCount > 0 ? 'Đã hủy lệnh Reset đang chờ của TV Box.' : 'Không còn lệnh Reset nào đang chờ.'
+        });
+        return;
+      }
+
       if (method === 'POST' && subAction === 'command') {
         const body = await readJsonBody(req, res);
         if (!body) return;
         const cmdType = String(body.commandType || 'action');
         const payload = body.payload || {};
-        const isRebootReq = cmdType === 'reboot_device' || (payload && payload.action === 'reboot_device');
-        if (isRebootReq && dev.allowReset === false) {
+        const actCode = extractEffectiveActionCode(cmdType, payload);
+        if (isDestructiveResetLockedAction(actCode) && dev.allowReset === false) {
           sendJson(res, 403, { ok: false, message: 'TV Box này đang khóa chống Reset từ xa. Hãy bấm Mở khóa Reset trước khi khởi động lại.' });
           return;
         }
+        recordAuditLog(adminSess.user, `Gửi lệnh (${actCode || cmdType})`, dev.name || dev.deviceName || deviceId);
         const result = await dispatchCommandToDevice(dev, cmdType, payload, {
           waitMs: 4800,
           queueIfOffline: body.queueIfOffline !== false
         });
+        armDeviceResetTracker(dev, actCode, adminSess.user, result);
+        recordDirectAdminCommandHistory(adminSess.user, dev, cmdType, payload, result);
+        scheduleSaveDatabase();
+        broadcastDeviceUpdateToAdmins(dev);
         if (wsConnectedFor(deviceId)) {
           const ws = deviceSockets.get(deviceId);
           setTimeout(() => {
@@ -7676,7 +7912,7 @@ async function handleHttpRequest(req, res) {
             }
           }, 650);
         }
-        sendJson(res, result.ok ? 200 : 400, result);
+        sendJson(res, result.ok ? 200 : 400, { ...result, device: sanitizeDeviceForAdmin(dev) });
         return;
       }
     }
@@ -7969,16 +8205,20 @@ function handleWebSocketUpgrade(req, socket) {
           const id = dev.deviceId;
           const cmdType = String(msg.commandType || 'action');
           const payload = msg.payload || {};
-          const isRebootReq = cmdType === 'reboot_device' || (payload && payload.action === 'reboot_device');
-          if (isRebootReq && dev.allowReset === false) {
+          const actCode = extractEffectiveActionCode(cmdType, payload);
+          if (isDestructiveResetLockedAction(actCode) && dev.allowReset === false) {
             ws.sendJson({ type: 'admin_cmd_res', reqId: msg.reqId, result: { ok: false, message: 'TV Box này đang khóa chống Reset từ xa. Hãy bấm Mở khóa Reset trước.' } });
             return;
           }
-          recordAuditLog(ws.adminUser, `Điều khiển trực tiếp (${cmdType})`, dev.name || dev.deviceName || id);
+          recordAuditLog(ws.adminUser, `Điều khiển trực tiếp (${actCode || cmdType})`, dev.name || dev.deviceName || id);
           const result = await dispatchCommandToDevice(dev, cmdType, payload, {
             waitMs: 4800,
             queueIfOffline: msg.queueIfOffline !== false
           });
+          armDeviceResetTracker(dev, actCode, ws.adminUser, result);
+          recordDirectAdminCommandHistory(ws.adminUser, dev, cmdType, payload, result);
+          scheduleSaveDatabase();
+          broadcastDeviceUpdateToAdmins(dev);
           if (wsConnectedFor(id)) {
             const devWs = deviceSockets.get(id);
             setTimeout(() => {
@@ -8129,6 +8369,11 @@ function handleWebSocketUpgrade(req, socket) {
         const dev = db.devices[ws.deviceId];
         if (dev) {
           dev.lastSeenMs = Date.now();
+          if (dev.resetTracker && (dev.resetTracker.state === 'rebooting' || dev.resetTracker.state === 'queued')) {
+            dev.resetTracker.disconnectedObserved = true;
+            dev.resetTracker.state = 'rebooting';
+            dev.resetTracker.message = 'TV Box đã ngắt phiên cũ để khởi động lại — đang chờ Box lên nguồn & vào thẳng App...';
+          }
           broadcastDeviceUpdateToAdmins(dev);
         }
       }
@@ -9555,7 +9800,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     .cmis-graph { position: relative; }
     .cmis-gnode {
       position: absolute;
-      height: 56px;
+      height: 60px;
       display: flex;
       align-items: center;
       gap: 10px;
@@ -9567,11 +9812,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       box-shadow: var(--shadow-card);
       text-align: left;
       cursor: pointer;
-      transition: transform 0.12s ease, border-color 0.12s ease;
     }
-    .cmis-gnode:hover { transform: translateY(-1px); border-color: var(--primary); }
+    .cmis-gnode:hover { border-color: var(--primary); }
     .cmis-gnode.is-root { background: #0f172a; border-color: #1e293b; color: #fff; cursor: default; }
-    .cmis-gnode.is-root:hover { transform: none; }
     .cmis-gnode-ic {
       position: relative;
       width: 40px;
@@ -9597,21 +9840,55 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     .cmis-gnode-txt b { display: block; font-size: 0.81rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cmis-gnode-txt span { display: block; font-size: 0.71rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cmis-gnode.is-root .cmis-gnode-txt span { color: #94a3b8; }
+    .cmis-topo-scroll {
+      overflow-x: auto;
+      padding: 8px 4px 10px;
+      border-radius: 10px;
+      background-color: var(--surface-2);
+      background-image: radial-gradient(var(--border) 1px, transparent 1px);
+      background-size: 16px 16px;
+      border: 1px solid var(--border);
+    }
     .cmis-topo { position: relative; margin: 0 auto; }
     .cmis-tnode {
       position: absolute;
-      height: 50px;
+      height: 56px;
       display: flex;
       align-items: center;
       gap: 7px;
-      padding: 0 9px 0 6px;
+      padding: 0 9px 0 7px;
       background: var(--surface);
-      border: 1px solid var(--border);
+      color: var(--text);
+      border: 1.5px solid var(--border);
       border-radius: 10px;
       box-shadow: var(--shadow-card);
+      text-align: left;
+      box-sizing: border-box;
     }
-    .cmis-tnode b { display: block; font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .cmis-tnode span { display: block; font-size: 0.67rem; color: var(--text-muted); white-space: nowrap; }
+    .cmis-tnode.is-hub {
+      background: #0f172a;
+      color: #f8fafc;
+      border-color: #1e293b;
+    }
+    .cmis-tnode.is-hub span { color: #94a3b8; }
+    .cmis-tnode.is-box { cursor: pointer; }
+    .cmis-tnode.is-box:hover { border-color: var(--primary); }
+    .cmis-tnode.is-off { border-color: rgba(220,38,38,0.6); border-style: dashed; }
+    .cmis-tnode.is-warn { border-color: rgba(217,119,6,0.65); }
+    .cmis-tnode-ic {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .cmis-tnode.is-hub .cmis-tnode-ic { background: #fff; }
+    .cmis-tnode b { display: block; font-size: 0.75rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cmis-tnode span { display: block; font-size: 0.66rem; line-height: 1.2; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* Sơ đồ toàn bộ máy (5 tầng rõ ràng, tự co giãn nhiều cột, không rối dây khi nhiều máy) */
     .topo-root-wrap { display: flex; flex-direction: column; align-items: flex-start; }
@@ -11553,7 +11830,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.1.0';
+      const PORTAL_UI_VERSION = '3.1.1';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY);
@@ -12348,89 +12625,176 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
       }
 
+      function buildResetTrackerBannerHtml(d) {
+        const tr = d && d.resetTracker;
+        if (!tr || !tr.state) return '';
+        const isDone = tr.state === 'completed';
+        const isQueued = tr.state === 'queued';
+        const bgVar = isDone ? 'var(--ok-bg)' : (isQueued ? 'var(--warn-bg)' : 'var(--info-bg)');
+        const bdVar = isDone ? 'var(--ok-border)' : (isQueued ? 'var(--warn-border)' : 'var(--info-border)');
+        const txVar = isDone ? 'var(--ok-text)' : (isQueued ? 'var(--warn-text)' : 'var(--primary)');
+        const stepTitle = isDone
+          ? 'Pha 3/3 · Hoàn tất Reset & Vào thẳng App'
+          : (isQueued ? 'Pha 1/3 · Đang xếp hàng chờ TV Box có mạng' : 'Pha 2/3 · TV Box đang khởi động lại hệ thống...');
+        const pct = isDone ? 100 : (isQueued ? 34 : 68);
+        return '<div class="reset-live-banner" style="padding:10px 12px;border-radius:10px;background:' + bgVar + ';border:1px solid ' + bdVar + ';margin-bottom:12px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<div>' +
+              '<b style="font-size:0.82rem;color:' + txVar + '">' + escHtml(stepTitle) + '</b>' +
+              '<div style="font-size:0.76rem;color:var(--text);margin-top:2px">' + escHtml(tr.label || '') + (tr.requestedBy ? (' · bởi ' + escHtml(tr.requestedBy)) : '') + ' · ' + cmisAgo(tr.completedAtMs || tr.requestedAtMs) + '</div>' +
+            '</div>' +
+            ((tr.hasQueuedReset || isQueued) && canUserMinRole('operator')
+              ? ('<button type="button" class="btn btn-sm btn-outline" data-cancel-reset="' + escHtml(d.deviceId) + '">Hủy lệnh chờ</button>')
+              : '') +
+          '</div>' +
+          '<div class="cmis-bar" style="margin-top:7px;height:5px"><span style="width:' + pct + '%;background:' + txVar + '"></span></div>' +
+          (tr.message ? ('<div class="panel-sub" style="font-size:0.74rem;margin-top:5px;color:var(--text)">' + escHtml(tr.message) + '</div>') : '') +
+        '</div>';
+      }
+
+      function bindResetTrackerBannerEvents(containerEl) {
+        if (!containerEl) return;
+        containerEl.querySelectorAll('[data-cancel-reset]').forEach(function (btn) {
+          btn.onclick = async function (ev) {
+            ev.stopPropagation();
+            const devId = btn.getAttribute('data-cancel-reset');
+            if (!devId) return;
+            btn.disabled = true;
+            const r = await api('POST', '/api/admin/devices/' + encodeURIComponent(devId) + '/cancel-reset', {});
+            btn.disabled = false;
+            if (r) {
+              if (r.device) mergeSingleDevice(r.device);
+              toast(r.message || 'Đã hủy lệnh Reset đang chờ.');
+              refreshLiveResetModalIfOpen();
+              refreshCmisDeviceDrawer(true);
+            }
+          };
+        });
+      }
+
+      function refreshLiveResetModalIfOpen() {
+        const mount = $('modalLiveResetTrackerMount');
+        if (!mount || !state.activeResetModalDevId) return;
+        const all = (state.overview && state.overview.devices) || [];
+        const cur = all.find(function (x) { return x.deviceId === state.activeResetModalDevId || x.key === state.activeResetModalDevId; });
+        if (!cur) return;
+        mount.innerHTML = buildResetTrackerBannerHtml(cur);
+        bindResetTrackerBannerEvents(mount);
+        const stTag = $('modalResetOnlineTag');
+        if (stTag) {
+          stTag.className = 'tag ' + (cur.online ? 'tag-ok' : 'tag-warn');
+          stTag.textContent = cur.online ? 'Đang trực tuyến' : 'Đang khởi động / Chờ lệnh';
+        }
+      }
+
       function openBoxSystemResetModal(devOrId) {
         const all = (state.overview && state.overview.devices) || [];
         const d = (devOrId && typeof devOrId === 'object')
           ? devOrId
           : all.find(function (x) { return x.deviceId === devOrId || x.key === devOrId; });
         if (!d) return;
+        state.activeResetModalDevId = d.deviceId;
         const isPz = isPaluzzBox(d);
         const sid = getDevShortId(d);
         const cleanGrp = (d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại' && d.schoolGroup !== 'Chưa phân nhóm trường')
           ? d.schoolGroup
           : (d.schoolName || 'Chưa gán trường');
         const resetLocked = d.allowReset === false;
+        const periphDesc = isPz
+          ? 'Dừng quét LAN bị treo, nối lại toàn bộ máy Khuôn mặt Hikvision &amp; Vân tay FK, tự đăng nhập lại và bật trực 24/7'
+          : 'Quét lại đầu đọc thẻ USB HID, xóa cache WebView kẹt và tự động đăng nhập lại phiên Đón Trả';
 
         openCmisModal(
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
             '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
               '<span class="id-pill">ID ' + escHtml(sid) + '</span>' +
               '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
-              '<h2 class="panel-title" style="font-size:1.05rem">Reset &amp; Can thiệp hệ thống TV Box</h2>' +
+              '<h2 class="panel-title" style="font-size:1.05rem">Trung tâm Reset &amp; Khôi phục TV Box</h2>' +
             '</div>' +
-            '<span class="tag ' + (d.online ? 'tag-ok' : 'tag-warn') + '">' + (d.online ? 'Đang trực tuyến' : 'Đang tắt / Chờ lệnh') + '</span>' +
+            '<span id="modalResetOnlineTag" class="tag ' + (d.online ? 'tag-ok' : 'tag-warn') + '">' + (d.online ? 'Đang trực tuyến' : 'Đang tắt / Chờ lệnh') + '</span>' +
           '</div>' +
           '<div style="padding:9px 12px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);font-size:0.82rem;margin-bottom:12px">' +
             '<b>' + escHtml(d.deviceName || d.name || 'TV Box') + '</b> · ' + escHtml(cleanGrp) +
-            '<div class="mono" style="font-size:0.75rem;color:var(--primary);margin-top:3px">' + escHtml(getBoxLocalhostUrl(d)) + '</div>' +
+            '<div class="mono" style="font-size:0.75rem;color:var(--primary);margin-top:3px">' + escHtml(getBoxLocalhostUrl(d)) + ' · MAC ' + escHtml(d.mac || '—') + '</div>' +
           '</div>' +
+          '<div id="modalLiveResetTrackerMount">' + buildResetTrackerBannerHtml(d) + '</div>' +
+          (!d.online
+            ? '<div style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;margin-bottom:11px">TV Box đang ngoại tuyến: Lệnh Reset sẽ được lưu vào hàng đợi bền vững và tự thực thi ngay khi Box có mạng (có thể bấm Hủy lệnh chờ bất cứ lúc nào).</div>'
+            : '') +
           (resetLocked
             ? ('<div id="modalResetLockWarn" class="org-mismatch-strip" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
-                '<span>Box này đang bật khóa chống Reset từ xa.</span>' +
+                '<span>Box đang bật khóa bảo vệ chống Reset cứng / Khôi phục gốc từ xa.</span>' +
                 '<button type="button" class="btn btn-sm btn-primary" id="btnModalUnlockAllowReset">Mở khóa cho phép Reset</button>' +
               '</div>')
             : '') +
-          '<label style="display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:9px;background:var(--info-bg);border:1px solid var(--info-border);font-size:0.82rem;cursor:pointer;margin-bottom:12px">' +
+          '<label style="display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:9px;background:var(--info-bg);border:1px solid var(--info-border);font-size:0.8rem;cursor:pointer;margin-bottom:12px">' +
             '<input id="chkModalLockSystemHome" type="checkbox" checked style="margin-top:2px">' +
-            '<span><b>Can thiệp hệ thống vào thẳng App:</b> Khóa ứng dụng làm Màn hình chính mặc định của TV Box &amp; tắt khóa màn hình để khi khởi động xong vào thẳng App 100% (không dừng ở giao diện Tivi bên ngoài).</span>' +
+            '<span><b>Can thiệp hệ thống vào thẳng App:</b> Khóa ứng dụng làm Màn hình chính mặc định của TV Box &amp; tắt khóa màn hình để khi khởi động xong vào thẳng App 100% (không dừng ở Launcher TV bên ngoài).</span>' +
           '</label>' +
-          '<div class="stack" style="gap:9px">' +
-            '<button type="button" class="btn btn-danger" id="btnModalDoHardReboot" style="width:100%;justify-content:space-between;padding:11px 14px"' + (resetLocked ? ' disabled' : '') + '>' +
-              '<span>1. Khởi động lại cứng toàn bộ TV Box &amp; Vào thẳng App</span>' +
-              '<span class="mono" style="font-size:0.75rem;opacity:0.9">Reboot OS</span>' +
+          '<div class="stack" style="gap:8px">' +
+            '<button type="button" class="btn btn-danger" id="btnModalDoHardReboot" style="width:100%;justify-content:space-between;text-align:left;padding:10px 13px"' + (resetLocked ? ' disabled' : '') + '>' +
+              '<div><b style="display:block;font-size:0.86rem">1. Khởi động lại cứng toàn bộ TV Box &amp; Vào thẳng App</b><span style="font-size:0.73rem;font-weight:400;opacity:0.92">Khởi động lại hệ điều hành Android (Device Owner / Root / Power Menu + Watchdog 6.5s) · ~45–75 giây</span></div>' +
+              '<span class="mono" style="font-size:0.73rem;opacity:0.95;flex-shrink:0">Reboot OS</span>' +
             '</button>' +
-            '<button type="button" class="btn btn-primary" id="btnModalDoColdResetApp" style="width:100%;justify-content:space-between;padding:10px 14px">' +
-              '<span>2. Reset nhanh tiến trình App &amp; Mở thẳng giao diện (3 giây)</span>' +
-              '<span class="mono" style="font-size:0.75rem;opacity:0.9">Cold Reset</span>' +
+            '<button type="button" class="btn btn-primary" id="btnModalDoColdResetApp" style="width:100%;justify-content:space-between;text-align:left;padding:10px 13px">' +
+              '<div><b style="display:block;font-size:0.86rem">2. Reset nhanh Phần mềm &amp; Mở thẳng giao diện (3 giây)</b><span style="font-size:0.73rem;font-weight:400;opacity:0.92">Dọn sạch toàn bộ tiến trình ngầm bị đơ và bật thẳng lại màn hình trực · không tắt nguồn TV Box</span></div>' +
+              '<span class="mono" style="font-size:0.73rem;opacity:0.95;flex-shrink:0">Cold Reset</span>' +
             '</button>' +
-            '<div class="btn-grid-2">' +
+            '<button type="button" class="btn btn-secondary" id="btnModalDoResetPeripherals" style="width:100%;justify-content:space-between;text-align:left;padding:10px 13px">' +
+              '<div><b style="display:block;font-size:0.84rem">3. Reset Kết nối Máy quét &amp; Đăng nhập lại phiên</b><span style="font-size:0.73rem;font-weight:400;color:var(--text-muted)">' + periphDesc + '</span></div>' +
+              '<span class="mono" style="font-size:0.72rem;color:var(--primary);flex-shrink:0">Ngoại vi</span>' +
+            '</button>' +
+            '<button type="button" class="btn btn-outline" id="btnModalDoFactoryResetApp" style="width:100%;justify-content:space-between;text-align:left;padding:9px 13px;border-color:var(--warn-border)"' + (resetLocked ? ' disabled' : '') + '>' +
+              '<div><b style="display:block;font-size:0.83rem;color:var(--warn-text)">4. Khôi phục gốc cấu hình trường trên Box (giữ kết nối Web Tổng)</b><span style="font-size:0.72rem;font-weight:400;color:var(--text-muted)">Xóa sạch tài khoản trường cũ để chuyển Box sang điểm mới, vẫn giữ nguyên ID ' + escHtml(sid) + ' &amp; kết nối Web Tổng</span></div>' +
+              '<span class="mono" style="font-size:0.72rem;color:var(--warn-text);flex-shrink:0">Xóa TK cũ</span>' +
+            '</button>' +
+            '<div class="btn-grid-2" style="margin-top:2px">' +
               '<button type="button" class="btn btn-secondary btn-sm" id="btnModalLockHomeNow">Khóa làm Màn hình chính TV</button>' +
-              '<button type="button" class="btn btn-outline btn-sm" id="btnModalUnlockHomeNow">Mở lại Màn hình chính gốc TV</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" id="btnModalUnlockHomeNow">Trả lại Màn hình chính gốc TV</button>' +
             '</div>' +
           '</div>' +
           '<div style="display:flex;justify-content:flex-end;margin-top:14px">' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseResetBox">Đóng</button>' +
           '</div>',
-          560
+          610
         );
 
-        async function dispatchSystemCmdToTarget(actionCode, extraPayload) {
+        bindResetTrackerBannerEvents($('modalLiveResetTrackerMount'));
+
+        async function dispatchSystemCmdToTarget(actionCode, extraPayload, keepModalOpenForTracker) {
           const cmdType = isPz ? 'chamcong' : 'action';
           const cmdPayload = { action: actionCode, payload: extraPayload || {} };
-          let res = await sendCommandOverAdminWs(d.deviceId, cmdType, cmdPayload);
-          if (res === undefined) {
-            res = await api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', {
-              commandType: cmdType,
-              payload: cmdPayload
-            });
-          }
+          const res = await api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', {
+            commandType: cmdType,
+            payload: cmdPayload
+          });
           if (res && res.ok !== false) {
+            if (res.device) mergeSingleDevice(res.device);
             toast(res.message || 'Đã gửi lệnh hệ thống xuống TV Box.');
-            closeCmisModal();
-            if (actionCode === 'reboot_device' || actionCode === 'reset_app') {
+            if (keepModalOpenForTracker) {
+              refreshLiveResetModalIfOpen();
+            } else {
+              state.activeResetModalDevId = '';
+              closeCmisModal();
+            }
+            refreshCmisDeviceDrawer(true);
+            if (actionCode === 'reboot_device' || actionCode === 'reset_app' || actionCode === 'reset_peripherals') {
               setTimeout(function () {
                 const curSel = getSelectedDevice();
                 if (curSel && curSel.deviceId === d.deviceId && curSel.online && curSel.wsConnected && state.detailViewMode === 'LOCALHOST') {
                   syncEmbeddedLocalhostFrame(curSel, true);
                 }
-              }, actionCode === 'reset_app' ? 4200 : 35000);
+              }, actionCode === 'reboot_device' ? 35000 : 3800);
             }
-          } else if (res && res.message) {
-            toast(res.message, true);
           }
         }
 
-        if ($('btnModalCloseResetBox')) $('btnModalCloseResetBox').onclick = closeCmisModal;
+        if ($('btnModalCloseResetBox')) {
+          $('btnModalCloseResetBox').onclick = function () {
+            state.activeResetModalDevId = '';
+            closeCmisModal();
+          };
+        }
         if ($('btnModalUnlockAllowReset')) {
           $('btnModalUnlockAllowReset').onclick = async function () {
             const r = await api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/classify', {
@@ -12451,22 +12815,33 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('btnModalDoHardReboot').onclick = function () {
             const lockHome = $('chkModalLockSystemHome') ? $('chkModalLockSystemHome').checked : true;
             if (!window.confirm('Xác nhận KHỞI ĐỘNG LẠI CỨNG hệ thống TV Box [ID ' + sid + '] ' + (d.deviceName || d.name || '') + ' và tự động vào thẳng App ngay khi máy vừa bật lên?')) return;
-            dispatchSystemCmdToTarget('reboot_device', { lockSystemHome: lockHome, bootStraightToApp: true });
+            dispatchSystemCmdToTarget('reboot_device', { lockSystemHome: lockHome, bootStraightToApp: true }, true);
           };
         }
         if ($('btnModalDoColdResetApp')) {
           $('btnModalDoColdResetApp').onclick = function () {
-            dispatchSystemCmdToTarget('reset_app', { bootStraightToApp: true });
+            dispatchSystemCmdToTarget('reset_app', { bootStraightToApp: true }, true);
+          };
+        }
+        if ($('btnModalDoResetPeripherals')) {
+          $('btnModalDoResetPeripherals').onclick = function () {
+            dispatchSystemCmdToTarget('reset_peripherals', {}, true);
+          };
+        }
+        if ($('btnModalDoFactoryResetApp')) {
+          $('btnModalDoFactoryResetApp').onclick = function () {
+            if (!window.confirm('XÁC NHẬN KHÔI PHỤC GỐC CẤU HÌNH TRƯỜNG TRÊN [ID ' + sid + '] ' + (d.deviceName || d.name || '') + '?\\n\\n• Xóa sạch tài khoản trường cũ và máy chấm cũ trên Box.\\n• Giữ nguyên 100% mã định danh ID ' + sid + ' và kết nối về Web Tổng để nạp trường mới.')) return;
+            dispatchSystemCmdToTarget('factory_reset_app', {}, true);
           };
         }
         if ($('btnModalLockHomeNow')) {
           $('btnModalLockHomeNow').onclick = function () {
-            dispatchSystemCmdToTarget('set_system_home', { enabled: true });
+            dispatchSystemCmdToTarget('set_system_home', { enabled: true }, false);
           };
         }
         if ($('btnModalUnlockHomeNow')) {
           $('btnModalUnlockHomeNow').onclick = function () {
-            dispatchSystemCmdToTarget('set_system_home', { enabled: false });
+            dispatchSystemCmdToTarget('set_system_home', { enabled: false }, false);
           };
         }
       }
@@ -12836,6 +13211,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '<button type="button" class="btn btn-sm btn-outline" id="btnCloseCmisDrawer" aria-label="Đóng">Đóng</button>' +
           '</div>' +
           '<div class="cmis-drawer-b">' +
+            buildResetTrackerBannerHtml(d) +
             '<div class="cmis-kv-grid">' +
               '<div class="cmis-kv-cell"><span>Mã ID &amp; Địa chỉ MAC</span><b class="mono">ID ' + escHtml(sid) + ' · ' + escHtml(d.mac) + '</b></div>' +
               '<div class="cmis-kv-cell"><span>IP LAN / Công cộng</span><b class="mono">' + escHtml(d.ip || d.lanIp || '—') + '</b><span class="mono">' + escHtml(d.publicIp || '') + '</span></div>' +
@@ -12918,6 +13294,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           '</div>';
 
         if ($('btnCloseCmisDrawer')) $('btnCloseCmisDrawer').onclick = closeCmisDeviceDrawer;
+        bindResetTrackerBannerEvents(dw);
         if ($('btnDrawerOpenEmbedLh')) {
           $('btnDrawerOpenEmbedLh').onclick = function () {
             const targetId = d.deviceId;
@@ -13253,6 +13630,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           renderRemoteAccessTab(ov);
         }
         updateCmisShellBadgesAndActiveTab(ov);
+        refreshLiveResetModalIfOpen();
       }
 
       function getFilteredWallDevices(allDevs) {
@@ -15859,8 +16237,164 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         });
       }
 
+      function buildVisualSvgLanTopoHtml(siteDevs, subLanLabel) {
+        if (!siteDevs || !siteDevs.length) {
+          return '<div class="cmis-map-empty" style="height:220px"><b>Chưa có TV Box nào tại điểm này</b><span>Gán Box vào phân hiệu để hiển thị sơ đồ mạng LAN.</span></div>';
+        }
+        const MAX_SVG_BOXES = 18;
+        const svgDevs = siteDevs.slice(0, MAX_SVG_BOXES);
+        const overflowCount = Math.max(0, siteDevs.length - svgDevs.length);
+        const SLOT_W = 172;
+        const BOX_W = 160;
+        const SCAN_W = 158;
+        const HUB_W = 216;
+        const NH = 56;
+        const padX = 18;
+
+        const devItems = svgDevs.map(function (d) {
+          const leaves = collectUnifiedScannerLeaves(d).slice(0, 8);
+          return { d: d, leaves: leaves, span: Math.max(1, leaves.length) };
+        });
+
+        let totalSlots = 0;
+        devItems.forEach(function (it) {
+          it.startSlot = totalSlots;
+          totalSlots += it.span;
+        });
+
+        const hasAnyLeaves = devItems.some(function (it) { return it.leaves.length > 0; });
+        const TW = Math.max(460, padX * 2 + totalSlots * SLOT_W);
+        const TH = hasAnyLeaves ? 358 : 262;
+        const midX = Math.round(TW / 2);
+        const yModem = 12;
+        const ySwitch = 98;
+        const yBox = 190;
+        const yScan = 286;
+
+        const E = { lan: '', ok: '', warn: '', down: '' };
+        const nodes = [];
+        const anyBoxOnline = siteDevs.some(function (x) { return x.online; });
+        const allBoxesOnline = siteDevs.every(function (x) { return x.online; });
+        const uplinkBucket = allBoxesOnline ? 'ok' : (anyBoxOnline ? 'warn' : 'down');
+        const uplinkDot = allBoxesOnline ? '#16A34A' : (anyBoxOnline ? '#D97706' : '#DC2626');
+
+        // Tầng 1: Internet · Web Tổng CMIS
+        nodes.push(
+          '<div class="cmis-tnode is-hub" style="left:' + (midX - Math.round(HUB_W / 2)) + 'px;top:' + yModem + 'px;width:' + HUB_W + 'px">' +
+            '<span class="cmis-tnode-ic">' + cmisDevIcon('modem', 26) + '<span class="cmis-gnode-dot" style="background:' + uplinkDot + '"></span></span>' +
+            '<div style="min-width:0;flex:1"><b>Internet · Web Tổng CMIS</b><span>Kết nối 2 chiều · Tự đồng bộ</span></div>' +
+          '</div>'
+        );
+
+        // Tầng 2: Switch Mạng LAN nội bộ tại điểm
+        let totalScans = 0, okScans = 0;
+        siteDevs.forEach(function (d) {
+          const lvs = collectUnifiedScannerLeaves(d);
+          totalScans += lvs.length;
+          okScans += lvs.filter(function (l) { return l.online === true; }).length;
+        });
+        nodes.push(
+          '<div class="cmis-tnode" style="left:' + (midX - Math.round(HUB_W / 2)) + 'px;top:' + ySwitch + 'px;width:' + HUB_W + 'px">' +
+            '<span class="cmis-tnode-ic">' + cmisDevIcon('switch', 26) + '<span class="cmis-gnode-dot" style="background:' + uplinkDot + '"></span></span>' +
+            '<div style="min-width:0;flex:1"><b>Switch LAN · ' + escHtml(subLanLabel || 'Nội bộ') + '</b><span>' + siteDevs.length + ' Box · ' + okScans + '/' + totalScans + ' máy quét</span></div>' +
+          '</div>'
+        );
+        E[uplinkBucket] += 'M' + midX + ' ' + (yModem + NH) + ' L' + midX + ' ' + ySwitch + ' ';
+
+        // Tầng 3: TV Box (chia cột theo bề rộng cây con để 0 bao giờ chéo dây / đè nhãn)
+        devItems.forEach(function (it) {
+          const d = it.d;
+          const isPz = isPaluzzBox(d);
+          const sid = getDevShortId(d);
+          const boxCx = Math.round(padX + (it.startSlot + it.span / 2) * SLOT_W);
+          const badLeaf = it.leaves.some(function (l) { return l.online === false; });
+          const boxBucket = d.maintenance
+            ? 'lan'
+            : (!d.online ? 'down' : ((badLeaf || (isPz && !d.attendanceRunning)) ? 'warn' : 'ok'));
+          const boxDot = boxBucket === 'down' ? '#DC2626' : (boxBucket === 'warn' ? '#D97706' : (boxBucket === 'ok' ? '#16A34A' : '#94A3B8'));
+          const shortTitle = String(d.name || d.deviceName || 'TV Box').replace(/^BOX-/, '');
+          const resetTr = d.resetTracker;
+          const subLine = (resetTr && resetTr.state === 'rebooting')
+            ? 'Đang khởi động lại...'
+            : (!d.online
+                ? ('Mất tín hiệu ' + cmisAgo(d.lastSeenMs))
+                : ((d.lanIp ? d.lanIp + ' · ' : '') + (isPz ? (d.attendanceRunning ? 'Đang trực' : 'Tạm dừng') : 'Đang bật')));
+
+          E[boxBucket] += 'M' + midX + ' ' + (ySwitch + NH) + ' C' + midX + ' ' + (ySwitch + NH + 20) + ' ' + boxCx + ' ' + (yBox - 22) + ' ' + boxCx + ' ' + yBox + ' ';
+
+          nodes.push(
+            '<button type="button" class="cmis-tnode is-box' + (!d.online ? ' is-off' : (boxBucket === 'warn' ? ' is-warn' : '')) + '" data-svg-drawer="' + escHtml(d.key) + '" title="Nhấp để mở Ngăn điều khiển ' + escHtml(d.name || d.deviceName) + '" style="left:' + (boxCx - Math.round(BOX_W / 2)) + 'px;top:' + yBox + 'px;width:' + BOX_W + 'px">' +
+              '<span class="cmis-tnode-ic">' + cmisDevIcon('box', 26) + '<span class="cmis-gnode-dot" style="background:' + boxDot + '"></span></span>' +
+              '<div style="min-width:0;flex:1">' +
+                '<div style="display:flex;align-items:center;gap:4px;margin-bottom:1px">' +
+                  '<span class="id-pill" style="font-size:0.62rem;padding:0 5px">ID ' + escHtml(sid) + '</span>' +
+                  '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '" style="font-size:0.6rem;padding:0 5px">' + (isPz ? 'Chấm công' : 'Quẹt thẻ') + '</span>' +
+                '</div>' +
+                '<b>' + escHtml(shortTitle) + '</b>' +
+                '<span>' + escHtml(subLine) + '</span>' +
+              '</div>' +
+            '</button>'
+          );
+
+          // Tầng 4: Máy quét con trực thuộc từng TV Box
+          it.leaves.forEach(function (lf, idx) {
+            const leafCx = Math.round(padX + (it.startSlot + idx + 0.5) * SLOT_W);
+            const lfBucket = !d.online ? 'down' : (lf.online === false ? 'down' : (lf.online === true ? 'ok' : 'lan'));
+            const lfDot = lfBucket === 'down' ? '#DC2626' : (lfBucket === 'ok' ? '#16A34A' : '#94A3B8');
+            E[lfBucket] += 'M' + boxCx + ' ' + (yBox + NH) + ' C' + boxCx + ' ' + (yBox + NH + 20) + ' ' + leafCx + ' ' + (yScan - 20) + ' ' + leafCx + ' ' + yScan + ' ';
+
+            nodes.push(
+              '<div class="cmis-tnode' + (lfBucket === 'down' ? ' is-off' : '') + '" style="left:' + (leafCx - Math.round(SCAN_W / 2)) + 'px;top:' + yScan + 'px;width:' + SCAN_W + 'px">' +
+                '<span class="cmis-tnode-ic">' + cmisDevIcon('scanner', 22) + '<span class="cmis-gnode-dot" style="background:' + lfDot + '"></span></span>' +
+                '<div style="min-width:0;flex:1">' +
+                  '<div style="display:flex;align-items:center;gap:4px;margin-bottom:1px">' +
+                    '<span class="mono" style="font-size:0.64rem;font-weight:800;color:var(--primary)">' + escHtml(lf.subCode) + '</span>' +
+                    '<span class="' + lf.pillCls + '" style="font-size:0.59rem;padding:0 4px">' + escHtml(lf.pillTxt) + '</span>' +
+                  '</div>' +
+                  '<b title="' + escHtml(lf.name) + '">' + escHtml(lf.name) + '</b>' +
+                  '<span class="mono">' + escHtml(lf.addr || (lf.kind === 'USB' ? 'Cổng USB HID' : 'LAN')) + '</span>' +
+                '</div>' +
+              '</div>'
+            );
+          });
+        });
+
+        return '<div class="cmis-topo-scroll">' +
+          '<div class="cmis-topo" style="width:' + TW + 'px;height:' + TH + 'px">' +
+            '<svg width="' + TW + '" height="' + TH + '" style="position:absolute;inset:0" aria-hidden="true">' +
+              '<path d="' + E.lan + '" fill="none" stroke="#94A3B8" stroke-width="2"/>' +
+              '<path d="' + E.ok + '" fill="none" stroke="#16A34A" stroke-width="2.4" opacity="0.88"/>' +
+              '<path d="' + E.warn + '" fill="none" stroke="#D97706" stroke-width="2.5"/>' +
+              '<path d="' + E.down + '" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="6 4"/>' +
+            '</svg>' +
+            nodes.join('') +
+          '</div>' +
+        '</div>' +
+        (overflowCount > 0
+          ? ('<div class="panel-sub" style="font-size:0.74rem;margin-top:6px;text-align:center">Đang vẽ đồ họa SVG ' + svgDevs.length + ' Box đầu tiên tại điểm này (còn ' + overflowCount + ' Box xem đầy đủ ở danh sách bên dưới).</div>')
+          : '');
+      }
+
       function buildSiteLanDiagramHtml(siteDevs, subLanLabel) {
         const physBoxes = groupSiteDevicesIntoPhysicalBoxes(siteDevs);
+        const svgHtml = '<div style="margin-top:10px;margin-bottom:12px">' + buildVisualSvgLanTopoHtml(siteDevs, subLanLabel) + '</div>';
+        if (siteDevs.length <= 6) {
+          // Với điểm trường gọn (<= 6 Box), sơ đồ dây mạng SVG đã hiển thị trọn vẹn trực quan + thanh thao tác nhanh gọn bên dưới
+          const quickPills = siteDevs.map(function (d) {
+            const isPz = isPaluzzBox(d);
+            const sid = getDevShortId(d);
+            return '<div style="display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);font-size:0.76rem">' +
+              '<span class="id-pill">ID ' + escHtml(sid) + '</span>' +
+              '<b style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(d.name || d.deviceName) + '</b>' +
+              '<button type="button" class="dev-mini-btn" data-svg-drawer="' + escHtml(d.key) + '">Ngăn kéo</button>' +
+              '<button type="button" class="dev-mini-btn" data-topo-fleet="' + escHtml(d.deviceId) + '">Localhost 1:1</button>' +
+              (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" style="color:var(--err-text)" data-topo-reset="' + escHtml(d.deviceId) + '">Reset</button>') : '') +
+              (d.online && d.wsConnected ? ('<button type="button" class="dev-mini-btn" data-topo-web="' + escHtml(d.deviceId) + '">Tab riêng</button>') : '') +
+              (isPz ? '' : '') +
+            '</div>';
+          }).join('');
+          return svgHtml + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + quickPills + '</div>';
+        }
         let totalScans = 0;
         let okScans = 0;
         siteDevs.forEach(function (d) {
@@ -15868,9 +16402,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           totalScans += leaves.length;
           okScans += leaves.filter(function (l) { return l.online === true; }).length;
         });
-        const busHtml =
+        const busHtml = svgHtml +
           '<div class="topo-lan-bus">' +
-            '<span><b style="color:var(--text)">Switch LAN</b> · <span class="mono">' + escHtml(subLanLabel || 'Mạng nội bộ') + '</span></span>' +
+            '<span><b style="color:var(--text)">Danh sách Box vật lý trên Switch LAN</b> · <span class="mono">' + escHtml(subLanLabel || 'Mạng nội bộ') + '</span></span>' +
             '<span><b>' + physBoxes.length + '</b> TV Box vật lý · <b>' + siteDevs.length + '</b> phần mềm · <b>' + okScans + '/' + totalScans + '</b> máy quét</span>' +
           '</div>';
 
@@ -15946,6 +16480,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
       function bindTopoDiagramActions(containerEl) {
         if (!containerEl) return;
+        containerEl.querySelectorAll('[data-svg-drawer]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            openCmisDeviceDrawer(btn.getAttribute('data-svg-drawer'));
+          };
+        });
+        containerEl.querySelectorAll('[data-topo-reset]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            openBoxSystemResetModal(btn.getAttribute('data-topo-reset'));
+          };
+        });
         containerEl.querySelectorAll('[data-topo-fleet]').forEach(function (btn) {
           btn.onclick = function (ev) {
             ev.stopPropagation();
@@ -16292,31 +16838,89 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         bindTopoDiagramActions(mount);
       }
 
+      function buildVirtualUnassignedUnitNode(unassignedDevs) {
+        if (!unassignedDevs || !unassignedDevs.length) return null;
+        let boxOn = 0, scanTot = 0, scanOk = 0;
+        unassignedDevs.forEach(function (d) {
+          if (d.online) boxOn++;
+          const lvs = collectUnifiedScannerLeaves(d);
+          scanTot += lvs.length;
+          scanOk += lvs.filter(function (l) { return l.online === true; }).length;
+        });
+        const boxTotal = unassignedDevs.length;
+        const downCnt = boxTotal - boxOn;
+        const warnCnt = (downCnt === 0 && scanOk < scanTot) ? 1 : 0;
+        const st = downCnt > 0 ? 'down' : (warnCnt > 0 ? 'warn' : 'ok');
+        return {
+          id: '__UNASSIGNED__',
+          isVirtualUnassigned: true,
+          name: 'Chưa gán phân hiệu (' + boxTotal + ' Box)',
+          address: 'Các TV Box đã kết nối về Web Tổng nhưng chưa gán vào Tỉnh › Phường/Xã › Trường › Phân hiệu',
+          code: 'CHO-GAN',
+          stats: {
+            schools: 0,
+            branches: 1,
+            boxTotal: boxTotal,
+            boxOn: boxOn,
+            scanTotal: scanTot,
+            scanOk: scanOk,
+            down: downCnt > 0 ? 1 : 0,
+            warn: warnCnt,
+            status: st
+          }
+        };
+      }
+
       function renderCmisMapTab() {
         const el = $('main-tab-map');
         const ov = state.overview;
         if (!el || !ov) return;
         const U = ov.cmisUnits || { provinces: [], wards: [], schools: [], branches: [], total: { branches: 0, schools: 0, boxTotal: 0, boxOn: 0, scanTotal: 0, scanOk: 0, down: 0, warn: 0, status: 'empty' } };
         const S = state.cmisMap;
+        if (!state._cmisMapResizeBound) {
+          state._cmisMapResizeBound = true;
+          let mapResizeTimer = null;
+          let lastMapW = window.innerWidth;
+          window.addEventListener('resize', function () {
+            if (state.mainTab !== 'map') return;
+            if (Math.abs(window.innerWidth - lastMapW) < 24) return;
+            lastMapW = window.innerWidth;
+            if (mapResizeTimer) clearTimeout(mapResizeTimer);
+            mapResizeTimer = setTimeout(function () { renderCmisMapTab(); }, 140);
+          });
+        }
         if (S.viewMode !== 'geo') {
           renderCmisFullMachinesDiagram(el, ov, U);
           return;
         }
-        const assignedDevs = (ov.devices || []).filter(function (d) { return Boolean(d.branchId); });
+        const allDevs = ov.devices || [];
+        const assignedDevs = allDevs.filter(function (d) { return Boolean(d.branchId); });
+        const unassignedDevs = allDevs.filter(function (d) { return !d.branchId; });
+        const unassignedNode = buildVirtualUnassignedUnitNode(unassignedDevs);
 
-        if (S.b) {
-          const bFound = U.branches.find(function (x) { return x.id === S.b; });
-          if (bFound) S.s = bFound.schoolId; else S.b = '';
+        if (S.b === '__UNASSIGNED__') {
+          if (!unassignedNode) {
+            S.b = '';
+          } else {
+            S.p = '';
+            S.w = '';
+            S.s = '';
+          }
+        } else {
+          if (S.b) {
+            const bFound = U.branches.find(function (x) { return x.id === S.b; });
+            if (bFound) S.s = bFound.schoolId; else S.b = '';
+          }
+          if (S.s) {
+            const sFound = U.schools.find(function (x) { return x.id === S.s; });
+            if (sFound) S.w = sFound.wardId; else S.s = '';
+          }
+          if (S.w) {
+            const wFound = U.wards.find(function (x) { return x.id === S.w; });
+            if (wFound) S.p = wFound.provinceId; else S.w = '';
+          }
+          if (S.p && !U.provinces.some(function (x) { return x.id === S.p; })) S.p = '';
         }
-        if (S.s) {
-          const sFound = U.schools.find(function (x) { return x.id === S.s; });
-          if (sFound) S.w = sFound.wardId; else S.s = '';
-        }
-        if (S.w) {
-          const wFound = U.wards.find(function (x) { return x.id === S.w; });
-          if (wFound) S.p = wFound.provinceId; else S.w = '';
-        }
-        if (S.p && !U.provinces.some(function (x) { return x.id === S.p; })) S.p = '';
 
         if (!el.querySelector('#cmisMapRightPane')) {
           destroyCmisLeafletMap();
@@ -16370,14 +16974,20 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const curProv = U.provinces.find(function (x) { return x.id === S.p; });
         const curWard = U.wards.find(function (x) { return x.id === S.w; });
         const curSchool = U.schools.find(function (x) { return x.id === S.s; });
-        const curBranch = U.branches.find(function (x) { return x.id === S.b; });
+        const curBranch = S.b === '__UNASSIGNED__'
+          ? unassignedNode
+          : U.branches.find(function (x) { return x.id === S.b; });
         const focusNode = curBranch || curSchool || curWard || curProv || null;
 
         const crumbs = [['Toàn hệ thống', { p: '', w: '', s: '', b: '' }]];
-        if (curProv) crumbs.push([curProv.name, { p: S.p, w: '', s: '', b: '' }]);
-        if (curWard) crumbs.push([curWard.name, { p: S.p, w: S.w, s: '', b: '' }]);
-        if (curSchool) crumbs.push([curSchool.name, { p: S.p, w: S.w, s: S.s, b: '' }]);
-        if (curBranch) crumbs.push([curBranch.name, { p: S.p, w: S.w, s: S.s, b: S.b }]);
+        if (S.b === '__UNASSIGNED__' && unassignedNode) {
+          crumbs.push([unassignedNode.name, { p: '', w: '', s: '', b: '__UNASSIGNED__' }]);
+        } else {
+          if (curProv) crumbs.push([curProv.name, { p: S.p, w: '', s: '', b: '' }]);
+          if (curWard) crumbs.push([curWard.name, { p: S.p, w: S.w, s: '', b: '' }]);
+          if (curSchool) crumbs.push([curSchool.name, { p: S.p, w: S.w, s: S.s, b: '' }]);
+          if (curBranch) crumbs.push([curBranch.name, { p: S.p, w: S.w, s: S.s, b: S.b }]);
+        }
         $('cmisMapCrumbs').innerHTML = crumbs.map(function (c, idx) {
           return (idx ? '<span style="color:var(--text-muted)">›</span>' : '') + '<button type="button" data-cidx="' + idx + '">' + escHtml(c[0]) + '</button>';
         }).join('');
@@ -16389,12 +16999,27 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           };
         });
 
-        const st = focusNode ? (focusNode.stats || {}) : (U.total || {});
+        let st = focusNode ? (focusNode.stats || {}) : (U.total || {});
+        if (!focusNode && unassignedNode) {
+          st = {
+            branches: (st.branches || 0),
+            schools: (st.schools || 0),
+            boxTotal: (st.boxTotal || 0) + unassignedNode.stats.boxTotal,
+            boxOn: (st.boxOn || 0) + unassignedNode.stats.boxOn,
+            scanTotal: (st.scanTotal || 0) + unassignedNode.stats.scanTotal,
+            scanOk: (st.scanOk || 0) + unassignedNode.stats.scanOk,
+            down: (st.down || 0) + unassignedNode.stats.down,
+            warn: (st.warn || 0) + unassignedNode.stats.warn
+          };
+        }
+        const unassignedNote = (!focusNode && unassignedDevs.length > 0)
+          ? (' · ' + unassignedDevs.length + ' Box chờ gán')
+          : '';
         $('cmisMapKpis').innerHTML =
-          '<div class="cmis-kpi-box"><div><div class="kpi-label">Phân hiệu trong phạm vi</div><div class="cmis-kpi-val">' + (st.branches || 0) + '</div><div class="panel-sub">' + (curBranch && curSchool ? escHtml(curSchool.name) : ((st.schools || 0) + ' trường')) + '</div></div></div>' +
+          '<div class="cmis-kpi-box"><div><div class="kpi-label">Phân hiệu trong phạm vi</div><div class="cmis-kpi-val">' + (st.branches || 0) + '</div><div class="panel-sub">' + (curBranch && curBranch.isVirtualUnassigned ? 'Khu vực chờ gán đơn vị' : (curBranch && curSchool ? escHtml(curSchool.name) : ((st.schools || 0) + ' trường' + unassignedNote))) + '</div></div></div>' +
           '<div class="cmis-kpi-box"><div><div class="kpi-label">TV Box đang bật</div><div class="cmis-kpi-val" style="color:' + ((st.boxOn || 0) < (st.boxTotal || 0) ? 'var(--err-text)' : 'var(--ok-text)') + '">' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + '</div><div class="panel-sub">' + ((st.boxTotal || 0) - (st.boxOn || 0)) + ' Box tắt hoặc mất mạng</div></div></div>' +
           '<div class="cmis-kpi-box"><div><div class="kpi-label">Máy quét đang kết nối</div><div class="cmis-kpi-val" style="color:' + ((st.scanOk || 0) < (st.scanTotal || 0) ? 'var(--warn-text)' : 'var(--ok-text)') + '">' + (st.scanOk || 0) + '/' + (st.scanTotal || 0) + '</div><div class="panel-sub">Kiểm tra trực tiếp qua LAN / USB</div></div></div>' +
-          '<div class="cmis-kpi-box"><div><div class="kpi-label">Phân hiệu có sự cố</div><div class="cmis-kpi-val" style="color:' + ((st.down || 0) > 0 ? 'var(--err-text)' : 'inherit') + '">' + ((st.down || 0) + (st.warn || 0)) + '</div><div class="panel-sub">' + (st.down || 0) + ' mất kết nối · ' + (st.warn || 0) + ' cảnh báo</div></div></div>';
+          '<div class="cmis-kpi-box"><div><div class="kpi-label">Điểm / Nhánh có sự cố</div><div class="cmis-kpi-val" style="color:' + ((st.down || 0) > 0 ? 'var(--err-text)' : 'inherit') + '">' + ((st.down || 0) + (st.warn || 0)) + '</div><div class="panel-sub">' + (st.down || 0) + ' mất kết nối · ' + (st.warn || 0) + ' cảnh báo</div></div></div>';
 
         const keepUnit = function (n) { return !S.issues || (n.stats && (n.stats.status === 'down' || n.stats.status === 'warn')); };
         const treeRows = [];
@@ -16428,6 +17053,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             });
           });
         });
+        if (unassignedNode && keepUnit(unassignedNode)) {
+          const isUnCur = S.b === '__UNASSIGNED__';
+          pushTreeRow(unassignedNode, 0, isUnCur, isUnCur, unassignedNode.stats.boxOn + '/' + unassignedNode.stats.boxTotal + ' Box');
+        }
         $('cmisMapTree').innerHTML =
           '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px 8px;border-bottom:1px solid var(--border);margin-bottom:6px"><b style="font-size:0.82rem">Cây đơn vị</b><span class="panel-sub" style="font-size:0.7rem">Tỉnh › Xã › Trường › PH</span></div>' +
           (treeRows.join('') || '<div class="panel-sub" style="padding:18px 8px;text-align:center">Chưa có đơn vị phù hợp.</div>');
@@ -16435,80 +17064,81 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           btn.onclick = function () {
             const d = Number(btn.getAttribute('data-td'));
             const id = btn.getAttribute('data-tid');
-            if (d === 0) Object.assign(S, S.p === id && !S.w ? { p: '', w: '', s: '', b: '' } : { p: id, w: '', s: '', b: '' });
-            else if (d === 1) Object.assign(S, { w: id, s: '', b: '' });
-            else if (d === 2) Object.assign(S, { s: id, b: '' });
-            else Object.assign(S, { b: id });
+            if (id === '__UNASSIGNED__') {
+              Object.assign(S, S.b === '__UNASSIGNED__' ? { p: '', w: '', s: '', b: '' } : { p: '', w: '', s: '', b: '__UNASSIGNED__' });
+            } else if (d === 0) {
+              Object.assign(S, S.p === id && !S.w ? { p: '', w: '', s: '', b: '' } : { p: id, w: '', s: '', b: '' });
+            } else if (d === 1) {
+              Object.assign(S, { w: id, s: '', b: '' });
+            } else if (d === 2) {
+              Object.assign(S, { s: id, b: '' });
+            } else {
+              Object.assign(S, { b: id });
+            }
             renderCmisMapTab();
           };
         });
 
         const rightPane = $('cmisMapRightPane');
         if (curBranch) {
-          renderCmisSingleBranchDetail(rightPane, U, curProv, curWard, curSchool, curBranch, assignedDevs);
+          const targetBranchDevs = curBranch.isVirtualUnassigned ? unassignedDevs : assignedDevs;
+          renderCmisSingleBranchDetail(rightPane, U, curProv, curWard, curSchool, curBranch, targetBranchDevs);
         } else {
           destroyCmisLeafletMap();
-          renderCmisBezierTreeGraph(rightPane, U, curProv, curWard, curSchool, assignedDevs, keepUnit);
+          renderCmisBezierTreeGraph(rightPane, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit);
         }
       }
 
-      function renderCmisBezierTreeGraph(rightPane, U, curProv, curWard, curSchool, assignedDevs, keepUnit) {
+      function renderCmisBezierTreeGraph(rightPane, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit) {
         const S = state.cmisMap;
         const level = curSchool ? 3 : (curWard ? 2 : (curProv ? 1 : 0));
         const focus = curSchool || curWard || curProv || null;
-        const children = (
-          level === 0 ? U.provinces :
+        const rawChildren = (
+          level === 0 ? U.provinces.concat(unassignedNode ? [unassignedNode] : []) :
           level === 1 ? U.wards.filter(function (w) { return w.provinceId === S.p; }) :
           level === 2 ? U.schools.filter(function (s) { return s.wardId === S.w; }) :
           U.branches.filter(function (b) { return b.schoolId === S.s; })
-        ).filter(keepUnit);
+        );
+        const children = rawChildren.filter(keepUnit);
 
-        const grandOf = function (n) {
-          if (level === 0) return [];
-          if (level === 3) return assignedDevs.filter(function (d) { return d.branchId === n.id; });
-          if (level === 1) return U.wards.filter(function (w) { return w.provinceId === n.id; });
-          if (level === 2) return U.branches.filter(function (b) { return b.schoolId === n.id; }).filter(keepUnit);
-          return [];
-        };
-        if (level === 1) {
-          // level 1 children = wards, grandchildren = schools!
-        }
+        const useThreeColsAtLv0 = (level === 0 && children.length <= 8);
         const grandResolved = function (n) {
-          if (level === 0) return [];
+          if (n && n.isVirtualUnassigned) return (unassignedDevs || []).slice(0, 12);
+          if (level === 0) {
+            return useThreeColsAtLv0 ? U.wards.filter(function (w) { return w.provinceId === n.id; }).filter(keepUnit) : [];
+          }
           if (level === 1) return U.schools.filter(function (s) { return s.wardId === n.id; }).filter(keepUnit);
           if (level === 2) return U.branches.filter(function (b) { return b.schoolId === n.id; }).filter(keepUnit);
           return assignedDevs.filter(function (d) { return d.branchId === n.id; });
         };
 
         const titles = [
-          'Toàn hệ thống › Tỉnh / Thành phố',
+          'Toàn hệ thống › Tỉnh / Thành phố' + (unassignedNode ? ' & TV Box chờ gán' : ''),
           (curProv ? curProv.name : '') + ' › Phường/Xã › Trường',
           (curWard ? curWard.name : '') + ' › Trường › Phân hiệu',
           (curSchool ? curSchool.name : '') + ' › Phân hiệu › Android TV Box'
         ];
 
         if (!children.length) {
-          const allUnassignedCount = ((state.overview && state.overview.devices) || []).filter(function (d) { return !d.branchId; }).length;
           rightPane.innerHTML =
             '<div class="panel" style="padding:32px;text-align:center">' +
-            '<h3 class="panel-title">' + escHtml(S.issues ? 'Không có đơn vị nào đang gặp sự cố trong phạm vi này' : 'Chưa có đơn vị cấp dưới được khai báo') + '</h3>' +
+            '<h3 class="panel-title">' + escHtml(S.issues ? 'Không có đơn vị hay TV Box nào đang gặp sự cố' : 'Chưa có đơn vị hoặc TV Box nào kết nối') + '</h3>' +
             '<p class="panel-sub" style="margin:8px auto 14px;max-width:54ch">' +
-              (allUnassignedCount > 0
-                ? ('Hiện có ' + fmtNumVi(allUnassignedCount) + ' TV Box chưa gán vào phân hiệu 4 cấp. Bạn có thể chuyển sang Sơ đồ LAN toàn bộ máy hoặc tự tạo Đơn vị 4 cấp từ Nhóm Trường hiện có.')
-                : 'Khai báo Tỉnh › Phường/Xã › Trường › Phân hiệu để hiển thị sơ đồ mạng lưới Bezier 4 cấp chuẩn CMIS.') +
+              (S.issues
+                ? 'Toàn bộ các điểm trường và thiết bị trong phạm vi lọc đang vận hành ổn định.'
+                : 'Ngay khi TV Box cắm mạng báo về hoặc bạn khai báo Tỉnh › Phường/Xã › Trường › Phân hiệu, sơ đồ mạng lưới Bezier 4 cấp sẽ hiển thị trực tiếp tại đây.') +
             '</p>' +
             '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
-              (allUnassignedCount > 0 ? '<button type="button" class="btn btn-sm btn-secondary" id="btnGraphSwitchFull">Xem Sơ đồ LAN toàn bộ máy (' + fmtNumVi(allUnassignedCount) + ')</button>' : '') +
-              (canUserMinRole('admin') && allUnassignedCount > 0 ? '<button type="button" class="btn btn-sm btn-accent" id="btnGraphAutoImport">Tự tạo Đơn vị 4 cấp từ Nhóm Trường</button>' : '') +
+              (S.issues ? '<button type="button" class="btn btn-sm btn-outline" id="btnGraphClearIssueFilter">Bỏ lọc sự cố</button>' : '') +
               (canUserMinRole('admin') ? '<button type="button" class="btn btn-sm btn-primary" id="btnGraphGoUnits">Mở Đơn vị &amp; phân hiệu</button>' : '') +
             '</div>' +
             '</div>';
           if ($('btnGraphGoUnits')) $('btnGraphGoUnits').onclick = function () { switchMainTab('units'); };
-          if ($('btnGraphSwitchFull')) $('btnGraphSwitchFull').onclick = function () { S.viewMode = 'full'; if ($('main-tab-map')) $('main-tab-map').innerHTML = ''; renderCmisMapTab(); };
-          if ($('btnGraphAutoImport')) {
-            $('btnGraphAutoImport').onclick = async function () {
-              const res = await api('POST', '/api/units/auto-import-groups', { autoAssign: true });
-              if (res) { toast(res.message); refreshOverview(); }
+          if ($('btnGraphClearIssueFilter')) {
+            $('btnGraphClearIssueFilter').onclick = function () {
+              S.issues = false;
+              if ($('cmisFissues')) $('cmisFissues').checked = false;
+              renderCmisMapTab();
             };
           }
           return;
@@ -16516,6 +17146,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         const stRankG = { down: 0, warn: 1, ok: 2, maint: 3, empty: 4 };
         const sortedChildren = children.slice().sort(function (a, b) {
+          if (Boolean(a.isVirtualUnassigned) !== Boolean(b.isVirtualUnassigned)) return a.isVirtualUnassigned ? 1 : -1;
           const sa = (a.stats && a.stats.status) || 'empty';
           const sb = (b.stats && b.stats.status) || 'empty';
           if ((stRankG[sa] || 4) !== (stRankG[sb] || 4)) return (stRankG[sa] || 4) - (stRankG[sb] || 4);
@@ -16527,13 +17158,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         S.graphPage = gPage;
         const pageChildren = sortedChildren.slice((gPage - 1) * gPerPage, gPage * gPerPage);
 
-        const W = Math.max(660, (rightPane.clientWidth || 760) - 36);
-        const ROW = 68, NH = 56, topPad = 28;
-        const cols = level === 0 ? [18, Math.round(W * 0.37)] : [12, Math.round(W * 0.345), Math.round(W * 0.685)];
-        const NW = level === 0 ? [Math.round(W * 0.29), Math.round(W * 0.58)] : [Math.round(W * 0.28), Math.round(W * 0.28), Math.round(W * 0.295)];
+        const measuredPaneW = Math.floor((rightPane.getBoundingClientRect && rightPane.getBoundingClientRect().width) || rightPane.clientWidth || Math.max(720, window.innerWidth - 360));
+        const W = Math.max(660, measuredPaneW - 32);
+        const ROW = 72, NH = 60, topPad = 28;
+        const hasThirdCol = (level > 0) || useThreeColsAtLv0;
+        const cols = !hasThirdCol ? [18, Math.round(W * 0.37)] : [12, Math.round(W * 0.34), Math.round(W * 0.68)];
+        const NW = !hasThirdCol ? [Math.round(W * 0.29), Math.round(W * 0.59)] : [Math.round(W * 0.28), Math.round(W * 0.285), Math.round(W * 0.305)];
         let rowIdx = 0;
         const placed = pageChildren.map(function (k) {
-          const g = grandResolved(k).slice(0, 12);
+          const g = hasThirdCol ? grandResolved(k).slice(0, 12) : [];
           const ys = g.map(function () { return topPad + (rowIdx++) * ROW + NH / 2; });
           if (!ys.length) ys.push(topPad + (rowIdx++) * ROW + NH / 2);
           const avgY = ys.reduce(function (a, b) { return a + b; }, 0) / ys.length;
@@ -16550,48 +17183,72 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const edgeBucket = function (stKey) {
           return (stKey === 'down' || stKey === 'warn' || stKey === 'ok') ? stKey : 'maint';
         };
-        const stOfNode = function (n) { return n.deviceId !== undefined ? n.status : ((n.stats && n.stats.status) || 'empty'); };
+        const stOfNode = function (n) {
+          if (n.deviceId !== undefined) {
+            if (n.maintenance) return 'maint';
+            if (!n.online) return 'down';
+            return n.status === 'warn' ? 'warn' : 'ok';
+          }
+          return (n.stats && n.stats.status) || 'empty';
+        };
         const subOfNode = function (n) {
           if (n.deviceId !== undefined) {
-            return 'ID ' + getDevShortId(n) + ' · ' + (isPaluzzBox(n) ? 'PM Chấm công' : 'PM Quẹt thẻ') + ' · ' + (n.online ? 'Đang bật' : ('Tắt ' + cmisAgo(n.lastSeenMs)));
+            return 'ID ' + getDevShortId(n) + ' · ' + (isPaluzzBox(n) ? 'PM Chấm công' : 'PM Quẹt thẻ') + ' · ' + (n.online ? ('Đang bật' + (n.lanIp ? ' · ' + n.lanIp : '')) : ('Tắt ' + cmisAgo(n.lastSeenMs)));
           }
           const st = n.stats || {};
+          if (n.isVirtualUnassigned) {
+            return 'Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' · Máy quét ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0) + ' · Bấm xem sơ đồ LAN';
+          }
           if (level === 0) return (st.schools || 0) + ' trường · ' + (st.branches || 0) + ' PH · Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' · Máy quét ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0);
           if (n.schoolId) return (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' Box · ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0) + ' máy quét';
           return (st.branches || 0) + ' phân hiệu · Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0);
         };
         const iconOfLevel = function (n, lv) {
           if (n.deviceId !== undefined) return 'box';
+          if (n.isVirtualUnassigned) return 'switch';
           return ['province', 'ward', 'school', 'branch'][lv] || 'branch';
         };
 
         const nodesHtml = [];
-        const rootSt = focus ? ((focus.stats && focus.stats.status) || 'empty') : ((U.total && U.total.status) || 'empty');
+        const totalBoxesRoot = (U.total ? (U.total.boxTotal || 0) : 0) + (unassignedNode ? unassignedNode.stats.boxTotal : 0);
+        const onBoxesRoot = (U.total ? (U.total.boxOn || 0) : 0) + (unassignedNode ? unassignedNode.stats.boxOn : 0);
+        const rootSt = focus
+          ? ((focus.stats && focus.stats.status) || 'empty')
+          : (totalBoxesRoot === 0 ? 'empty' : (onBoxesRoot < totalBoxesRoot ? 'down' : ((U.total && U.total.status === 'warn') || (unassignedNode && unassignedNode.stats.status === 'warn') ? 'warn' : 'ok')));
+
         nodesHtml.push(
           '<div class="cmis-gnode is-root" style="left:' + cols[0] + 'px;top:' + Math.round(rootY - NH / 2) + 'px;width:' + NW[0] + 'px">' +
           '<span class="cmis-gnode-ic">' + cmisDevIcon(level === 0 ? 'server' : ['province', 'province', 'ward', 'school'][level], 30) +
           '<span class="cmis-gnode-dot" style="background:' + (CMIS_ST_COLOR[rootSt] || '#94A3B8') + '"></span></span>' +
-          '<span class="cmis-gnode-txt"><b>' + escHtml(focus ? focus.name : 'Hệ thống Trung tâm') + '</b>' +
-          '<span>' + escHtml(focus ? ((focus.stats.branches || 0) + ' phân hiệu · Box ' + (focus.stats.boxOn || 0) + '/' + (focus.stats.boxTotal || 0)) : ('Toàn quốc · ' + U.provinces.length + ' tỉnh/thành')) + '</span></span></div>'
+          '<span class="cmis-gnode-txt"><b>' + escHtml(focus ? focus.name : 'Máy chủ Web Tổng CMIS') + '</b>' +
+          '<span>' + escHtml(focus ? ((focus.stats.branches || 0) + ' phân hiệu · Box ' + (focus.stats.boxOn || 0) + '/' + (focus.stats.boxTotal || 0)) : (U.provinces.length + ' tỉnh/thành · Box ' + onBoxesRoot + '/' + totalBoxesRoot)) + '</span></span></div>'
         );
 
         placed.forEach(function (item) {
           const k = item.k;
           const kSt = stOfNode(k);
+          const kBoxTot = (k.stats && k.stats.boxTotal) || 0;
+          const kBoxOn = (k.stats && k.stats.boxOn) || 0;
+          const kPct = kBoxTot > 0 ? Math.round((kBoxOn / kBoxTot) * 100) : 0;
+          const barHtml = level === 0
+            ? ('<span class="cmis-bar" style="margin-top:4px;height:4px;display:block"><span style="display:block;height:100%;width:' + kPct + '%;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span></span>')
+            : '';
           E[edgeBucket(kSt)] += bez(cols[0] + NW[0], Math.round(rootY), cols[1], Math.round(item.y));
           nodesHtml.push(
-            '<button type="button" class="cmis-gnode" data-glv="' + level + '" data-gid="' + escHtml(k.id) + '" style="left:' + cols[1] + 'px;top:' + Math.round(item.y - NH / 2) + 'px;width:' + NW[1] + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
+            '<button type="button" class="cmis-gnode" data-glv="' + (k.isVirtualUnassigned ? 3 : level) + '" data-gid="' + escHtml(k.id) + '" style="left:' + cols[1] + 'px;top:' + Math.round(item.y - NH / 2) + 'px;width:' + NW[1] + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
             '<span class="cmis-gnode-ic">' + cmisDevIcon(iconOfLevel(k, level), 30) + '<span class="cmis-gnode-dot" style="background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span></span>' +
-            '<span class="cmis-gnode-txt"><b>' + escHtml(k.name) + '</b><span>' + escHtml(subOfNode(k)) + '</span></span></button>'
+            '<span class="cmis-gnode-txt"><b>' + escHtml(k.name) + '</b><span>' + escHtml(subOfNode(k)) + '</span>' + barHtml + '</span></button>'
           );
           item.g.forEach(function (gn, j) {
             const gSt = stOfNode(gn);
             E[edgeBucket(gSt)] += bez(cols[1] + NW[1], Math.round(item.y), cols[2], Math.round(item.ys[j]));
             const isBox = gn.deviceId !== undefined;
+            const targetGid = isBox ? (gn.branchId || '__UNASSIGNED__') : gn.id;
+            const targetGlv = isBox ? 3 : (level + 1);
             nodesHtml.push(
-              '<button type="button" class="cmis-gnode" data-glv="' + (level + 1) + '" data-gid="' + escHtml(isBox ? gn.branchId : gn.id) + '" data-gbox="' + escHtml(isBox ? gn.deviceId : '') + '" style="left:' + cols[2] + 'px;top:' + Math.round(item.ys[j] - NH / 2) + 'px;width:' + NW[2] + 'px;' + ((gSt === 'down' || gSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[gSt]) : '') + '">' +
+              '<button type="button" class="cmis-gnode" data-glv="' + targetGlv + '" data-gp="' + escHtml(level === 0 && !isBox ? k.id : S.p) + '" data-gid="' + escHtml(targetGid) + '" data-gbox="' + escHtml(isBox ? gn.deviceId : '') + '" style="left:' + cols[2] + 'px;top:' + Math.round(item.ys[j] - NH / 2) + 'px;width:' + NW[2] + 'px;' + ((gSt === 'down' || gSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[gSt]) : '') + '">' +
               '<span class="cmis-gnode-ic">' + cmisDevIcon(iconOfLevel(gn, level + 1), 30) + '<span class="cmis-gnode-dot" style="background:' + (CMIS_ST_COLOR[gSt] || '#94A3B8') + '"></span></span>' +
-              '<span class="cmis-gnode-txt"><b>' + escHtml(gn.name || gn.deviceName || gn.mac) + '</b><span>' + escHtml(subOfNode(gn)) + '</span></span></button>'
+              '<span class="cmis-gnode-txt"><b>' + escHtml('[ID ' + (isBox ? getDevShortId(gn) : '') + '] ').replace('[ID ] ', '') + escHtml(gn.name || gn.deviceName || gn.mac) + '</b><span>' + escHtml(subOfNode(gn)) + '</span></span></button>'
             );
           });
         });
@@ -16599,17 +17256,17 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         rightPane.innerHTML =
           '<div class="panel">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">' +
-              '<div><h3 class="panel-title">' + escHtml(titles[level]) + '</h3><p class="panel-sub">Nhấp vào nút bất kỳ để đi sâu xuống cấp dưới — chọn Phân hiệu để xem Bản đồ số, Topology mạng LAN &amp; Điều khiển Box</p></div>' +
+              '<div><h3 class="panel-title">' + escHtml(titles[level]) + '</h3><p class="panel-sub">Nhấp vào nút để đi xuống cấp dưới — chọn Phân hiệu hoặc TV Box để xem Sơ đồ dây mạng LAN SVG, Bản đồ &amp; Điều khiển Box</p></div>' +
               '<div style="display:flex;gap:12px;flex-wrap:wrap;font-size:0.75rem;color:var(--text-muted)">' +
                 '<span><i style="display:inline-block;width:14px;height:3px;background:#16A34A;vertical-align:middle;margin-right:4px"></i>Bình thường</span>' +
                 '<span><i style="display:inline-block;width:14px;height:3px;background:#D97706;vertical-align:middle;margin-right:4px"></i>Cảnh báo</span>' +
-                '<span><i style="display:inline-block;width:14px;height:3px;background:#DC2626;vertical-align:middle;margin-right:4px"></i>Mất kết nối</span>' +
+                '<span><i style="display:inline-block;width:14px;height:3px;background:repeating-linear-gradient(90deg,#DC2626 0 5px,transparent 5px 8px);vertical-align:middle;margin-right:4px"></i>Mất kết nối</span>' +
                 '<span><i style="display:inline-block;width:14px;height:3px;background:#9CA3AF;vertical-align:middle;margin-right:4px"></i>Bảo trì / Trống</span>' +
               '</div>' +
             '</div>' +
             '<div class="cmis-graph-wrap"><div class="cmis-graph" style="width:' + W + 'px;height:' + H + 'px">' +
               '<svg width="' + W + '" height="' + H + '" style="position:absolute;inset:0" aria-hidden="true">' +
-                '<path d="' + E.ok + '" fill="none" stroke="#16A34A" stroke-width="2" opacity="0.8"/>' +
+                '<path d="' + E.ok + '" fill="none" stroke="#16A34A" stroke-width="2.2" opacity="0.82"/>' +
                 '<path d="' + E.maint + '" fill="none" stroke="#9CA3AF" stroke-width="2"/>' +
                 '<path d="' + E.warn + '" fill="none" stroke="#D97706" stroke-width="2.5"/>' +
                 '<path d="' + E.down + '" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="6 5"/>' +
@@ -16628,50 +17285,77 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           btn.onclick = function () {
             const lv = Number(btn.getAttribute('data-glv'));
             const id = btn.getAttribute('data-gid');
+            const gp = btn.getAttribute('data-gp') || '';
             const boxId = btn.getAttribute('data-gbox');
             S.graphPage = 1;
-            if (lv === 0) Object.assign(S, { p: id, w: '', s: '', b: '' });
-            else if (lv === 1) Object.assign(S, { w: id, s: '', b: '' });
-            else if (lv === 2) Object.assign(S, { s: id, b: '' });
-            else Object.assign(S, { b: id, hot: boxId || '' });
+            if (id === '__UNASSIGNED__') {
+              Object.assign(S, { p: '', w: '', s: '', b: '__UNASSIGNED__', hot: boxId || '' });
+            } else if (lv === 0) {
+              Object.assign(S, { p: id, w: '', s: '', b: '', hot: '' });
+            } else if (lv === 1) {
+              Object.assign(S, { p: gp || S.p, w: id, s: '', b: '', hot: '' });
+            } else if (lv === 2) {
+              Object.assign(S, { w: S.w, s: id, b: '', hot: '' });
+            } else {
+              Object.assign(S, { b: id, hot: boxId || '' });
+            }
             renderCmisMapTab();
           };
         });
       }
 
-      function renderCmisSingleBranchDetail(rightPane, U, curProv, curWard, curSchool, b, assignedDevs) {
+      function renderCmisSingleBranchDetail(rightPane, U, curProv, curWard, curSchool, b, branchPoolDevs) {
         const S = state.cmisMap;
-        const devs = assignedDevs.filter(function (d) { return d.branchId === b.id; });
+        const isUnassignedView = Boolean(b && b.isVirtualUnassigned);
+        const devs = isUnassignedView
+          ? (branchPoolDevs || [])
+          : (branchPoolDevs || []).filter(function (d) { return d.branchId === b.id; });
         if (!rightPane.querySelector('#cmisBranchHeadCard') || S.leafletBranchId !== b.id) {
           destroyCmisLeafletMap();
           rightPane.innerHTML =
             '<div id="cmisBranchHeadCard" class="panel"></div>' +
-            '<div class="cmis-grid-2" style="margin-bottom:0">' +
-              '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">Vị trí bản đồ phân hiệu</h3><span class="panel-sub mono">' + (b.lat != null && b.lng != null ? (b.lat + ', ' + b.lng) : 'Chưa gắn tọa độ') + '</span></div><div id="cmisBranchMapMount"></div></div>' +
-              '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">Sơ đồ mạng LAN tại điểm</h3><span class="panel-sub">Switch LAN › TV Box › Phần mềm › Máy quét</span></div><div id="cmisBranchTopoMount" style="overflow-x:auto"></div></div>' +
-            '</div>' +
+            (isUnassignedView
+              ? ('<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><div><h3 class="panel-title">Sơ đồ dây mạng LAN · Khu vực TV Box chờ gán phân hiệu</h3><span class="panel-sub">Internet · Modem › Switch LAN › Android TV Box › Máy quét (nhấp trực tiếp vào hình TV Box để điều khiển)</span></div></div><div id="cmisBranchTopoMount"></div></div>')
+              : ('<div class="cmis-grid-2" style="margin-bottom:0">' +
+                  '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">Vị trí bản đồ phân hiệu</h3><span class="panel-sub mono">' + (b.lat != null && b.lng != null ? (b.lat + ', ' + b.lng) : 'Chưa gắn tọa độ') + '</span></div><div id="cmisBranchMapMount"></div></div>' +
+                  '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">Sơ đồ mạng LAN tại điểm</h3><span class="panel-sub">Modem › Switch LAN › TV Box › Máy quét</span></div><div id="cmisBranchTopoMount"></div></div>' +
+                '</div>')) +
             '<div id="cmisBranchDevTableCard" class="panel"></div>';
           S.leafletBranchId = b.id;
-          mountCmisBranchLeafletMap(b, curSchool, U);
+          if (!isUnassignedView) {
+            mountCmisBranchLeafletMap(b, curSchool, U);
+          }
         }
+
+        const pathLabel = isUnassignedView
+          ? 'Toàn hệ thống › Thiết bị tự báo về chưa phân vào Tỉnh / Phường / Trường'
+          : ((curProv ? curProv.name : '') + ' › ' + (curWard ? curWard.name : '') + ' › ' + (curSchool ? curSchool.name : ''));
 
         $('cmisBranchHeadCard').innerHTML =
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">' +
             '<div style="display:flex;gap:14px;align-items:center">' +
-              '<div class="cmis-kpi-ic" style="width:54px;height:54px">' + cmisDevIcon('branch', 38) + '</div>' +
+              '<div class="cmis-kpi-ic" style="width:54px;height:54px">' + cmisDevIcon(isUnassignedView ? 'switch' : 'branch', 38) + '</div>' +
               '<div>' +
-                '<div class="panel-sub">' + escHtml((curProv ? curProv.name : '') + ' › ' + (curWard ? curWard.name : '') + ' › ' + (curSchool ? curSchool.name : '')) + '</div>' +
+                '<div class="panel-sub">' + escHtml(pathLabel) + '</div>' +
                 '<h2 class="panel-title" style="font-size:1.22rem;display:flex;align-items:center;gap:8px;margin-top:2px">' + escHtml(b.name) + ' ' + cmisStatusTag(b.stats && b.stats.status) + '</h2>' +
                 '<div style="font-size:0.82rem;margin-top:2px">' + escHtml(b.address || 'Chưa cập nhật địa chỉ chi tiết') + (b.contact ? (' · ' + escHtml(b.contact)) : '') + (b.code ? (' · Mã ' + escHtml(b.code)) : '') + '</div>' +
               '</div>' +
             '</div>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-              (b.lat != null && b.lng != null ? ('<a class="btn btn-sm btn-outline" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + b.lat + ',' + b.lng + '">Google Maps</a>') : '') +
-              (canUserMinRole('admin') ? '<button type="button" class="btn btn-sm btn-secondary" id="btnBranchEditCoords">Sửa tọa độ</button>' : '') +
-              (canUserMinRole('operator') ? '<button type="button" class="btn btn-sm btn-primary" id="btnBranchAssignMore">+ Gán thêm Box</button>' : '') +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnBranchBackGraph">← Về sơ đồ cây</button>' +
+              (!isUnassignedView && b.lat != null && b.lng != null ? ('<a class="btn btn-sm btn-outline" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + b.lat + ',' + b.lng + '">Google Maps</a>') : '') +
+              (!isUnassignedView && canUserMinRole('admin') ? '<button type="button" class="btn btn-sm btn-secondary" id="btnBranchEditCoords">Sửa tọa độ</button>' : '') +
+              (canUserMinRole('operator') ? '<button type="button" class="btn btn-sm btn-primary" id="btnBranchAssignMore">' + (isUnassignedView ? 'Gán các Box này vào Phân hiệu' : '+ Gán thêm Box') + '</button>' : '') +
             '</div>' +
           '</div>';
 
+        if ($('btnBranchBackGraph')) {
+          $('btnBranchBackGraph').onclick = function () {
+            S.b = '';
+            S.hot = '';
+            renderCmisMapTab();
+          };
+        }
         if ($('btnBranchAssignMore')) $('btnBranchAssignMore').onclick = function () { switchMainTab('assign'); };
         if ($('btnBranchEditCoords')) {
           $('btnBranchEditCoords').onclick = function () {
@@ -16681,13 +17365,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           };
         }
 
-        // Vẽ Topology Mạng LAN tại điểm (tự co giãn nhiều cột, không rối dây khi nhiều máy)
+        // Vẽ Topology Mạng LAN đồ họa SVG có dây nối chuẩn cmis-web
         const topoMount = $('cmisBranchTopoMount');
         if (!devs.length) {
           topoMount.innerHTML = '<div class="cmis-map-empty" style="height:240px"><b>Chưa có TV Box nào được gán vào phân hiệu này</b><span>Bấm "+ Gán thêm Box" để đưa thiết bị lên sơ đồ mạng LAN.</span></div>';
         } else {
           const subLanLabel = extractLanSubnetLabel(devs[0].lanIp) || 'Mạng LAN nội bộ';
-          topoMount.innerHTML = buildSiteLanDiagramHtml(devs, subLanLabel);
+          topoMount.innerHTML = buildVisualSvgLanTopoHtml(devs, subLanLabel);
           bindTopoDiagramActions(topoMount);
         }
 
@@ -16706,6 +17390,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '<button type="button" class="btn btn-sm btn-secondary" data-br-fleet="' + escHtml(d.deviceId) + '">Localhost 1:1</button> ' +
                 '<button type="button" class="btn btn-sm btn-outline" data-dev-detail="' + escHtml(d.deviceId) + '">Chi tiết</button> ' +
                 (d.online && d.wsConnected ? ('<button type="button" class="btn btn-sm btn-accent" data-br-web="' + escHtml(d.deviceId) + '">Tab riêng</button> ') : '') +
+                (isUnassignedView && canOp ? ('<button type="button" class="btn btn-sm btn-secondary" data-br-assign="' + escHtml(d.key) + '">Gán phân hiệu</button> ') : '') +
                 (canOp ? ('<button type="button" class="btn btn-sm btn-outline" data-br-maint="' + escHtml(d.key) + '" data-cur-maint="' + (d.maintenance ? '1' : '0') + '">' + (d.maintenance ? 'Bật lại' : 'Bảo trì') + '</button> ') : '') +
                 (canOp ? ('<button type="button" class="btn btn-sm btn-danger" data-br-reset="' + escHtml(d.deviceId) + '">Reset Box</button>') : '') +
               '</td>' +
@@ -16751,6 +17436,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             openBoxSystemResetModal(btn.getAttribute('data-br-reset'));
           };
         });
+        $('cmisBranchDevTableCard').querySelectorAll('[data-br-assign]').forEach(function (btn) {
+          btn.onclick = function () {
+            state.cmisAssign.tab = 'pending';
+            state.cmisAssign.selKey = btn.getAttribute('data-br-assign') || '';
+            switchMainTab('assign');
+          };
+        });
+        if (S.hot) {
+          setTimeout(function () {
+            const selRow = $('cmisBranchDevTableCard') && $('cmisBranchDevTableCard').querySelector('tr.is-selected');
+            if (selRow && selRow.scrollIntoView) selRow.scrollIntoView({ block: 'center' });
+          }, 80);
+        }
       }
 
       function mountCmisBranchLeafletMap(b, curSchool, U) {
