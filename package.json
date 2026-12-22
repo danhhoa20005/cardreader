@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "private": true,
-  "description": "CMIS (cmis.io.vn v2.3.1) - Web Tong dieu khien TV Box toi gian 4 muc, tu dong cap nhat tuc thi tu GitHub (GitHub Actions + ETag Zero-Cache), Zero-Touch & 0-Animation",
+  "description": "CMIS (cmis.io.vn v2.3.2) - Web Tong dieu khien TV Box toi gian, tich hop du 34 Tinh/Thanh & 3.321 Phuong/Xa/Dac khu toan quoc, tu dong cap nhat GitHub tuc thi",
   "main": "cardreader-central-server.js",
   "engines": {
     "node": ">=18"

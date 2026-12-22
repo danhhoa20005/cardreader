@@ -1,12 +1,12 @@
 {
-  "version": "2.3.1",
+  "version": "2.3.2",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "612b18509641d8d372f893106ed94b7d76e09c6c2f149f6a3a6fbb9494a56d01",
-  "notes": "CMIS v2.3.1: Giao diện tối giản 4 mục dễ hiểu + Tự động cập nhật tức thì khi GitHub có bản mới (GitHub Actions auto-sync & webhook ping + ETag Commit-SHA 3 phút 0-cache)",
-  "releasedAt": "2026-12-22T09:38:33.452Z"
+  "sha256": "d5b5a80160107caf6d79b36df2b6db91633af5fa0f1dfd5a30b0f14206498142",
+  "notes": "CMIS v2.3.2: Tích hợp đầy đủ 34 Tỉnh/Thành phố & 3.321 Phường/Xã/Đặc khu toàn quốc + tìm kiếm nhanh & tạo Trường/Phân hiệu 1 chạm ngay trên màn hình Gán TV Box",
+  "releasedAt": "2026-12-22T10:13:33.114Z"
 }
