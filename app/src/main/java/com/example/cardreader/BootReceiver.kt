@@ -20,6 +20,7 @@ class BootReceiver : BroadcastReceiver() {
             action == "android.intent.action.LOCKED_BOOT_COMPLETED" ||
             action == Intent.ACTION_USER_UNLOCKED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == Intent.ACTION_REBOOT ||
             action == "android.intent.action.QUICKBOOT_POWERON" ||
             action == "com.htc.intent.action.QUICKBOOT_POWERON" ||
             action == "com.intent.action.BOOT" ||
@@ -44,9 +45,13 @@ class BootReceiver : BroadcastReceiver() {
         LanControlService.ensureStarted(context)
 
         // Khi thiết bị đã cấu hình sẵn tài khoản: trên Android 6–9, Device Owner, sau khi tự cập nhật gói hoặc đã có quyền Overlay -> vào thẳng màn hình Đón Trả (0 giây chờ!)
+        val forcedAfterReboot = com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(context)
         val canOpenDirectlyOnBoot = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
             Settings.canDrawOverlays(context) ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == CardReaderApp.ACTION_SELF_HEAL_RESTART ||
+            forcedAfterReboot ||
+            com.example.cardreader.lan.SystemRebootAndBootBridge.isTvHomeAliasEnabled(context) ||
             LanControlService.getUpdater(context).isDeviceOwner()
         val openKioskDirectly = cfg.hasCredentials && canOpenDirectlyOnBoot
         val launchIntent = if (openKioskDirectly) {
@@ -65,11 +70,12 @@ class BootReceiver : BroadcastReceiver() {
             context.startActivity(launchIntent)
         } catch (e: Exception) {
             // Nếu Android TV Launcher chưa sẵn sàng ở giây đầu tiên sau khi bật nguồn,
-            // Kiosk Watchdog trong LanControlService sẽ tự động đưa màn hình Đón Trả nổi lên sau vài giây.
+            // Kiosk Watchdog & PostBootForegroundBurst sẽ tự động đưa màn hình Đón Trả nổi lên sau vài giây.
             AppStateHub.log(
                 "WARN",
-                "Đang chờ hệ thống khởi tạo xong màn hình (${e.javaClass.simpleName}) — Kiosk Watchdog sẽ tự mở màn hình Đón Trả."
+                "Đang chờ hệ thống khởi tạo xong màn hình (${e.javaClass.simpleName}) — sẽ tự mở thẳng màn hình Đón Trả."
             )
         }
+        com.example.cardreader.lan.SystemRebootAndBootBridge.runPostBootForegroundBurst(context)
     }
 }

@@ -55,6 +55,20 @@
             </intent-filter>
         </activity>
 
+        <!-- Chế độ Màn hình chính hệ thống cho TV Box (cho phép khởi động lại máy vào thẳng App, không qua Launcher TV) -->
+        <activity-alias
+            android:name=".TvHomeLauncherAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".WebViewActivity"
             android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density"
@@ -128,6 +142,7 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.intent.action.BOOT" />
+                <action android:name="android.intent.action.REBOOT" />
                 <action android:name="com.example.cardreader.ACTION_SELF_HEAL_RESTART" />
 
                 <category android:name="android.intent.category.DEFAULT" />

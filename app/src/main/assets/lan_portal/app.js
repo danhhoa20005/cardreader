@@ -2622,6 +2622,40 @@
       });
     }
 
+    if ($('btnColdRestartApp')) {
+      $('btnColdRestartApp').addEventListener('click', function () {
+        const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
+        if (!window.confirm('Reset nhanh toàn bộ tiến trình ứng dụng & mở thẳng lại màn hình Đón Trả trên ' + boxTitle + ' (mất khoảng 2–3 giây)?')) return;
+        const run = async function () {
+          const res = await apiPost('/api/action', { action: 'reset_app', payload: {} }, run);
+          if (res) showToast(res.message || 'Đang Reset nhanh ứng dụng...', false);
+        };
+        run();
+      });
+    }
+
+    if ($('btnToggleSystemHome')) {
+      $('btnToggleSystemHome').addEventListener('click', function () {
+        const run = async function () {
+          const res = await apiPost('/api/action', { action: 'set_system_home', payload: { enabled: true, interactive: true } }, run);
+          if (res) showToast(res.message || 'Đã cập nhật chế độ Màn hình chính hệ thống.', false);
+        };
+        run();
+      });
+    }
+
+    if ($('btnRebootBoxSystem')) {
+      $('btnRebootBoxSystem').addEventListener('click', function () {
+        const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
+        if (!window.confirm('KHỞI ĐỘNG LẠI HỆ THỐNG TV BOX (' + boxTitle + ')?\n\n• Hệ thống sẽ can thiệp khóa tự mở và khởi động lại TV Box.\n• Ngay khi vừa lên nguồn, Box sẽ bỏ qua màn hình TV bên ngoài để VÀO THẲNG MÀN HÌNH ĐÓN TRẢ 24/7.')) return;
+        const run = async function () {
+          const res = await apiPost('/api/action', { action: 'reboot_device', payload: { lockSystemHome: true } }, run);
+          if (res) showToast(res.message || 'Đang khởi động lại TV Box & khóa vào thẳng App...', false);
+        };
+        run();
+      });
+    }
+
     if ($('centralTopBadge')) {
       $('centralTopBadge').addEventListener('click', function () {
         switchTab('settings');

@@ -50,6 +50,7 @@ class CardReaderAccessibilityService : AccessibilityService() {
         val pkg = event?.packageName?.toString().orEmpty()
         tryAutoConfirmVerifiedSelfOta(pkg)
         tryAutoConfirmOwnUsbReaderDialog(pkg)
+        com.example.cardreader.lan.SystemRebootAndBootBridge.tryAutoClickPowerMenuRebootIfArmed(this)
     }
 
     override fun onInterrupt() = Unit
@@ -448,6 +449,8 @@ class CardReaderAccessibilityService : AccessibilityService() {
             otaArmedUntilElapsedMs = 0L
             instance?.stopArmedPolling()
         }
+
+        fun getActiveInstance(): CardReaderAccessibilityService? = instance
 
         fun isEnabled(context: Context): Boolean {
             if (instance != null) return true

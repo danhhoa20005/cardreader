@@ -721,38 +721,44 @@ class LanControlService : Service(), LanCommandDispatcher {
                 CommandResult(ok = true, message = "Đang khởi động làm mới ứng dụng trên ${cfg.deviceName}...")
             }
 
+            "reset_app" -> {
+                val cfg = configStore.load()
+                if (!cfg.kioskWatchdogEnabled) {
+                    configStore.save(cfg.copy(kioskWatchdogEnabled = true))
+                }
+                AppStateHub.log("WARN", "Nhận lệnh Reset sạch tiến trình App & mở thẳng lại màn hình Đón Trả trên ${cfg.deviceName}.")
+                com.example.cardreader.lan.SystemRebootAndBootBridge.requestColdAppRestart(
+                    context = this,
+                    deviceName = cfg.deviceName,
+                    delayMs = 650L
+                )
+            }
+
             "reboot_device" -> {
                 val cfg = configStore.load()
-                AppStateHub.log("WARN", "Nhận lệnh khởi động lại TV Box từ xa trên ${cfg.deviceName}.")
-                mainHandler.postDelayed({
-                    val hwRebooted = githubUpdater.tryHardwareReboot()
-                    if (!hwRebooted) {
-                        try {
-                            (AppStateHub.getActiveActivity() as? WebViewActivity)?.finish()
-                            if (cfg.hasCredentials) {
-                                startActivity(
-                                    Intent(this, WebViewActivity::class.java).apply {
-                                        putExtra("username", cfg.username)
-                                        putExtra("password", cfg.password)
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                                    }
-                                )
-                            } else {
-                                startActivity(
-                                    Intent(this, MainActivity::class.java).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                                    }
-                                )
-                            }
-                            schedulePeerAnnounceSoon()
-                        } catch (_: Throwable) {
-                        }
-                    }
-                }, 650L)
-                CommandResult(
-                    ok = true,
-                    message = "Đã nhận lệnh khởi động lại từ xa trên ${cfg.deviceName} (tự thực thi sau 1 giây)."
+                if (!cfg.kioskWatchdogEnabled) {
+                    configStore.save(cfg.copy(kioskWatchdogEnabled = true))
+                }
+                val lockHome = payload.optBoolean("lockSystemHome", true)
+                AppStateHub.log("WARN", "Nhận lệnh khởi động lại hệ thống TV Box & vào thẳng App trên ${cfg.deviceName}.")
+                com.example.cardreader.lan.SystemRebootAndBootBridge.requestRemoteSystemReboot(
+                    context = this,
+                    deviceName = cfg.deviceName,
+                    lockSystemHome = lockHome,
+                    delayMs = 850L
                 )
+            }
+
+            "set_system_home" -> {
+                val enable = payload.optBoolean("enabled", true)
+                val interactive = payload.optBoolean("interactive", false)
+                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.setSystemHomeKioskMode(
+                    context = this,
+                    enabled = enable,
+                    allowInteractivePrompt = interactive
+                )
+                AppStateHub.log("INFO", res.message)
+                res
             }
 
             "open_accessibility" -> {

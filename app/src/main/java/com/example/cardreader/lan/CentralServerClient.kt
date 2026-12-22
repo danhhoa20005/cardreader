@@ -1296,7 +1296,7 @@ class CentralServerClient(
                     dispatcher.onActionRequested("key", innerPayload)
                 }
 
-                "ping", "refresh_info", "restart_app", "reboot_device" -> {
+                "ping", "refresh_info", "restart_app", "reset_app", "reboot_device", "set_system_home" -> {
                     val innerPayload = payload.optJSONObject("payload") ?: payload
                     dispatcher.onActionRequested(cmdType, innerPayload)
                 }

@@ -2897,5 +2897,15 @@ class LanSystemTest {
         )
         assertTrue(labelsWithSid.contains("id-002-cong-chinh"))
         assertTrue(labelsWithSid.contains("id-002"))
+
+        // Kiểm chứng bộ lọc nhận diện nút Khởi động lại hệ thống và chặn tuyệt đối Tắt nguồn / Khôi phục gốc
+        assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Khởi động lại"))
+        assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Restart"))
+        assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Reboot"))
+        assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Tắt nguồn"))
+        assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Power off"))
+        assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Khôi phục cài đặt gốc"))
+        assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootConfirmDialogLabel("OK", windowHasRebootContext = true))
+        assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootConfirmDialogLabel("OK", windowHasRebootContext = false))
     }
 }

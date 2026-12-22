@@ -131,19 +131,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Giữ màn hình sáng 24/7 & tự vượt qua màn hình chờ/khóa của Android TV Box sau khi mất điện
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-            )
-        }
+        // Giữ màn hình sáng 24/7 & tự vượt qua màn hình chờ/khóa của Android TV Box sau khi mất điện / khởi động lại
+        com.example.cardreader.lan.SystemRebootAndBootBridge.applyWakeAndDismissKeyguard(this)
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
         setContentView(R.layout.activity_main)
@@ -374,6 +363,19 @@ class MainActivity : FragmentActivity() {
 
         val config = configStore.load()
         populateFieldsSafely(config)
+
+        val launchedAsHome = incomingIntent?.categories?.contains(Intent.CATEGORY_HOME) == true
+        val forcedDirectAfterReboot = com.example.cardreader.lan.SystemRebootAndBootBridge.consumePendingBootStraightIntoApp(this)
+        if (
+            config.hasCredentials &&
+            loginError.isNullOrEmpty() &&
+            !pauseAutoCountdown &&
+            (forcedDirectAfterReboot || (launchedAsHome && SystemClock.elapsedRealtime() < 120_000L))
+        ) {
+            stopCountdown(paused = false)
+            navigateToWebView(config.username, config.password)
+            return
+        }
 
         val pendingOffline = OfflineCardQueue.getInstance(this).size()
 
