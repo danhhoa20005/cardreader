@@ -1,12 +1,12 @@
 {
-  "version": "3.0.5",
+  "version": "3.0.6",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "d4a8f407400d5516b9f1424956f4d3c9514ab86acd4b30ee61f2f2914e3635da",
-  "notes": "Web Tổng TV Box v3.0.5: Ẩn toàn bộ thông tin phụ mặc định và chỉ hiển thị khi bấm nút Xem chi tiết; tự động mở song song tên miền HTTPS dự phòng khi DNS .io.vn đang chờ kích hoạt",
-  "releasedAt": "2026-12-22T14:00:00.000Z"
+  "sha256": "4b80fb00fb45c19a5c81b65a51d7b8390010a7cfd4f2d31141a28541718b9b59",
+  "notes": "Web Tổng TV Box v3.0.6: Bổ sung thông báo lỗi tự động đa kênh cho Admin (Email SMTP/Gmail, Telegram, Webhook Discord/Slack/Zalo, Thông báo trình duyệt) và Cơ chế bảo mật (2FA OTP 6 số, Duyệt TV Box lạ, Khóa IP dò mật khẩu & Chống CSRF)",
+  "releasedAt": "2026-12-22T14:21:30.000Z"
 }

@@ -25,6 +25,8 @@
 
 const http = require('node:http');
 const https = require('node:https');
+const net = require('node:net');
+const tls = require('node:tls');
 const zlib = require('node:zlib');
 const vm = require('node:vm');
 const Module = require('node:module');
@@ -85,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.0.5';
+const SERVER_VERSION = '3.0.6';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -436,6 +438,84 @@ function randomToken(bytes = 24) {
   return crypto.randomBytes(bytes).toString('hex');
 }
 
+// Chuẩn RFC 6238 TOTP (Google Authenticator / Authy / 1Password 6 số — 0 thư viện ngoài)
+const TOTP_BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function generateTotpSecretBase32(byteLen = 20) {
+  const bytes = crypto.randomBytes(byteLen);
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    value = (value << 8) | bytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      out += TOTP_BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    out += TOTP_BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return out;
+}
+
+function decodeBase32ToBuffer(rawBase32) {
+  const clean = String(rawBase32 || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  if (!clean) return Buffer.alloc(0);
+  let bits = 0;
+  let value = 0;
+  const out = [];
+  for (let i = 0; i < clean.length; i++) {
+    const idx = TOTP_BASE32_ALPHABET.indexOf(clean[i]);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+
+function computeTotpCodeAtStep(secretBuf, stepCounter) {
+  if (!secretBuf || secretBuf.length === 0) return '';
+  const counterBuf = Buffer.alloc(8);
+  const high = Math.floor(stepCounter / 0x100000000);
+  const low = stepCounter >>> 0;
+  counterBuf.writeUInt32BE(high, 0);
+  counterBuf.writeUInt32BE(low, 4);
+  const hmac = crypto.createHmac('sha1', secretBuf).update(counterBuf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const binary =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(binary % 1000000).padStart(6, '0');
+}
+
+function computeTotpCode(secretBase32, nowMs = Date.now()) {
+  const secretBuf = decodeBase32ToBuffer(secretBase32);
+  if (!secretBuf.length) return '';
+  const step = Math.floor(nowMs / 30000);
+  return computeTotpCodeAtStep(secretBuf, step);
+}
+
+function verifyTotpCode(secretBase32, rawCode, nowMs = Date.now()) {
+  const code = String(rawCode || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code)) return false;
+  const secretBuf = decodeBase32ToBuffer(secretBase32);
+  if (!secretBuf.length) return false;
+  const curStep = Math.floor(nowMs / 30000);
+  for (let delta = -1; delta <= 1; delta++) {
+    const expected = computeTotpCodeAtStep(secretBuf, curStep + delta);
+    if (expected && safeTimingEqual(code, expected)) return true;
+  }
+  return false;
+}
+
 function normalizePairingCode(raw) {
   const digits = String(raw || '').replace(/[^0-9]/g, '');
   if (digits.length !== 6) return '';
@@ -653,6 +733,9 @@ function ensureCmisAndUsersStructure() {
         provinceIds: Array.isArray(u.provinceIds) ? u.provinceIds.map(String) : [],
         passwordHash: pwHash || db.admin.passwordHash,
         mustChangePassword: Boolean(u.mustChangePassword),
+        totpEnabled: Boolean(u.totpEnabled && u.totpSecret),
+        totpSecret: u.totpSecret ? String(u.totpSecret) : '',
+        pendingTotpSecret: u.pendingTotpSecret ? String(u.pendingTotpSecret) : '',
         active: u.active !== false,
         createdMs: Number(u.createdMs) || Date.now(),
         lastLoginMs: Number(u.lastLoginMs) || 0
@@ -970,7 +1053,35 @@ function publicUserView(u) {
     provinceIds: Array.isArray(u.provinceIds) ? u.provinceIds : [],
     active: u.active !== false,
     mustChangePassword: Boolean(u.mustChangePassword),
+    totpEnabled: Boolean(u.totpEnabled && u.totpSecret),
     lastLoginMs: Number(u.lastLoginMs) || 0
+  };
+}
+
+function getSanitizedSecurityConfig(currentUser = null) {
+  const sec = (db.settings && db.settings.security) || {};
+  const pendingBoxes = Object.values(db.devices || {})
+    .filter((d) => d && !d.archived && d.approved === false && !d.blocked)
+    .map((d) => ({
+      deviceId: d.deviceId,
+      shortId: d.shortId || '---',
+      hwBoxId: d.hwBoxId || '',
+      deviceName: d.deviceName || d.deviceId,
+      deviceCategory: d.deviceCategory || 'TV_BOX',
+      pairingCode: d.pairingCode || '',
+      lanIp: (d.reportedStatus && d.reportedStatus.lanIp) || '',
+      publicIp: d.publicIp || '',
+      firstSeenText: formatVnDateTime(d.firstSeenMs || Date.now())
+    }));
+  return {
+    requireBoxApproval: db.settings.autoApproveAllBoxes === false,
+    alertOnLoginLockout: sec.alertOnLoginLockout !== false,
+    maxFailedLogins: Math.max(3, Math.min(20, Number(sec.maxFailedLogins) || 5)),
+    lockoutMinutes: Math.max(1, Math.min(120, Number(sec.lockoutMinutes) || 15)),
+    activeSessionsCount: adminSessions.size,
+    totpEnabled: Boolean(currentUser && currentUser.totpEnabled && currentUser.totpSecret),
+    pendingApprovalCount: pendingBoxes.length,
+    pendingApprovalBoxes: pendingBoxes
   };
 }
 
@@ -3297,13 +3408,30 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
     };
     db.devices[rawId] = dev;
     allocateDeviceShortId(dev);
-    appendFleetEvent(
-      'SUCCESS',
-      'Tiếp nhận TV Box mới vào Web Tổng',
-      `[ID ${dev.shortId}] ${dev.deviceName} (${incomingIsPaluzz ? 'paluzz' : 'cardreader'} • Mã ghép nối ${pairingCode}${incomingLanIp ? ' • LAN ' + incomingLanIp : ''}) vừa kết nối lần đầu.`,
-      rawId
-    );
+    if (!dev.approved) {
+      const unappMsg = `[ID ${dev.shortId}] ${dev.deviceName} (Mã ghép: ${pairingCode}${incomingLanIp ? ' · LAN ' + incomingLanIp : ''} · WAN ${clientIp}) đang chờ Admin duyệt cho phép kết nối.`;
+      appendFleetEvent('WARN', 'TV Box lạ mới kết nối — Chờ Admin duyệt', unappMsg, rawId);
+      dispatchExternalAlertNotification({
+        level: 'WARN',
+        title: 'CÓ TV BOX LẠ MỚI KẾT NỐI CHỜ ADMIN DUYỆT',
+        detail: unappMsg,
+        device: dev
+      }).catch(() => {});
+    } else {
+      appendFleetEvent(
+        'SUCCESS',
+        'Tiếp nhận TV Box mới vào Web Tổng',
+        `[ID ${dev.shortId}] ${dev.deviceName} (${incomingIsPaluzz ? 'paluzz' : 'cardreader'} • Mã ghép nối ${pairingCode}${incomingLanIp ? ' • LAN ' + incomingLanIp : ''}) vừa kết nối lần đầu.`,
+        rawId
+      );
+    }
   } else {
+    if (dev.blocked === true) {
+      return {
+        status: 403,
+        json: { ok: false, error: 'DEVICE_BLOCKED', message: 'Thiết bị này đã bị Admin chặn kết nối.' }
+      };
+    }
     // Xác thực deviceToken (hoặc tự đồng bộ êm nếu khôi phục DB .bak cũ / cài mới Server khi bật tự tiếp nhận và thiết bị đang ngoại tuyến)
     if (dev.deviceToken && !dev.allowTokenRebind) {
       const enrollMatches = Boolean(suppliedEnrollKey && isAgentOrEnrollmentKeyValid(suppliedEnrollKey));
@@ -3719,6 +3847,7 @@ function buildAdminOverviewPayload(currentUser = null) {
     autoStart: getAutoStartStatus(),
     serverOta: getServerOtaPublicSnapshot(),
     alerts: getSanitizedAlertsConfig(),
+    security: isAdmin ? getSanitizedSecurityConfig(effectiveUser) : { totpEnabled: Boolean(effectiveUser && effectiveUser.totpEnabled) },
     schedules: getSanitizedSchedulesConfig(),
     localBackups: isAdmin ? listLocalBackups() : [],
     cmisUnits,
@@ -4159,8 +4288,30 @@ function getClientIp(req) {
 const BASE_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'SAMEORIGIN',
-  'Referrer-Policy': 'same-origin'
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups'
 };
+
+function isCrossOriginCsrfBlocked(req) {
+  if (!req || !req.headers) return false;
+  const m = String(req.method || 'GET').toUpperCase();
+  if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return false;
+  const rawOrigin = String(req.headers.origin || '').trim();
+  if (!rawOrigin || rawOrigin === 'null') return false;
+  let originHost = '';
+  try {
+    originHost = new URL(rawOrigin).host.toLowerCase();
+  } catch (_) {
+    return true;
+  }
+  const reqHost = String(req.headers.host || '').trim().toLowerCase();
+  const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+  if (originHost && (originHost === reqHost || (fwdHost && originHost === fwdHost))) {
+    return false;
+  }
+  return true;
+}
 
 let cachedPortalUtf8 = null;
 let cachedPortalGzip = null;
@@ -4958,16 +5109,34 @@ async function handleHttpRequest(req, res) {
     return;
   }
 
-  // 2. API Xác thực Đa Tài Khoản Phân Quyền RBAC (admin / operator / viewer)
+  // Chống giả mạo yêu cầu chéo trang (CSRF Origin Check) cho các API quản trị & xác thực
+  if (
+    (pathname.startsWith('/api/admin') ||
+      pathname.startsWith('/api/auth/') ||
+      pathname.startsWith('/api/users') ||
+      pathname.startsWith('/api/units') ||
+      pathname.startsWith('/api/settings') ||
+      pathname.startsWith('/api/devices')) &&
+    isCrossOriginCsrfBlocked(req)
+  ) {
+    sendJson(res, 403, { ok: false, error: 'CSRF_ORIGIN_BLOCKED', message: 'Từ chối yêu cầu chéo miền không hợp lệ (CSRF Protection).' });
+    return;
+  }
+
+  // 2. API Xác thực Đa Tài Khoản Phân Quyền RBAC + Bảo vệ Chống Dò Mật Khẩu + 2FA TOTP 6 Số
   if (method === 'POST' && pathname === '/api/auth/login') {
-    const rl = loginRateLimit.get(clientIp) || { count: 0, resetAtMs: Date.now() + 10 * 60000 };
+    const secCfg = (db.settings && db.settings.security) || {};
+    const maxFailed = Math.max(3, Math.min(20, Number(secCfg.maxFailedLogins) || 5));
+    const lockoutMs = Math.max(1, Math.min(120, Number(secCfg.lockoutMinutes) || 15)) * 60000;
+    const rl = loginRateLimit.get(clientIp) || { count: 0, resetAtMs: Date.now() + lockoutMs, alerted: false };
     if (Date.now() > rl.resetAtMs) {
       rl.count = 0;
-      rl.resetAtMs = Date.now() + 10 * 60000;
+      rl.resetAtMs = Date.now() + lockoutMs;
+      rl.alerted = false;
     }
-    if (rl.count >= 8) {
+    if (rl.count >= maxFailed) {
       const waitMin = Math.max(1, Math.ceil((rl.resetAtMs - Date.now()) / 60000));
-      sendJson(res, 429, { ok: false, message: `Đăng nhập sai quá nhiều lần. Thử lại sau ${waitMin} phút.` });
+      sendJson(res, 429, { ok: false, message: `IP của bạn tạm khóa do đăng nhập sai quá ${maxFailed} lần. Thử lại sau ${waitMin} phút.` });
       return;
     }
 
@@ -4976,15 +5145,47 @@ async function handleHttpRequest(req, res) {
     ensureCmisAndUsersStructure();
     const uname = String(body.username || '').trim().toLowerCase();
     const pass = String(body.password || '');
+    const otpCode = String(body.otpCode || '').trim();
     const matchedUser = db.users.find((u) => u.username === uname && u.active !== false);
 
     if (matchedUser && verifyPasswordScrypt(pass, matchedUser.passwordHash)) {
+      if (matchedUser.totpEnabled && matchedUser.totpSecret) {
+        if (!otpCode) {
+          sendJson(res, 200, {
+            ok: false,
+            requires2fa: true,
+            message: 'Tài khoản đang bật bảo mật 2 lớp — vui lòng nhập mã OTP 6 số.'
+          });
+          return;
+        }
+        if (!verifyTotpCode(matchedUser.totpSecret, otpCode)) {
+          rl.count += 1;
+          loginRateLimit.set(clientIp, rl);
+          if (rl.count >= maxFailed && !rl.alerted) {
+            rl.alerted = true;
+            const secMsg = `IP ${clientIp} đã nhập sai mã OTP 2FA ${rl.count} lần liên tiếp cho tài khoản "${uname}" -> hệ thống đã tự động khóa IP ${Math.round(lockoutMs / 60000)} phút.`;
+            recordAuditLog(null, 'Khóa IP nhập sai OTP 2FA nhiều lần', clientIp, uname);
+            appendFleetEvent('ERROR', 'Cảnh báo bảo mật: Nhập sai OTP 2FA nhiều lần', secMsg);
+            if (secCfg.alertOnLoginLockout !== false) {
+              dispatchExternalAlertNotification({
+                level: 'ERROR',
+                title: 'CẢNH BÁO BẢO MẬT — SAI MÃ OTP 2FA NHIỀU LẦN',
+                detail: secMsg
+              }).catch(() => {});
+            }
+          }
+          sendJson(res, 401, { ok: false, requires2fa: true, message: 'Mã OTP 6 số không đúng hoặc đã hết hạn.' });
+          return;
+        }
+      }
+
       loginRateLimit.delete(clientIp);
       const sessionToken = randomToken(32);
       const ttlMs = body.remember ? REMEMBER_SESSION_TTL_MS : SESSION_TTL_MS;
       adminSessions.set(sessionToken, {
         userId: matchedUser.id,
         username: matchedUser.username,
+        ip: clientIp,
         expiresAtMs: Date.now() + ttlMs
       });
       matchedUser.lastLoginMs = Date.now();
@@ -5006,6 +5207,19 @@ async function handleHttpRequest(req, res) {
     } else {
       rl.count += 1;
       loginRateLimit.set(clientIp, rl);
+      if (rl.count >= maxFailed && !rl.alerted) {
+        rl.alerted = true;
+        const lockDetail = `Phát hiện IP ${clientIp} đăng nhập sai ${rl.count} lần liên tiếp (tài khoản thử: "${uname || '—'}") -> đã tự động khóa IP ${Math.round(lockoutMs / 60000)} phút.`;
+        recordAuditLog(null, 'Khóa IP dò mật khẩu sai nhiều lần', clientIp, uname);
+        appendFleetEvent('ERROR', 'Cảnh báo bảo mật: Khóa IP dò mật khẩu', lockDetail);
+        if (secCfg.alertOnLoginLockout !== false) {
+          dispatchExternalAlertNotification({
+            level: 'ERROR',
+            title: 'CẢNH BÁO BẢO MẬT — PHÁT HIỆN DÒ MẬT KHẨU WEB TỔNG',
+            detail: lockDetail
+          }).catch(() => {});
+        }
+      }
       sendJson(res, 401, { ok: false, message: 'Tên đăng nhập hoặc mật khẩu không đúng.' });
     }
     return;
@@ -6244,6 +6458,22 @@ async function handleHttpRequest(req, res) {
       const curAlerts = db.settings.alerts || {};
       const act = String(body.action || 'save').toLowerCase();
       if (typeof body.enabled === 'boolean') curAlerts.enabled = body.enabled;
+
+      // Cấu hình Email SMTP (Gmail / Outlook / Custom SMTP)
+      if (typeof body.emailEnabled === 'boolean') curAlerts.emailEnabled = body.emailEnabled;
+      if (typeof body.smtpHost === 'string') curAlerts.smtpHost = body.smtpHost.trim();
+      if (body.smtpPort !== undefined) {
+        curAlerts.smtpPort = Math.max(1, Math.min(65535, Number(body.smtpPort) || 465));
+      }
+      if (typeof body.smtpUser === 'string') curAlerts.smtpUser = body.smtpUser.trim();
+      if (typeof body.smtpPass === 'string') {
+        const sp = body.smtpPass.trim();
+        if (sp.length > 0) curAlerts.smtpPass = sp;
+        else if (body.clearSmtpPass === true) curAlerts.smtpPass = '';
+      }
+      if (typeof body.emailTo === 'string') curAlerts.emailTo = body.emailTo.trim();
+
+      // Cấu hình Telegram & Webhook (Zalo / Discord / Slack / Google Chat)
       if (typeof body.telegramBotToken === 'string') {
         const tok = body.telegramBotToken.trim();
         if (tok.length > 0) curAlerts.telegramBotToken = tok;
@@ -6251,29 +6481,32 @@ async function handleHttpRequest(req, res) {
       }
       if (typeof body.telegramChatId === 'string') curAlerts.telegramChatId = body.telegramChatId.trim();
       if (typeof body.webhookUrl === 'string') curAlerts.webhookUrl = body.webhookUrl.trim();
+
       if (body.offlineThresholdMin !== undefined) {
         curAlerts.offlineThresholdMin = Math.max(1, Math.min(240, Number(body.offlineThresholdMin) || 5));
       }
       if (body.pendingCardsThreshold !== undefined) {
         curAlerts.pendingCardsThreshold = Math.max(5, Math.min(2000, Number(body.pendingCardsThreshold) || 30));
       }
-      if (typeof body.notifyOnRecovery === 'boolean') {
-        curAlerts.notifyOnRecovery = body.notifyOnRecovery;
-      }
+      if (typeof body.notifyOnRecovery === 'boolean') curAlerts.notifyOnRecovery = body.notifyOnRecovery;
+      if (typeof body.notifyScannerFault === 'boolean') curAlerts.notifyScannerFault = body.notifyScannerFault;
+      if (typeof body.notifyAppFault === 'boolean') curAlerts.notifyAppFault = body.notifyAppFault;
+
       db.settings.alerts = curAlerts;
+      recordAuditLog(adminSess.user, act === 'test' ? 'Gửi thử thông báo báo lỗi' : 'Cập nhật cấu hình thông báo lỗi');
       saveDatabaseNow();
       broadcastAdminOverview();
 
       if (act === 'test') {
         const testRes = await dispatchExternalAlertNotification({
           level: 'INFO',
-          title: 'Kiểm tra Cảnh báo Web Tổng chamcongBox',
-          detail: `Kết nối cảnh báo từ "${db.settings.serverTitle}" (v${SERVER_VERSION}) đang hoạt động tốt! Tổng quản lý: ${Object.keys(db.devices).length} TV Box.`,
+          title: 'Kiểm tra Thông báo Sự cố & Bảo mật Web Tổng TV Box',
+          detail: `Kết nối báo lỗi từ "${db.settings.serverTitle}" (v${SERVER_VERSION}) đang hoạt động tốt!\nTổng quản lý: ${Object.keys(db.devices).length} TV Box.`,
           forceSendEvenIfDisabled: true
         });
         appendFleetEvent(
           testRes.ok ? 'INFO' : 'WARN',
-          'Gửi thử tin nhắn cảnh báo Telegram / Webhook',
+          'Gửi thử thông báo báo lỗi cho Admin',
           testRes.message
         );
         broadcastAdminOverview();
@@ -6288,10 +6521,175 @@ async function handleHttpRequest(req, res) {
       sendJson(res, 200, {
         ok: true,
         message: curAlerts.enabled
-          ? 'Đã bật & lưu cấu hình Cảnh báo sự cố toàn hệ thống (Telegram / Webhook)!'
-          : 'Đã lưu cấu hình Cảnh báo sự cố.',
+          ? 'Đã bật & lưu cấu hình tự động báo lỗi cho Admin (Email / Telegram / Webhook)!'
+          : 'Đã lưu cấu hình thông báo báo lỗi.',
         alerts: getSanitizedAlertsConfig()
       });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/security') {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const act = String(body.action || 'save_policy').toLowerCase();
+      if (!db.settings.security || typeof db.settings.security !== 'object') {
+        db.settings.security = {};
+      }
+      const sec = db.settings.security;
+
+      if (act === 'save_policy') {
+        if (typeof body.requireBoxApproval === 'boolean') {
+          db.settings.autoApproveAllBoxes = !body.requireBoxApproval;
+        }
+        if (typeof body.alertOnLoginLockout === 'boolean') {
+          sec.alertOnLoginLockout = body.alertOnLoginLockout;
+        }
+        if (body.maxFailedLogins !== undefined) {
+          sec.maxFailedLogins = Math.max(3, Math.min(20, Number(body.maxFailedLogins) || 5));
+        }
+        if (body.lockoutMinutes !== undefined) {
+          sec.lockoutMinutes = Math.max(1, Math.min(120, Number(body.lockoutMinutes) || 15));
+        }
+        recordAuditLog(
+          adminSess.user,
+          'Cập nhật chính sách bảo mật',
+          db.settings.autoApproveAllBoxes === false ? 'Bật duyệt Box lạ' : 'Tự động nhận Box'
+        );
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: 'Đã lưu chính sách bảo mật hệ thống!',
+          security: getSanitizedSecurityConfig(adminSess.user)
+        });
+        return;
+      }
+
+      if (act === 'revoke_other_sessions') {
+        let revoked = 0;
+        for (const tok of Array.from(adminSessions.keys())) {
+          if (tok !== adminSess.token) {
+            adminSessions.delete(tok);
+            revoked++;
+          }
+        }
+        for (const ws of Array.from(adminSockets)) {
+          if (ws && ws.sessionToken && ws.sessionToken !== adminSess.token) {
+            try { ws.close(); } catch (_) {}
+          }
+        }
+        loginRateLimit.clear();
+        syncPersistedSessionsToDb();
+        recordAuditLog(adminSess.user, 'Thu hồi toàn bộ phiên đăng nhập trên thiết bị khác', `${revoked} phiên`);
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          revokedCount: revoked,
+          message: revoked > 0
+            ? `Đã đăng xuất ${revoked} phiên đăng nhập trên các thiết bị khác!`
+            : 'Hiện chỉ có duy nhất phiên đăng nhập trên trình duyệt này.',
+          security: getSanitizedSecurityConfig(adminSess.user)
+        });
+        return;
+      }
+
+      if (act === 'setup_2fa') {
+        const secret = generateTotpSecretBase32(20);
+        adminSess.user.pendingTotpSecret = secret;
+        const issuer = encodeURIComponent('WebTongTVBox');
+        const label = encodeURIComponent(`WebTongTVBox:${adminSess.user.username}`);
+        const otpauthUrl = `otpauth://totp/${label}?secret=${secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+        saveDatabaseNow();
+        sendJson(res, 200, {
+          ok: true,
+          secret,
+          otpauthUrl,
+          message: 'Nhập mã khóa vào Google Authenticator / Authy rồi điền 6 số OTP để kích hoạt.'
+        });
+        return;
+      }
+
+      if (act === 'enable_2fa') {
+        const pending = String(adminSess.user.pendingTotpSecret || '').trim();
+        const code = String(body.code || '').trim();
+        if (!pending) {
+          sendJson(res, 400, { ok: false, message: 'Chưa khởi tạo mã khóa 2FA. Vui lòng bấm Bật xác thực 2 lớp trước.' });
+          return;
+        }
+        if (!verifyTotpCode(pending, code)) {
+          sendJson(res, 400, { ok: false, message: 'Mã OTP 6 số chưa khớp. Kiểm tra đồng hồ điện thoại và thử lại.' });
+          return;
+        }
+        adminSess.user.totpSecret = pending;
+        adminSess.user.totpEnabled = true;
+        delete adminSess.user.pendingTotpSecret;
+        recordAuditLog(adminSess.user, 'Bật xác thực 2 lớp (2FA TOTP)');
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: 'Đã bật bảo mật xác thực 2 lớp (2FA OTP 6 số) thành công!',
+          security: getSanitizedSecurityConfig(adminSess.user)
+        });
+        return;
+      }
+
+      if (act === 'disable_2fa') {
+        const curPass = String(body.currentPassword || '');
+        if (!verifyPasswordScrypt(curPass, adminSess.user.passwordHash)) {
+          sendJson(res, 400, { ok: false, message: 'Mật khẩu xác nhận không đúng.' });
+          return;
+        }
+        adminSess.user.totpEnabled = false;
+        adminSess.user.totpSecret = '';
+        delete adminSess.user.pendingTotpSecret;
+        recordAuditLog(adminSess.user, 'Tắt xác thực 2 lớp (2FA TOTP)');
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: 'Đã tắt xác thực 2 lớp cho tài khoản này.',
+          security: getSanitizedSecurityConfig(adminSess.user)
+        });
+        return;
+      }
+
+      if (act === 'approve_box' || act === 'block_box') {
+        const dev = findDeviceByIdOrKey(body.deviceId);
+        if (!dev) {
+          sendJson(res, 404, { ok: false, message: 'Không tìm thấy thiết bị TV Box.' });
+          return;
+        }
+        if (act === 'approve_box') {
+          dev.approved = true;
+          dev.blocked = false;
+          pushDesiredConfigToDeviceNow(dev);
+          recordAuditLog(adminSess.user, 'Duyệt cho phép TV Box mới', `ID ${dev.shortId || ''} · ${dev.deviceName}`);
+          appendFleetEvent('SUCCESS', 'Đã duyệt TV Box kết nối', `Admin đã cho phép [ID ${dev.shortId || '---'}] ${dev.deviceName} hoạt động.`, dev.deviceId);
+        } else {
+          dev.approved = false;
+          dev.blocked = true;
+          const sock = deviceSockets.get(dev.deviceId);
+          if (sock && !sock.closed) {
+            try { sock.close(); } catch (_) {}
+          }
+          recordAuditLog(adminSess.user, 'Chặn kết nối TV Box lạ', `ID ${dev.shortId || ''} · ${dev.deviceName}`);
+          appendFleetEvent('WARN', 'Đã chặn TV Box lạ', `Admin đã chặn thiết bị [ID ${dev.shortId || '---'}] ${dev.deviceName}.`, dev.deviceId);
+        }
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: act === 'approve_box'
+            ? `Đã cho phép TV Box [ID ${dev.shortId || '---'}] kết nối & điều khiển!`
+            : `Đã chặn thiết bị [ID ${dev.shortId || '---'}]!`,
+          security: getSanitizedSecurityConfig(adminSess.user)
+        });
+        return;
+      }
+
+      sendJson(res, 400, { ok: false, message: 'Thao tác bảo mật không hợp lệ.' });
       return;
     }
 
@@ -8804,6 +9202,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <button id="btnToggleLoginPass" type="button" class="pw-eye-btn" title="Hiện / Ẩn mật khẩu">Hiện</button>
           </div>
         </div>
+        <div id="loginOtpWrap" class="field" hidden>
+          <label class="label" for="loginOtpInput">Mã xác thực 2 lớp (6 số OTP)</label>
+          <input id="loginOtpInput" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="Nhập 6 số trên ứng dụng OTP..." autocomplete="one-time-code">
+        </div>
         <div style="margin:4px 0 14px">
           <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:7px;cursor:pointer">
             <input id="loginRemember" type="checkbox" checked> Ghi nhớ đăng nhập
@@ -8824,7 +9226,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div class="cmis-logo" style="width:38px;height:38px;font-size:0.9rem">CM</div>
           <div style="min-width:0">
             <b>Web Tổng TV Box</b>
-            <span id="sideDomainText">Điều khiển tập trung · v3.0.5</span>
+            <span id="sideDomainText">Điều khiển tập trung · v3.0.6</span>
           </div>
         </div>
 
@@ -8849,12 +9251,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <span>Hàng loạt</span>
           </button>
           <button type="button" class="cmis-nav-btn" data-main-tab="remote" data-min-role="admin">
-            <span>Sao lưu</span>
+            <span>Bảo mật &amp; Báo lỗi</span>
           </button>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Đang chạy 24/7 · v3.0.5</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Đang chạy 24/7 · v3.0.6</b>
           <div id="sideLiveSummaryText">0/0 Box trực tuyến</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -8868,6 +9270,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span id="wsLiveBadge" class="tag tag-ok">Trực tuyến</span>
             <span id="cmisLivePctPill" class="tag tag-info">Sẵn sàng</span>
+            <button id="btnTopAlerts" type="button" class="btn btn-sm btn-secondary" title="Xem trung tâm chẩn đoán lỗi &amp; cảnh báo máy">
+              Cảnh báo <span id="topAlertCountTxt" class="mono">0</span>
+            </button>
           </div>
           <div style="flex:1"></div>
           <div class="topbar-actions">
@@ -9483,9 +9888,183 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       <section id="main-tab-units" hidden></section>
       <section id="main-tab-users" hidden></section>
 
-      <!-- MỤC SAO LƯU & MẬT KHẨU TỐI GIẢN -->
+      <!-- MỤC BẢO MẬT, THÔNG BÁO BÁO LỖI ĐA KÊNH & SAO LƯU -->
       <section id="main-tab-remote" hidden>
         <div id="cmisSettingsTopMount" hidden></div>
+
+        <div id="pendingApprovalBoxesMount" class="panel" style="margin-bottom:14px;border-color:var(--warn-border);background:var(--warn-bg)" hidden></div>
+
+        <div class="detail-grid" style="margin-bottom:14px">
+          <!-- CỘT 1: THÔNG BÁO LỖI TỰ ĐỘNG CHO ADMIN (EMAIL · TELEGRAM · WEBHOOK · TRÌNH DUYỆT) -->
+          <div class="panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <h2 class="panel-title">Thông báo khi có máy lỗi</h2>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <span id="centralAlertStateBadge" class="tag">Đang tắt</span>
+                <button id="btnEnableBrowserNotif" type="button" class="btn btn-sm btn-outline">Bật báo trên trình duyệt</button>
+              </div>
+            </div>
+
+            <form id="centralAlertsForm">
+              <label style="font-size:0.83rem;display:flex;align-items:center;gap:8px;margin:6px 0 10px;cursor:pointer;font-weight:700">
+                <input id="caEnabled" type="checkbox">
+                Tự động bắn thông báo cho Admin ngay khi có máy lỗi 24/7
+              </label>
+
+              <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:10px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+                  <label style="font-size:0.81rem;font-weight:700;display:inline-flex;align-items:center;gap:7px;cursor:pointer">
+                    <input id="caEmailEnabled" type="checkbox"> 1. Gửi Email (Gmail / Outlook / SMTP)
+                  </label>
+                  <select id="caSmtpPreset" class="input" style="width:auto;min-height:30px;padding:3px 8px;font-size:0.76rem">
+                    <option value="gmail">Gmail (smtp.gmail.com)</option>
+                    <option value="outlook">Outlook / Office 365</option>
+                    <option value="custom">SMTP tùy chỉnh</option>
+                  </select>
+                </div>
+                <div id="caCustomSmtpRow" class="form-grid-2" hidden>
+                  <div class="field">
+                    <label class="label" for="caSmtpHost">Máy chủ SMTP</label>
+                    <input id="caSmtpHost" class="input mono" type="text" value="smtp.gmail.com" placeholder="smtp.gmail.com">
+                  </div>
+                  <div class="field">
+                    <label class="label" for="caSmtpPort">Cổng SMTP (465 hoặc 587)</label>
+                    <input id="caSmtpPort" class="input mono" type="number" value="465" min="1" max="65535">
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="label" for="caSmtpUser">Email dùng để gửi đi</label>
+                    <input id="caSmtpUser" class="input" type="email" placeholder="VD: canhbao.hethong@gmail.com">
+                  </div>
+                  <div class="field">
+                    <label class="label" for="caSmtpPass">Mật khẩu ứng dụng (App Password)</label>
+                    <input id="caSmtpPass" class="input" type="password" placeholder="Mật khẩu ứng dụng 16 ký tự...">
+                  </div>
+                </div>
+                <div class="field" style="margin-bottom:0">
+                  <label class="label" for="caEmailTo">Email Admin nhận thông báo (nhiều email cách nhau dấu phẩy)</label>
+                  <input id="caEmailTo" class="input" type="text" placeholder="VD: admin@gmail.com, kythuat@truong.edu.vn">
+                </div>
+              </div>
+
+              <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:10px">
+                <div style="font-size:0.81rem;font-weight:700;margin-bottom:8px">2. Gửi tin nhắn Telegram &amp; Webhook (Zalo / Discord / Slack / Google Chat)</div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="label" for="caTgToken">Telegram Bot Token</label>
+                    <input id="caTgToken" class="input mono" type="password" placeholder="123456789:ABC-DEF...">
+                  </div>
+                  <div class="field">
+                    <label class="label" for="caTgChatId">Telegram Chat ID</label>
+                    <input id="caTgChatId" class="input mono" type="text" placeholder="VD: -100123456789">
+                  </div>
+                </div>
+                <div class="field" style="margin-bottom:0">
+                  <label class="label" for="caWebhookUrl">Webhook URL (Discord / Slack / Google Chat / Zalo n8n)</label>
+                  <input id="caWebhookUrl" class="input mono" type="url" placeholder="https://discord.com/api/webhooks/... hoặc https://hooks.slack.com/...">
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="field">
+                  <label class="label" for="caOfflineMin">Báo khi Box mất mạng quá (phút)</label>
+                  <input id="caOfflineMin" class="input" type="number" min="1" max="240" value="5">
+                </div>
+                <div class="field">
+                  <label class="label" for="caPendingLimit">Báo khi tồn thẻ chờ bù từ (lượt)</label>
+                  <input id="caPendingLimit" class="input" type="number" min="5" max="2000" value="30">
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:6px;margin:4px 0 12px;font-size:0.8rem">
+                <label style="display:flex;align-items:center;gap:7px;cursor:pointer">
+                  <input id="caNotifyScanner" type="checkbox" checked> Báo ngay khi tuột đầu đọc thẻ USB hoặc rớt máy Khuôn mặt / Vân tay
+                </label>
+                <label style="display:flex;align-items:center;gap:7px;cursor:pointer">
+                  <input id="caNotifyApp" type="checkbox" checked> Báo khi máy bị lỗi đăng nhập tài khoản hoặc lỗi cập nhật phần mềm
+                </label>
+                <label style="display:flex;align-items:center;gap:7px;cursor:pointer">
+                  <input id="caNotifyRecovery" type="checkbox" checked> Báo tin khi máy đã có điện / kết nối mạng hoạt động trở lại
+                </label>
+              </div>
+
+              <div class="btn-grid-2">
+                <button type="submit" class="btn btn-primary">Lưu cấu hình báo lỗi</button>
+                <button id="btnTestCentralAlert" type="button" class="btn btn-accent">Gửi thử thông báo ngay</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- CỘT 2: CƠ CHẾ BẢO MẬT HỆ THỐNG, DUYỆT BOX LẠ & XÁC THỰC 2 LỚP (2FA OTP) -->
+          <div class="stack">
+            <div class="panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                <h2 class="panel-title">Cơ chế Bảo mật</h2>
+                <span id="secActiveSessionsBadge" class="tag tag-info">1 phiên đang mở</span>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;font-size:0.81rem">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600">
+                  <input id="secRequireBoxApproval" type="checkbox">
+                  Chặn TV Box lạ — yêu cầu Admin bấm Duyệt trước khi cho kết nối
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600">
+                  <input id="secAlertLockout" type="checkbox" checked>
+                  Tự khóa IP 15 phút &amp; bắn cảnh báo khi đăng nhập sai quá 5 lần
+                </label>
+              </div>
+
+              <div class="btn-grid-2" style="margin-bottom:12px">
+                <button id="btnSaveSecurityPolicy" type="button" class="btn btn-primary btn-sm">Lưu chính sách bảo mật</button>
+                <button id="btnRevokeOtherSessions" type="button" class="btn btn-outline btn-sm">Đăng xuất thiết bị khác</button>
+              </div>
+
+              <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <div>
+                    <b style="font-size:0.83rem">Xác thực 2 lớp (2FA / Mã OTP 6 số)</b>
+                    <div style="font-size:0.75rem;color:var(--text-muted)">Google Authenticator / Authy trên điện thoại</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px">
+                    <span id="secTotpStateBadge" class="tag">Chưa bật</span>
+                    <button id="btnSetup2fa" type="button" class="btn btn-sm btn-secondary">Bật 2FA</button>
+                    <button id="btnDisable2fa" type="button" class="btn btn-sm btn-danger" hidden>Tắt 2FA</button>
+                  </div>
+                </div>
+                <div id="secTotpSetupBox" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)" hidden>
+                  <div style="font-size:0.78rem;margin-bottom:6px">Nhập mã khóa dưới đây vào ứng dụng <b>Google Authenticator</b> (chọn <i>Nhập khóa thiết lập</i>):</div>
+                  <div id="secTotpSecretDisplay" class="mono" style="padding:8px 10px;border-radius:7px;background:var(--surface);border:1px solid var(--border-strong);font-weight:800;font-size:0.88rem;letter-spacing:0.06em;margin-bottom:8px;word-break:break-all"></div>
+                  <div style="display:flex;gap:6px">
+                    <input id="secTotpVerifyInput" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="Nhập 6 số OTP để kích hoạt...">
+                    <button id="btnConfirmEnable2fa" type="button" class="btn btn-primary btn-sm">Kích hoạt</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h2 class="panel-title" style="margin-bottom:10px">Đổi mật khẩu Admin</h2>
+              <form id="changePassForm">
+                <div class="field">
+                  <label class="label" for="cpUser">Tài khoản</label>
+                  <input id="cpUser" class="input" type="text" value="admin" required>
+                </div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="label" for="cpOld">Mật khẩu hiện tại</label>
+                    <input id="cpOld" class="input" type="password" required>
+                  </div>
+                  <div class="field">
+                    <label class="label" for="cpNew">Mật khẩu mới</label>
+                    <input id="cpNew" class="input" type="password" required>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm" style="width:100%">Lưu mật khẩu</button>
+              </form>
+            </div>
+          </div>
+        </div>
 
         <div class="detail-grid">
           <div class="panel">
@@ -9493,20 +10072,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.0.5</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.0.6</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
               <input id="chkServerAutoOta" type="checkbox" checked>
-              Tự động cập nhật phiên bản mới
+              Tự động cập nhật phiên bản mới từ GitHub
             </label>
             <p id="srvOtaMsgText" class="panel-sub" style="margin-bottom:12px" hidden></p>
 
-            <button id="btnSyncOtaAllThree" type="button" class="btn btn-accent" style="width:100%;margin-bottom:14px">
+            <button id="btnSyncOtaAllThree" type="button" class="btn btn-accent btn-sm" style="width:100%;margin-bottom:12px">
               Kiểm tra &amp; Cập nhật ngay
             </button>
 
-            <hr style="border:none;border-top:1px solid var(--border);margin:12px 0">
             <div class="btn-grid-2" style="margin-bottom:8px">
               <button id="btnExportCentralBackup" type="button" class="btn btn-primary btn-sm">Tải file Sao lưu (.json)</button>
               <button id="btnExportFleetCsv" type="button" class="btn btn-secondary btn-sm">Xuất Excel (.csv)</button>
@@ -9516,24 +10094,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           </div>
 
           <div class="panel">
-            <h2 class="panel-title" style="margin-bottom:12px">Đổi mật khẩu</h2>
-            <form id="changePassForm">
-              <div class="field">
-                <label class="label" for="cpUser">Tài khoản</label>
-                <input id="cpUser" class="input" type="text" value="admin" required>
-              </div>
-              <div class="form-grid-2">
-                <div class="field">
-                  <label class="label" for="cpOld">Mật khẩu cũ</label>
-                  <input id="cpOld" class="input" type="password" required>
-                </div>
-                <div class="field">
-                  <label class="label" for="cpNew">Mật khẩu mới</label>
-                  <input id="cpNew" class="input" type="password" required>
-                </div>
-              </div>
-              <button type="submit" class="btn btn-primary" style="width:100%">Lưu mật khẩu</button>
-            </form>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+              <h2 class="panel-title">Nhật ký cảnh báo &amp; bảo mật gần đây</h2>
+              <button id="btnClearFleetEvents" type="button" class="dev-mini-btn">Xóa nhật ký</button>
+            </div>
+            <div id="fleetEventsList" class="log-box mono" style="max-height:210px"></div>
           </div>
         </div>
       </section>
@@ -9622,7 +10187,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.0.5';
+      const PORTAL_UI_VERSION = '3.0.6';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY);
@@ -10040,6 +10605,22 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 fetchLiveScreenshot();
               } else if (state.mainTab === 'wall' && msg.deviceId) {
                 fetchSingleWallCardShot(msg.deviceId);
+              }
+            } else if (msg.type === 'admin_live_alert') {
+              const isBad = msg.level === 'ERROR' || msg.level === 'WARN';
+              toast((msg.title ? (msg.title + ': ') : '') + (msg.detail || ''), msg.level === 'ERROR');
+              if (isBad && typeof window.Notification !== 'undefined' && Notification.permission === 'granted') {
+                try {
+                  const n = new Notification(msg.title || 'Cảnh báo lỗi TV Box', {
+                    body: msg.detail || '',
+                    tag: 'cmis_alert_' + (msg.deviceId || Date.now())
+                  });
+                  n.onclick = function () {
+                    window.focus();
+                    if (msg.deviceId) jumpToFleetDevice(msg.deviceId);
+                    else switchMainTab('alerts');
+                  };
+                } catch (_) {}
               }
             } else if (msg.type === 'server_restarting_ota') {
               toast(msg.message || ('Web Tổng vừa cập nhật lên v' + (msg.version || '') + ' từ GitHub!'));
@@ -11800,14 +12381,88 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('centralAlertStateBadge').textContent = al.enabled ? 'Đang giám sát 24/7' : 'Đang tắt';
           $('centralAlertStateBadge').className = 'tag ' + (al.enabled ? 'tag-ok' : '');
         }
+        if ($('btnEnableBrowserNotif')) {
+          if (typeof window.Notification === 'undefined') {
+            $('btnEnableBrowserNotif').hidden = true;
+          } else if (Notification.permission === 'granted') {
+            $('btnEnableBrowserNotif').textContent = 'Trình duyệt: Đã bật báo';
+            $('btnEnableBrowserNotif').className = 'btn btn-sm btn-secondary';
+          } else {
+            $('btnEnableBrowserNotif').textContent = 'Bật báo trên trình duyệt';
+            $('btnEnableBrowserNotif').className = 'btn btn-sm btn-outline';
+          }
+        }
         if ($('caEnabled') && !state.alertsFormDirty) {
           $('caEnabled').checked = Boolean(al.enabled);
+          if ($('caEmailEnabled')) $('caEmailEnabled').checked = Boolean(al.emailEnabled);
+          if ($('caSmtpHost')) $('caSmtpHost').value = al.smtpHost || 'smtp.gmail.com';
+          if ($('caSmtpPort')) $('caSmtpPort').value = al.smtpPort || 465;
+          if ($('caSmtpPreset')) {
+            const hLow = String(al.smtpHost || 'smtp.gmail.com').toLowerCase();
+            if (hLow === 'smtp.gmail.com' && Number(al.smtpPort || 465) === 465) {
+              $('caSmtpPreset').value = 'gmail';
+              if ($('caCustomSmtpRow')) $('caCustomSmtpRow').hidden = true;
+            } else if (hLow === 'smtp.office365.com' || hLow.includes('outlook')) {
+              $('caSmtpPreset').value = 'outlook';
+              if ($('caCustomSmtpRow')) $('caCustomSmtpRow').hidden = true;
+            } else {
+              $('caSmtpPreset').value = 'custom';
+              if ($('caCustomSmtpRow')) $('caCustomSmtpRow').hidden = false;
+            }
+          }
+          if ($('caSmtpUser')) $('caSmtpUser').value = al.smtpUser || '';
+          if ($('caSmtpPass')) {
+            $('caSmtpPass').placeholder = al.hasSmtpPass ? 'Đã lưu mật khẩu ứng dụng (trống = giữ nguyên)' : 'Mật khẩu ứng dụng 16 ký tự...';
+          }
+          if ($('caEmailTo')) $('caEmailTo').value = al.emailTo || '';
           $('caTgToken').placeholder = al.hasTelegramToken ? 'Đã lưu Bot Token (trống = giữ nguyên)' : '123456789:ABC-DEF...';
           $('caTgChatId').value = al.telegramChatId || '';
           $('caWebhookUrl').value = al.webhookUrl || '';
           $('caOfflineMin').value = al.offlineThresholdMin || 5;
           $('caPendingLimit').value = al.pendingCardsThreshold || 30;
           $('caNotifyRecovery').checked = al.notifyOnRecovery !== false;
+          if ($('caNotifyScanner')) $('caNotifyScanner').checked = al.notifyScannerFault !== false;
+          if ($('caNotifyApp')) $('caNotifyApp').checked = al.notifyAppFault !== false;
+        }
+
+        const sec = ov.security || {};
+        if ($('secActiveSessionsBadge')) {
+          $('secActiveSessionsBadge').textContent = (sec.activeSessionsCount || 1) + ' phiên đang mở';
+        }
+        if ($('secRequireBoxApproval') && !state.securityFormDirty) {
+          $('secRequireBoxApproval').checked = Boolean(sec.requireBoxApproval);
+        }
+        if ($('secAlertLockout') && !state.securityFormDirty) {
+          $('secAlertLockout').checked = sec.alertOnLoginLockout !== false;
+        }
+        if ($('secTotpStateBadge')) {
+          $('secTotpStateBadge').textContent = sec.totpEnabled ? 'Đang bảo vệ 2 lớp' : 'Chưa bật';
+          $('secTotpStateBadge').className = 'tag ' + (sec.totpEnabled ? 'tag-ok' : '');
+        }
+        if ($('btnSetup2fa')) $('btnSetup2fa').hidden = Boolean(sec.totpEnabled);
+        if ($('btnDisable2fa')) $('btnDisable2fa').hidden = !sec.totpEnabled;
+        if (sec.totpEnabled && $('secTotpSetupBox')) $('secTotpSetupBox').hidden = true;
+
+        const pendMount = $('pendingApprovalBoxesMount');
+        if (pendMount) {
+          const pendBoxes = Array.isArray(sec.pendingApprovalBoxes) ? sec.pendingApprovalBoxes : [];
+          if (!pendBoxes.length) {
+            pendMount.hidden = true;
+            pendMount.textContent = '';
+          } else {
+            pendMount.hidden = false;
+            pendMount.innerHTML =
+              '<div style="font-weight:700;font-size:0.86rem;margin-bottom:8px">Có ' + pendBoxes.length + ' TV Box mới đang chờ Admin duyệt kết nối:</div>' +
+              pendBoxes.map(function (pb) {
+                return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);margin-top:6px">' +
+                  '<div><span class="id-pill">ID ' + escHtml(pb.shortId) + '</span> <b>' + escHtml(pb.deviceName) + '</b> <span class="mono" style="font-size:0.76rem;color:var(--text-muted)">(Mã ghép: ' + escHtml(pb.pairingCode || '---') + (pb.lanIp ? (' · LAN ' + escHtml(pb.lanIp)) : '') + (pb.publicIp ? (' · WAN ' + escHtml(pb.publicIp)) : '') + ')</span></div>' +
+                  '<div style="display:flex;gap:6px">' +
+                    '<button type="button" class="btn btn-sm btn-primary" data-sec-approve="' + escHtml(pb.deviceId) + '">Cho phép</button>' +
+                    '<button type="button" class="btn btn-sm btn-danger" data-sec-block="' + escHtml(pb.deviceId) + '">Chặn</button>' +
+                  '</div>' +
+                '</div>';
+              }).join('');
+          }
         }
 
         const evBox = $('fleetEventsList');
@@ -15171,10 +15826,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             body: JSON.stringify({
               username: $('loginUser').value.trim(),
               password: $('loginPass').value,
+              otpCode: $('loginOtpInput') ? $('loginOtpInput').value.trim() : '',
               remember: $('loginRemember') ? $('loginRemember').checked : true
             })
           });
           const data = await resp.json().catch(function () { return {}; });
+          if (data && data.requires2fa) {
+            if ($('loginOtpWrap')) $('loginOtpWrap').hidden = false;
+            if ($('loginOtpInput')) $('loginOtpInput').focus();
+            $('loginErr').textContent = data.message || 'Nhập mã OTP 6 số từ ứng dụng xác thực.';
+            $('loginErr').hidden = false;
+            return;
+          }
           if (!resp.ok || !data.ok) {
             $('loginErr').textContent = data.message || 'Đăng nhập thất bại.';
             $('loginErr').hidden = false;
@@ -15184,6 +15847,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           state.currentUser = data.user || null;
           localStorage.setItem('cr_central_token', state.token);
           $('loginPass').value = '';
+          if ($('loginOtpInput')) $('loginOtpInput').value = '';
+          if ($('loginOtpWrap')) $('loginOtpWrap').hidden = true;
           applyRbacUiVisibility();
           showAppView();
         });
@@ -16098,23 +16763,74 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           });
         }
 
-        ['caEnabled', 'caTgToken', 'caTgChatId', 'caWebhookUrl', 'caOfflineMin', 'caPendingLimit', 'caNotifyRecovery'].forEach(function (id) {
+        [
+          'caEnabled', 'caEmailEnabled', 'caSmtpPreset', 'caSmtpHost', 'caSmtpPort',
+          'caSmtpUser', 'caSmtpPass', 'caEmailTo', 'caTgToken', 'caTgChatId',
+          'caWebhookUrl', 'caOfflineMin', 'caPendingLimit', 'caNotifyRecovery',
+          'caNotifyScanner', 'caNotifyApp'
+        ].forEach(function (id) {
           if ($(id)) {
             $(id).addEventListener('input', function () { state.alertsFormDirty = true; });
             $(id).addEventListener('change', function () { state.alertsFormDirty = true; });
           }
         });
 
+        if ($('caSmtpPreset')) {
+          $('caSmtpPreset').addEventListener('change', function () {
+            const v = this.value;
+            if (v === 'gmail') {
+              if ($('caSmtpHost')) $('caSmtpHost').value = 'smtp.gmail.com';
+              if ($('caSmtpPort')) $('caSmtpPort').value = '465';
+              if ($('caCustomSmtpRow')) $('caCustomSmtpRow').hidden = true;
+            } else if (v === 'outlook') {
+              if ($('caSmtpHost')) $('caSmtpHost').value = 'smtp.office365.com';
+              if ($('caSmtpPort')) $('caSmtpPort').value = '587';
+              if ($('caCustomSmtpRow')) $('caCustomSmtpRow').hidden = true;
+            } else {
+              if ($('caCustomSmtpRow')) $('caCustomSmtpRow').hidden = false;
+            }
+          });
+        }
+
+        if ($('btnEnableBrowserNotif')) {
+          $('btnEnableBrowserNotif').addEventListener('click', function () {
+            if (typeof window.Notification === 'undefined') {
+              toast('Trình duyệt này không hỗ trợ thông báo màn hình.', true);
+              return;
+            }
+            Notification.requestPermission().then(function (perm) {
+              if (perm === 'granted') {
+                toast('Đã bật thông báo lỗi trực tiếp trên màn hình trình duyệt!');
+                $('btnEnableBrowserNotif').textContent = 'Trình duyệt: Đã bật báo';
+                $('btnEnableBrowserNotif').className = 'btn btn-sm btn-secondary';
+              } else {
+                toast('Quyền thông báo trình duyệt đang bị chặn.', true);
+              }
+            });
+          });
+        }
+
         function collectCentralAlertsPayload(actionName) {
+          const emailToVal = $('caEmailTo') ? $('caEmailTo').value.trim() : '';
+          const smtpUserVal = $('caSmtpUser') ? $('caSmtpUser').value.trim() : '';
+          const explicitEmailChk = $('caEmailEnabled') ? $('caEmailEnabled').checked : false;
           return {
             action: actionName || 'save',
             enabled: $('caEnabled') ? $('caEnabled').checked : false,
+            emailEnabled: explicitEmailChk || Boolean(emailToVal && smtpUserVal),
+            smtpHost: $('caSmtpHost') ? $('caSmtpHost').value.trim() : 'smtp.gmail.com',
+            smtpPort: Number(($('caSmtpPort') && $('caSmtpPort').value) || 465),
+            smtpUser: smtpUserVal,
+            smtpPass: $('caSmtpPass') ? $('caSmtpPass').value.trim() : '',
+            emailTo: emailToVal,
             telegramBotToken: $('caTgToken') ? $('caTgToken').value.trim() : '',
             telegramChatId: $('caTgChatId') ? $('caTgChatId').value.trim() : '',
             webhookUrl: $('caWebhookUrl') ? $('caWebhookUrl').value.trim() : '',
             offlineThresholdMin: Number(($('caOfflineMin') && $('caOfflineMin').value) || 5),
             pendingCardsThreshold: Number(($('caPendingLimit') && $('caPendingLimit').value) || 30),
-            notifyOnRecovery: $('caNotifyRecovery') ? $('caNotifyRecovery').checked : true
+            notifyOnRecovery: $('caNotifyRecovery') ? $('caNotifyRecovery').checked : true,
+            notifyScannerFault: $('caNotifyScanner') ? $('caNotifyScanner').checked : true,
+            notifyAppFault: $('caNotifyApp') ? $('caNotifyApp').checked : true
           };
         }
 
@@ -16125,6 +16841,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             if (res) {
               state.alertsFormDirty = false;
               if ($('caTgToken')) $('caTgToken').value = '';
+              if ($('caSmtpPass')) $('caSmtpPass').value = '';
               toast(res.message);
               refreshOverview();
             }
@@ -16133,16 +16850,110 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         if ($('btnTestCentralAlert')) {
           $('btnTestCentralAlert').addEventListener('click', async function () {
-            toast('Đang gửi thử tin nhắn cảnh báo Telegram / Webhook...');
+            toast('Đang gửi thử thông báo qua các kênh đã cài (Email / Telegram / Webhook)...');
             const res = await api('POST', '/api/admin/alerts', collectCentralAlertsPayload('test'));
             if (res) {
               state.alertsFormDirty = false;
               if ($('caTgToken')) $('caTgToken').value = '';
+              if ($('caSmtpPass')) $('caSmtpPass').value = '';
               toast(res.message);
               refreshOverview();
             }
           });
         }
+
+        ['secRequireBoxApproval', 'secAlertLockout'].forEach(function (id) {
+          if ($(id)) {
+            $(id).addEventListener('change', function () { state.securityFormDirty = true; });
+          }
+        });
+
+        if ($('btnSaveSecurityPolicy')) {
+          $('btnSaveSecurityPolicy').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/security', {
+              action: 'save_policy',
+              requireBoxApproval: $('secRequireBoxApproval') ? $('secRequireBoxApproval').checked : false,
+              alertOnLoginLockout: $('secAlertLockout') ? $('secAlertLockout').checked : true
+            });
+            if (res) {
+              state.securityFormDirty = false;
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+
+        if ($('btnRevokeOtherSessions')) {
+          $('btnRevokeOtherSessions').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/security', { action: 'revoke_other_sessions' });
+            if (res) {
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+
+        if ($('btnSetup2fa')) {
+          $('btnSetup2fa').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/security', { action: 'setup_2fa' });
+            if (res && res.secret) {
+              if ($('secTotpSecretDisplay')) $('secTotpSecretDisplay').textContent = res.secret;
+              if ($('secTotpSetupBox')) $('secTotpSetupBox').hidden = false;
+              if ($('secTotpVerifyInput')) $('secTotpVerifyInput').focus();
+              toast(res.message);
+            }
+          });
+        }
+
+        if ($('btnConfirmEnable2fa')) {
+          $('btnConfirmEnable2fa').addEventListener('click', async function () {
+            const code = $('secTotpVerifyInput') ? $('secTotpVerifyInput').value.trim() : '';
+            if (!code) {
+              toast('Vui lòng nhập 6 số OTP trên ứng dụng điện thoại.', true);
+              return;
+            }
+            const res = await api('POST', '/api/admin/security', { action: 'enable_2fa', code: code });
+            if (res) {
+              if ($('secTotpVerifyInput')) $('secTotpVerifyInput').value = '';
+              if ($('secTotpSetupBox')) $('secTotpSetupBox').hidden = true;
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+
+        if ($('btnDisable2fa')) {
+          $('btnDisable2fa').addEventListener('click', async function () {
+            const curPw = window.prompt('Nhập mật khẩu Admin hiện tại để tắt xác thực 2 lớp (2FA):', '');
+            if (!curPw) return;
+            const res = await api('POST', '/api/admin/security', { action: 'disable_2fa', currentPassword: curPw });
+            if (res) {
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+
+        document.addEventListener('click', async function (ev) {
+          const appBtn = ev.target && ev.target.closest ? ev.target.closest('[data-sec-approve]') : null;
+          if (appBtn) {
+            const res = await api('POST', '/api/admin/security', {
+              action: 'approve_box',
+              deviceId: appBtn.getAttribute('data-sec-approve')
+            });
+            if (res) { toast(res.message); refreshOverview(); }
+            return;
+          }
+          const blkBtn = ev.target && ev.target.closest ? ev.target.closest('[data-sec-block]') : null;
+          if (blkBtn) {
+            if (!window.confirm('Chặn kết nối thiết bị TV Box này?')) return;
+            const res = await api('POST', '/api/admin/security', {
+              action: 'block_box',
+              deviceId: blkBtn.getAttribute('data-sec-block')
+            });
+            if (res) { toast(res.message); refreshOverview(); }
+          }
+        });
 
         if ($('btnClearFleetEvents')) {
           $('btnClearFleetEvents').addEventListener('click', async function () {
@@ -16387,6 +17198,18 @@ function appendCacheBustParam(rawUrl, bustToken) {
   return s + (s.includes('?') ? '&' : '?') + `cb=${encodeURIComponent(bustToken)}`;
 }
 
+function fetchGithubAtomHeadCommit(repoSlug, branchName, timeoutMs = 7000) {
+  return new Promise((resolve) => {
+    const atomUrl = `https://github.com/${repoSlug}/commits/${encodeURIComponent(branchName)}.atom`;
+    fetchRemoteUrlText(atomUrl, timeoutMs, 3)
+      .then((xml) => {
+        const m = String(xml || '').match(/Commit\/([0-9a-f]{40})\b/i);
+        resolve(m && m[1] ? { notModified: false, etag: '', sha: m[1].toLowerCase() } : null);
+      })
+      .catch(() => resolve(null));
+  });
+}
+
 function fetchGithubBranchHeadCommit(repoSlug, branchName, prevEtag = '', timeoutMs = 8000) {
   return new Promise((resolve) => {
     const apiUrl = `https://api.github.com/repos/${repoSlug}/commits/${encodeURIComponent(branchName)}`;
@@ -16413,7 +17236,7 @@ function fetchGithubBranchHeadCommit(repoSlug, branchName, prevEtag = '', timeou
       }
       if (code < 200 || code >= 300) {
         res.resume();
-        resolve(null);
+        fetchGithubAtomHeadCommit(repoSlug, branchName, timeoutMs).then(resolve);
         return;
       }
       const chunks = [];
@@ -16426,14 +17249,20 @@ function fetchGithubBranchHeadCommit(repoSlug, branchName, prevEtag = '', timeou
         try {
           const obj = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           const sha = (obj && typeof obj.sha === 'string' && /^[0-9a-f]{40}$/i.test(obj.sha)) ? obj.sha : '';
-          resolve(sha ? { notModified: false, etag, sha } : null);
+          if (sha) resolve({ notModified: false, etag, sha });
+          else fetchGithubAtomHeadCommit(repoSlug, branchName, timeoutMs).then(resolve);
         } catch (_) {
-          resolve(null);
+          fetchGithubAtomHeadCommit(repoSlug, branchName, timeoutMs).then(resolve);
         }
       });
     });
-    req.on('timeout', () => { req.destroy(); resolve(null); });
-    req.on('error', () => resolve(null));
+    req.on('timeout', () => {
+      req.destroy();
+      fetchGithubAtomHeadCommit(repoSlug, branchName, timeoutMs).then(resolve);
+    });
+    req.on('error', () => {
+      fetchGithubAtomHeadCommit(repoSlug, branchName, timeoutMs).then(resolve);
+    });
   });
 }
 
@@ -16743,6 +17572,10 @@ function startServerGithubAutoUpdateLoop() {
 const offlineSinceByDevice = new Map(); // deviceId -> epochMs
 const offlineAlertedDevices = new Set(); // deviceId
 const pendingAlertedDevices = new Set(); // deviceId
+const scannerFaultTicksByKey = new Map(); // deviceId:scannerKey -> consecutiveFaultTicks
+const scannerAlertedKeys = new Set(); // deviceId:scannerKey
+const knownUsbDevicesSet = new Set(); // deviceId từng cắm đầu đọc USB > 0
+const appFaultAlertedKeys = new Set(); // deviceId:faultKind
 
 function formatVnDateTime(epochMs = Date.now()) {
   try {
@@ -16773,15 +17606,198 @@ function appendFleetEvent(level, title, detail, deviceId = '') {
 function getSanitizedAlertsConfig() {
   const a = (db.settings && db.settings.alerts) || {};
   const tok = String(a.telegramBotToken || '').trim();
+  const smtpPw = String(a.smtpPass || '').trim();
   return {
     enabled: Boolean(a.enabled),
+    emailEnabled: Boolean(a.emailEnabled),
+    smtpHost: String(a.smtpHost || 'smtp.gmail.com'),
+    smtpPort: Math.max(1, Number(a.smtpPort) || 465),
+    smtpUser: String(a.smtpUser || ''),
+    hasSmtpPass: smtpPw.length >= 4,
+    emailTo: String(a.emailTo || ''),
     hasTelegramToken: tok.length > 10,
     telegramChatId: String(a.telegramChatId || ''),
     webhookUrl: String(a.webhookUrl || ''),
     offlineThresholdMin: Math.max(1, Number(a.offlineThresholdMin) || 5),
     pendingCardsThreshold: Math.max(5, Number(a.pendingCardsThreshold) || 30),
-    notifyOnRecovery: a.notifyOnRecovery !== false
+    notifyOnRecovery: a.notifyOnRecovery !== false,
+    notifyScannerFault: a.notifyScannerFault !== false,
+    notifyAppFault: a.notifyAppFault !== false
   };
+}
+
+// Bộ gửi Email SMTP / SMTPS (465) / STARTTLS (587) thuần Node.js (0 thư viện ngoài)
+function sendSmtpEmailPure({ host, port, user, pass, from, toList, subject, textBody }, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const cleanHost = String(host || '').trim();
+    const cleanPort = Number(port) || 465;
+    const recipients = (Array.isArray(toList) ? toList : String(toList || '').split(/[,;]+/))
+      .map((s) => String(s || '').trim())
+      .filter((s) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s));
+    const senderAddr = String(from || user || '').trim();
+    if (!cleanHost || !senderAddr || recipients.length === 0) {
+      reject(new Error('Thiếu cấu hình máy chủ SMTP, Email gửi hoặc Email người nhận.'));
+      return;
+    }
+
+    let sock = null;
+    let settled = false;
+    let lineBuf = '';
+    let currentRespLines = [];
+    let pendingWaiter = null;
+
+    const timer = setTimeout(() => {
+      finishErr(new Error('Quá thời gian chờ kết nối SMTP Email'));
+    }, timeoutMs);
+
+    function finishOk(resObj) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { if (sock) sock.end(); } catch (_) {}
+      resolve(resObj);
+    }
+
+    function finishErr(err) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { if (sock) sock.destroy(); } catch (_) {}
+      reject(err);
+    }
+
+    function attachSocketListeners(targetSock) {
+      sock = targetSock;
+      targetSock.on('data', (chunk) => {
+        lineBuf += chunk.toString('utf8');
+        let nlIdx;
+        while ((nlIdx = lineBuf.indexOf('\n')) >= 0) {
+          const rawLine = lineBuf.slice(0, nlIdx).replace(/\r$/, '');
+          lineBuf = lineBuf.slice(nlIdx + 1);
+          if (!rawLine) continue;
+          currentRespLines.push(rawLine);
+          if (/^\d{3}(?: |$)/.test(rawLine)) {
+            const code = Number(rawLine.slice(0, 3));
+            const fullText = currentRespLines.join('\n');
+            currentRespLines = [];
+            if (pendingWaiter) {
+              const w = pendingWaiter;
+              pendingWaiter = null;
+              w({ code, text: fullText });
+            }
+          }
+        }
+      });
+      targetSock.on('error', (err) => finishErr(err));
+      targetSock.on('close', () => {
+        if (!settled && pendingWaiter) {
+          finishErr(new Error('Máy chủ SMTP đóng kết nối sớm'));
+        }
+      });
+    }
+
+    function readSmtpReply() {
+      return new Promise((resReply) => {
+        pendingWaiter = resReply;
+      });
+    }
+
+    function sendSmtpCmd(cmdLine) {
+      const p = readSmtpReply();
+      sock.write(cmdLine + '\r\n');
+      return p;
+    }
+
+    function expectCode(reply, allowedPrefixOrCodes, stepName) {
+      const ok = Array.isArray(allowedPrefixOrCodes)
+        ? allowedPrefixOrCodes.includes(reply.code)
+        : Math.floor(reply.code / 100) === allowedPrefixOrCodes;
+      if (!ok) {
+        throw new Error(`SMTP ${stepName} lỗi (${reply.code}): ${reply.text.slice(0, 140)}`);
+      }
+    }
+
+    (async () => {
+      try {
+        const implicitTls = cleanPort === 465;
+        const greetPromise = readSmtpReply();
+        const initialSock = implicitTls
+          ? tls.connect({ host: cleanHost, port: cleanPort, servername: cleanHost })
+          : net.createConnection({ host: cleanHost, port: cleanPort });
+        attachSocketListeners(initialSock);
+
+        const greet = await greetPromise;
+        expectCode(greet, 2, 'Greeting');
+
+        let ehlo = await sendSmtpCmd('EHLO cmis-central-server.local');
+        expectCode(ehlo, 2, 'EHLO');
+
+        if (!implicitTls && /\bSTARTTLS\b/i.test(ehlo.text)) {
+          const stls = await sendSmtpCmd('STARTTLS');
+          expectCode(stls, [220], 'STARTTLS');
+          initialSock.removeAllListeners('data');
+          initialSock.removeAllListeners('error');
+          initialSock.removeAllListeners('close');
+          lineBuf = '';
+          currentRespLines = [];
+          const upgraded = await new Promise((resTls, rejTls) => {
+            const tlsSock = tls.connect({ socket: initialSock, servername: cleanHost }, () => resTls(tlsSock));
+            tlsSock.once('error', rejTls);
+          });
+          attachSocketListeners(upgraded);
+          ehlo = await sendSmtpCmd('EHLO cmis-central-server.local');
+          expectCode(ehlo, 2, 'EHLO-TLS');
+        }
+
+        if (user && pass) {
+          const authInit = await sendSmtpCmd('AUTH LOGIN');
+          expectCode(authInit, [334], 'AUTH LOGIN');
+          const authUser = await sendSmtpCmd(Buffer.from(String(user), 'utf8').toString('base64'));
+          expectCode(authUser, [334], 'AUTH USER');
+          const authPass = await sendSmtpCmd(Buffer.from(String(pass), 'utf8').toString('base64'));
+          expectCode(authPass, [235], 'Xác thực mật khẩu ứng dụng Email');
+        }
+
+        const mailFrom = await sendSmtpCmd(`MAIL FROM:<${senderAddr}>`);
+        expectCode(mailFrom, 2, 'MAIL FROM');
+
+        for (const rcpt of recipients) {
+          const rcptRes = await sendSmtpCmd(`RCPT TO:<${rcpt}>`);
+          expectCode(rcptRes, 2, `RCPT TO ${rcpt}`);
+        }
+
+        const dataInit = await sendSmtpCmd('DATA');
+        expectCode(dataInit, [354], 'DATA');
+
+        const encodedSubject = '=?UTF-8?B?' + Buffer.from(String(subject || 'Thông báo hệ thống TV Box'), 'utf8').toString('base64') + '?=';
+        const bodyB64Raw = Buffer.from(String(textBody || ''), 'utf8').toString('base64');
+        const bodyB64Lines = bodyB64Raw.match(/.{1,76}/g) || [''];
+        const msgId = `<${Date.now()}.${randomToken(6)}@cmis.local>`;
+        const mimeHeaders = [
+          `From: "Web Tong TV Box" <${senderAddr}>`,
+          `To: ${recipients.join(', ')}`,
+          `Subject: ${encodedSubject}`,
+          `Date: ${new Date().toUTCString()}`,
+          `Message-ID: ${msgId}`,
+          'MIME-Version: 1.0',
+          'Content-Type: text/plain; charset=UTF-8',
+          'Content-Transfer-Encoding: base64',
+          '',
+          ...bodyB64Lines
+        ];
+
+        const dataDonePromise = readSmtpReply();
+        sock.write(mimeHeaders.join('\r\n') + '\r\n.\r\n');
+        const dataDone = await dataDonePromise;
+        expectCode(dataDone, 2, 'Gửi nội dung Email');
+
+        try { await sendSmtpCmd('QUIT'); } catch (_) {}
+        finishOk({ ok: true, recipientsCount: recipients.length });
+      } catch (err) {
+        finishErr(err);
+      }
+    })();
+  });
 }
 
 function postJsonOverHttpOrHttps(rawUrl, payloadObj, timeoutMs = 10000) {
@@ -16829,29 +17845,76 @@ function postJsonOverHttpOrHttps(rawUrl, payloadObj, timeoutMs = 10000) {
 
 async function dispatchExternalAlertNotification({ level = 'WARN', title = '', detail = '', device = null, forceSendEvenIfDisabled = false }) {
   const cfg = (db.settings && db.settings.alerts) || {};
-  if (!cfg.enabled && !forceSendEvenIfDisabled) {
-    return { ok: false, message: 'Chế độ cảnh báo đang tắt.' };
+  const timeStr = formatVnDateTime();
+
+  // Luôn đẩy thông báo thời gian thực lên mọi tab trình duyệt Admin đang mở
+  for (const adminWs of adminSockets) {
+    try {
+      adminWs.sendJson({
+        type: 'admin_live_alert',
+        level,
+        title,
+        detail,
+        time: timeStr,
+        deviceId: (device && device.deviceId) || ''
+      });
+    } catch (_) {}
   }
+
+  if (!cfg.enabled && !forceSendEvenIfDisabled) {
+    return { ok: false, message: 'Chế độ tự động báo lỗi đang tắt.' };
+  }
+
+  const smtpHost = String(cfg.smtpHost || 'smtp.gmail.com').trim();
+  const smtpPort = Number(cfg.smtpPort) || 465;
+  const smtpUser = String(cfg.smtpUser || '').trim();
+  const smtpPass = String(cfg.smtpPass || '').trim();
+  const emailTo = String(cfg.emailTo || '').trim();
+  const hasEmail = Boolean((cfg.emailEnabled || forceSendEvenIfDisabled) && smtpHost && emailTo && (smtpUser || cleanIsLocalMockSmtp(smtpHost)));
+
   const tgToken = String(cfg.telegramBotToken || '').trim();
   const tgChatId = String(cfg.telegramChatId || '').trim();
   const webhookUrl = String(cfg.webhookUrl || '').trim();
   const hasTg = tgToken.length > 10 && tgChatId.length > 0;
   const hasWh = /^https?:\/\//i.test(webhookUrl);
 
-  if (!hasTg && !hasWh) {
-    return { ok: false, message: 'Vui lòng nhập Telegram Bot Token + Chat ID hoặc Webhook URL trước khi gửi.' };
+  if (!hasEmail && !hasTg && !hasWh) {
+    return { ok: false, message: 'Vui lòng nhập thông tin Email (SMTP), Telegram hoặc Webhook trước khi gửi.' };
   }
 
   const icon = level === 'ERROR' ? '🔴' : (level === 'SUCCESS' ? '🟢' : (level === 'WARN' ? '⚠️' : '🔔'));
+  const accessLink = (backupQuickTunnel.domainDnsResolved === false && backupQuickTunnel.url)
+    ? backupQuickTunnel.url
+    : (detectEffectivePublicUrl() || `https://${db.settings.primaryDomain || PRIMARY_DOMAIN}`);
   const textMsg = [
     `${icon} [${db.settings.serverTitle || 'Web Tổng TV Box'}]`,
     title,
     detail,
-    `Thời gian: ${formatVnDateTime()}`
+    device ? `Mã máy: ID ${device.shortId || '---'} · Phần cứng: ${device.hwBoxId || '---'}` : '',
+    `Thời gian: ${timeStr}`,
+    accessLink ? `Mở Web Tổng kiểm tra: ${accessLink}` : ''
   ].filter(Boolean).join('\n');
 
   const results = [];
   const errors = [];
+
+  if (hasEmail) {
+    try {
+      await sendSmtpEmailPure({
+        host: smtpHost,
+        port: smtpPort,
+        user: smtpUser,
+        pass: smtpPass,
+        from: smtpUser || `alert@${db.settings.primaryDomain || 'cmis.local'}`,
+        toList: emailTo,
+        subject: `${icon} [Web Tổng TV Box] ${title || 'Thông báo hệ thống'}`,
+        textBody: textMsg
+      });
+      results.push('Email');
+    } catch (err) {
+      errors.push(`Email lỗi (${err.message})`);
+    }
+  }
 
   if (hasTg) {
     try {
@@ -16868,21 +17931,25 @@ async function dispatchExternalAlertNotification({ level = 'WARN', title = '', d
 
   if (hasWh) {
     try {
-      await postJsonOverHttpOrHttps(webhookUrl, {
+      const whPayload = {
         app: 'CardReaderCentralServer',
         version: SERVER_VERSION,
         level,
         title,
         detail,
         text: textMsg,
+        content: textMsg,
         timestampMs: Date.now(),
         device: device ? {
           deviceId: device.deviceId,
+          shortId: device.shortId || '',
+          hwBoxId: device.hwBoxId || '',
           deviceName: device.deviceName,
           schoolGroup: resolveEffectiveGroup(device),
           category: device.deviceCategory
         } : null
-      });
+      };
+      await postJsonOverHttpOrHttps(webhookUrl, whPayload);
       results.push('Webhook');
     } catch (err) {
       errors.push(`Webhook lỗi (${err.message})`);
@@ -16891,9 +17958,14 @@ async function dispatchExternalAlertNotification({ level = 'WARN', title = '', d
 
   if (results.length > 0) {
     const suffix = errors.length > 0 ? ` (Lưu ý: ${errors.join('; ')})` : '';
-    return { ok: true, message: `Đã gửi thông báo qua ${results.join(' + ')} thành công!${suffix}` };
+    return { ok: true, channels: results, message: `Đã gửi thông báo qua ${results.join(' + ')} thành công!${suffix}` };
   }
-  return { ok: false, message: errors.join('; ') || 'Không gửi được cảnh báo.' };
+  return { ok: false, message: errors.join('; ') || 'Không gửi được thông báo.' };
+}
+
+function cleanIsLocalMockSmtp(hostStr) {
+  const h = String(hostStr || '').trim().toLowerCase();
+  return h === '127.0.0.1' || h === 'localhost';
 }
 
 async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
@@ -16967,6 +18039,131 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
       }
     } else if (pendingCount < Math.max(1, Math.floor(pendingLimit / 2))) {
       pendingAlertedDevices.delete(dev.deviceId);
+    }
+
+    // Giám sát máy quét con (Khuôn mặt Hikvision / Vân tay FKAttend / Đầu đọc thẻ USB) khi TV Box đang bật
+    if (online && !dev.maintenance && cfg.notifyScannerFault !== false) {
+      const sid = dev.shortId || '---';
+      if (isPaluzzCategory(dev.deviceCategory)) {
+        const terms = Array.isArray(rep.fkTerminals) ? rep.fkTerminals : [];
+        terms.forEach((t, idx) => {
+          if (!t) return;
+          const termId = String(t.ip || t.key || `t${idx + 1}`).trim();
+          const faultKey = `${dev.deviceId}::scan::${termId}`;
+          const subCode = `${sid}-${idx + 1}`;
+          const isConn = Boolean(t.connected);
+          if (!isConn) {
+            const ticks = (scannerFaultTicksByKey.get(faultKey) || 0) + 1;
+            scannerFaultTicksByKey.set(faultKey, ticks);
+            if (ticks >= 2 && !scannerAlertedKeys.has(faultKey)) {
+              scannerAlertedKeys.add(faultKey);
+              const scanMsg = `[ID ${sid}] ${displayName}: Máy chấm công con ${subCode} (${t.name || termId} · ${termId}) mất kết nối mạng LAN.`;
+              appendFleetEvent('ERROR', `Rớt máy chấm công ${subCode}`, scanMsg, dev.deviceId);
+              stateChanged = true;
+              if (cfg.enabled) {
+                dispatchExternalAlertNotification({
+                  level: 'ERROR',
+                  title: `MÁY CHẤM CÔNG ${subCode} MẤT KẾT NỐI`,
+                  detail: scanMsg,
+                  device: dev
+                }).catch(() => {});
+              }
+            }
+          } else {
+            scannerFaultTicksByKey.delete(faultKey);
+            if (scannerAlertedKeys.delete(faultKey) && cfg.enabled && cfg.notifyOnRecovery !== false) {
+              const recScanMsg = `[ID ${sid}] ${displayName}: Máy chấm công ${subCode} (${t.name || termId}) đã kết nối hoạt động trở lại.`;
+              appendFleetEvent('SUCCESS', `Máy chấm công ${subCode} đã nối lại`, recScanMsg, dev.deviceId);
+              stateChanged = true;
+              dispatchExternalAlertNotification({
+                level: 'SUCCESS',
+                title: `MÁY CHẤM CÔNG ${subCode} ĐÃ KẾT NỐI LẠI`,
+                detail: recScanMsg,
+                device: dev
+              }).catch(() => {});
+            }
+          }
+        });
+      } else {
+        const usbCnt = Number(rep.usbScannersCount) || 0;
+        const usbFaultKey = `${dev.deviceId}::usb`;
+        if (usbCnt > 0) {
+          knownUsbDevicesSet.add(dev.deviceId);
+          scannerFaultTicksByKey.delete(usbFaultKey);
+          if (scannerAlertedKeys.delete(usbFaultKey) && cfg.enabled && cfg.notifyOnRecovery !== false) {
+            const recUsbMsg = `[ID ${sid}] ${displayName}: Đầu đọc thẻ USB (${usbCnt} máy) đã nhận tín hiệu trở lại.`;
+            appendFleetEvent('SUCCESS', 'Đầu đọc thẻ USB đã nối lại', recUsbMsg, dev.deviceId);
+            stateChanged = true;
+            dispatchExternalAlertNotification({
+              level: 'SUCCESS',
+              title: `ĐẦU ĐỌC THẺ USB ĐÃ NHẬN LẠI [ID ${sid}]`,
+              detail: recUsbMsg,
+              device: dev
+            }).catch(() => {});
+          }
+        } else if (knownUsbDevicesSet.has(dev.deviceId)) {
+          const ticks = (scannerFaultTicksByKey.get(usbFaultKey) || 0) + 1;
+          scannerFaultTicksByKey.set(usbFaultKey, ticks);
+          if (ticks >= 2 && !scannerAlertedKeys.has(usbFaultKey)) {
+            scannerAlertedKeys.add(usbFaultKey);
+            const usbErrMsg = `[ID ${sid}] ${displayName}: Phát hiện tuột cáp hoặc mất tín hiệu đầu đọc thẻ USB (0 đầu đọc).`;
+            appendFleetEvent('WARN', 'Cảnh báo tuột đầu đọc thẻ USB', usbErrMsg, dev.deviceId);
+            stateChanged = true;
+            if (cfg.enabled) {
+              dispatchExternalAlertNotification({
+                level: 'WARN',
+                title: `MẤT TÍN HIỆU ĐẦU ĐỌC THẺ USB [ID ${sid}]`,
+                detail: usbErrMsg,
+                device: dev
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+    }
+
+    // Giám sát lỗi đăng nhập tài khoản trường hoặc lỗi cập nhật phần mềm trên TV Box
+    if (online && !dev.maintenance && cfg.notifyAppFault !== false) {
+      const sid = dev.shortId || '---';
+      const loginFaultKey = `${dev.deviceId}::login_err`;
+      if (String(rep.loginState || '').toUpperCase() === 'LOGIN_ERROR') {
+        if (!appFaultAlertedKeys.has(loginFaultKey)) {
+          appFaultAlertedKeys.add(loginFaultKey);
+          const lgMsg = `[ID ${sid}] ${displayName} (${catLabel}) báo lỗi đăng nhập tài khoản trường (${rep.lastError || 'sai tài khoản hoặc mật khẩu'}).`;
+          appendFleetEvent('WARN', 'Lỗi đăng nhập tài khoản trên TV Box', lgMsg, dev.deviceId);
+          stateChanged = true;
+          if (cfg.enabled) {
+            dispatchExternalAlertNotification({
+              level: 'WARN',
+              title: `LỖI ĐĂNG NHẬP TRÊN TV BOX [ID ${sid}]`,
+              detail: lgMsg,
+              device: dev
+            }).catch(() => {});
+          }
+        }
+      } else {
+        appFaultAlertedKeys.delete(loginFaultKey);
+      }
+
+      const otaFaultKey = `${dev.deviceId}::ota_err`;
+      if (String(rep.updateStatus || dev.updateStatus || '').toUpperCase() === 'ERROR') {
+        if (!appFaultAlertedKeys.has(otaFaultKey)) {
+          appFaultAlertedKeys.add(otaFaultKey);
+          const otaMsg = `[ID ${sid}] ${displayName} (${catLabel}) gặp lỗi khi tải/cài bản cập nhật APK (${rep.updateMessage || dev.updateMessage || 'lỗi OTA'}).`;
+          appendFleetEvent('WARN', 'Lỗi cập nhật OTA trên TV Box', otaMsg, dev.deviceId);
+          stateChanged = true;
+          if (cfg.enabled) {
+            dispatchExternalAlertNotification({
+              level: 'WARN',
+              title: `LỖI CẬP NHẬT PHẦN MỀM TV BOX [ID ${sid}]`,
+              detail: otaMsg,
+              device: dev
+            }).catch(() => {});
+          }
+        }
+      } else {
+        appFaultAlertedKeys.delete(otaFaultKey);
+      }
     }
   }
 
