@@ -1113,6 +1113,13 @@ class CentralServerClient(
         if (returnedToken.length >= 16) {
             deviceTokenSaver(returnedToken)
         }
+        val returnedShortId = resp.optString("shortId", "").trim()
+        if (returnedShortId.isNotEmpty()) {
+            HardwareBoxIdentity.onServerAssignedShortId(returnedShortId)
+            AppStateHub.updateCentralState {
+                it.copy(shortId = HardwareBoxIdentity.getAssignedShortId().ifEmpty { returnedShortId })
+            }
+        }
         val returnedCode = resp.optString("pairingCode", "").trim()
         if (returnedCode.isNotEmpty()) {
             pairingCodeSaver(returnedCode)

@@ -505,12 +505,16 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        val hwBox = com.example.cardreader.lan.HardwareBoxIdentity.getFast(this)
+        com.example.cardreader.lan.HardwareBoxIdentity.getFast(this)
         com.example.cardreader.lan.HardwareBoxIdentity.warmUpAsync(this)
-        tvHwBoxBadge.text = hwBox.hwBoxId
         val central = AppStateHub.getCentralSnapshot()
+        val assignedSid = central.shortId.ifEmpty {
+            com.example.cardreader.lan.HardwareBoxIdentity.getAssignedShortId(this)
+        }
+        val idDisplay = if (assignedSid.isNotEmpty()) "ID $assignedSid" else "ID ---"
+        tvHwBoxBadge.text = idDisplay
         val pairingCode = central.pairingCode.ifEmpty { configStore.getOrCreateCentralPairingCode() }
-        tvCentralTitle.text = "${hwBox.hwBoxId} · Ghép: $pairingCode"
+        tvCentralTitle.text = "$idDisplay · Ghép: $pairingCode"
         if (central.connected) {
             tvCentralStatus.text = "Đã nối Web Tổng"
             tvCentralStatus.setTextColor(0xFF15803D.toInt())

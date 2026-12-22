@@ -29,6 +29,7 @@ object HardwareBoxIdentity {
     private const val KEY_HW_FINGERPRINT = "hw_fingerprint"
     private const val KEY_HW_SOURCE = "hw_source"
     private const val KEY_REAL_MAC = "hw_real_mac"
+    private const val KEY_ASSIGNED_SHORT_ID = "assigned_short_id"
 
     private val WIDEVINE_UUID = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
     private val GENERIC_SERIALS = setOf(
@@ -39,6 +40,44 @@ object HardwareBoxIdentity {
 
     @Volatile
     private var cachedInfo: HardwareBoxIdInfo? = null
+
+    @Volatile
+    private var cachedShortId: String = ""
+
+    @Volatile
+    private var appContextRef: Context? = null
+
+    fun onServerAssignedShortId(rawShortId: String) {
+        val clean = rawShortId.trim().removePrefix("ID").trim()
+        if (clean.isEmpty() || !clean.all { it.isDigit() }) return
+        val normalized = clean.padStart(3, '0')
+        cachedShortId = normalized
+        val ctx = appContextRef ?: return
+        runCatching {
+            ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_ASSIGNED_SHORT_ID, normalized)
+                .apply()
+        }
+    }
+
+    fun getAssignedShortId(context: Context? = null): String {
+        val ctx = context?.applicationContext ?: appContextRef
+        if (ctx != null && appContextRef == null) {
+            appContextRef = ctx
+        }
+        if (cachedShortId.isNotEmpty()) return cachedShortId
+        val saved = runCatching {
+            ctx?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                ?.getString(KEY_ASSIGNED_SHORT_ID, null)
+                ?.trim()
+                .orEmpty()
+        }.getOrDefault("")
+        if (saved.isNotEmpty()) {
+            cachedShortId = saved
+        }
+        return cachedShortId
+    }
 
     fun getCachedOrDefault(fallbackSeed: String = ""): HardwareBoxIdInfo {
         cachedInfo?.let { return it }
@@ -58,6 +97,8 @@ object HardwareBoxIdentity {
     fun getFast(context: Context, fallbackSeed: String = ""): HardwareBoxIdInfo {
         cachedInfo?.let { if (it.hwSource != "FALLBACK") return it }
         val appCtx = context.applicationContext
+        appContextRef = appCtx
+        getAssignedShortId(appCtx)
         val prefs = runCatching { appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
         val savedId = prefs?.getString(KEY_HW_BOX_ID, null)?.trim().orEmpty()
         val savedFp = prefs?.getString(KEY_HW_FINGERPRINT, null)?.trim().orEmpty()
@@ -87,6 +128,8 @@ object HardwareBoxIdentity {
 
     fun warmUpAsync(context: Context, fallbackSeed: String = "") {
         val appCtx = context.applicationContext
+        appContextRef = appCtx
+        getAssignedShortId(appCtx)
         Thread({
             runCatching {
                 resolveDeepBlocking(appCtx, fallbackSeed)
@@ -97,6 +140,8 @@ object HardwareBoxIdentity {
     fun resolveDeepBlocking(context: Context, fallbackSeed: String = ""): HardwareBoxIdInfo {
         cachedInfo?.let { if (it.hwSource in setOf("MAC", "SOC", "DRM")) return it }
         val appCtx = context.applicationContext
+        appContextRef = appCtx
+        getAssignedShortId(appCtx)
 
         val directOrRootMac = readDirectBurnedInMac() ?: readRootBurnedInMac()
         if (!directOrRootMac.isNullOrEmpty()) {

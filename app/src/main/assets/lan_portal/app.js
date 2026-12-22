@@ -542,18 +542,18 @@
     // Thanh đầu trang
     const isRemotePeer = !!(state.selectedPeerKey && state.selectedPeerKey !== state.selfDeviceId);
     $('headerDeviceName').textContent = app.deviceName || cfg.deviceName || 'TV Box Đón Trả';
-    $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '3.0.2');
-    const hwEl = $('headerHwBoxId');
-    const resolvedHwId = (central && central.hwBoxId) || (app && app.hwBoxId) || 'TVB-000000';
-    if (hwEl) {
-      hwEl.textContent = resolvedHwId;
-      if (!hwEl._copyBound) {
-        hwEl._copyBound = true;
-        hwEl.addEventListener('click', function () {
-          const code = hwEl.textContent || '';
-          if (navigator.clipboard && navigator.clipboard.writeText) {
+    $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '3.0.3');
+    const shortIdRaw = (central && central.shortId) || (app && app.shortId) || '';
+    const sidEl = $('headerShortId');
+    if (sidEl) {
+      sidEl.textContent = shortIdRaw ? ('ID ' + shortIdRaw) : 'ID ---';
+      if (!sidEl._copyBound) {
+        sidEl._copyBound = true;
+        sidEl.addEventListener('click', function () {
+          const code = sidEl.textContent || '';
+          if (code !== 'ID ---' && navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(code).then(function () {
-              showToast('Đã sao chép mã phần cứng: ' + code, false);
+              showToast('Đã sao chép ' + code, false);
             });
           }
         });
@@ -615,7 +615,14 @@
     const scannerBadge = $('tvScannerBadge');
     const scannerCount = Number(web.usbScannersCount) || 0;
     if (scannerCount > 0) {
-      scannerBadge.textContent = 'Máy quét USB: ' + scannerCount + ' đầu đọc sẵn sàng';
+      if (shortIdRaw) {
+        const subCodes = [];
+        for (let si = 1; si <= Math.min(scannerCount, 3); si++) subCodes.push(shortIdRaw + '-' + si);
+        const subTxt = scannerCount <= 3 ? subCodes.join(', ') : (shortIdRaw + '-1..' + shortIdRaw + '-' + scannerCount);
+        scannerBadge.textContent = 'Thẻ USB: ' + scannerCount + ' (' + subTxt + ')';
+      } else {
+        scannerBadge.textContent = 'Thẻ USB: ' + scannerCount + ' đầu đọc sẵn sàng';
+      }
       scannerBadge.hidden = false;
     } else {
       scannerBadge.hidden = true;

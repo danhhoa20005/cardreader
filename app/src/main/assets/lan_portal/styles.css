@@ -80,19 +80,24 @@ html[data-theme="light"] {
 }
 .sw-card { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
 html[data-theme="dark"] .sw-card { background: rgba(37, 99, 235, 0.2); color: #93c5fd; border-color: rgba(147, 197, 253, 0.4); }
-.hw-id-pill {
+.id-pill {
   display: inline-flex;
   align-items: center;
   padding: 2px 7px;
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.02em;
-  background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--border);
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
   white-space: nowrap;
+}
+html[data-theme="dark"] .id-pill {
+  background: #e2e8f0;
+  color: #0f172a;
+  border-color: #cbd5e1;
 }
 
 *,

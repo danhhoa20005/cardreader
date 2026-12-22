@@ -560,6 +560,7 @@ data class CentralServerSnapshot(
     val discoveredLanUrl: String = "",
     val connected: Boolean = false,
     val transportMode: String = "IDLE",
+    val shortId: String = "",
     val pairingCode: String = "",
     val approved: Boolean = true,
     val appliedRevision: Int = 0,
@@ -1654,6 +1655,7 @@ object AppStateHub {
                     put("connected", central.connected)
                     put("transportMode", central.transportMode)
                     put("pairingCode", central.pairingCode)
+                    put("shortId", central.shortId.ifEmpty { HardwareBoxIdentity.getAssignedShortId() })
                     put("hwBoxId", HardwareBoxIdentity.getCachedOrDefault(selfPeer.deviceId).hwBoxId)
                     put("approved", central.approved)
                     put("appliedRevision", central.appliedRevision)
