@@ -85,7 +85,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.0.0';
+const SERVER_VERSION = '3.0.1';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -694,6 +694,90 @@ function tryReadAndParseJson(filePath) {
   }
 }
 
+function formatDeviceShortId(seqNum) {
+  const n = Math.max(1, Math.floor(Number(seqNum) || 1));
+  return String(n).padStart(3, '0');
+}
+
+function allocateDeviceShortId(dev) {
+  if (!dev || typeof dev !== 'object') return '001';
+  const existingSeq = Math.floor(Number(dev.seqNum) || 0);
+  if (existingSeq > 0) {
+    dev.seqNum = existingSeq;
+    dev.shortId = formatDeviceShortId(existingSeq);
+    if (!db.nextDeviceSeq || db.nextDeviceSeq <= existingSeq) {
+      db.nextDeviceSeq = existingSeq + 1;
+    }
+    return dev.shortId;
+  }
+  const used = new Set();
+  for (const item of Object.values((db && db.devices) || {})) {
+    if (item && item !== dev && Number(item.seqNum) > 0) {
+      used.add(Math.floor(Number(item.seqNum)));
+    }
+  }
+  let seq = Math.max(1, Math.floor(Number(db && db.nextDeviceSeq) || 1));
+  while (used.has(seq)) seq++;
+  dev.seqNum = seq;
+  dev.shortId = formatDeviceShortId(seq);
+  if (db && typeof db === 'object') {
+    db.nextDeviceSeq = seq + 1;
+  }
+  return dev.shortId;
+}
+
+function ensureSequentialShortIdsInDb() {
+  if (!db || !db.devices || typeof db.devices !== 'object') return false;
+  let changed = false;
+  const used = new Set();
+  let maxSeq = 0;
+  const missing = [];
+
+  for (const dev of Object.values(db.devices)) {
+    if (!dev || typeof dev !== 'object') continue;
+    const n = Math.floor(Number(dev.seqNum) || 0);
+    if (n > 0 && !used.has(n)) {
+      used.add(n);
+      if (n > maxSeq) maxSeq = n;
+      const expectedShort = formatDeviceShortId(n);
+      if (dev.seqNum !== n || dev.shortId !== expectedShort) {
+        dev.seqNum = n;
+        dev.shortId = expectedShort;
+        changed = true;
+      }
+    } else {
+      missing.push(dev);
+    }
+  }
+
+  if (missing.length > 0) {
+    missing.sort((a, b) => {
+      const ta = Number(a.firstSeenMs) || Number(a.lastSeenMs) || Number.MAX_SAFE_INTEGER;
+      const tb = Number(b.firstSeenMs) || Number(b.lastSeenMs) || Number.MAX_SAFE_INTEGER;
+      if (ta !== tb) return ta - tb;
+      return String(a.deviceId || a.key || '').localeCompare(String(b.deviceId || b.key || ''));
+    });
+    let nextSeq = Math.max(1, Math.floor(Number(db.nextDeviceSeq) || 1), maxSeq + 1);
+    for (const dev of missing) {
+      while (used.has(nextSeq)) nextSeq++;
+      used.add(nextSeq);
+      dev.seqNum = nextSeq;
+      dev.shortId = formatDeviceShortId(nextSeq);
+      if (nextSeq > maxSeq) maxSeq = nextSeq;
+      nextSeq++;
+      changed = true;
+    }
+    db.nextDeviceSeq = Math.max(nextSeq, maxSeq + 1);
+  } else {
+    const minNext = maxSeq + 1;
+    if (!db.nextDeviceSeq || Number(db.nextDeviceSeq) < minNext) {
+      db.nextDeviceSeq = minNext;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 function loadDatabase() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -770,8 +854,9 @@ function loadDatabase() {
         }
       }
       const purgedDemo = purgeLegacyDemoRecordsFromDb();
+      const assignedIds = ensureSequentialShortIdsInDb();
       syncPersistedSessionsToDb();
-      if (recoveredFromBackup || purgedDemo) {
+      if (recoveredFromBackup || purgedDemo || assignedIds) {
         saveDatabaseNow();
       }
     } else {
@@ -1640,10 +1725,13 @@ function findDeviceByIdOrKey(rawKey, includeArchived = false) {
     return db.devices[k];
   }
   const upper = k.toUpperCase();
+  const idSeqMatch = k.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)$/i);
+  const wantedSeq = idSeqMatch ? Number(idSeqMatch[1]) : 0;
   for (const dev of Object.values(db.devices)) {
     if (!dev || (!includeArchived && dev.archived)) continue;
     if (dev.deviceId === k || dev.key === k) return dev;
     if (dev.mac && (`MAC:${dev.mac.toUpperCase()}` === upper || dev.mac.toUpperCase() === upper)) return dev;
+    if (wantedSeq > 0 && Number(dev.seqNum) === wantedSeq) return dev;
   }
   return null;
 }
@@ -1862,11 +1950,16 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null) {
   ).trim();
   const verStr = String(dev.appVersion || reported.versionName || '1.0');
   const shotAtMs = shot ? shot.capturedAtMs : (dev.lastScreenshot ? dev.lastScreenshot.atMs : 0);
+  const shortId = dev.shortId || allocateDeviceShortId(dev);
+  const seqNum = Number(dev.seqNum) || 1;
 
   return {
     // Trường khóa chung cho cả cmis-web (key/mac/name) và Server_TrungTam (deviceId/deviceName)
     key: canonicalKey,
     deviceId: canonicalId,
+    seqNum,
+    shortId,
+    idLabel: `ID ${shortId}`,
     agentProtocol: dev.agentProtocol || (wsConnected ? 'WEBSOCKET' : 'SYNC'),
     mac: effectiveMac,
     rawMac: String(dev.mac || ''),
@@ -2902,10 +2995,11 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
       reportedStatus: {}
     };
     db.devices[rawId] = dev;
+    allocateDeviceShortId(dev);
     appendFleetEvent(
       'SUCCESS',
       'Tiếp nhận TV Box mới vào Web Tổng',
-      `${dev.deviceName} (${incomingIsPaluzz ? 'paluzz' : 'cardreader'} • Mã ghép nối ${pairingCode}${incomingLanIp ? ' • LAN ' + incomingLanIp : ''}) vừa kết nối lần đầu.`,
+      `[ID ${dev.shortId}] ${dev.deviceName} (${incomingIsPaluzz ? 'paluzz' : 'cardreader'} • Mã ghép nối ${pairingCode}${incomingLanIp ? ' • LAN ' + incomingLanIp : ''}) vừa kết nối lần đầu.`,
       rawId
     );
   } else {
@@ -4017,6 +4111,7 @@ function handleCmisAgentHeartbeat(req, body, clientIp) {
     })).filter((s) => s.ip);
   }
   db.devices[key] = dev;
+  allocateDeviceShortId(dev);
 
   const ackResults = [];
   for (const r of (Array.isArray(body.results) ? body.results.slice(0, 50) : [])) {
@@ -7568,6 +7663,26 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     html[data-theme="dark"] .hw-fp { background: rgba(217,119,6,0.2); color: #FDE68A; border-color: rgba(252,211,77,0.4); }
     .dev-item.is-sw-card { border-left: 3.5px solid #2563EB; }
     .dev-item.is-sw-bio { border-left: 3.5px solid #059669; }
+    .id-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    html[data-theme="dark"] .id-pill {
+      background: #e2e8f0;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
 
     /* Sơ đồ cây Bezier & Topology LAN */
     .cmis-filters-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
@@ -8395,7 +8510,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b><span class="dot"></span> Đang chạy 24/7 · v3.0.0</b>
+          <b><span class="dot"></span> Đang chạy 24/7 · v3.0.1</b>
           <div id="sideLiveSummaryText">0/0 Box trực tuyến</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -8480,6 +8595,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <div style="display:flex;gap:6px;align-items:center">
                 <select id="groupByModeSelect" class="input" style="min-height:32px;font-size:0.77rem;padding:4px 8px;flex:1" aria-label="Cách gom nhóm danh sách máy">
                   <option value="GROUP" selected>Gom: Theo trường</option>
+                  <option value="SEQ_ID">Thứ tự: Mã ID (001 → ...)</option>
                   <option value="TREE_HOST_SW">Gom: Cây LAN › Box › PM</option>
                   <option value="CATEGORY">Gom: Theo phần mềm</option>
                   <option value="NAME_AZ">Gom: Tên A → Z</option>
@@ -8487,7 +8603,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 <button id="btnFleetOpenFullDiagram" type="button" class="btn btn-sm btn-secondary" style="min-height:32px;padding:4px 9px;white-space:nowrap">Sơ đồ</button>
               </div>
               <select id="schoolFilterSelect" hidden><option value="">Tất cả</option></select>
-              <input id="searchBoxInput" class="input" style="min-height:36px" type="text" placeholder="Tìm tên máy, trường, IP...">
+              <input id="searchBoxInput" class="input" style="min-height:36px" type="text" placeholder="Tìm mã ID (001), tên máy, trường, IP...">
             </div>
             <div id="deviceListContainer" class="device-list"></div>
           </aside>
@@ -8504,6 +8620,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <div class="panel" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
               <div>
                 <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+                  <span id="detShortIdTag" class="id-pill">ID 001</span>
                   <span id="detCategoryTag" class="sw-pill sw-card">PM Quẹt thẻ</span>
                   <span id="detHwTypeTag" class="hw-pill hw-usb">Thẻ USB</span>
                   <h2 id="detTitle" class="panel-title" style="font-size:1.1rem">Thiết bị</h2>
@@ -9605,6 +9722,43 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         recomputeSummaryAndRender();
       }
 
+      function getDevShortId(d) {
+        if (d && d.shortId) return String(d.shortId);
+        const n = Math.max(1, Math.floor(Number(d && d.seqNum) || 1));
+        return String(n).padStart(3, '0');
+      }
+
+      function matchesShortIdOrText(d, rawQuery, extraText) {
+        const q = String(rawQuery || '').trim().toLowerCase();
+        if (!q) return true;
+        const sid = getDevShortId(d).toLowerCase();
+        const seqN = Number(d && d.seqNum) || Number(sid) || 0;
+        const subMatch = q.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)-([1-9][0-9]*)$/i);
+        if (subMatch) {
+          const wantBoxSeq = Number(subMatch[1]);
+          const wantSubIdx = Number(subMatch[2]);
+          if (seqN !== wantBoxSeq) return false;
+          const leaves = collectUnifiedScannerLeaves(d);
+          return wantSubIdx >= 1 && wantSubIdx <= leaves.length;
+        }
+        const pureIdMatch = q.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)$/i);
+        if (pureIdMatch) {
+          const wantSeq = Number(pureIdMatch[1]);
+          if (seqN === wantSeq) return true;
+          const rawDigits = q.replace(/^#?(?:id[\s:-]*)?/i, '');
+          if (rawDigits.length >= 2 && sid.includes(rawDigits)) return true;
+          if (/^#|^id/i.test(q)) return false;
+        }
+        const hay = [
+          'id ' + sid, '#' + sid, 'id' + sid,
+          d && d.name, d && d.deviceName, d && d.schoolGroup, d && d.customTag,
+          d && d.provinceName, d && d.wardName, d && d.schoolName, d && d.branchName,
+          d && d.pairingCode, d && d.lanIp, d && d.mac, d && d.location,
+          d && d.config && d.config.username, extraText || ''
+        ].join(' ').toLowerCase();
+        return hay.includes(q);
+      }
+
       function isPaluzzBox(d) {
         if (!d) return false;
         const c = String(d.deviceCategory || '').toUpperCase();
@@ -9933,6 +10087,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           leftTitle.style.flex = '1';
           const dot = document.createElement('span');
           dot.className = 'dot' + (d.online ? '' : ' is-off');
+          const idBadge = document.createElement('span');
+          idBadge.className = 'id-pill';
+          idBadge.textContent = 'ID ' + getDevShortId(d);
           const nm = document.createElement('strong');
           nm.style.fontSize = '0.86rem';
           nm.style.overflow = 'hidden';
@@ -9940,6 +10097,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           nm.style.whiteSpace = 'nowrap';
           nm.textContent = d.deviceName;
           leftTitle.appendChild(dot);
+          leftTitle.appendChild(idBadge);
           leftTitle.appendChild(nm);
 
           const hw = describeBoxHardware(d);
@@ -10203,11 +10361,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         nameWrap.className = 'dev-name';
         const dot = document.createElement('span');
         dot.className = 'dot' + (d.online ? '' : ' is-off');
+        const idTag = document.createElement('span');
+        idTag.className = 'id-pill';
+        idTag.textContent = 'ID ' + getDevShortId(d);
         const nameTxt = document.createElement('span');
         nameTxt.className = 'dev-name-txt';
         nameTxt.textContent = d.deviceName;
-        nameTxt.title = d.deviceName;
+        nameTxt.title = 'ID ' + getDevShortId(d) + ' · ' + d.deviceName;
         nameWrap.appendChild(dot);
+        nameWrap.appendChild(idTag);
         nameWrap.appendChild(nameTxt);
 
         const editBtn = document.createElement('button');
@@ -10339,8 +10501,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           if (state.tagFilter && (d.customTag || '') !== state.tagFilter) return false;
           if (!q) return true;
           const hw = describeBoxHardware(d);
-          const hay = (d.deviceName + ' ' + d.schoolGroup + ' ' + hw.swLabel + ' ' + hw.hwSummary + ' ' + (d.customTag || '') + ' ' + (d.schoolName || '') + ' ' + d.pairingCode + ' ' + d.lanIp + ' ' + (d.config.username || '')).toLowerCase();
-          return hay.includes(q);
+          return matchesShortIdOrText(d, q, hw.swLabel + ' ' + hw.hwSummary);
         });
 
         $('listCountTag').textContent = String(filtered.length);
@@ -10351,7 +10512,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           state.collapsedGroups,
           filtered.map(function (d) {
             return [
-              d.deviceId, d.deviceName, d.schoolGroup, d.customTag, d.online, d.pairingCode,
+              d.deviceId, d.shortId, d.seqNum, d.deviceName, d.schoolGroup, d.customTag, d.online, d.pairingCode,
               d.deviceCategory, d.modeLabel, d.mode, d.attendanceRunning, d.fkTerminalsConnected,
               d.fkTerminalsTotal, d.totalCheckInsToday, d.lanIp, d.lanPort, d.publicIp, d.usbScannersCount,
               d.pendingConfigSync, d.config && d.config.username, d.config && d.config.targetUrl
@@ -10368,6 +10529,17 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           p.className = 'panel-sub';
           p.textContent = 'Không có nhánh máy hay phần mềm nào khớp với phân loại / từ khóa đang chọn.';
           box.appendChild(p);
+          return;
+        }
+
+        if (state.groupByMode === 'SEQ_ID') {
+          const sortedById = filtered.slice().sort(function (a, b) {
+            return (Number(a.seqNum) || 999999) - (Number(b.seqNum) || 999999);
+          });
+          sortedById.forEach(function (d) {
+            box.appendChild(buildSingleDeviceCardElement(d));
+          });
+          box.scrollTop = prevScroll;
           return;
         }
 
@@ -10484,6 +10656,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 const bCollapsed = !!state.collapsedGroups[branch.key];
                 const bDevs = branch.devs.slice().sort(function (a, b) {
                   if (a.online !== b.online) return a.online ? -1 : 1;
+                  const sa = Number(a.seqNum) || 999999, sb = Number(b.seqNum) || 999999;
+                  if (sa !== sb) return sa - sb;
                   return a.deviceName.localeCompare(b.deviceName, 'vi');
                 });
 
@@ -10571,6 +10745,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const bucketTitle = entry[0];
           const items = entry[1].slice().sort(function (a, b) {
             if (a.online !== b.online) return a.online ? -1 : 1;
+            const sa = Number(a.seqNum) || 999999, sb = Number(b.seqNum) || 999999;
+            if (sa !== sb) return sa - sb;
             return a.deviceName.localeCompare(b.deviceName, 'vi');
           });
           const onlineInBucket = items.filter(function (x) { return x.online; }).length;
@@ -10669,9 +10845,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         const bq = (state.batchSearchQuery || '').trim().toLowerCase();
         const filterFn = function (d) {
-          if (!bq) return true;
-          const hay = (d.deviceName + ' ' + d.schoolGroup + ' ' + (d.customTag || '') + ' ' + d.lanIp + ' ' + d.pairingCode + ' ' + (d.config.username || '')).toLowerCase();
-          return hay.includes(bq);
+          return matchesShortIdOrText(d, bq, '');
         };
 
         const tvDevs = devices.filter(function (d) { return !isPaluzzBox(d) && filterFn(d); });
@@ -10708,7 +10882,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           });
           Array.from(bySchool.entries()).forEach(function (entry) {
             const gTitleStr = entry[0];
-            const gList = entry[1].slice().sort(function (a, b) { return a.deviceName.localeCompare(b.deviceName, 'vi'); });
+            const gList = entry[1].slice().sort(function (a, b) {
+              const sa = Number(a.seqNum) || 999999, sb = Number(b.seqNum) || 999999;
+              if (sa !== sb) return sa - sb;
+              return a.deviceName.localeCompare(b.deviceName, 'vi');
+            });
 
             const gHead = document.createElement('div');
             gHead.className = 'batch-group-label';
@@ -10754,7 +10932,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
               const line1 = document.createElement('div');
               line1.style.fontWeight = '700';
-              line1.textContent = d.deviceName;
+              line1.style.display = 'flex';
+              line1.style.alignItems = 'center';
+              line1.style.gap = '6px';
+              const idSpan = document.createElement('span');
+              idSpan.className = 'id-pill';
+              idSpan.textContent = 'ID ' + getDevShortId(d);
+              const nmSpan = document.createElement('span');
+              nmSpan.textContent = d.deviceName;
+              line1.appendChild(idSpan);
+              line1.appendChild(nmSpan);
 
               const line2 = document.createElement('div');
               line2.className = 'dev-meta';
@@ -10842,6 +11029,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
         }
 
+        if ($('detShortIdTag')) $('detShortIdTag').textContent = 'ID ' + getDevShortId(dev);
         $('detTitle').textContent = dev.deviceName;
         $('detSchoolTag').textContent = dev.schoolGroup || dev.schoolName || 'Chưa gán trường';
         if ($('detCustomTagBadge')) {
@@ -11780,11 +11968,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
       function collectUnifiedScannerLeaves(d) {
         const isPz = isPaluzzBox(d);
+        const sid = getDevShortId(d);
         if (!isPz) {
           const usbCnt = Number(d && d.usbScannersCount) || 0;
           const out = [];
           for (let i = 0; i < Math.min(usbCnt, 16); i++) {
             out.push({
+              subCode: sid + '-' + (i + 1),
               kind: 'USB',
               pillCls: 'hw-pill hw-usb',
               pillTxt: 'Thẻ USB',
@@ -11807,6 +11997,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const ipTxt = String((t && t.ip) || '').trim();
           const portTxt = (t && t.port) ? (':' + t.port) : '';
           return {
+            subCode: sid + '-' + (idx + 1),
             kind: isFace ? 'FACE' : 'FP',
             pillCls: isFace ? 'hw-pill hw-face' : 'hw-pill hw-fp',
             pillTxt: isFace ? 'Khuôn mặt' : 'Vân tay',
@@ -11842,6 +12033,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const aOn = a.softwares.some(function (x) { return x.online; });
           const bOn = b.softwares.some(function (x) { return x.online; });
           if (aOn !== bOn) return aOn ? -1 : 1;
+          const aMinSeq = Math.min.apply(null, a.softwares.map(function (x) { return Number(x.seqNum) || 999999; }));
+          const bMinSeq = Math.min.apply(null, b.softwares.map(function (x) { return Number(x.seqNum) || 999999; }));
+          if (aMinSeq !== bMinSeq) return aMinSeq - bMinSeq;
           return String(a.title).localeCompare(String(b.title), 'vi');
         });
       }
@@ -11885,6 +12079,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   return '<div class="topo-scan-leaf' + (lf.online === false ? ' is-lost' : '') + '">' +
                     '<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1">' +
                       '<span class="dot" style="width:7px;height:7px;background:' + lfDot + ';box-shadow:none;flex-shrink:0"></span>' +
+                      '<span class="mono" style="font-size:0.69rem;font-weight:800;color:var(--primary);flex-shrink:0">' + escHtml(lf.subCode) + '</span>' +
                       '<span class="' + lf.pillCls + '">' + escHtml(lf.pillTxt) + '</span>' +
                       '<span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(lf.name) + '">' + escHtml(lf.name) + '</span>' +
                     '</div>' +
@@ -11898,6 +12093,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             return '<div class="topo-sw-node ' + (isPz ? 'is-bio' : 'is-card') + (d.online ? '' : ' is-off') + '">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
                 '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                  '<span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span>' +
                   '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
                   '<span class="mono panel-sub" style="font-size:0.71rem">:' + (d.lanPort || (isPz ? 8080 : 8686)) + ' · v' + escHtml(d.appVersion || d.versionName || '1.0') + '</span>' +
                 '</div>' +
@@ -11913,10 +12109,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '</div>';
           }).join('');
 
+          const boxIdsTxt = sortedSw.map(function (x) { return 'ID ' + getDevShortId(x); }).join(' · ');
           return '<div class="topo-box-card' + (anyOn ? '' : ' is-off') + '">' +
             '<div class="topo-box-head">' +
               '<div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1">' +
                 '<span class="dot" style="background:' + dotColor + ';box-shadow:none;flex-shrink:0"></span>' +
+                '<span class="id-pill">' + escHtml(boxIdsTxt) + '</span>' +
                 '<b style="font-size:0.83rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(pb.title) + '">' + escHtml(pb.title) + '</b>' +
                 (pb.softwares.length > 1 ? ('<span class="tag tag-info" style="font-size:0.66rem;padding:1px 6px">' + pb.softwares.length + ' PM</span>') : '') +
               '</div>' +
@@ -11980,7 +12178,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '</div>' +
               '<div class="panel" style="margin-bottom:14px;padding:12px 14px;display:flex;flex-direction:column;gap:9px">' +
                 '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
-                  '<input id="topoSearchInput" class="input" style="min-height:34px;flex:1;min-width:210px" type="text" placeholder="Tìm trường, tên Box, IP LAN, máy khuôn mặt, vân tay, thẻ USB...">' +
+                  '<input id="topoSearchInput" class="input" style="min-height:34px;flex:1;min-width:210px" type="text" placeholder="Tìm mã ID (001, 001-1), trường, tên Box, IP LAN, máy quét...">' +
                   '<button type="button" class="btn btn-sm btn-outline" id="btnTopoExpandAll" style="min-height:34px">Mở hết</button>' +
                   '<button type="button" class="btn btn-sm btn-outline" id="btnTopoCollapseAll" style="min-height:34px">Thu gọn hết</button>' +
                 '</div>' +
@@ -12045,12 +12243,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
           if (!qLower) return true;
           const leaves = collectUnifiedScannerLeaves(d);
-          const scanTxt = leaves.map(function (l) { return l.name + ' ' + l.addr + ' ' + l.pillTxt; }).join(' ');
-          const hay = [
-            d.name, d.deviceName, d.schoolGroup, d.provinceName, d.wardName, d.schoolName, d.branchName,
-            d.lanIp, d.mac, d.location, isPz ? 'pm chấm công' : 'pm quẹt thẻ', scanTxt
-          ].join(' ').toLowerCase();
-          return hay.includes(qLower);
+          const scanTxt = leaves.map(function (l) { return l.subCode + ' ' + l.name + ' ' + l.addr + ' ' + l.pillTxt; }).join(' ');
+          return matchesShortIdOrText(d, qLower, (isPz ? 'pm chấm công' : 'pm quẹt thẻ') + ' ' + scanTxt);
         });
 
         const mount = $('topoDiagramMount');
@@ -12184,7 +12378,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         mount.innerHTML =
           '<div class="topo-root-wrap">' +
             '<div class="topo-hub">' +
-              '<div class="topo-hub-title"><span class="dot" style="background:#22c55e;box-shadow:none"></span><span>WEB TỔNG TRUNG TÂM · v3.0.0</span></div>' +
+              '<div class="topo-hub-title"><span class="dot" style="background:#22c55e;box-shadow:none"></span><span>WEB TỔNG TRUNG TÂM · v3.0.1</span></div>' +
               '<div class="topo-hub-stats">' +
                 '<span class="topo-hub-pill">' + sites.length + ' điểm / mạng LAN</span>' +
                 '<span class="topo-hub-pill">TV Box: ' + onlinePhysBoxes + '/' + totalPhysBoxes + '</span>' +
@@ -12578,7 +12772,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const mainRow =
             '<tr class="' + (S.hot === d.deviceId || S.hot === d.key ? 'is-selected' : '') + '">' +
               '<td><div style="display:flex;gap:10px;align-items:center">' + cmisDevIcon('box', 30) +
-                '<div><b>' + escHtml(d.name || d.deviceName) + '</b> <span class="tag ' + (isPz ? 'tag-ok' : 'tag-info') + '" style="font-size:0.68rem">' + (isPz ? 'Paluzz' : 'CardReader') + '</span>' +
+                '<div><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <b>' + escHtml(d.name || d.deviceName) + '</b> <span class="tag ' + (isPz ? 'tag-ok' : 'tag-info') + '" style="font-size:0.68rem">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
                 '<div class="panel-sub" style="font-size:0.73rem">' + escHtml(d.model || 'Android Box') + ' · v' + escHtml(d.appVersion || d.versionName) + (d.location ? (' · ' + escHtml(d.location)) : '') + '</div></div></div></td>' +
               '<td class="mono">' + escHtml(d.mac) + '<div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.lanIp ? (d.lanIp + ':' + d.lanPort) : '—') + '</div></td>' +
               '<td>' + cmisStatusTag(d.maintenance ? 'maint' : (d.online ? 'ok' : 'down'), d.maintenance ? 'Bảo trì' : (d.online ? (d.wsConnected ? '⚡ Đang bật (WS)' : 'Đang bật') : 'Mất tín hiệu')) + '<div class="panel-sub" style="font-size:0.71rem;margin-top:2px">' + cmisAgo(d.lastSeenMs) + '</div></td>' +
@@ -12590,8 +12784,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 (canOp ? ('<button type="button" class="btn btn-sm btn-danger" data-br-reset="' + escHtml(d.key) + '"' + (d.allowReset === false ? ' disabled title="Box này đang khóa Reset từ xa"' : '') + '>🔄 Reset</button>') : '') +
               '</td>' +
             '</tr>';
-          const subRows = (d.scanners || []).map(function (sc) {
-            return '<tr class="is-subrow"><td><div style="display:flex;gap:9px;align-items:center;padding-left:20px"><span style="color:var(--text-muted)">└</span>' + cmisDevIcon('scanner', 24) +
+          const subRows = (d.scanners || []).map(function (sc, sIdx) {
+            return '<tr class="is-subrow"><td><div style="display:flex;gap:9px;align-items:center;padding-left:20px"><span style="color:var(--text-muted)">└</span><span class="mono" style="font-weight:800;color:var(--primary)">' + escHtml(getDevShortId(d) + '-' + (sIdx + 1)) + '</span>' + cmisDevIcon('scanner', 24) +
               '<div><b>' + escHtml(sc.name || 'Máy quét') + '</b><div class="panel-sub" style="font-size:0.7rem">' + escHtml(sc.model || '') + '</div></div></div></td>' +
               '<td class="mono panel-sub">' + escHtml(sc.ip) + '</td>' +
               '<td>' + (sc.online == null ? cmisStatusTag('empty', 'Chưa rõ') : (sc.online ? cmisStatusTag('ok', 'Đã kết nối') : cmisStatusTag('down', 'Không phản hồi'))) + '</td>' +
@@ -13283,22 +13477,21 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         let bodyHtml = '';
 
         if (S.tab === 'assigned') {
-          const ql = String(S.q || '').toLowerCase().replace(/[: -]/g, '');
           const list = assigned.filter(function (d) {
-            return !ql || (d.name + d.mac + d.schoolName + d.branchName + d.wardName + d.provinceName + d.lanIp).toLowerCase().replace(/[: -]/g, '').includes(ql);
+            return matchesShortIdOrText(d, S.q, '');
           });
           bodyHtml =
             '<div class="panel">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">' +
                 '<h3 class="panel-title">Đã gán (' + assigned.length + ')</h3>' +
-                '<input id="cmisAssignFilterInput" class="input" style="max-width:280px;min-height:36px" value="' + escHtml(S.q) + '" placeholder="Tìm tên Box, tỉnh, xã, trường...">' +
+                '<input id="cmisAssignFilterInput" class="input" style="max-width:290px;min-height:36px" value="' + escHtml(S.q) + '" placeholder="Tìm mã ID (001), tên Box, tỉnh, xã, trường...">' +
               '</div>' +
               (list.length
-                ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Tên Box</th><th>Phần mềm &amp; Loại máy</th><th>Tỉnh › Phường/Xã › Trường › Phân hiệu</th><th>Trạng thái</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>' +
+                ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Mã ID &amp; Tên Box</th><th>Phần mềm &amp; Loại máy</th><th>Tỉnh › Phường/Xã › Trường › Phân hiệu</th><th>Trạng thái</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>' +
                    list.map(function (d) {
                      const hw = describeBoxHardware(d);
                      return '<tr>' +
-                       '<td><b class="mono">' + escHtml(d.name || d.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.location || '') + '</div></td>' +
+                       '<td><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <b class="mono">' + escHtml(d.name || d.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.location || '') + '</div></td>' +
                        '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span> <span class="' + (hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill') + '">' + escHtml(hw.hwSummary) + '</span><div class="panel-sub mono" style="font-size:0.71rem;margin-top:2px">' + escHtml(d.mac) + (d.lanIp ? (' · ' + escHtml(d.lanIp)) : '') + '</div></td>' +
                        '<td>' + escHtml(d.provinceName + ' › ' + d.wardName + ' › ') + '<b>' + escHtml(d.schoolName + ' › ' + d.branchName) + '</b></td>' +
                        '<td>' + cmisStatusTag(d.status) + '</td>' +
@@ -13395,6 +13588,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             ? '<div class="panel-sub" style="padding:32px 16px;text-align:center"><b style="display:block;color:var(--text);margin-bottom:4px">Chọn TV Box bên trái</b>để gán vào Tỉnh › Phường/Xã › Trường.</div>'
             : ('<div style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px">' +
                  '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">' +
+                   '<span class="id-pill">ID ' + escHtml(getDevShortId(activeDev)) + '</span>' +
                    '<span class="' + describeBoxHardware(activeDev).swClass + '">' + escHtml(describeBoxHardware(activeDev).swLabel) + '</span>' +
                    '<span class="' + (describeBoxHardware(activeDev).hwPills[0] ? describeBoxHardware(activeDev).hwPills[0].cls : 'hw-pill') + '">' + escHtml(describeBoxHardware(activeDev).hwSummary) + '</span>' +
                  '</div>' +
@@ -13517,7 +13711,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                      pending.map(function (x) {
                        const hw = describeBoxHardware(x);
                        return '<tr class="is-clickable' + (x.key === S.selKey ? ' is-selected' : '') + '" data-pend-key="' + escHtml(x.key) + '">' +
-                         '<td><b>' + escHtml(x.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(x.schoolGroup || '') + '</div></td>' +
+                         '<td><span class="id-pill">ID ' + escHtml(getDevShortId(x)) + '</span> <b>' + escHtml(x.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(x.schoolGroup || '') + '</div></td>' +
                          '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span> <span class="' + (hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill') + '">' + escHtml(hw.hwSummary) + '</span></td>' +
                          '<td class="mono">' + escHtml(x.lanIp || '—') + '<div class="panel-sub" style="font-size:0.71rem">' + escHtml(x.mac) + '</div></td></tr>';
                      }).join('') + '</tbody></table></div>')
@@ -16501,6 +16695,7 @@ function applyBackupSnapshotToDatabase(incoming, mode = 'merge', restoreSettings
       }
       importedCount++;
     }
+    ensureSequentialShortIdsInDb();
   }
   return { ok: true, importedCount };
 }

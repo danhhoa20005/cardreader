@@ -1,12 +1,12 @@
 {
-  "version": "3.0.0",
+  "version": "3.0.1",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "3284cd5484c2fa09b0c2dfa80d73541496c4233bcd66faf7cda782cd37b01e63",
-  "notes": "Web Tổng TV Box v3.0.0 (Bước nhảy vọt lớn): Hệ sinh thái đồng bộ v3.0.0 toàn diện, giao diện tối giản, sơ đồ toàn bộ máy 5 tầng, 34 Tỉnh/3.321 Xã, tự cập nhật OTA ngầm 0 hộp thoại",
-  "releasedAt": "2026-12-22T12:46:29.742Z"
+  "sha256": "ee91dca0ef36d1260760da5e6876060080b56b84b70e6fa62e397e6126c07d0a",
+  "notes": "Web Tổng TV Box v3.0.1: Cấp mã định danh tuần tự cố định ID 001, ID 002... cho từng máy (và 001-1, 001-2 cho máy quét), hỗ trợ tìm kiếm & sắp xếp tức thì theo mã ID trên mọi màn hình",
+  "releasedAt": "2026-12-22T12:53:56.949Z"
 }
