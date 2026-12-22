@@ -1,12 +1,12 @@
 {
-  "version": "2.2.2",
+  "version": "2.3.1",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "ba7c912b53913ff718edb3b398d49dd7848e052fe640a005f1d93b246e9fde46",
-  "notes": "CMIS v2.2.2: Bộ cài đặt tự động 1-chạm biến máy tính Windows/macOS/Linux thành Server chạy ngầm 24/24 (tự tải Node.js, tắt Sleep/gập Laptop, mở Firewall LAN, tự bật khi có điện chưa đăng nhập, caffeinate chống ngủ & chống trùng cổng EADDRINUSE)",
-  "releasedAt": "2026-12-22T07:48:45.442Z"
+  "sha256": "612b18509641d8d372f893106ed94b7d76e09c6c2f149f6a3a6fbb9494a56d01",
+  "notes": "CMIS v2.3.1: Giao diện tối giản 4 mục dễ hiểu + Tự động cập nhật tức thì khi GitHub có bản mới (GitHub Actions auto-sync & webhook ping + ETag Commit-SHA 3 phút 0-cache)",
+  "releasedAt": "2026-12-22T09:38:33.452Z"
 }

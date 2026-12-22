@@ -12,6 +12,12 @@
 set -e
 cd "$(dirname "$0")"
 SERVER_DIR="$(pwd)"
+if [ -z "${PORT:-}" ] && [ -f "$SERVER_DIR/.env" ]; then
+  ENV_PORT="$(grep -E '^[[:space:]]*(export[[:space:]]+)?PORT[[:space:]]*=' "$SERVER_DIR/.env" | tail -n 1 | sed -E 's/^[^=]*=[[:space:]]*//; s/[[:space:]]+#.*$//; s/^["'\'']|["'\'']$//g; s/[[:space:]]+//g' | tr -d '\r')"
+  if [ -n "$ENV_PORT" ]; then
+    PORT="$ENV_PORT"
+  fi
+fi
 PORT="${PORT:-9090}"
 OS_NAME="$(uname -s)"
 ARCH_RAW="$(uname -m)"
@@ -73,6 +79,10 @@ echo "[1/5] ✅ Đã sẵn sàng Node.js ($("$NODE_BIN" -v)): $NODE_BIN"
 # 2. CÀI ĐẶT CẤU HÌNH DỊCH VỤ CHẠY NGẦM 24/24 & CHỐNG NGỦ HỆ THỐNG
 # ==============================================================================
 echo "[2/5] 🔧 Đang đăng ký Dịch vụ chạy ngầm 24/24 & Chống ngủ máy tính..."
+if [ -f "$SERVER_DIR/.cloudflared/config.yml" ]; then
+  mkdir -p "$HOME/.cloudflared"
+  cp -f "$SERVER_DIR/.cloudflared/"* "$HOME/.cloudflared/" 2>/dev/null || true
+fi
 PORT="$PORT" "$NODE_BIN" "$SERVER_DIR/cardreader-central-server.js" --install-autostart
 
 if [ "$OS_NAME" = "Darwin" ]; then

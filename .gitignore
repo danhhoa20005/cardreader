@@ -4,6 +4,7 @@ db.json
 db.json.tmp
 cardreader-central-db.json
 cardreader-central-db.json.bak
+*.bak
 *.pre-restore.bak
 *.ota.tmp.*
 backups/
@@ -18,3 +19,5 @@ Thumbs.db
 .idea/
 .vscode/
 node_modules/
+
+.cloudflared/

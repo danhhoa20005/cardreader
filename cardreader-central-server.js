@@ -68,10 +68,29 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
       break;
     } catch (_) {}
   }
+  // Tự đồng bộ cấu hình .cloudflared đi kèm dự án vào ~/.cloudflared nếu có
+  try {
+    const localCfDir = path.join(SCRIPT_WORK_DIR, '.cloudflared');
+    const homeCfDir = path.join(os.homedir(), '.cloudflared');
+    if (fs.existsSync(localCfDir)) {
+      fs.mkdirSync(homeCfDir, { recursive: true });
+      for (const fn of fs.readdirSync(localCfDir)) {
+        const srcF = path.join(localCfDir, fn);
+        const dstF = path.join(homeCfDir, fn);
+        if (!fs.existsSync(dstF) && fs.statSync(srcF).isFile()) {
+          fs.copyFileSync(srcF, dstF);
+        }
+      }
+    }
+  } catch (_) {}
 })();
 
-const SERVER_VERSION = '2.2.2';
+const SERVER_VERSION = '2.3.1';
 const OTA_RESTART_EXIT_CODE = 75;
+let LOCAL_SCRIPT_SHA256 = '';
+try {
+  LOCAL_SCRIPT_SHA256 = crypto.createHash('sha256').update(fs.readFileSync(SCRIPT_ABS_PATH)).digest('hex').toLowerCase();
+} catch (_) {}
 const DEFAULT_PORT = Number(process.env.PORT || 9090);
 const BIND_HOST = process.env.HOST || '0.0.0.0';
 const DATA_DIR = path.resolve(process.env.DATA_DIR || process.env.CARDREADER_DATA_DIR || SCRIPT_WORK_DIR);
@@ -598,6 +617,14 @@ function ensureCmisAndUsersStructure() {
   if (!db.acks || typeof db.acks !== 'object') db.acks = {};
   if (!db.settings || typeof db.settings !== 'object') db.settings = {};
   if (!db.settings.primaryDomain) db.settings.primaryDomain = PRIMARY_DOMAIN;
+  if (process.env.PUBLIC_SERVER_URL && !db.settings.publicServerUrl) {
+    db.settings.publicServerUrl = String(process.env.PUBLIC_SERVER_URL).trim();
+  }
+  if (process.env.CLOUDFLARE_TUNNEL_TOKEN && !db.settings.cloudflareTunnelToken) {
+    db.settings.cloudflareTunnelToken = String(process.env.CLOUDFLARE_TUNNEL_TOKEN).trim();
+    db.settings.tunnelMode = 'TOKEN';
+    db.settings.autoStartTunnel = true;
+  }
   if (!db.settings.heartbeatSeconds) db.settings.heartbeatSeconds = 30;
   if (!Array.isArray(db.settings.agentKeys) || db.settings.agentKeys.length === 0) {
     db.settings.agentKeys = [
@@ -1497,8 +1524,16 @@ function startCloudflareTunnel(mode, customToken) {
     };
   }
 
+  const localCfCfg = [
+    path.join(SCRIPT_WORK_DIR, '.cloudflared', 'config.yml'),
+    path.join(os.homedir(), '.cloudflared', 'config.yml')
+  ].find((p) => {
+    try { return fs.existsSync(p) && Number(activeBoundPort) === 5008; } catch (_) { return false; }
+  });
   const args = useToken
-    ? ['tunnel', '--no-autoupdate', 'run', '--token', token]
+    ? (localCfCfg
+        ? ['tunnel', '--no-autoupdate', '--config', localCfCfg, 'run', '--token', token]
+        : ['tunnel', '--no-autoupdate', 'run', '--token', token])
     : ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${activeBoundPort}`];
 
   try {
@@ -4535,7 +4570,57 @@ async function handleHttpRequest(req, res) {
       version: SERVER_VERSION,
       port: activeBoundPort,
       mdnsHost: `${sanitizeMdnsHostName(db.settings.mdnsHostName)}.local`,
+      autoUpdateGithub: db.settings.autoUpdateServerFromGithub !== false,
       uptimeSeconds: Math.floor(process.uptime())
+    });
+    return;
+  }
+
+  // 1A. Webhook / GitHub Actions Ping kích hoạt tự cập nhật tức thì ngay khi đẩy bản mới lên GitHub
+  if ((method === 'POST' || method === 'GET') && (pathname === '/api/ota/github-ping' || pathname === '/api/github/webhook')) {
+    req.resume();
+    if (db.settings.autoUpdateServerFromGithub === false) {
+      sendJson(res, 200, {
+        ok: true,
+        triggered: false,
+        currentVersion: SERVER_VERSION,
+        message: 'Chế độ tự động cập nhật từ GitHub đang tắt trong cài đặt.'
+      });
+      return;
+    }
+    const nowMs = Date.now();
+    if ((nowMs - lastPublicOtaPingAtMs) < 4000) {
+      sendJson(res, 200, {
+        ok: true,
+        triggered: false,
+        throttled: true,
+        currentVersion: SERVER_VERSION,
+        message: 'Đang xử lý đợt kiểm tra cập nhật GitHub vừa nhận.'
+      });
+      return;
+    }
+    lastPublicOtaPingAtMs = nowMs;
+    const syncBoxesToo = parsedUrl.searchParams.get('syncBoxes') === '1';
+    setTimeout(() => {
+      if (syncBoxesToo) {
+        for (const dev of Object.values(db.devices)) {
+          if (dev && dev.approved !== false && dev.desiredConfig && dev.desiredConfig.autoInstallUpdate !== false) {
+            dispatchCommandToDevice(
+              dev,
+              'update_check',
+              { autoInstall: true, safeBackground: true },
+              { waitMs: 1500, queueIfOffline: true }
+            ).catch(() => {});
+          }
+        }
+      }
+      checkAndApplyServerGithubUpdate({ autoApply: true, manual: false, bypassEtag: true }).catch(() => {});
+    }, 150);
+    sendJson(res, 200, {
+      ok: true,
+      triggered: true,
+      currentVersion: SERVER_VERSION,
+      message: 'Đã nhận tín hiệu GitHub — Server đang tự động kiểm tra và cập nhật phiên bản mới ngay lập tức.'
     });
     return;
   }
@@ -8012,144 +8097,109 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       .route-grid, .form-grid-2, .btn-grid-2, .btn-grid-3, .segmented-3, .wall-grid, .health-kv-grid, .cmis-kpis-4, .cmis-units-grid, .cmis-steps { grid-template-columns: 1fr; }
       .diag-matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
+    .cmis-login-minimal {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: var(--bg);
+    }
+    details.adv-fold {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      padding: 10px 14px;
+    }
+    details.adv-fold > summary {
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      user-select: none;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    details.adv-fold > summary::-webkit-details-marker { display: none; }
+    details.adv-fold > summary::after { content: "▾"; font-size: 0.85rem; color: var(--text-muted); }
+    details.adv-fold[open] > summary { color: var(--text); margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+    details.adv-fold[open] > summary::after { content: "▴"; }
   </style>
 </head>
 <body>
-  <!-- MÀN HÌNH ĐĂNG NHẬP SPLIT-SCREEN CHUẨN CMIS (cmis.io.vn) -->
-  <section id="loginView" class="cmis-login" hidden>
-    <div class="cmis-login-art">
-      <div style="display:flex;align-items:center;gap:12px">
+  <!-- MÀN HÌNH ĐĂNG NHẬP TỐI GIẢN -->
+  <section id="loginView" class="cmis-login-minimal" hidden>
+    <div class="login-card" style="max-width:400px;width:100%">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px">
         <div class="cmis-logo">CM</div>
         <div>
-          <b style="font-size:1.15rem;color:#fff;letter-spacing:0.05em">CMIS</b>
-          <div id="loginDomainSubtitle" style="font-size:0.78rem;color:#94a3b8">cmis.io.vn · Hệ thống quản trị tập trung</div>
+          <h2 class="brand-title" style="font-size:1.25rem;margin:0">Quản Lý TV Box Từ Xa</h2>
+          <div id="loginDomainSubtitle" class="panel-sub" style="font-size:0.78rem">cmis.io.vn · Điều khiển tập trung</div>
         </div>
       </div>
-      <svg class="cmis-net" viewBox="0 0 560 520" aria-hidden="true">
-        <g stroke="#3B82F6" stroke-opacity=".5" fill="none" stroke-width="1.5">
-          <path d="M280 60 L140 200 M280 60 L420 200 M140 200 L70 340 M140 200 L210 340 M420 200 L350 340 M420 200 L490 340 M70 340 L40 460 M70 340 L110 460 M210 340 L180 460 M210 340 L250 460 M350 340 L320 460 M350 340 L390 460 M490 340 L460 460 M490 340 L530 460"/>
-        </g>
-        <g fill="#0EA5E9"><circle cx="280" cy="60" r="10"/></g>
-        <g fill="#3B82F6"><circle cx="140" cy="200" r="8"/><circle cx="420" cy="200" r="8"/></g>
-        <g fill="#60A5FA"><circle cx="70" cy="340" r="6"/><circle cx="210" cy="340" r="6"/><circle cx="350" cy="340" r="6"/><circle cx="490" cy="340" r="6"/></g>
-        <g fill="#22C55E"><circle cx="40" cy="460" r="4"/><circle cx="110" cy="460" r="4"/><circle cx="180" cy="460" r="4"/><circle cx="320" cy="460" r="4"/><circle cx="390" cy="460" r="4"/><circle cx="460" cy="460" r="4"/><circle cx="530" cy="460" r="4"/></g>
-        <g fill="#F59E0B"><circle cx="250" cy="460" r="4"/></g>
-      </svg>
-      <h1>Giám sát &amp; điều khiển tập trung thiết bị điểm danh trường học</h1>
-      <p class="cmis-lead">
-        Dung hợp toàn diện mô hình 4 cấp hành chính (Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu), bản đồ số &amp; sơ đồ mạng LAN với công nghệ điều khiển trực tiếp màn hình TV Box 2 chiều theo thời gian thực.
-      </p>
-      <div class="cmis-facts">
-        <div class="cmis-fact"><b>⚡ Tức thì</b><span>WebSocket 2 chiều &amp; Heartbeat</span></div>
-        <div class="cmis-fact"><b>4 cấp</b><span>Tỉnh › Xã › Trường › Phân hiệu</span></div>
-        <div class="cmis-fact"><b>Đa thiết bị</b><span>CardReader · Paluzz · Hik/FK</span></div>
-      </div>
-      <div style="font-size:0.76rem;color:#64748b;margin-top:28px">© CMIS · Hệ thống giám sát &amp; điều khiển thiết bị trường học (cmis.io.vn)</div>
-    </div>
-
-    <div class="cmis-login-right">
-      <div class="login-card" style="box-shadow:var(--shadow-elevated)">
-        <div class="cmis-logo" style="margin-bottom:16px">CM</div>
-        <h2 class="brand-title" style="font-size:1.45rem">Đăng nhập hệ thống</h2>
-        <p class="panel-sub" style="margin-bottom:20px">Sử dụng tài khoản Quản trị viên, Kỹ thuật vận hành hoặc Chỉ xem</p>
-        <form id="loginForm">
-          <div class="field">
-            <label class="label" for="loginUser">Tên đăng nhập</label>
-            <input id="loginUser" class="input" type="text" value="admin" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <form id="loginForm">
+        <div class="field">
+          <label class="label" for="loginUser">Tài khoản</label>
+          <input id="loginUser" class="input" type="text" value="admin" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label class="label" for="loginPass">Mật khẩu</label>
+          <div class="pw-eye-wrap">
+            <input id="loginPass" class="input" type="password" placeholder="Nhập mật khẩu..." autocomplete="current-password" required>
+            <button id="btnToggleLoginPass" type="button" class="pw-eye-btn" title="Hiện / Ẩn mật khẩu">👁</button>
           </div>
-          <div class="field">
-            <label class="label" for="loginPass">Mật khẩu</label>
-            <div class="pw-eye-wrap">
-              <input id="loginPass" class="input" type="password" placeholder="Nhập mật khẩu..." autocomplete="current-password" required>
-              <button id="btnToggleLoginPass" type="button" class="pw-eye-btn" title="Hiện / Ẩn mật khẩu">👁</button>
-            </div>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 14px">
-            <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:7px;cursor:pointer">
-              <input id="loginRemember" type="checkbox" checked> Ghi nhớ đăng nhập 14 ngày
-            </label>
-          </div>
-          <p id="loginErr" style="color:var(--err-text);font-size:0.82rem;margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--err-bg)" hidden></p>
-          <button id="btnLoginSubmit" type="submit" class="btn btn-primary" style="width:100%;min-height:44px">Đăng nhập CMIS</button>
-          <p class="panel-sub" style="margin:18px 0 0;font-size:0.75rem">🔒 Kết nối bảo mật HTTPS qua tên miền chính thức <strong>cmis.io.vn</strong> hoặc mạng nội bộ <strong>cmis.local</strong></p>
-        </form>
-      </div>
+        </div>
+        <div style="margin:4px 0 14px">
+          <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:7px;cursor:pointer">
+            <input id="loginRemember" type="checkbox" checked> Ghi nhớ đăng nhập
+          </label>
+        </div>
+        <p id="loginErr" style="color:var(--err-text);font-size:0.82rem;margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--err-bg)" hidden></p>
+        <button id="btnLoginSubmit" type="submit" class="btn btn-primary" style="width:100%;min-height:44px">Đăng nhập</button>
+      </form>
     </div>
   </section>
 
-  <!-- GIAO DIỆN CHÍNH HỢP NHẤT SAU ĐĂNG NHẬP -->
+  <!-- GIAO DIỆN CHÍNH TỐI GIẢN (CHỈ 4 MỤC DỄ HIỂU) -->
   <div id="appView" hidden>
     <div id="cmisSideBackdrop" class="cmis-side-backdrop" hidden></div>
     <div class="cmis-app">
-      <!-- SIDEBAR ĐIỀU HƯỚNG CHUẨN CMIS -->
-      <aside id="cmisSidebar" class="cmis-side" aria-label="Menu điều hướng CMIS">
+      <aside id="cmisSidebar" class="cmis-side" aria-label="Menu chính">
         <div class="cmis-side-brand">
           <div class="cmis-logo" style="width:38px;height:38px;font-size:0.9rem">CM</div>
           <div style="min-width:0">
-            <b>CMIS</b>
-            <span id="sideDomainText">cmis.io.vn · v2.0.0</span>
+            <b>Web Tổng TV Box</b>
+            <span id="sideDomainText">cmis.io.vn</span>
           </div>
         </div>
 
-        <nav style="display:flex;flex-direction:column">
-          <div class="cmis-nav-sec">GIÁM SÁT &amp; CHẨN ĐOÁN</div>
-          <button type="button" class="cmis-nav-btn is-active" data-main-tab="overview">
-            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>
-            <span>Tổng quan vận hành</span>
-          </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="map">
-            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5L10.8 16M16 7.5L13.2 16M8.5 6h7"/></svg></span>
-            <span>Sơ đồ kết nối &amp; Bản đồ</span>
+        <nav style="display:flex;flex-direction:column;gap:4px;margin-top:6px">
+          <button type="button" class="cmis-nav-btn is-active" data-main-tab="fleet">
+            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg></span>
+            <span>Điều khiển TV Box</span>
           </button>
           <button type="button" class="cmis-nav-btn" data-main-tab="wall">
             <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
-            <span>Tường màn hình (TV Wall)</span>
-          </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="alerts">
-            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M11 8v3.5M11 14.5h.01"/></svg></span>
-            <span>Tìm kiếm &amp; Chẩn đoán lỗi</span>
-            <span id="navBadgeAlerts" class="cmis-badge" hidden>0</span>
-          </button>
-
-          <div class="cmis-nav-sec">VẬN HÀNH &amp; ĐIỀU KHIỂN</div>
-          <button type="button" class="cmis-nav-btn" data-main-tab="fleet">
-            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg></span>
-            <span>Điều khiển từng TV Box</span>
+            <span>Xem tất cả màn hình</span>
           </button>
           <button type="button" class="cmis-nav-btn" data-main-tab="batch" data-min-role="operator">
             <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
             <span>Điều khiển nhiều máy</span>
           </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="assign" data-min-role="operator">
-            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
-            <span>Gán Box cho phân hiệu</span>
-            <span id="navBadgePending" class="cmis-badge is-blue" hidden>0</span>
-          </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="commands">
-            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
-            <span>Nhật ký lệnh từ xa</span>
-          </button>
-
-          <div class="cmis-nav-sec" data-min-role="admin">QUẢN TRỊ HỆ THỐNG</div>
-          <button type="button" class="cmis-nav-btn" data-main-tab="units" data-min-role="admin">
-            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 11h2M13 11h2M9 15h2M13 15h2"/></svg></span>
-            <span>Đơn vị &amp; Phân hiệu</span>
-          </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="users" data-min-role="admin">
-            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
-            <span>Người dùng &amp; Phân quyền</span>
-          </button>
           <button type="button" class="cmis-nav-btn" data-main-tab="remote" data-min-role="admin">
-            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"/></svg></span>
-            <span>Tên miền cmis.io.vn &amp; Cài đặt</span>
+            <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+            <span>Cài đặt &amp; Sao lưu</span>
           </button>
         </nav>
 
-        <div class="cmis-side-foot" style="margin-top:18px">
-          <b><span class="dot"></span> Máy chủ hoạt động 24/7</b>
-          <div id="sideLiveSummaryText">Đang đồng bộ trạng thái...</div>
-          <div id="topServerTitle" style="font-size:0.7rem;color:#64748b;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">CMIS Central Server</div>
-          <div id="topServerAddress" class="mono" style="font-size:0.68rem;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+        <div class="cmis-side-foot" style="margin-top:auto">
+          <b><span class="dot"></span> Đang chạy 24/7</b>
+          <div id="sideLiveSummaryText">0/0 Box trực tuyến</div>
+          <div id="topServerTitle" hidden></div>
+          <div id="topServerAddress" class="mono" style="font-size:0.68rem;color:#94a3b8;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
         </div>
       </aside>
 
@@ -8157,23 +8207,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       <div class="cmis-main">
         <header class="cmis-top">
           <button id="btnToggleSidebar" type="button" class="btn btn-sm btn-secondary cmis-mobile-menu-btn" aria-label="Mở menu">☰ Menu</button>
-          <div class="cmis-gsearch">
-            <span class="cmis-gsearch-ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/></svg></span>
-            <input id="cmisGlobalSearch" class="input" type="text" placeholder="Tìm nhanh lỗi Server, mã ERR_, tên Box, trường, MAC, IP... (Ctrl+K)" autocomplete="off">
-            <div id="cmisGlobalResults" class="cmis-gresults" hidden></div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span id="wsLiveBadge" class="tag tag-ok">🟢 Trực tuyến</span>
+            <span id="cmisLivePctPill" class="tag tag-info">Sẵn sàng</span>
           </div>
           <div style="flex:1"></div>
           <div class="topbar-actions">
-            <span id="wsLiveBadge" class="tag tag-ok">⚡ WebSocket 2 Chiều</span>
-            <span id="cmisLivePctPill" class="tag tag-info">100% Box bật</span>
-            <button id="btnOpenPairModal" type="button" class="btn btn-sm btn-primary" data-min-role="operator">+ Ghép Box (Mã 6 số)</button>
-            <button id="btnTopAlerts" type="button" class="btn btn-sm btn-secondary" title="Mở Trung tâm Tìm kiếm &amp; Chẩn đoán lỗi">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M11 8v3.5M11 14.5h.01"/></svg>
-              <span>Lỗi &amp; Sự cố:</span>
-              <b id="topAlertCountTxt">0</b>
-            </button>
-            <button id="btnTheme" type="button" class="btn btn-sm btn-outline">Nền tối</button>
-            <span id="cmisUserRoleBadge" class="tag" style="font-weight:700">Quản trị</span>
+            <button id="btnOpenPairModal" type="button" class="btn btn-sm btn-primary" data-min-role="operator">+ Thêm Box (Mã 6 số)</button>
+            <button id="btnTheme" type="button" class="btn btn-sm btn-outline">Giao diện tối</button>
             <button id="btnLogoutAdmin" type="button" class="btn btn-sm btn-outline">Đăng xuất</button>
           </div>
         </header>
@@ -8181,134 +8222,112 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         <main class="workspace">
           <div id="defaultPassNotice" class="panel" style="margin-bottom:14px;background:var(--warn-bg);border-color:var(--warn-border)" hidden>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-              <span style="font-size:0.85rem;font-weight:600">⚠ Tài khoản đang dùng mật khẩu mặc định hoặc mật khẩu tạm cấp lần đầu. Hãy đổi sang mật khẩu riêng để bảo mật tên miền cmis.io.vn!</span>
-              <button id="btnJumpSecurity" type="button" class="btn btn-sm btn-primary">Đổi mật khẩu ngay</button>
+              <span style="font-size:0.85rem;font-weight:600">⚠ Tài khoản đang dùng mật khẩu mặc định ban đầu. Bạn nên đổi sang mật khẩu riêng để bảo mật.</span>
+              <button id="btnJumpSecurity" type="button" class="btn btn-sm btn-primary">Đổi mật khẩu</button>
             </div>
           </div>
 
-          <!-- 5 Ô THỐNG KÊ NHANH PHẦN CỨNG 2 DÒNG TV BOX (HIỂN THỊ KHI ĐIỀU KHIỂN SÂU / TV WALL / HÀNG LOẠT) -->
-          <div id="fleetHardwareKpiBar" class="kpi-grid" hidden>
-            <div class="kpi-card"><span class="kpi-label">Tổng thiết bị (Online / Tổng)</span><strong id="kpiTotal" class="kpi-val">0 / 0</strong></div>
-            <div class="kpi-card is-cardreader"><span class="kpi-label">🟦 Box Quẹt Thẻ (cardreader)</span><strong id="kpiTvBoxes" class="kpi-val" style="color:var(--info-text)">0 / 0</strong></div>
-            <div class="kpi-card is-paluzz"><span class="kpi-label">🟩 Box Chấm Công (paluzz)</span><strong id="kpiPaluzzBoxes" class="kpi-val" style="color:var(--ok-text)">0 / 0</strong></div>
-            <div class="kpi-card is-hw"><span class="kpi-label">Đầu đọc USB / Máy Chấm LAN</span><strong id="kpiScanners" class="kpi-val">0 / 0</strong></div>
-            <div class="kpi-card is-live"><span class="kpi-label">Trực 24/7 • Lượt chấm / Chờ bù</span><strong id="kpiOfflineCards" class="kpi-val">0 / 0</strong></div>
+          <!-- 4 Ô THỐNG KÊ NHANH ĐƠN GIẢN DỄ HIỂU -->
+          <div id="fleetHardwareKpiBar" class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">
+            <div class="kpi-card"><span class="kpi-label">TV Box đang bật / Tổng số</span><strong id="kpiTotal" class="kpi-val">0 / 0</strong></div>
+            <div class="kpi-card is-cardreader"><span class="kpi-label">🟦 Box Quẹt Thẻ (Đón trả)</span><strong id="kpiTvBoxes" class="kpi-val" style="color:var(--info-text)">0 / 0</strong></div>
+            <div class="kpi-card is-paluzz"><span class="kpi-label">🟩 Box Chấm Công (Vân tay/Mặt)</span><strong id="kpiPaluzzBoxes" class="kpi-val" style="color:var(--ok-text)">0 / 0</strong></div>
+            <div class="kpi-card is-hw"><span class="kpi-label">Đầu đọc &amp; Máy chấm đang nối</span><strong id="kpiScanners" class="kpi-val">0</strong><span id="kpiOfflineCards" hidden></span></div>
           </div>
 
-          <!-- PHÂN MỤC CMIS 1: TỔNG QUAN VẬN HÀNH TOÀN QUỐC -->
-          <section id="main-tab-overview" class="tab-animated"></section>
+          <!-- CÁC SECTION ẨN ĐỂ TƯƠNG THÍCH NGẦM -->
+          <section id="main-tab-overview" hidden></section>
+          <section id="main-tab-map" hidden></section>
+          <section id="main-tab-alerts" hidden></section>
 
-          <!-- PHÂN MỤC CMIS 2: SƠ ĐỒ KẾT NỐI 4 CẤP, BẢN ĐỒ SỐ & TOPOLOGY MẠNG LAN -->
-          <section id="main-tab-map" class="tab-animated" hidden></section>
-
-          <!-- PHÂN MỤC CMIS 3: CẢNH BÁO SỰ CỐ & XÁC NHẬN -->
-          <section id="main-tab-alerts" class="tab-animated" hidden></section>
-
-          <!-- TAB ĐIỀU KHIỂN CHI TIẾT THEO PHÂN LOẠI (cardreader & paluzz) -->
-          <section id="main-tab-fleet" class="tab-animated" hidden>
+          <!-- MỤC 1 (MẶC ĐỊNH): ĐIỀU KHIỂN TỪNG TV BOX TỐI GIẢN -->
+          <section id="main-tab-fleet">
         <div class="fleet-layout">
-          <!-- Cột danh sách các trường & Phân loại theo tên rõ ràng -->
+          <!-- Cột danh sách các trường & TV Box tối giản -->
           <aside class="panel fleet-sidebar">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <h2 class="panel-title">Phân Loại &amp; Chọn Thiết Bị</h2>
+              <h2 class="panel-title">Danh sách TV Box</h2>
               <span id="listCountTag" class="tag">0 máy</span>
             </div>
-            <!-- Tầng 1: Chia theo Loại Ứng Dụng -->
             <div class="segmented-3" style="margin-top:10px;margin-bottom:8px">
               <button type="button" class="seg-btn is-active" data-cat-filter="ALL">
-                <span>Tất Cả</span><span id="catCountAll" class="seg-sub">0 thiết bị</span>
+                <span>Tất cả</span><span id="catCountAll" class="seg-sub">0 máy</span>
               </button>
               <button type="button" class="seg-btn" data-cat-filter="TV_BOX">
-                <span>cardreader</span><span id="catCountTv" class="seg-sub">0 Box Thẻ</span>
+                <span>Quẹt thẻ</span><span id="catCountTv" class="seg-sub">0 máy</span>
               </button>
               <button type="button" class="seg-btn" data-cat-filter="PALUZZ_BOX">
-                <span>paluzz</span><span id="catCountPaluzz" class="seg-sub">0 Box Chấm</span>
+                <span>Chấm công</span><span id="catCountPaluzz" class="seg-sub">0 máy</span>
               </button>
             </div>
 
-            <!-- Tầng 1B: Bộ lọc nhanh Trạng thái Sức khỏe & Cảnh báo -->
-            <div id="healthFilterBar" class="chip-strip" style="margin:0 0 6px">
+            <div id="healthFilterBar" class="chip-strip" style="margin:0 0 8px">
               <button type="button" class="filter-chip is-active" data-health-filter="ALL">Tất cả</button>
-              <button type="button" class="filter-chip" data-health-filter="ONLINE">🟢 Online</button>
-              <button type="button" class="filter-chip" data-health-filter="OFFLINE">🔴 Offline</button>
-              <button type="button" class="filter-chip" data-health-filter="ALERT">⚠ Cần chú ý <span id="healthAlertCountTxt">(0)</span></button>
+              <button type="button" class="filter-chip" data-health-filter="ONLINE">🟢 Đang bật</button>
+              <button type="button" class="filter-chip" data-health-filter="OFFLINE">🔴 Đang tắt</button>
+              <span id="healthAlertCountTxt" hidden>0</span>
             </div>
 
-            <!-- Tầng 2: Dải nút Chia chọn nhanh theo Tên Nhóm / Phân loại -->
-            <div class="label" style="font-size:0.73rem;margin-top:4px">Chọn nhanh theo Nhóm / Phân loại tên:</div>
-            <div id="groupChipsBar" class="chip-strip"></div>
-            <div id="tagChipsBar" class="chip-strip" hidden></div>
+            <div id="groupChipsBar" class="chip-strip" style="margin-bottom:8px"></div>
+            <div id="tagChipsBar" hidden></div>
 
-            <!-- Tầng 3: Kiểu chia khối & Tìm kiếm theo tên -->
-            <div style="display:grid;grid-template-columns:1fr;gap:7px;margin-top:6px">
-              <select id="groupByModeSelect" class="input" style="min-height:36px;padding:5px 10px;font-size:0.8rem" aria-label="Cách chia nhánh cây danh sách">
-                <option value="TREE_HOST_SW">🌳 Nhánh Cây: Mạng LAN ▸ Máy (IP) ▸ Phần Mềm</option>
-                <option value="TREE_SW_HOST">🌳 Nhánh Cây: Mạng LAN ▸ Phần Mềm ▸ Các Máy</option>
-                <option value="GROUP">📁 Chia khối theo Tên Nhóm / Trường</option>
-                <option value="CATEGORY">🧩 Chia khối theo Loại Máy (cardreader / paluzz)</option>
-                <option value="NAME_AZ">🔤 Xếp phẳng theo Tên Thiết Bị (A → Z)</option>
+            <div>
+              <select id="groupByModeSelect" hidden>
+                <option value="GROUP" selected>GROUP</option>
               </select>
-              <select id="schoolFilterSelect" class="input" hidden>
-                <option value="">Tất cả các nhóm</option>
-              </select>
-              <input id="searchBoxInput" class="input" style="min-height:38px" type="text" placeholder="🔍 Tìm theo tên máy, nhóm, vị trí, mã 6 số, IP...">
+              <select id="schoolFilterSelect" hidden><option value="">Tất cả</option></select>
+              <input id="searchBoxInput" class="input" style="min-height:38px" type="text" placeholder="🔍 Tìm tên máy, tên trường, mã 6 số...">
             </div>
             <div id="deviceListContainer" class="device-list"></div>
           </aside>
 
-          <!-- Khu vực điều khiển chi tiết máy đang chọn -->
+          <!-- Khu vực khi chưa có Box nào -->
           <div id="emptySelectionPanel" class="panel" style="padding:36px;text-align:center">
-            <h2 class="panel-title">Chưa có TV Box nào kết nối về Server Trung Tâm</h2>
-            <p class="panel-sub" style="max-width:62ch;margin:8px auto 18px">
-              Server Trung Tâm này quản lý chung <strong>2 phân loại ứng dụng TV Box tách biệt</strong>:<br>
-              1. <strong>cardreader</strong> (TV Box Quẹt Thẻ USB Đón Trả / Điểm Danh) &amp; 2. <strong>paluzz</strong> (TV Box Cầu Nối Máy Chấm Công Hikvision &amp; FK).<br>
-              Nếu cắm cùng mạng LAN với máy tính Server: Cả 2 ứng dụng đều <strong>tự động hiện lên sau vài giây (0 cần cài đặt)</strong>. Nếu đặt ở trường/cơ quan xa: Nhập địa chỉ Server bên dưới vào cài đặt <em>Server Trung Tâm</em> trên Box.
+            <h2 class="panel-title">Chưa có TV Box nào kết nối</h2>
+            <p class="panel-sub" style="max-width:54ch;margin:8px auto 16px">
+              Chỉ cần cắm điện và kết nối mạng cho TV Box (App <strong>Quẹt thẻ</strong> hoặc <strong>Chấm công</strong>), thiết bị sẽ <strong>tự động hiện lên danh sách bên trái</strong> mà không cần cài đặt thủ công trên TV.
             </p>
             <div id="quickServerUrlBox" class="mono tag tag-info" style="font-size:0.85rem;padding:8px 14px"></div>
           </div>
 
           <div id="deviceDetailPanel" hidden>
-            <div class="panel" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <div class="panel" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                   <span id="detCategoryTag" class="tag tag-info">TV BOX</span>
-                  <h2 id="detTitle" class="panel-title" style="font-size:1.18rem">Thiết bị</h2>
+                  <h2 id="detTitle" class="panel-title" style="font-size:1.15rem">Thiết bị</h2>
                   <span id="detSchoolTag" class="tag">📁 Nhóm</span>
-                  <span id="detCustomTagBadge" class="tag tag-info" hidden>🏷 Vị trí</span>
-                  <span id="detOnlineTag" class="tag tag-ok">Trực tuyến</span>
-                  <span id="detPendingSyncTag" class="tag tag-warn" hidden>Đang chờ thiết bị nhận cấu hình mới</span>
+                  <span id="detCustomTagBadge" class="tag tag-info" hidden></span>
+                  <span id="detOnlineTag" class="tag tag-ok">Đang bật</span>
+                  <span id="detPendingSyncTag" class="tag tag-warn" hidden>Chờ máy bật để nhận cài đặt</span>
                 </div>
                 <p id="detSubMeta" class="panel-sub mono" style="margin-top:4px"></p>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button id="btnOpenClassifyCurrent" type="button" class="btn btn-sm btn-secondary">✎ Đặt Tên &amp; Phân Loại</button>
-                <a id="btnOpenDirectLanUrl" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline" hidden title="Mở trực tiếp địa chỉ Localhost LAN của thiết bị (khi đang cùng mạng LAN)">🏠 Mở Localhost LAN</a>
-                <button id="btnOpenFullPaluzzConsole" type="button" class="btn btn-sm btn-accent" title="Mở nguyên vẹn giao diện Localhost riêng của thiết bị này từ xa qua Web Tổng">🌐 Mở Web Riêng Từ Xa</button>
-                <button id="btnDeleteDevice" type="button" class="btn btn-sm btn-danger">Xóa khỏi danh sách</button>
+                <button id="btnOpenClassifyCurrent" type="button" class="btn btn-sm btn-secondary">✎ Đổi tên / Trường</button>
+                <a id="btnOpenDirectLanUrl" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline" hidden>🏠 Mở qua LAN</a>
+                <button id="btnOpenFullPaluzzConsole" type="button" class="btn btn-sm btn-accent">🌐 Mở trang riêng của Box</button>
+                <button id="btnDeleteDevice" type="button" class="btn btn-sm btn-danger">Xóa</button>
               </div>
             </div>
 
-            <!-- PHÂN LOẠI 1: GIAO DIỆN ĐIỀU KHIỂN DÀNH RIÊNG CHO TV BOX QUẸT THẺ (TV_BOX) -->
+            <!-- LOẠI 1: BOX QUẸT THẺ ĐÓN TRẢ (cardreader) — TỐI GIẢN -->
             <div id="tvBoxDetailSection" class="detail-grid">
-              <!-- Cột trái: Màn hình trực tiếp + Thao tác chính + Tài khoản -->
               <div class="stack">
                 <div class="panel">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                    <div>
-                      <h3 class="panel-title">Hình Ảnh Trực Tiếp Trên TV</h3>
-                      <p class="panel-sub">Chỉ truyền ảnh khi bạn đang mở xem máy này (tiết kiệm mạng)</p>
-                    </div>
+                    <h3 class="panel-title">Màn hình TV trực tiếp</h3>
                     <div style="display:flex;align-items:center;gap:10px">
                       <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:6px;cursor:pointer">
-                        <input id="chkRemoteTap" type="checkbox"> Chạm ảnh để click TV
+                        <input id="chkRemoteTap" type="checkbox" checked> Chạm ảnh để bấm TV
                       </label>
                       <button id="btnForceShot" type="button" class="btn btn-sm btn-outline">Chụp mới</button>
                     </div>
                   </div>
 
-                  <div id="remotePreviewBox" class="preview-box">
-                    <img id="remotePreviewImg" class="preview-img" alt="Màn hình TV Box từ xa" hidden draggable="false">
-                    <div id="remotePreviewEmpty" class="preview-empty">Đang yêu cầu hình ảnh trực tiếp từ TV Box...</div>
+                  <div id="remotePreviewBox" class="preview-box is-touchable">
+                    <img id="remotePreviewImg" class="preview-img" alt="Màn hình TV Box" hidden draggable="false">
+                    <div id="remotePreviewEmpty" class="preview-empty">Đang tải hình ảnh màn hình TV...</div>
                     <span id="remotePreviewHud" class="preview-hud" hidden>Trực tiếp</span>
                   </div>
 
@@ -8320,88 +8339,72 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   </div>
 
                   <div class="btn-grid-2">
-                    <button type="button" class="btn btn-primary" data-dev-action="connect_now">Mở màn hình Đón Trả</button>
-                    <button type="button" class="btn btn-secondary" data-dev-action="relogin">Đăng nhập lại</button>
-                    <button type="button" class="btn btn-secondary" data-dev-action="reload">Tải lại trang Web</button>
-                    <button type="button" class="btn btn-secondary" data-dev-action="open_settings">Về màn Cài đặt trên TV</button>
+                    <button type="button" class="btn btn-primary" data-dev-action="connect_now">▶ Mở màn hình Đón Trả</button>
+                    <button type="button" class="btn btn-secondary" data-dev-action="reload">🔄 Tải lại trang</button>
+                    <button type="button" class="btn btn-secondary" data-dev-action="relogin">🔑 Đăng nhập lại</button>
+                    <button type="button" class="btn btn-secondary" data-dev-action="open_settings">⚙ Về màn Cài đặt TV</button>
                   </div>
                 </div>
 
-                <!-- Cấu hình Tài khoản & Trường học từ xa (Lưu được kể cả khi Box đang tắt điện!) -->
                 <div class="panel">
-                  <h3 class="panel-title">Cấu Hình Tài Khoản &amp; Định Danh Từ Xa</h3>
-                  <p class="panel-sub" style="margin-bottom:12px">Cập nhật từ nhà — Nếu Box ở trường đang tắt điện, Server sẽ giữ cấu hình và tự nạp ngay khi Box bật lại</p>
+                  <h3 class="panel-title">Tài khoản &amp; Trường học</h3>
+                  <p class="panel-sub" style="margin-bottom:12px">Đặt tên trường và tài khoản Web (nếu Box đang tắt điện, hệ thống tự nạp ngay khi Box bật lại)</p>
                   <form id="remoteConfigForm">
                     <div class="form-grid-2">
                       <div class="field">
-                        <label class="label" for="rcSchoolGroup">Tên Trường / Khu vực</label>
+                        <label class="label" for="rcSchoolGroup">Tên Trường / Nhóm</label>
                         <input id="rcSchoolGroup" class="input" type="text" placeholder="VD: Trường MN Thần Khê">
                       </div>
                       <div class="field">
-                        <label class="label" for="rcDeviceName">Tên TV Box (vị trí cổng)</label>
-                        <input id="rcDeviceName" class="input" type="text" placeholder="VD: TV Box Cổng Chính">
+                        <label class="label" for="rcDeviceName">Tên vị trí Box</label>
+                        <input id="rcDeviceName" class="input" type="text" placeholder="VD: Cổng Chính">
                       </div>
                     </div>
                     <div class="form-grid-2">
                       <div class="field">
                         <label class="label" for="rcTargetUrl">Hệ thống Web</label>
                         <select id="rcTargetUrl" class="input">
-                          <option value="https://dontrahs.com">Đón Trả — dontrahs.com (Mặc định)</option>
-                          <option value="https://diemdanhhs.com">Điểm Danh — diemdanhhs.com</option>
-                          <option value="https://paluzz.com">PALUZZ — paluzz.com</option>
+                          <option value="https://dontrahs.com">Đón Trả (dontrahs.com)</option>
+                          <option value="https://diemdanhhs.com">Điểm Danh (diemdanhhs.com)</option>
+                          <option value="https://paluzz.com">PALUZZ (paluzz.com)</option>
                         </select>
                       </div>
                       <div class="field">
-                        <label class="label" for="rcAutoRoute">Trang tự mở sau đăng nhập</label>
+                        <label class="label" for="rcAutoRoute">Trang mở mặc định</label>
                         <select id="rcAutoRoute" class="input">
-                          <option value="/check-in-out">Quẹt thẻ (/check-in-out)</option>
+                          <option value="/check-in-out">Màn hình Quẹt thẻ</option>
                           <option value="/tin-hieu-toan-truong">Tín hiệu toàn trường</option>
                           <option value="/tin-hieu-don-tra">Tín hiệu đón trả / điểm danh</option>
-                          <option value="/danh-sach-don-tra">Danh sách đón trả / điểm danh</option>
+                          <option value="/danh-sach-don-tra">Danh sách hôm nay</option>
                           <option value="/trang-thai-don-tra">Trạng thái sĩ số</option>
-                          <option value="">Trang mặc định của hệ thống</option>
                         </select>
                       </div>
                     </div>
                     <div class="form-grid-2">
                       <div class="field">
-                        <label class="label" for="rcUsername">Tài khoản đăng nhập Web</label>
+                        <label class="label" for="rcUsername">Tài khoản đăng nhập</label>
                         <input id="rcUsername" class="input" type="text" placeholder="Nhập tài khoản trường...">
                       </div>
                       <div class="field">
-                        <label class="label" for="rcPassword">Mật khẩu Web</label>
+                        <label class="label" for="rcPassword">Mật khẩu</label>
                         <input id="rcPassword" class="input" type="password" placeholder="Bỏ trống nếu giữ mật khẩu cũ">
                       </div>
                     </div>
-                    <div class="form-grid-2">
-                      <div class="field">
-                        <label class="label" for="rcNewPin">Khóa PIN cổng LAN tại trường (tùy chọn)</label>
-                        <input id="rcNewPin" class="input" type="password" placeholder="Bỏ trống nếu không đổi">
-                      </div>
-                      <div class="field">
-                        <label class="label" for="rcCountdown">Đếm ngược màn chờ (giây)</label>
-                        <input id="rcCountdown" class="input" type="number" min="3" max="300" value="30">
-                      </div>
-                    </div>
-                    <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:6px 0 8px;cursor:pointer">
-                      <input id="rcWatchdog" type="checkbox" checked> Tự đưa màn hình Đón Trả nổi lên lại sau 18s nếu bị bấm nhầm nút Home
-                    </label>
-                    <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:0 0 14px;cursor:pointer">
-                      <input id="rcAutoOta" type="checkbox" checked> Tự động tải &amp; cài đặt bản mới khi GitHub có bản phát hành mới
-                    </label>
-                    <div class="btn-grid-2">
-                      <button type="submit" class="btn btn-primary">Lưu &amp; Mở Ngay Trên TV Box</button>
-                      <button id="btnSaveConfigQuiet" type="button" class="btn btn-secondary">Chỉ lưu cấu hình</button>
-                    </div>
+                    <!-- Giữ chuẩn tự động tối ưu ngầm, không làm rối màn hình -->
+                    <input id="rcNewPin" type="hidden" value="">
+                    <input id="rcCountdown" type="hidden" value="8">
+                    <input id="rcWatchdog" type="checkbox" checked hidden>
+                    <input id="rcAutoOta" type="checkbox" checked hidden>
+                    <button id="btnSaveConfigQuiet" type="button" hidden></button>
+                    <button type="submit" class="btn btn-primary" style="width:100%">Lưu &amp; Mở Ngay Trên TV Box</button>
                   </form>
                 </div>
               </div>
 
-              <!-- Cột phải: Đổi nhanh hệ thống/trang + Quẹt thẻ thử + Remote D-Pad + OTA GitHub + Nhật ký -->
               <div class="stack">
                 <div class="panel">
-                  <h3 class="panel-title">Chuyển Nhanh Hệ Thống &amp; Trang Hiển Thị</h3>
-                  <p class="panel-sub" style="margin-bottom:10px">Bấm 1 chạm để đổi trực tiếp màn hình TV tại trường</p>
+                  <h3 class="panel-title">Đổi nhanh trang hiển thị trên TV</h3>
+                  <p class="panel-sub" style="margin-bottom:10px">Bấm 1 chạm để chuyển ngay màn hình trên TV</p>
                   <div class="segmented-3">
                     <button type="button" class="seg-btn" data-quick-domain="https://dontrahs.com">
                       <span>Đón Trả</span><span class="seg-sub">dontrahs.com</span>
@@ -8417,99 +8420,76 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 </div>
 
                 <div class="panel">
-                  <h3 class="panel-title">Quẹt Thẻ Thử Từ Xa &amp; Điều Khiển TV</h3>
-                  <form id="remoteCardForm" class="row-form" style="margin-top:10px">
-                    <input id="remoteCardInput" class="input" type="text" placeholder="Nhập mã thẻ học sinh để test từ xa...">
-                    <button type="submit" class="btn btn-primary">Gửi mã thẻ</button>
-                  </form>
-                  <form id="remoteTextForm" class="row-form" style="margin-top:8px">
-                    <input id="remoteTextInput" class="input" type="text" placeholder="⌨ Gõ chữ / mật khẩu trực tiếp vào ô trên TV...">
-                    <button type="submit" class="btn btn-secondary">Gõ chữ</button>
-                  </form>
-
-                  <div style="margin-top:14px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center">
-                    <div class="dpad">
-                      <span></span>
-                      <button type="button" class="btn btn-secondary btn-sm" data-rkey="UP">Lên</button>
-                      <span></span>
-                      <button type="button" class="btn btn-secondary btn-sm" data-rkey="LEFT">Trái</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-rkey="ENTER">OK</button>
-                      <button type="button" class="btn btn-secondary btn-sm" data-rkey="RIGHT">Phải</button>
-                      <span></span>
-                      <button type="button" class="btn btn-secondary btn-sm" data-rkey="DOWN">Xuống</button>
-                      <span></span>
-                    </div>
-                    <div class="stack" style="gap:8px">
-                      <div class="btn-grid-2">
-                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="BACK">Phím Back</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="HOME">🏠 Phím Home</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-dev-action="back">Lùi trang Web</button>
-                        <button type="button" class="btn btn-outline btn-sm" data-dev-action="open_accessibility">♿ Mở Trợ năng TV</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-rscroll="-350">Cuộn lên</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-rscroll="350">Cuộn xuống</button>
-                      </div>
-                      <div class="btn-grid-3">
-                        <button type="button" class="btn btn-outline btn-sm" data-rzoom="85">Chữ Nhỏ</button>
-                        <button type="button" class="btn btn-outline btn-sm" data-rzoom="100">Chữ Chuẩn</button>
-                        <button type="button" class="btn btn-outline btn-sm" data-rzoom="120">Chữ Lớn</button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="btn-grid-2" style="margin-top:12px">
-                    <button type="button" class="btn btn-accent btn-sm" data-dev-action="sync_offline_now">🔄 Đẩy Bù Thẻ Offline Ngay</button>
-                    <button id="btnRemoteExportOfflineCsv" type="button" class="btn btn-secondary btn-sm">📥 Tải CSV Thẻ Offline</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-dev-action="clear_ram_soft">🧹 Dọn RAM Mượt (Giữ Phiên)</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-dev-action="hard_reload">Xóa Cache &amp; Tải lại</button>
-                  </div>
-                  <div style="margin-top:8px">
-                    <button type="button" class="btn btn-danger btn-sm" style="width:100%" data-dev-action="logout_web">Đăng xuất Web trên TV</button>
-                  </div>
-                </div>
-
-                <div class="panel">
                   <div style="display:flex;justify-content:space-between;align-items:center">
-                    <h3 class="panel-title">Cập Nhật APK Từ Xa Qua GitHub</h3>
+                    <h3 class="panel-title">Phiên bản phần mềm trên Box</h3>
                     <span id="detOtaTag" class="tag">IDLE</span>
                   </div>
-                  <p id="detOtaMsg" class="panel-sub" style="margin:6px 0 10px">Kiểm tra và nâng cấp APK từ xa không cần đến trường</p>
+                  <p id="detOtaMsg" class="panel-sub" style="margin:6px 0 10px">Tự động cập nhật từ GitHub</p>
                   <div class="btn-grid-2">
                     <button id="btnRemoteCheckOta" type="button" class="btn btn-secondary btn-sm">Kiểm tra bản mới</button>
-                    <button id="btnRemoteInstallOta" type="button" class="btn btn-accent btn-sm">Cập nhật APK ngay</button>
+                    <button id="btnRemoteInstallOta" type="button" class="btn btn-accent btn-sm">⬆ Cập nhật ngay</button>
                   </div>
                 </div>
 
-                <div class="panel">
-                  <div style="display:flex;justify-content:space-between;align-items:center">
-                    <h3 class="panel-title">Nhật Ký Hoạt Động Của TV Box</h3>
-                    <button type="button" class="btn btn-outline btn-sm" data-dev-action="clear_logs">Xóa log</button>
+                <details class="adv-fold">
+                  <summary>🛠 Phím điều khiển TV, Quẹt thẻ thử &amp; Nhật ký (mở khi cần)</summary>
+                  <div class="stack" style="gap:10px">
+                    <form id="remoteCardForm" class="row-form">
+                      <input id="remoteCardInput" class="input" type="text" placeholder="Nhập mã thẻ để quẹt thử từ xa...">
+                      <button type="submit" class="btn btn-primary btn-sm">Quẹt thử</button>
+                    </form>
+                    <form id="remoteTextForm" class="row-form">
+                      <input id="remoteTextInput" class="input" type="text" placeholder="Gõ chữ trực tiếp lên ô đang chọn trên TV...">
+                      <button type="submit" class="btn btn-secondary btn-sm">Gõ chữ</button>
+                    </form>
+                    <div style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center">
+                      <div class="dpad">
+                        <span></span>
+                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="UP">Lên</button>
+                        <span></span>
+                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="LEFT">Trái</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-rkey="ENTER">OK</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="RIGHT">Phải</button>
+                        <span></span>
+                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="DOWN">Xuống</button>
+                        <span></span>
+                      </div>
+                      <div class="btn-grid-2">
+                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="BACK">Phím Back</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="HOME">Phím Home</button>
+                        <button type="button" class="btn btn-accent btn-sm" data-dev-action="sync_offline_now">Đẩy bù thẻ Offline</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-dev-action="clear_ram_soft">Làm mượt RAM</button>
+                      </div>
+                    </div>
+                    <div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                        <span class="label">Nhật ký hoạt động gần đây</span>
+                        <button type="button" class="dev-mini-btn" data-dev-action="clear_logs">Xóa log</button>
+                      </div>
+                      <div id="detLogs" class="log-box mono" style="max-height:160px"></div>
+                    </div>
                   </div>
-                  <div id="detLogs" class="log-box mono"></div>
-                </div>
+                </details>
               </div>
             </div>
 
-            <!-- PHÂN LOẠI 2: GIAO DIỆN ĐIỀU KHIỂN DÀNH RIÊNG CHO TV BOX MÁY CHẤM CÔNG (paluzz — Hikvision & FKAttend) -->
+            <!-- LOẠI 2: BOX CHẤM CÔNG VÂN TAY & KHUÔN MẶT (paluzz) — TỐI GIẢN -->
             <div id="chamCongDetailSection" class="detail-grid" hidden>
-              <!-- Cột trái: Màn hình TV Box trực tiếp + D-Pad + Trực 24/7 + Chuyển chế độ + Tài khoản đơn vị -->
               <div class="stack">
                 <div class="panel">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                    <div>
-                      <h3 class="panel-title">Màn Hình Trực Tiếp TV Box Chấm Công (paluzz)</h3>
-                      <p class="panel-sub">Chạm trực tiếp lên hình hoặc dùng phím D-Pad để điều khiển TV Box từ nhà</p>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                    <h3 class="panel-title">Màn hình TV Box Chấm Công</h3>
+                    <div style="display:flex;align-items:center;gap:10px">
                       <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:6px;cursor:pointer">
-                        <input id="chkCcRemoteTap" type="checkbox" checked> Chạm ảnh để click TV
+                        <input id="chkCcRemoteTap" type="checkbox" checked> Chạm ảnh để bấm TV
                       </label>
                       <button id="btnCcForceShot" type="button" class="btn btn-sm btn-outline">Chụp mới</button>
                     </div>
                   </div>
 
                   <div id="ccPreviewBox" class="preview-box is-touchable">
-                    <img id="ccPreviewImg" class="preview-img" alt="Màn hình TV Box Chấm Công paluzz" hidden draggable="false">
-                    <div id="ccPreviewEmpty" class="preview-empty">Đang yêu cầu khung hình trực tiếp từ TV Box Chấm Công...</div>
+                    <img id="ccPreviewImg" class="preview-img" alt="Màn hình TV Box Chấm Công" hidden draggable="false">
+                    <div id="ccPreviewEmpty" class="preview-empty">Đang tải hình ảnh trực tiếp từ TV Box...</div>
                     <span id="ccPreviewHud" class="preview-hud" hidden>Trực tiếp</span>
                   </div>
 
@@ -8517,652 +8497,469 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                     <span id="ccRunningBadge" class="tag">Trạng thái: —</span>
                     <span id="ccEditionBadge" class="tag tag-info">Chế độ: —</span>
                     <span id="ccOrgBadge" class="tag">Đơn vị: —</span>
-                    <span id="ccTerminalsBadge" class="tag tag-ok">Máy chấm LAN: 0/0</span>
+                    <span id="ccTerminalsBadge" class="tag tag-ok">Máy chấm: 0/0</span>
                     <span id="ccTodayBadge" class="tag tag-info">Hôm nay: 0 lượt</span>
                   </div>
 
                   <div class="btn-grid-2">
-                    <button id="btnCcStart" type="button" class="btn btn-accent">▶ Bắt Đầu Trực 24/7</button>
-                    <button id="btnCcStop" type="button" class="btn btn-danger">⏸ Tạm Dừng Trực</button>
-                    <button id="btnCcScanLan" type="button" class="btn btn-primary">🔍 Quét &amp; Nối LAN (Hik + FK)</button>
-                    <button id="btnCcReconnectAll" type="button" class="btn btn-secondary">🔌 Nối Lại Toàn Bộ Máy</button>
+                    <button id="btnCcStart" type="button" class="btn btn-accent">▶ Bắt đầu trực 24/7</button>
+                    <button id="btnCcStop" type="button" class="btn btn-danger">⏸ Tạm dừng</button>
+                    <button id="btnCcScanLan" type="button" class="btn btn-primary">🔍 Tự tìm &amp; nối máy chấm LAN</button>
+                    <button id="btnOpenFullPaluzzConsole2" type="button" class="btn btn-secondary">🎛 Quản lý Khuôn mặt / Nhân sự</button>
                   </div>
-
-                  <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center">
-                    <div class="dpad">
-                      <span></span>
-                      <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_UP">Lên</button>
-                      <span></span>
-                      <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_LEFT">Trái</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-cc-rkey="DPAD_CENTER">OK</button>
-                      <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_RIGHT">Phải</button>
-                      <span></span>
-                      <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_DOWN">Xuống</button>
-                      <span></span>
-                    </div>
-                    <div class="stack" style="gap:8px">
-                      <div class="btn-grid-2">
-                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="BACK">Quay lại (Back)</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="HOME">🏠 Phím Home</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-cc-sys="open_app">Đưa App lên TV</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-cc-sys="open_wifi">Mở Wi-Fi TV</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-cc-sys="open_settings">Cài đặt Android</button>
-                        <button type="button" class="btn btn-outline btn-sm" data-cc-sys="open_accessibility">♿ Mở Trợ năng TV</button>
-                      </div>
-                      <button id="btnOpenFullPaluzzConsole2" type="button" class="btn btn-accent btn-sm">🎛 Mở Toàn Bộ Giao Diện 5 Phân Khu Gốc Của Box (Hikvision / Khuôn Mặt / Word)</button>
-                    </div>
-                  </div>
-                  <form id="ccRemoteTextForm" class="row-form" style="margin-top:10px">
-                    <input id="ccRemoteTextInput" class="input" type="text" placeholder="⌨ Gõ chữ / mật khẩu Wi-Fi / Hikvision trực tiếp lên màn hình TV Box...">
-                    <button type="submit" class="btn btn-secondary btn-sm">Gõ lên TV</button>
-                  </form>
+                  <button id="btnCcReconnectAll" type="button" hidden></button>
                 </div>
 
                 <div class="panel">
-                  <h3 class="panel-title">Chế Độ Phần Mềm &amp; Tài Khoản Đơn Vị Từ Xa</h3>
-                  <p class="panel-sub" style="margin-bottom:10px">Đổi chế độ (PALUZZ / Điểm danh / Đón trả) và tài khoản từ nhà — Nếu Box đang tắt điện, Server giữ cấu hình và tự nạp ngay khi Box bật lại</p>
+                  <h3 class="panel-title">Tài khoản &amp; Chế độ hoạt động</h3>
+                  <p class="panel-sub" style="margin-bottom:10px">Chọn hệ thống và nhập tài khoản trường / cơ quan</p>
                   <div class="segmented-3">
                     <button type="button" class="seg-btn" data-cc-mode="PALUZZ">
-                      <span>PALUZZ Cơ Quan</span><span class="seg-sub">api.paluzz.com</span>
+                      <span>PALUZZ</span><span class="seg-sub">Cơ quan</span>
                     </button>
                     <button type="button" class="seg-btn" data-cc-mode="DIEMDANH">
-                      <span>Điểm Danh HS</span><span class="seg-sub">api.diemdanhhs.com</span>
+                      <span>Điểm Danh</span><span class="seg-sub">Học sinh</span>
                     </button>
                     <button type="button" class="seg-btn" data-cc-mode="DONTRA">
-                      <span>Đón Trả HS</span><span class="seg-sub">api.dontrahs.com</span>
+                      <span>Đón Trả</span><span class="seg-sub">Mầm non / Tiểu học</span>
                     </button>
                   </div>
                   <form id="ccConfigForm">
                     <div class="form-grid-2">
                       <div class="field">
-                        <label class="label" for="ccSchoolGroup">Tên Nhóm Trường / Cơ Quan</label>
-                        <input id="ccSchoolGroup" class="input" type="text" placeholder="VD: Trường TH Đông Hưng / Công ty A">
+                        <label class="label" for="ccSchoolGroup">Tên Trường / Cơ quan</label>
+                        <input id="ccSchoolGroup" class="input" type="text" placeholder="VD: Trường TH Đông Hưng">
                       </div>
                       <div class="field">
-                        <label class="label" for="ccDeviceName">Tên Hiển Thị TV Box</label>
-                        <input id="ccDeviceName" class="input" type="text" placeholder="VD: TV Box Chấm Công Cổng 1">
+                        <label class="label" for="ccDeviceName">Tên vị trí TV Box</label>
+                        <input id="ccDeviceName" class="input" type="text" placeholder="VD: Box Chấm Công Cổng 1">
                       </div>
                     </div>
                     <div class="form-grid-2">
                       <div class="field">
-                        <label class="label" for="ccAppMode">Chế độ hoạt động</label>
+                        <label class="label" for="ccAppMode">Hệ thống</label>
                         <select id="ccAppMode" class="input">
-                          <option value="PALUZZ">PALUZZ Cơ quan (api.paluzz.com)</option>
-                          <option value="DIEMDANH">Điểm danh HS (api.diemdanhhs.com)</option>
-                          <option value="DONTRA">Đón trả HS (api.dontrahs.com)</option>
+                          <option value="PALUZZ">PALUZZ Cơ quan</option>
+                          <option value="DIEMDANH">Điểm danh học sinh</option>
+                          <option value="DONTRA">Đón trả học sinh</option>
                         </select>
                       </div>
                       <div class="field">
-                        <label class="label" for="ccUsername">Tài khoản đăng nhập hệ thống</label>
-                        <input id="ccUsername" class="input" type="text" placeholder="Nhập tài khoản đơn vị...">
+                        <label class="label" for="ccUsername">Tài khoản đơn vị</label>
+                        <input id="ccUsername" class="input" type="text" placeholder="Nhập tài khoản...">
                       </div>
                     </div>
                     <div class="field">
-                      <label class="label" for="ccPassword">Mật khẩu hệ thống</label>
+                      <label class="label" for="ccPassword">Mật khẩu</label>
                       <input id="ccPassword" class="input" type="password" placeholder="Bỏ trống nếu giữ mật khẩu cũ">
                     </div>
-                    <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:4px 0 10px;cursor:pointer">
-                      <input id="ccAutoOta" type="checkbox" checked> Tự động tải &amp; cài đặt bản mới khi GitHub (paluzz) có bản phát hành mới
-                    </label>
-                    <div class="btn-grid-2" style="margin-top:6px">
-                      <button type="submit" class="btn btn-primary">Lưu &amp; Bắt Đầu Trực 24/7</button>
-                      <button id="btnCcSaveQuiet" type="button" class="btn btn-secondary">Chỉ lưu cấu hình</button>
-                    </div>
+                    <input id="ccAutoOta" type="checkbox" checked hidden>
+                    <button id="btnCcSaveQuiet" type="button" hidden></button>
+                    <button type="submit" class="btn btn-primary" style="width:100%">Lưu &amp; Bắt Đầu Trực 24/7</button>
                   </form>
                 </div>
               </div>
 
-              <!-- Cột phải: Máy chấm công Hikvision + FKAttend + Đồng bộ nhân sự + Đọc/Xóa người + OTA paluzz + Nhật ký -->
               <div class="stack">
                 <div class="panel">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                    <div>
-                      <h3 class="panel-title">Danh Sách Máy Chấm Công (Hikvision &amp; FK)</h3>
-                      <p class="panel-sub">Các máy nhận diện khuôn mặt Hikvision (cổng 80/443) &amp; vân tay/thẻ FK (cổng 5005) nối vào TV Box</p>
-                    </div>
-                  </div>
-
+                  <h3 class="panel-title">Máy chấm công đang kết nối</h3>
+                  <p class="panel-sub">Tự động nhận máy khuôn mặt Hikvision &amp; vân tay FK trong mạng LAN</p>
                   <div id="ccTerminalsList" class="stack" style="gap:8px;margin:12px 0"></div>
-
-                  <form id="ccAddTerminalForm" style="border-top:1px solid var(--border);padding-top:12px">
-                    <div class="label" style="margin-bottom:8px">＋ Thêm Máy Chấm Công Mới Vào TV Box Từ Xa:</div>
-                    <div class="form-grid-2" style="margin-bottom:8px">
-                      <select id="ccNewTermProto" class="input">
-                        <option value="HIKVISION">Hikvision ISAPI (Khuôn mặt/Thẻ - cổng 80)</option>
-                        <option value="FK">Máy FKAttend (Vân tay/Thẻ - cổng 5005)</option>
-                      </select>
-                      <input id="ccNewTermName" class="input" type="text" placeholder="Tên gọi (VD: Cổng chính)">
-                    </div>
-                    <div style="display:grid;grid-template-columns:1.3fr 90px 1fr auto;gap:8px;align-items:center">
-                      <input id="ccNewTermIp" class="input mono" type="text" placeholder="IP (VD: 192.168.1.8)" required>
-                      <input id="ccNewTermPort" class="input mono" type="number" value="80" min="1" max="65535">
-                      <input id="ccNewTermHikPass" class="input" type="password" placeholder="MK Hikvision (nếu có)">
-                      <button type="submit" class="btn btn-primary btn-sm">Thêm &amp; Nối</button>
-                    </div>
-                  </form>
-                </div>
-
-                <div class="panel">
-                  <h3 class="panel-title">Đồng Bộ Nhân Sự &amp; Người Dùng Trên Máy Chấm</h3>
-                  <p class="panel-sub" style="margin-bottom:10px">Đẩy nhân sự / học sinh &amp; ảnh mặt từ Web tổng xuống máy chấm công hoặc kiểm tra người đang lưu trên máy</p>
-                  <div class="field">
-                    <label class="label" for="ccTargetTerminalSelect">Chọn máy chấm công đích</label>
-                    <select id="ccTargetTerminalSelect" class="input">
-                      <option value="ALL">Tất cả máy chấm đang kết nối</option>
-                    </select>
-                  </div>
-                  <div class="btn-grid-2">
-                    <button id="btnCcPushMembers" type="button" class="btn btn-accent btn-sm">📥 Đồng Bộ Nhân Sự Ngay</button>
-                    <button id="btnCcReadUsers" type="button" class="btn btn-secondary btn-sm">📋 Đọc Người Dùng Trên Máy</button>
-                  </div>
+                  <select id="ccTargetTerminalSelect" class="input" style="margin-bottom:8px">
+                    <option value="ALL">Tất cả máy chấm đang kết nối</option>
+                  </select>
+                  <button id="btnCcPushMembers" type="button" class="btn btn-accent btn-sm" style="width:100%">📥 Đồng bộ danh sách nhân sự xuống máy chấm</button>
                   <p id="ccLastPushSummary" class="panel-sub" style="margin-top:8px;color:var(--ok-text)" hidden></p>
-
-                  <div id="ccDeviceUsersWrap" style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px" hidden>
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-                      <span id="ccDeviceUsersTitle" class="label" style="color:var(--info-text)">Danh sách trên máy</span>
-                      <input id="ccUserSearchInput" class="input" style="max-width:220px;min-height:32px;padding:4px 8px;font-size:0.78rem" type="text" placeholder="Tìm mã hoặc tên...">
-                    </div>
-                    <div id="ccDeviceUsersList" class="log-box mono" style="max-height:220px"></div>
-                  </div>
                 </div>
 
                 <div class="panel">
                   <div style="display:flex;justify-content:space-between;align-items:center">
-                    <h3 class="panel-title">Cập Nhật OTA Từ GitHub (danhhoa20005/paluzz)</h3>
+                    <h3 class="panel-title">Phiên bản phần mềm trên Box</h3>
                     <span id="ccOtaTag" class="tag">OTA</span>
                   </div>
-                  <p id="ccOtaMsg" class="panel-sub" style="margin:6px 0 10px">Kiểm tra và nâng cấp APK từ xa cho TV Box Chấm Công</p>
+                  <p id="ccOtaMsg" class="panel-sub" style="margin:6px 0 10px">Tự động cập nhật từ GitHub</p>
                   <div class="btn-grid-2">
                     <button id="btnCcCheckOta" type="button" class="btn btn-secondary btn-sm">Kiểm tra bản mới</button>
-                    <button id="btnCcInstallOta" type="button" class="btn btn-accent btn-sm">Tải &amp; Cài APK OTA</button>
+                    <button id="btnCcInstallOta" type="button" class="btn btn-accent btn-sm">⬆ Cập nhật ngay</button>
                   </div>
                 </div>
 
-                <div class="panel">
-                  <div style="display:flex;justify-content:space-between;align-items:center">
-                    <h3 class="panel-title">Nhật Ký Chấm Công Trực Tiếp 24/7</h3>
-                    <button id="btnCcClearLogs" type="button" class="btn btn-outline btn-sm">Xóa log</button>
+                <details class="adv-fold">
+                  <summary>🛠 Thêm máy chấm thủ công, Điều khiển TV &amp; Nhật ký</summary>
+                  <div class="stack" style="gap:12px">
+                    <form id="ccAddTerminalForm">
+                      <div class="label" style="margin-bottom:6px">Thêm máy chấm công theo địa chỉ IP:</div>
+                      <div class="form-grid-2" style="margin-bottom:8px">
+                        <select id="ccNewTermProto" class="input">
+                          <option value="HIKVISION">Khuôn mặt Hikvision (cổng 80)</option>
+                          <option value="FK">Vân tay FK (cổng 5005)</option>
+                        </select>
+                        <input id="ccNewTermName" class="input" type="text" placeholder="Tên máy (VD: Cổng 1)">
+                      </div>
+                      <div style="display:grid;grid-template-columns:1.3fr 82px 1fr auto;gap:6px;align-items:center">
+                        <input id="ccNewTermIp" class="input mono" type="text" placeholder="IP (192.168.1.x)" required>
+                        <input id="ccNewTermPort" class="input mono" type="number" value="80" min="1" max="65535">
+                        <input id="ccNewTermHikPass" class="input" type="password" placeholder="Mật khẩu máy">
+                        <button type="submit" class="btn btn-primary btn-sm">Thêm</button>
+                      </div>
+                    </form>
+
+                    <div>
+                      <button id="btnCcReadUsers" type="button" class="btn btn-secondary btn-sm" style="width:100%">📋 Xem danh sách người đang lưu trong máy chấm</button>
+                      <div id="ccDeviceUsersWrap" style="margin-top:8px" hidden>
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+                          <span id="ccDeviceUsersTitle" class="label">Danh sách trên máy</span>
+                          <input id="ccUserSearchInput" class="input" style="max-width:190px;min-height:30px;padding:4px 8px;font-size:0.78rem" type="text" placeholder="Tìm tên/mã...">
+                        </div>
+                        <div id="ccDeviceUsersList" class="log-box mono" style="max-height:180px"></div>
+                      </div>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center">
+                      <div class="dpad">
+                        <span></span>
+                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_UP">Lên</button>
+                        <span></span>
+                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_LEFT">Trái</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-cc-rkey="DPAD_CENTER">OK</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_RIGHT">Phải</button>
+                        <span></span>
+                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_DOWN">Xuống</button>
+                        <span></span>
+                      </div>
+                      <div class="stack" style="gap:6px">
+                        <div class="btn-grid-2">
+                          <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="BACK">Phím Back</button>
+                          <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="HOME">Phím Home</button>
+                        </div>
+                        <form id="ccRemoteTextForm" class="row-form">
+                          <input id="ccRemoteTextInput" class="input" type="text" placeholder="Gõ chữ lên TV...">
+                          <button type="submit" class="btn btn-secondary btn-sm">Gõ</button>
+                        </form>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                        <span class="label">Nhật ký chấm công</span>
+                        <button id="btnCcClearLogs" type="button" class="dev-mini-btn">Xóa log</button>
+                      </div>
+                      <div id="ccLogs" class="log-box mono" style="max-height:160px"></div>
+                    </div>
                   </div>
-                  <div id="ccLogs" class="log-box mono"></div>
-                </div>
+                </details>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- TAB MỚI: TƯỜNG MÀN HÌNH TRỰC TIẾP ĐA TRƯỜNG (TV WALL 24/7) -->
-      <section id="main-tab-wall" class="tab-animated" hidden>
+      <!-- MỤC 2: XEM TẤT CẢ MÀN HÌNH TV BOX (TV WALL) -->
+      <section id="main-tab-wall" hidden>
         <div class="panel" style="margin-bottom:14px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
             <div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <h2 class="panel-title">📺 Tường Màn Hình Trực Tiếp Toàn Hệ Thống (TV Wall)</h2>
+                <h2 class="panel-title">📺 Xem tất cả màn hình TV Box</h2>
                 <span id="wallCountBadge" class="tag tag-info">0 màn hình</span>
               </div>
-              <p class="panel-sub">Quan sát đồng thời màn hình của tất cả TV Box các trường theo thời gian thực — bấm vào màn hình bất kỳ để mở điều khiển chi tiết ngay</p>
+              <p class="panel-sub">Bấm vào màn hình bất kỳ để mở điều khiển chi tiết máy đó</p>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <select id="wallCatSelect" class="input" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.8rem">
                 <option value="ALL">Tất cả loại Box</option>
-                <option value="TV_BOX">🟦 Chỉ Box Quẹt Thẻ (cardreader)</option>
-                <option value="PALUZZ_BOX">🟩 Chỉ Box Chấm Công (paluzz)</option>
+                <option value="TV_BOX">🟦 Box Quẹt Thẻ</option>
+                <option value="PALUZZ_BOX">🟩 Box Chấm Công</option>
               </select>
               <select id="wallGroupSelect" class="input" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.8rem">
-                <option value="">Tất cả nhóm / trường</option>
+                <option value="">Tất cả trường</option>
               </select>
               <select id="wallColsSelect" class="input" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.8rem">
-                <option value="2">Lưới 2 cột lớn</option>
-                <option value="3" selected>Lưới 3 cột chuẩn</option>
-                <option value="4">Lưới 4 cột thu gọn</option>
+                <option value="2">2 cột lớn</option>
+                <option value="3" selected>3 cột vừa</option>
+                <option value="4">4 cột gọn</option>
               </select>
               <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:0 4px">
-                <input id="wallOnlyOnlineChk" type="checkbox" checked> Chỉ máy Online
+                <input id="wallOnlyOnlineChk" type="checkbox" checked> Chỉ máy đang bật
               </label>
-              <button id="btnWallRefreshNow" type="button" class="btn btn-sm btn-primary">📸 Chụp mới tất cả</button>
+              <button id="btnWallRefreshNow" type="button" class="btn btn-sm btn-primary">📸 Làm mới ảnh</button>
             </div>
           </div>
         </div>
         <div id="wallGridContainer" class="wall-grid"></div>
       </section>
 
-      <!-- TAB 2: CHỌN THIẾT BỊ THEO TÊN & ĐIỀU KHIỂN NHIỀU MÁY THEO 2 PHÂN LOẠI TÁCH BIỆT -->
+      <!-- MỤC 3: ĐIỀU KHIỂN NHIỀU MÁY CÙNG LÚC (TỐI GIẢN) -->
       <section id="main-tab-batch" hidden>
         <div class="panel" style="margin-bottom:16px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">
             <div>
-              <h2 class="panel-title">Chia Nhóm &amp; Tích Chọn Từng Thiết Bị Theo Tên</h2>
-              <p class="panel-sub">Tích chọn chính xác từng máy theo tên (hoặc bấm chọn nhanh cả nhóm phân loại) — bạn luôn nhìn thấy rõ những máy nào sẽ nhận lệnh</p>
+              <h2 class="panel-title">☑ Chọn nhiều TV Box để điều khiển cùng lúc</h2>
+              <p class="panel-sub">Tích chọn từng máy hoặc chọn nhanh cả trường bên dưới</p>
             </div>
             <div style="display:flex;gap:7px;flex-wrap:wrap">
               <button id="btnBatchSelectAll" type="button" class="btn btn-sm btn-secondary">☑ Chọn tất cả</button>
-              <button id="btnBatchSelectOnline" type="button" class="btn btn-sm btn-secondary">🟢 Chỉ chọn máy Online</button>
+              <button id="btnBatchSelectOnline" type="button" class="btn btn-sm btn-secondary">🟢 Chỉ chọn máy đang bật</button>
               <button id="btnBatchClearSelection" type="button" class="btn btn-sm btn-outline">☐ Bỏ chọn hết</button>
             </div>
           </div>
 
           <div style="display:grid;grid-template-columns:minmax(220px,1fr) 2fr;gap:12px;align-items:center;flex-wrap:wrap">
-            <input id="batchSearchInput" class="input" style="min-height:38px" type="text" placeholder="🔍 Lọc nhanh tên thiết bị, nhóm, vị trí, IP...">
-            <div>
-              <span class="label" style="font-size:0.73rem">Bấm để tích chọn / bỏ chọn nhanh cả 1 nhóm phân loại:</span>
-              <div id="batchGroupQuickBar" class="chip-strip" style="margin:4px 0 0"></div>
-            </div>
+            <input id="batchSearchInput" class="input" style="min-height:38px" type="text" placeholder="🔍 Tìm nhanh tên máy, tên trường...">
+            <div id="batchGroupQuickBar" class="chip-strip" style="margin:0"></div>
           </div>
 
-          <!-- Gán Nhóm Phân Loại & Nhãn Vị Trí Hàng Loạt Cho Các Máy Đang Tích Chọn -->
           <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <span class="label" style="color:var(--info-text)">🏷 Phân loại nhanh các máy đang tích chọn:</span>
-            <input id="batchAssignGroupInput" list="existingGroupsDatalist" class="input" style="max-width:240px;min-height:36px" type="text" placeholder="Nhập tên Nhóm / Trường (VD: MN Thần Khê)">
-            <input id="batchAssignTagInput" class="input" style="max-width:190px;min-height:36px" type="text" placeholder="Nhãn vị trí (VD: Cổng Chính)">
-            <button id="btnBatchAssignGroup" type="button" class="btn btn-sm btn-primary">Lưu Phân Loại Cho Máy Đã Tích</button>
+            <span class="label" style="margin:0">📁 Gán tên Trường cho các máy đang chọn:</span>
+            <input id="batchAssignGroupInput" list="existingGroupsDatalist" class="input" style="max-width:260px;min-height:36px" type="text" placeholder="VD: Trường MN Thần Khê">
+            <input id="batchAssignTagInput" type="hidden" value="">
+            <button id="btnBatchAssignGroup" type="button" class="btn btn-sm btn-primary">Lưu tên Trường</button>
           </div>
           <select id="batchScopeSelect" hidden><option value="ALL">ALL</option></select>
         </div>
 
         <div class="detail-grid">
-          <!-- KHỐI 1: DANH SÁCH CHỌN THEO TÊN & ĐIỀU KHIỂN BOX QUẸT THẺ (cardreader) -->
+          <!-- CỘT 1: BOX QUẸT THẺ -->
           <div class="panel">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-              <span class="tag tag-info">PHÂN LOẠI 1: BOX QUẸT THẺ (cardreader)</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <span class="tag tag-info">🟦 BOX QUẸT THẺ (ĐÓN TRẢ)</span>
               <div style="display:flex;gap:6px">
-                <button id="btnSelectAllTvCol" type="button" class="dev-mini-btn">Chọn hết cột này</button>
+                <button id="btnSelectAllTvCol" type="button" class="dev-mini-btn">Chọn hết</button>
                 <button id="btnClearTvCol" type="button" class="dev-mini-btn">Bỏ chọn</button>
               </div>
             </div>
-            <h2 class="panel-title">Chọn Từng Box Quẹt Thẻ Theo Tên</h2>
-            <p class="panel-sub" style="margin-bottom:10px">Tích vào các Box cardreader bạn muốn điều khiển hoặc gán tài khoản:</p>
 
             <div id="batchTvChecklist" class="batch-checklist"></div>
             <div id="batchTvSelectedSummary" class="selected-summary-box">Chưa chọn Box Quẹt Thẻ nào.</div>
 
-            <div class="btn-grid-2" style="margin-bottom:18px">
-              <button id="btnBatchConnectAll" type="button" class="btn btn-primary">Mở màn hình Đón Trả các máy đã chọn</button>
-              <button id="btnBatchReloadAll" type="button" class="btn btn-secondary">Tải lại trang Web các máy đã chọn</button>
-              <button id="btnBatchSyncOfflineAll" type="button" class="btn btn-accent">🔄 Đẩy bù thẻ Offline các máy đã chọn</button>
-              <button id="btnBatchClearRamAll" type="button" class="btn btn-secondary">🧹 Dọn RAM mượt các máy đã chọn</button>
-              <button id="btnBatchCheckOtaAll" type="button" class="btn btn-secondary">Kiểm tra OTA các máy đã chọn</button>
-              <button id="btnBatchInstallOtaAll" type="button" class="btn btn-accent">Tải &amp; Cập nhật APK các máy đã chọn</button>
+            <div class="btn-grid-2" style="margin-bottom:16px">
+              <button id="btnBatchConnectAll" type="button" class="btn btn-primary">▶ Mở màn hình Đón Trả</button>
+              <button id="btnBatchReloadAll" type="button" class="btn btn-secondary">🔄 Tải lại trang Web</button>
+              <button id="btnBatchSyncOfflineAll" type="button" class="btn btn-secondary">📤 Đẩy bù thẻ lưu tạm</button>
+              <button id="btnBatchInstallOtaAll" type="button" class="btn btn-accent">⬆ Cập nhật phần mềm mới</button>
             </div>
+            <button id="btnBatchClearRamAll" type="button" hidden></button>
+            <button id="btnBatchCheckOtaAll" type="button" hidden></button>
 
-            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
-            <h3 class="panel-title" style="margin-bottom:10px">Gán Tài Khoản / Hệ Thống Web Cho Các Box cardreader Đã Chọn</h3>
-            <form id="batchConfigForm">
-              <div class="form-grid-2">
-                <div class="field">
-                  <label class="label" for="bcTargetUrl">Hệ thống Web</label>
-                  <select id="bcTargetUrl" class="input">
-                    <option value="https://dontrahs.com">Đón Trả — dontrahs.com</option>
-                    <option value="https://diemdanhhs.com">Điểm Danh — diemdanhhs.com</option>
-                    <option value="https://paluzz.com">PALUZZ — paluzz.com</option>
-                  </select>
+            <details class="adv-fold">
+              <summary>🔑 Đổi hệ thống Web / Tài khoản hàng loạt cho các Box đã chọn</summary>
+              <form id="batchConfigForm">
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="label" for="bcTargetUrl">Hệ thống Web</label>
+                    <select id="bcTargetUrl" class="input">
+                      <option value="https://dontrahs.com">Đón Trả (dontrahs.com)</option>
+                      <option value="https://diemdanhhs.com">Điểm Danh (diemdanhhs.com)</option>
+                      <option value="https://paluzz.com">PALUZZ (paluzz.com)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="label" for="bcAutoRoute">Trang mặc định</label>
+                    <select id="bcAutoRoute" class="input">
+                      <option value="/check-in-out">Màn hình Quẹt thẻ</option>
+                      <option value="/tin-hieu-toan-truong">Tín hiệu toàn trường</option>
+                      <option value="/tin-hieu-don-tra">Tín hiệu đón trả / điểm danh</option>
+                    </select>
+                  </div>
                 </div>
-                <div class="field">
-                  <label class="label" for="bcAutoRoute">Trang hiển thị mặc định</label>
-                  <select id="bcAutoRoute" class="input">
-                    <option value="/check-in-out">Quẹt thẻ (/check-in-out)</option>
-                    <option value="/tin-hieu-toan-truong">Tín hiệu toàn trường</option>
-                    <option value="/tin-hieu-don-tra">Tín hiệu đón trả / điểm danh</option>
-                  </select>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="label" for="bcUsername">Tài khoản (trống = giữ nguyên)</label>
+                    <input id="bcUsername" class="input" type="text" placeholder="Tài khoản trường...">
+                  </div>
+                  <div class="field">
+                    <label class="label" for="bcPassword">Mật khẩu (trống = giữ nguyên)</label>
+                    <input id="bcPassword" class="input" type="password" placeholder="Mật khẩu...">
+                  </div>
                 </div>
-              </div>
-              <div class="form-grid-2">
-                <div class="field">
-                  <label class="label" for="bcUsername">Tài khoản trường (bỏ trống nếu không đổi)</label>
-                  <input id="bcUsername" class="input" type="text" placeholder="Tài khoản Web...">
-                </div>
-                <div class="field">
-                  <label class="label" for="bcPassword">Mật khẩu (bỏ trống nếu giữ nguyên)</label>
-                  <input id="bcPassword" class="input" type="password" placeholder="Mật khẩu...">
-                </div>
-              </div>
-              <button type="submit" class="btn btn-primary">Áp dụng cho các Box cardreader đã chọn &amp; Mở ngay</button>
-            </form>
+                <button type="submit" class="btn btn-primary" style="width:100%">Áp dụng &amp; Mở ngay</button>
+              </form>
+            </details>
           </div>
 
-          <!-- KHỐI 2: DANH SÁCH CHỌN THEO TÊN & ĐIỀU KHIỂN BOX MÁY CHẤM CÔNG (paluzz) -->
+          <!-- CỘT 2: BOX MÁY CHẤM CÔNG -->
           <div class="panel">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-              <span class="tag tag-ok">PHÂN LOẠI 2: BOX MÁY CHẤM CÔNG (paluzz)</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <span class="tag tag-ok">🟩 BOX CHẤM CÔNG (VÂN TAY / KHUÔN MẶT)</span>
               <div style="display:flex;gap:6px">
-                <button id="btnSelectAllPzCol" type="button" class="dev-mini-btn">Chọn hết cột này</button>
+                <button id="btnSelectAllPzCol" type="button" class="dev-mini-btn">Chọn hết</button>
                 <button id="btnClearPzCol" type="button" class="dev-mini-btn">Bỏ chọn</button>
               </div>
             </div>
-            <h2 class="panel-title">Chọn Từng Box Máy Chấm Công Theo Tên</h2>
-            <p class="panel-sub" style="margin-bottom:10px">Tích vào các Box paluzz (Hikvision &amp; FKAttend) bạn muốn điều khiển:</p>
 
             <div id="batchPzChecklist" class="batch-checklist"></div>
-            <div id="batchPzSelectedSummary" class="selected-summary-box">Chưa chọn Box Máy Chấm Công nào.</div>
+            <div id="batchPzSelectedSummary" class="selected-summary-box">Chưa chọn Box Chấm Công nào.</div>
 
-            <div class="btn-grid-2" style="margin-bottom:18px">
-              <button id="btnBatchCcStartAll" type="button" class="btn btn-accent">▶ Bắt đầu trực 24/7 các máy đã chọn</button>
-              <button id="btnBatchCcStopAll" type="button" class="btn btn-danger">⏸ Tạm dừng trực các máy đã chọn</button>
-              <button id="btnBatchCcScanAll" type="button" class="btn btn-primary">🔍 Quét &amp; nối LAN các máy đã chọn</button>
-              <button id="btnBatchCcPushAll" type="button" class="btn btn-secondary">📥 Đồng bộ nhân sự các máy đã chọn</button>
-              <button id="btnBatchCcCheckOtaAll" type="button" class="btn btn-secondary">Kiểm tra OTA paluzz các máy đã chọn</button>
-              <button id="btnBatchCcInstallOtaAll" type="button" class="btn btn-accent">Tải &amp; Cài OTA paluzz các máy đã chọn</button>
+            <div class="btn-grid-2" style="margin-bottom:16px">
+              <button id="btnBatchCcStartAll" type="button" class="btn btn-accent">▶ Bắt đầu chấm công</button>
+              <button id="btnBatchCcStopAll" type="button" class="btn btn-danger">⏸ Tạm dừng</button>
+              <button id="btnBatchCcScanAll" type="button" class="btn btn-primary">🔍 Tìm &amp; kết nối máy quét</button>
+              <button id="btnBatchCcInstallOtaAll" type="button" class="btn btn-accent">⬆ Cập nhật phần mềm mới</button>
             </div>
+            <button id="btnBatchCcPushAll" type="button" hidden></button>
+            <button id="btnBatchCcCheckOtaAll" type="button" hidden></button>
 
-            <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
-            <h3 class="panel-title" style="margin-bottom:10px">Gán Chế Độ &amp; Tài Khoản Cho Các Box paluzz Đã Chọn</h3>
-            <form id="batchCcConfigForm">
-              <div class="field">
-                <label class="label" for="bccAppMode">Chế độ hoạt động</label>
-                <select id="bccAppMode" class="input">
-                  <option value="">Giữ nguyên chế độ hiện tại của từng Box</option>
-                  <option value="PALUZZ">PALUZZ Cơ quan (api.paluzz.com)</option>
-                  <option value="DIEMDANH">Điểm danh HS (api.diemdanhhs.com)</option>
-                  <option value="DONTRA">Đón trả HS (api.dontrahs.com)</option>
-                </select>
-              </div>
-              <div class="form-grid-2">
+            <details class="adv-fold">
+              <summary>🔑 Đổi chế độ / Tài khoản hàng loạt cho các Box Chấm Công đã chọn</summary>
+              <form id="batchCcConfigForm">
                 <div class="field">
-                  <label class="label" for="bccUsername">Tài khoản đơn vị (trống = giữ nguyên)</label>
-                  <input id="bccUsername" class="input" type="text" placeholder="Tài khoản trường / cơ quan...">
+                  <label class="label" for="bccAppMode">Chế độ hoạt động</label>
+                  <select id="bccAppMode" class="input">
+                    <option value="">Giữ nguyên chế độ hiện tại</option>
+                    <option value="PALUZZ">PALUZZ Cơ quan (api.paluzz.com)</option>
+                    <option value="DIEMDANH">Điểm danh Học sinh (api.diemdanhhs.com)</option>
+                    <option value="DONTRA">Đón trả Học sinh (api.dontrahs.com)</option>
+                  </select>
                 </div>
-                <div class="field">
-                  <label class="label" for="bccPassword">Mật khẩu đơn vị (trống = giữ nguyên)</label>
-                  <input id="bccPassword" class="input" type="password" placeholder="Mật khẩu...">
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="label" for="bccUsername">Tài khoản (trống = giữ nguyên)</label>
+                    <input id="bccUsername" class="input" type="text" placeholder="Tài khoản đơn vị...">
+                  </div>
+                  <div class="field">
+                    <label class="label" for="bccPassword">Mật khẩu (trống = giữ nguyên)</label>
+                    <input id="bccPassword" class="input" type="password" placeholder="Mật khẩu...">
+                  </div>
                 </div>
-              </div>
-              <button type="submit" class="btn btn-accent">Áp dụng cho các Box paluzz đã chọn &amp; Trực 24/7</button>
-            </form>
+                <button type="submit" class="btn btn-accent" style="width:100%">Áp dụng &amp; Chấm công ngay</button>
+              </form>
+            </details>
           </div>
         </div>
       </section>
 
-      <!-- PHÂN MỤC CMIS: GÁN BOX CHO PHÂN HIỆU 4 CẤP -->
-      <section id="main-tab-assign" class="tab-animated" hidden></section>
+      <!-- CÁC SECTION ẨN ĐỂ TƯƠNG THÍCH NGẦM -->
+      <section id="main-tab-assign" hidden></section>
+      <section id="main-tab-commands" hidden></section>
+      <section id="main-tab-units" hidden></section>
+      <section id="main-tab-users" hidden></section>
 
-      <!-- PHÂN MỤC CMIS: NHẬT KÝ LỆNH TỪ XA -->
-      <section id="main-tab-commands" class="tab-animated" hidden></section>
-
-      <!-- PHÂN MỤC CMIS: ĐƠN VỊ & PHÂN HIỆU 4 CẤP (CÓ CHỌN TỌA ĐỘ BẢN ĐỒ) -->
-      <section id="main-tab-units" class="tab-animated" hidden></section>
-
-      <!-- PHÂN MỤC CMIS: NGƯỜI DÙNG, PHÂN QUYỀN TỈNH/THÀNH & NHẬT KÝ THAO TÁC -->
-      <section id="main-tab-users" class="tab-animated" hidden></section>
-
-      <!-- TAB HỆ THỐNG: TÊN MIỀN cmis.io.vn, MÃ KẾT NỐI BOX, CLOUDFLARE TUNNEL, LỊCH 24/7 & SAO LƯU -->
-      <section id="main-tab-remote" class="tab-animated" hidden>
-        <!-- KHỐI HỢP NHẤT CMIS: TÊN MIỀN CHÍNH THỨC cmis.io.vn, SETUP VPS NGINX/CERTBOT & MÃ KẾT NỐI BOX -->
-        <div id="cmisSettingsTopMount" style="margin-bottom:16px"></div>
+      <!-- MỤC 4: CÀI ĐẶT & SAO LƯU (TỐI GIẢN ĐÚNG 3 KHỐI DỄ HIỂU, GIỮ NGUYÊN TÊN MIỀN ĐÃ CÀI SẴN) -->
+      <section id="main-tab-remote" hidden>
+        <div id="cmisSettingsTopMount" hidden></div>
 
         <div class="detail-grid">
+          <!-- KHỐI 1: KẾT NỐI TÊN MIỀN ĐÃ CÀI SẴN -->
           <div class="panel">
-            <h2 class="panel-title">Cấu Hình Truy Cập Từ Nhà Qua Internet (Xuyên Mọi Modem)</h2>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <h2 class="panel-title">🌐 Địa chỉ truy cập &amp; Tên miền</h2>
+              <span id="cloudflaredBinBadge" class="tag tag-ok">Đã cài đặt</span>
+            </div>
             <p class="panel-sub" style="margin-bottom:14px">
-              Máy tính này đang cắm dây LAN tại văn phòng/trường. Để bạn ngồi ở nhà (hoặc dùng 4G trên điện thoại) điều khiển được tất cả các trường mà không cần mở port modem:
+              Tên miền của hệ thống đã được thiết lập sẵn. Các TV Box ở mọi tỉnh/thành tự động kết nối về địa chỉ dưới đây:
             </p>
 
             <div class="panel" style="background:var(--surface-2);margin-bottom:14px">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                <div class="label">Tên miền nội bộ mạng LAN (không lo modem đổi IP máy tính):</div>
-                <button id="btnCopyMdnsUrl" type="button" class="dev-mini-btn">📋 Sao chép</button>
+                <div class="label" style="margin:0">Địa chỉ truy cập từ xa qua Internet (Tên miền chính):</div>
+                <button id="btnCopyPublicUrl" type="button" class="dev-mini-btn">📋 Sao chép</button>
               </div>
-              <div id="infoMdnsUrl" class="mono" style="font-weight:700;margin-top:3px;color:var(--ok-text)">http://webtong.local:9090</div>
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
-                <div class="label">Địa chỉ IP dây LAN / Wi-Fi hiện tại:</div>
+              <div id="infoPublicUrl" class="mono" style="font-size:1.02rem;font-weight:700;margin-top:4px;color:var(--ok-text)">https://cmis.io.vn</div>
+
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">
+                <div class="label" style="margin:0">Địa chỉ IP mạng LAN tại máy chủ:</div>
                 <button id="btnCopyLanUrl" type="button" class="dev-mini-btn">📋 Sao chép IP</button>
               </div>
               <div id="infoLanUrls" class="mono" style="font-weight:700;margin-top:3px;color:var(--info-text)"></div>
+
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
-                <div class="label">Địa chỉ Internet (Public URL) để điều khiển từ nhà &amp; cho TV Box tỉnh xa:</div>
-                <button id="btnCopyPublicUrl" type="button" class="dev-mini-btn">📋 Sao chép Link</button>
+                <div class="label" style="margin:0">Địa chỉ nội bộ (.local):</div>
+                <button id="btnCopyMdnsUrl" type="button" class="dev-mini-btn">📋 Sao chép</button>
               </div>
-              <div id="infoPublicUrl" class="mono" style="font-weight:700;margin-top:3px;color:var(--ok-text)">Chưa thiết lập</div>
+              <div id="infoMdnsUrl" class="mono" style="font-weight:700;margin-top:3px;color:var(--text-muted)">http://cmis.local:5008</div>
             </div>
 
-            <form id="serverSettingsForm">
-              <div class="form-grid-2">
-                <div class="field">
-                  <label class="label" for="ssServerTitle">Tên hiển thị của Web Tổng</label>
-                  <input id="ssServerTitle" class="input" type="text" placeholder="Trung Tâm Điều Khiển TV Box Từ Xa">
-                </div>
-                <div class="field">
-                  <label class="label" for="ssMdnsHost">Tên miền nội bộ (.local)</label>
-                  <input id="ssMdnsHost" class="input mono" type="text" placeholder="webtong">
-                </div>
-              </div>
-              <div class="field">
-                <label class="label" for="ssPublicUrl">Địa chỉ Tên miền cố định của Server (nếu đã trỏ Cloudflare Tunnel / DDNS)</label>
-                <input id="ssPublicUrl" class="input mono" type="text" placeholder="VD: https://box.tencongty.com">
-              </div>
-              <div class="field">
-                <label class="label" for="ssTunnelToken">Hoặc dán Cloudflare Named Tunnel Token (tự động chạy ngầm khi mở Server)</label>
-                <input id="ssTunnelToken" class="input mono" type="password" placeholder="eyJhIjoi... (Lấy miễn phí trong Cloudflare Zero Trust -> Tunnels)">
-              </div>
-              <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:8px 0 14px;cursor:pointer">
-                <input id="ssAutoApprove" type="checkbox" checked> Tự động chấp nhận ngay các TV Box biết đúng địa chỉ Server này
-              </label>
-              <button type="submit" class="btn btn-primary">Lưu Cấu Hình Server &amp; Đồng Bộ Xuống Dàn Box</button>
-            </form>
-
-            <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-              <h3 class="panel-title">Bật Nhanh Cloudflare Tunnel Ngay Trên Máy Tính Này</h3>
-              <span id="cloudflaredBinBadge" class="tag">Đang kiểm tra cloudflared...</span>
+            <div class="status-bar" style="margin-bottom:10px">
+              <span id="infoWatchdogBadge" class="tag tag-ok">Tự phục hồi 24/7</span>
+              <span id="infoAutoStartBadge" class="tag">Tự bật cùng máy tính</span>
             </div>
             <p id="tunnelStatusText" class="panel-sub" style="margin:6px 0 12px"></p>
-            <div class="btn-grid-2" style="margin-bottom:8px">
-              <button id="btnStartQuickTunnel" type="button" class="btn btn-accent btn-sm">⚡ Bật Link Truy Cập Từ Xa (0 cần tên miền)</button>
-              <button id="btnStartTokenTunnel" type="button" class="btn btn-primary btn-sm">🌐 Chạy Tunnel Theo Token Cố Định</button>
-            </div>
-            <div class="btn-grid-2">
-              <button id="btnInstallCloudflared" type="button" class="btn btn-secondary btn-sm">⬇ Tự Tải &amp; Cài Cloudflared 1-Chạm</button>
-              <button id="btnStopTunnel" type="button" class="btn btn-outline btn-sm">⏹ Dừng Tunnel</button>
-            </div>
-            <p class="panel-sub" style="margin-top:10px">
-              * Tự động 100%: Nếu máy tính này chưa có <code>cloudflared</code>, khi bấm bật Tunnel hệ thống sẽ <strong>tự động tải bản chính hãng từ Cloudflare</strong> vào thư mục Server và kết nối ngay không cần gõ lệnh!
-            </p>
 
-            <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-              <h3 class="panel-title">⏰ Lịch Trình Vận Hành Tự Động 24/7 (Giờ Việt Nam)</h3>
-              <span class="tag tag-ok">Tự động hằng ngày</span>
-            </div>
-            <p class="panel-sub" style="margin-bottom:12px">
-              Hệ thống tự động chăm sóc toàn bộ dàn TV Box hằng ngày (kể cả Box tắt điện ban đêm cũng được xếp hàng đợi để nhận lệnh ngay khi mở điện buổi sáng):
-            </p>
-            <form id="schedulesForm">
-              <div class="sched-row">
-                <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;font-weight:600;cursor:pointer;flex:1;min-width:210px">
-                  <input id="schMorningEnabled" type="checkbox" checked>
-                  <span>🌅 Bảo trì đầu ngày (Đồng bộ nhân sự Paluzz + Đẩy bù thẻ &amp; Dọn RAM CardReader)</span>
-                </label>
-                <div style="display:flex;align-items:center;gap:6px">
-                  <input id="schMorningTime" class="input mono" type="time" value="05:45" style="width:116px;min-height:34px;padding:4px 8px">
-                  <button type="button" class="btn btn-outline btn-sm" data-run-job="morning_sync">▶ Chạy ngay</button>
-                </div>
-              </div>
-              <div class="sched-row">
-                <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;font-weight:600;cursor:pointer;flex:1;min-width:210px">
-                  <input id="schOtaEnabled" type="checkbox" checked>
-                  <span>🌙 Tự kiểm tra &amp; Cập nhật OTA ban đêm (Web Tổng + Toàn bộ TV Box)</span>
-                </label>
-                <div style="display:flex;align-items:center;gap:6px">
-                  <input id="schOtaTime" class="input mono" type="time" value="02:30" style="width:116px;min-height:34px;padding:4px 8px">
-                  <button type="button" class="btn btn-outline btn-sm" data-run-job="nightly_ota">▶ Chạy ngay</button>
-                </div>
-              </div>
-              <div class="sched-row">
-                <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;font-weight:600;cursor:pointer;flex:1;min-width:210px">
-                  <input id="schReportEnabled" type="checkbox">
-                  <span>📊 Gửi báo cáo tổng kết cuối ngày qua Telegram / Webhook</span>
-                </label>
-                <div style="display:flex;align-items:center;gap:6px">
-                  <input id="schReportTime" class="input mono" type="time" value="18:00" style="width:116px;min-height:34px;padding:4px 8px">
-                  <button type="button" class="btn btn-outline btn-sm" data-run-job="daily_report">▶ Chạy ngay</button>
-                </div>
-              </div>
-              <button type="submit" class="btn btn-primary btn-sm" style="width:100%;margin-top:4px">Lưu Lịch Trình Tự Động 24/7</button>
-            </form>
+            <button id="btnEnableAutoStart" type="button" class="btn btn-accent btn-sm" style="width:100%">⚡ Bật tự động chạy ngầm khi mở máy tính</button>
+            <p id="infoAutoStartPath" class="panel-sub mono" style="margin-top:6px;word-break:break-all"></p>
 
-            <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
-            <h3 class="panel-title" style="margin-bottom:8px">🩺 Chẩn Đoán Sức Khỏe Máy Chủ (Server Health 24/7)</h3>
-            <div id="serverHealthBox" class="health-kv-grid"></div>
+            <details class="adv-fold" style="margin-top:14px">
+              <summary>⚙ Cấu hình tên miền / Cloudflare Tunnel (đã cài sẵn — chỉ mở khi cần thay đổi)</summary>
+              <div class="stack" style="gap:10px">
+                <form id="serverSettingsForm">
+                  <input id="ssServerTitle" type="hidden" value="Web Tổng TV Box">
+                  <input id="ssMdnsHost" type="hidden" value="cmis">
+                  <div class="field">
+                    <label class="label" for="ssPublicUrl">Tên miền cố định của Server</label>
+                    <input id="ssPublicUrl" class="input mono" type="text" placeholder="https://cmis.io.vn">
+                  </div>
+                  <div class="field">
+                    <label class="label" for="ssTunnelToken">Cloudflare Tunnel Token (bỏ trống nếu giữ nguyên Token đã cài)</label>
+                    <input id="ssTunnelToken" class="input mono" type="password" placeholder="Đã cài sẵn trong hệ thống">
+                  </div>
+                  <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:4px 0 12px;cursor:pointer">
+                    <input id="ssAutoApprove" type="checkbox" checked> Tự động nhận các TV Box kết nối về Server này
+                  </label>
+                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%">Lưu cấu hình tên miền</button>
+                </form>
+                <div class="btn-grid-2">
+                  <button id="btnStartTokenTunnel" type="button" class="btn btn-secondary btn-sm">🌐 Khởi động lại Tunnel tên miền</button>
+                  <button id="btnStartQuickTunnel" type="button" class="btn btn-outline btn-sm">⚡ Dùng Link tạm miễn phí</button>
+                  <button id="btnInstallCloudflared" type="button" class="btn btn-outline btn-sm">⬇ Cài lại Cloudflared</button>
+                  <button id="btnStopTunnel" type="button" class="btn btn-outline btn-sm">⏹ Tạm dừng Tunnel</button>
+                </div>
+                <button id="btnDisableAutoStart" type="button" class="btn btn-outline btn-sm">Tắt tự khởi động cùng máy tính</button>
+                <span id="infoEnrollKey" hidden></span>
+              </div>
+            </details>
           </div>
 
           <div class="stack">
+            <!-- KHỐI 2: CẬP NHẬT TỰ ĐỘNG TỪ GITHUB & SAO LƯU -->
             <div class="panel">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-                <h2 class="panel-title">Tự Động Cập Nhật GitHub Cho Cả 3 (Web Tổng + CardReader + Paluzz)</h2>
-                <span id="srvOtaStatusTag" class="tag tag-ok">Tự động OTA</span>
+                <h2 class="panel-title">⬆ Tự động cập nhật GitHub &amp; Sao lưu</h2>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                  <span id="srvOtaStatusTag" class="tag tag-ok">Tự động OTA: Đang bật</span>
+                  <span id="srvOtaCurVerBadge" class="tag tag-info mono">v2.3.1</span>
+                </div>
               </div>
-              <p class="panel-sub" style="margin-bottom:10px">
-                Tự động kiểm tra và nạp bản mới ngay khi bạn đẩy code/APK lên GitHub cho cả <strong>Web Tổng (nhánh <code>server</code>)</strong>, <strong>Box Quẹt Thẻ (<code>cardreader</code>)</strong> và <strong>Box Chấm Công (<code>paluzz</code>)</strong> — có kiểm tra cú pháp &amp; tự khôi phục chống lỗi 100%.
-              </p>
-              <div class="status-bar" style="margin-top:6px;margin-bottom:10px">
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v1.0.28</span>
-                <span id="srvOtaLatestVerBadge" class="tag mono">GitHub: —</span>
-                <span id="srvOtaCheckedTimeBadge" class="tag">Chưa kiểm tra</span>
-              </div>
-              <p id="srvOtaMsgText" class="panel-sub" style="margin-bottom:10px;color:var(--ok-text)"></p>
-
-              <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
+              <label style="font-size:0.83rem;display:flex;align-items:center;gap:8px;margin:8px 0;cursor:pointer;font-weight:600">
                 <input id="chkServerAutoOta" type="checkbox" checked>
-                Tự động tải &amp; khởi động nóng Web Tổng ngay khi nhánh GitHub <code>server</code> có phiên bản mới (mỗi 15 phút)
+                Tự động tải &amp; cập nhật ngay khi GitHub có bản mới (không cần làm tay)
               </label>
+              <p id="srvOtaMsgText" class="panel-sub" style="margin-bottom:12px">Hệ thống tự động kiểm tra GitHub mỗi 3 phút &amp; nhận tín hiệu tức thì từ GitHub Actions.</p>
 
-              <div class="form-grid-2" style="margin-bottom:10px">
-                <div class="field" style="margin-bottom:0">
-                  <label class="label" for="srvOtaRepoInput">Kho GitHub của Web Tổng</label>
-                  <input id="srvOtaRepoInput" class="input mono" type="text" placeholder="danhhoa20005/cardreader">
-                </div>
-                <div class="field" style="margin-bottom:0">
-                  <label class="label" for="srvOtaBranchInput">Nhánh chứa code Server</label>
-                  <input id="srvOtaBranchInput" class="input mono" type="text" placeholder="server" value="server">
-                </div>
-              </div>
-
-              <div class="btn-grid-3" style="margin-bottom:9px">
-                <button id="btnSrvOtaCheck" type="button" class="btn btn-secondary btn-sm">🔍 Kiểm tra GitHub</button>
-                <button id="btnSrvOtaInstall" type="button" class="btn btn-primary btn-sm">⬇ Cập nhật Web Tổng</button>
-                <button id="btnSrvOtaSaveCfg" type="button" class="btn btn-outline btn-sm">Lưu nguồn GitHub</button>
-              </div>
-              <button id="btnSyncOtaAllThree" type="button" class="btn btn-accent btn-sm" style="width:100%">
-                ⚡ Bật Tự Động OTA &amp; Kiểm Tra Bản Mới Đồng Loạt Cho Cả 3 (Web Tổng + Mọi TV Box)
+              <button id="btnSyncOtaAllThree" type="button" class="btn btn-accent" style="width:100%;margin-bottom:14px">
+                🔄 Kiểm tra &amp; Cập nhật phần mềm ngay (Server + Toàn bộ TV Box)
               </button>
-            </div>
 
-            <div class="panel">
-              <h2 class="panel-title">Chống Sập &amp; Tự Phục Hồi Khi Mất Điện / Khởi Động Lại</h2>
-              <p class="panel-sub" style="margin-bottom:10px">
-                • Khi máy tính Server này bị tắt điện hoặc mất mạng: <strong>Toàn bộ TV Box ở các trường vẫn hoạt động độc lập 100% bình thường</strong>.<br>
-                • Ngay khi máy tính có điện/mạng lại: Server tự phục hồi và mọi TV Box ở các trường tự động kết nối về trong vài giây.
-              </p>
-              <div class="status-bar" style="margin-top:8px;margin-bottom:12px">
-                <span id="infoWatchdogBadge" class="tag tag-ok">Watchdog tự phục hồi: Đang bảo vệ</span>
-                <span id="infoAutoStartBadge" class="tag">Tự bật cùng máy tính: Đang kiểm tra...</span>
-              </div>
-              <div class="btn-grid-2">
-                <button id="btnEnableAutoStart" type="button" class="btn btn-accent btn-sm">Bật Tự Khởi Động Cùng Máy Tính</button>
-                <button id="btnDisableAutoStart" type="button" class="btn btn-outline btn-sm">Tắt Tự Khởi Động</button>
-              </div>
-              <p id="infoAutoStartPath" class="panel-sub mono" style="margin-top:8px;word-break:break-all"></p>
-            </div>
-
-            <div class="panel">
-              <h2 class="panel-title">Sao Lưu, Khôi Phục &amp; Xuất Báo Cáo Excel Toàn Hệ Thống</h2>
-              <p class="panel-sub" style="margin-bottom:12px">
-                Sao lưu toàn bộ danh sách TV Box, mã ghép nối, nhóm trường, nhãn vị trí &amp; cài đặt Web Tổng ra tệp <code>.json</code> (để chuyển sang máy tính mới trong 3 giây) hoặc xuất bảng kiểm kê <code>.csv</code> mở bằng Excel.
-              </p>
-              <div class="btn-grid-2" style="margin-bottom:9px">
-                <button id="btnExportCentralBackup" type="button" class="btn btn-primary btn-sm">💾 Tải Bản Sao Lưu Web Tổng (.json)</button>
-                <button id="btnExportFleetCsv" type="button" class="btn btn-accent btn-sm">📊 Xuất Bảng Thiết Bị Excel (.csv)</button>
+              <hr style="border:none;border-top:1px solid var(--border);margin:12px 0">
+              <p class="panel-sub" style="margin-bottom:10px">Tải file sao lưu danh sách TV Box hoặc xuất bảng Excel:</p>
+              <div class="btn-grid-2" style="margin-bottom:8px">
+                <button id="btnExportCentralBackup" type="button" class="btn btn-primary btn-sm">💾 Tải file Sao lưu (.json)</button>
+                <button id="btnExportFleetCsv" type="button" class="btn btn-secondary btn-sm">📊 Xuất file Excel (.csv)</button>
               </div>
               <input id="centralBackupFileInput" type="file" accept=".json,application/json" hidden>
-              <div class="btn-grid-2">
-                <button id="btnImportCentralMerge" type="button" class="btn btn-secondary btn-sm">📂 Khôi Phục Gộp (Từ tệp .json)</button>
-                <button id="btnImportCentralReplace" type="button" class="btn btn-outline btn-sm">♻ Khôi Phục Toàn Phần (Từ tệp .json)</button>
-              </div>
-              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-                  <span class="label" style="color:var(--info-text)">📸 Bản Sao Lưu Tự Động Trên Máy Chủ (Giữ 14 bản gần nhất)</span>
-                  <button id="btnCreateLocalSnapNow" type="button" class="btn btn-outline btn-sm" style="min-height:28px;padding:3px 10px">+ Tạo bản sao lưu ngay</button>
-                </div>
-                <div id="localBackupsList" class="log-box mono" style="max-height:195px"></div>
-              </div>
+              <button id="btnImportCentralMerge" type="button" class="btn btn-outline btn-sm" style="width:100%">📂 Khôi phục dữ liệu từ file Sao lưu (.json)</button>
             </div>
 
+            <!-- KHỐI 3: ĐỔI MẬT KHẨU -->
             <div class="panel">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-                <h2 class="panel-title">🔔 Cảnh Báo Sự Cố Toàn Hệ Thống (Telegram / Webhook)</h2>
-                <span id="centralAlertStateBadge" class="tag">Đang tắt</span>
-              </div>
-              <p class="panel-sub" style="margin-bottom:12px">
-                Tự động gửi tin nhắn báo động ngay khi bất kỳ trường học / cơ quan nào bị <strong>mất điện / đứt mạng Internet quá số phút quy định</strong> (kể cả khi cả trường sập điện nên TV Box không tự báo được), khi thiết bị kết nối lại, hoặc khi tồn đọng nhiều lượt chờ bù.
-              </p>
-              <form id="centralAlertsForm">
-                <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin-bottom:10px;cursor:pointer;font-weight:600">
-                  <input id="caEnabled" type="checkbox"> Bật giám sát 24/7 &amp; gửi tin nhắn báo động tự động
-                </label>
-                <div class="form-grid-2">
-                  <div class="field">
-                    <label class="label" for="caTgToken">Telegram Bot Token</label>
-                    <input id="caTgToken" class="input mono" type="password" placeholder="123456789:ABC-DEF...">
-                  </div>
-                  <div class="field">
-                    <label class="label" for="caTgChatId">Telegram Chat ID (Nhóm / Cá nhân)</label>
-                    <input id="caTgChatId" class="input mono" type="text" placeholder="VD: -100123456789">
-                  </div>
-                </div>
-                <div class="field">
-                  <label class="label" for="caWebhookUrl">Hoặc Webhook URL (Zalo / Slack / Discord / Hệ thống riêng)</label>
-                  <input id="caWebhookUrl" class="input mono" type="text" placeholder="https://hooks.example.com/...">
-                </div>
-                <div class="form-grid-2">
-                  <div class="field">
-                    <label class="label" for="caOfflineMin">Báo mất mạng sau (phút)</label>
-                    <input id="caOfflineMin" class="input" type="number" min="1" max="240" value="5">
-                  </div>
-                  <div class="field">
-                    <label class="label" for="caPendingLimit">Báo tồn thẻ Offline từ (lượt)</label>
-                    <input id="caPendingLimit" class="input" type="number" min="5" max="2000" value="30">
-                  </div>
-                </div>
-                <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:2px 0 12px;cursor:pointer">
-                  <input id="caNotifyRecovery" type="checkbox" checked> Báo tin khi TV Box ở trường có điện / mạng hoạt động trở lại
-                </label>
-                <div class="btn-grid-2">
-                  <button type="submit" class="btn btn-primary btn-sm">Lưu Cấu Hình Cảnh Báo</button>
-                  <button id="btnTestCentralAlert" type="button" class="btn btn-accent btn-sm">📨 Gửi Thử Tin Nhắn Ngay</button>
-                </div>
-              </form>
-
-              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                  <span class="label" style="color:var(--info-text)">📋 Nhật Ký Sự Kiện Toàn Hệ Thống Gần Đây</span>
-                  <button id="btnClearFleetEvents" type="button" class="btn btn-outline btn-sm" style="min-height:28px;padding:3px 9px">Xóa nhật ký</button>
-                </div>
-                <div id="fleetEventsList" class="log-box mono" style="max-height:180px"></div>
-              </div>
-            </div>
-
-            <div class="panel">
-              <h2 class="panel-title">Đổi Tài Khoản &amp; Mật Khẩu Quản Trị Viên</h2>
-              <p class="panel-sub" style="margin-bottom:14px">Bảo vệ trang điều khiển trung tâm khi mở truy cập qua Internet từ nhà</p>
+              <h2 class="panel-title">🔒 Đổi mật khẩu đăng nhập</h2>
+              <p class="panel-sub" style="margin-bottom:12px">Đổi tên tài khoản hoặc mật khẩu quản trị Web Tổng</p>
               <form id="changePassForm">
                 <div class="field">
-                  <label class="label" for="cpUser">Tên đăng nhập Admin</label>
+                  <label class="label" for="cpUser">Tên đăng nhập</label>
                   <input id="cpUser" class="input" type="text" value="admin" required>
                 </div>
-                <div class="field">
-                  <label class="label" for="cpOld">Mật khẩu hiện tại</label>
-                  <input id="cpOld" class="input" type="password" required>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label class="label" for="cpOld">Mật khẩu hiện tại</label>
+                    <input id="cpOld" class="input" type="password" required>
+                  </div>
+                  <div class="field">
+                    <label class="label" for="cpNew">Mật khẩu mới (&gt;= 6 ký tự)</label>
+                    <input id="cpNew" class="input" type="password" required>
+                  </div>
                 </div>
-                <div class="field">
-                  <label class="label" for="cpNew">Mật khẩu mới (tối thiểu 6 ký tự)</label>
-                  <input id="cpNew" class="input" type="password" required>
-                </div>
-                <button type="submit" class="btn btn-primary">Cập Nhật Mật Khẩu Admin</button>
+                <button type="submit" class="btn btn-primary" style="width:100%">Lưu mật khẩu mới</button>
               </form>
-            </div>
-
-            <div class="panel">
-              <h3 class="panel-title">Khóa Đăng Ký Thiết Bị (Enrollment Key)</h3>
-              <p class="panel-sub" style="margin-bottom:8px">Dùng khi muốn khóa chặt chỉ cho phép Box có khóa này mới được tự thêm vào Server:</p>
-              <div id="infoEnrollKey" class="mono tag tag-info" style="font-size:0.88rem;padding:8px 12px"></div>
             </div>
           </div>
         </div>
@@ -9172,52 +8969,37 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- MODAL ĐỘNG CHO THÊM/SỬA ĐƠN VỊ 4 CẤP (CÓ BẢN ĐỒ LEAFLET), NGƯỜI DÙNG & XÁC NHẬN -->
+  <!-- MODAL ĐỘNG -->
   <div id="cmisDynamicModal" class="modal-backdrop" hidden>
     <div id="cmisDynamicModalCard" class="modal-card" style="max-width:560px;max-height:92vh;overflow-y:auto"></div>
   </div>
 
   <datalist id="existingGroupsDatalist"></datalist>
 
-  <!-- MODAL ĐẶT TÊN & PHÂN LOẠI THIẾT BỊ NHANH 1 CHẠM -->
+  <!-- MODAL ĐẶT TÊN & TRƯỜNG TỐI GIẢN -->
   <div id="classifyModal" class="modal-backdrop" hidden>
-    <div class="modal-card" style="max-width:520px">
+    <div class="modal-card" style="max-width:460px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-        <h2 class="panel-title">✎ Đặt Tên &amp; Phân Loại Thiết Bị</h2>
+        <h2 class="panel-title">✎ Đổi tên &amp; Trường</h2>
         <span id="clsAppTypeBadge" class="tag tag-info">TV BOX</span>
       </div>
       <p id="clsMetaLine" class="panel-sub mono" style="margin-bottom:14px"></p>
       <form id="classifyForm">
         <input id="clsDeviceId" type="hidden">
         <div class="field">
-          <label class="label" for="clsDeviceName">1. Tên Thiết Bị (hiển thị rõ để phân biệt từng máy)</label>
-          <input id="clsDeviceName" class="input" type="text" placeholder="VD: Cổng Chính Số 1 / Nhà Xe Giáo Viên / Tầng 1 Khu A" required>
+          <label class="label" for="clsDeviceName">Tên vị trí TV Box</label>
+          <input id="clsDeviceName" class="input" type="text" placeholder="VD: Cổng Chính / Phòng Bảo Vệ" required>
         </div>
         <div class="field">
-          <label class="label" for="clsSchoolGroup">2. Xếp vào Nhóm Phân Loại / Trường / Cơ Quan (chọn bên dưới hoặc gõ tên nhóm mới)</label>
-          <input id="clsSchoolGroup" list="existingGroupsDatalist" class="input" type="text" placeholder="VD: Trường MN Thần Khê / Trường TH Đông Hưng / Công ty A">
+          <label class="label" for="clsSchoolGroup">Tên Trường / Cơ quan</label>
+          <input id="clsSchoolGroup" list="existingGroupsDatalist" class="input" type="text" placeholder="VD: Trường MN Thần Khê">
           <div id="clsGroupQuickChips" class="chip-strip" style="margin-top:6px"></div>
         </div>
-        <div class="field">
-          <label class="label" for="clsCustomTag">3. Nhãn Vị Trí / Khu Vực Phụ (tùy chọn để lọc nhanh)</label>
-          <input id="clsCustomTag" class="input" type="text" placeholder="VD: Cổng Chính, Cổng Phụ, Phòng Bảo Vệ, Văn Phòng...">
-          <div id="clsTagQuickChips" class="chip-strip" style="margin-top:6px">
-            <button type="button" class="filter-chip" data-preset-tag="Cổng Chính">Cổng Chính</button>
-            <button type="button" class="filter-chip" data-preset-tag="Cổng Phụ">Cổng Phụ</button>
-            <button type="button" class="filter-chip" data-preset-tag="Phòng Bảo Vệ">Phòng Bảo Vệ</button>
-            <button type="button" class="filter-chip" data-preset-tag="Nhà Xe">Nhà Xe</button>
-            <button type="button" class="filter-chip" data-preset-tag="Khu Văn Phòng">Khu Văn Phòng</button>
-            <button type="button" class="filter-chip" data-preset-tag="Khối Mầm Non">Khối Mầm Non</button>
-            <button type="button" class="filter-chip" data-preset-tag="Khối Tiểu Học">Khối Tiểu Học</button>
-          </div>
-        </div>
-        <div class="field">
-          <label class="label" for="clsNotes">4. Ghi chú riêng (tùy chọn)</label>
-          <input id="clsNotes" class="input" type="text" placeholder="VD: Cắm chung Switch phòng bảo vệ số 2...">
-        </div>
+        <input id="clsCustomTag" type="hidden" value="">
+        <input id="clsNotes" type="hidden" value="">
         <div class="btn-grid-2" style="margin-top:12px">
           <button id="btnCloseClassifyModal" type="button" class="btn btn-outline">Đóng</button>
-          <button type="submit" class="btn btn-primary">Lưu Tên &amp; Phân Loại</button>
+          <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
         </div>
       </form>
     </div>
@@ -9225,12 +9007,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
   <!-- MODAL GHÉP NỐI TV BOX MỚI BẰNG MÃ 6 SỐ -->
   <div id="pairModal" class="modal-backdrop" hidden>
-    <div class="modal-card">
-      <h2 class="panel-title">Ghép Nối &amp; Cài Đặt TV Box Mới Bằng Mã 6 Số</h2>
-      <p class="panel-sub" style="margin-bottom:14px">Nhập Mã 6 số hiển thị trên màn hình TV Box ở trường để nhận máy và nạp sẵn tài khoản</p>
+    <div class="modal-card" style="max-width:460px">
+      <h2 class="panel-title">+ Thêm TV Box bằng Mã 6 số</h2>
+      <p class="panel-sub" style="margin-bottom:14px">Nhập Mã 6 số hiện trên màn hình TV Box để thêm vào danh sách quản lý</p>
       <form id="pairForm">
         <div class="field">
-          <label class="label" for="pairCodeInput">Mã Ghép Nối 6 Số trên TV (VD: 482-915)</label>
+          <label class="label" for="pairCodeInput">Mã 6 số trên màn hình TV (VD: 482-915)</label>
           <input id="pairCodeInput" class="input mono" type="text" placeholder="123-456" required>
         </div>
         <div class="form-grid-2">
@@ -9239,14 +9021,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <input id="pairSchoolInput" class="input" type="text" placeholder="VD: Trường MN Thần Khê">
           </div>
           <div class="field">
-            <label class="label" for="pairNameInput">Tên Vị Trí Box</label>
-            <input id="pairNameInput" class="input" type="text" placeholder="VD: TV Box Cổng 1">
+            <label class="label" for="pairNameInput">Tên vị trí Box</label>
+            <input id="pairNameInput" class="input" type="text" placeholder="VD: Cổng Chính">
           </div>
         </div>
         <div class="form-grid-2">
           <div class="field">
             <label class="label" for="pairUser">Tài khoản trường (tùy chọn)</label>
-            <input id="pairUser" class="input" type="text" placeholder="Tài khoản quẹt thẻ...">
+            <input id="pairUser" class="input" type="text" placeholder="Tài khoản...">
           </div>
           <div class="field">
             <label class="label" for="pairPass">Mật khẩu (tùy chọn)</label>
@@ -9255,7 +9037,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </div>
         <div class="btn-grid-2" style="margin-top:12px">
           <button id="btnClosePairModal" type="button" class="btn btn-outline">Đóng</button>
-          <button type="submit" class="btn btn-primary">Ghép Nối &amp; Mở Ngay</button>
+          <button type="submit" class="btn btn-primary">Thêm &amp; Kết nối ngay</button>
         </div>
       </form>
     </div>
@@ -9299,12 +9081,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         currentUser: null,
         overview: null,
         selectedDeviceId: '',
-        mainTab: 'overview',
+        mainTab: 'fleet',
         categoryFilter: 'ALL',
         healthFilter: 'ALL',
         schoolFilter: '',
         tagFilter: '',
-        groupByMode: localStorage.getItem('cr_group_by_mode') || 'TREE_HOST_SW',
+        groupByMode: 'GROUP',
         collapsedGroups: {},
         batchSelectedIds: new Set(),
         batchSelectionInitialized: false,
@@ -9446,9 +9228,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           el.hidden = !canUserMinRole(reqRole);
         });
         if ((state.mainTab === 'units' || state.mainTab === 'users' || state.mainTab === 'remote') && !canUserMinRole('admin')) {
-          switchMainTab('overview');
+          switchMainTab('fleet');
         } else if ((state.mainTab === 'assign' || state.mainTab === 'batch') && !canUserMinRole('operator')) {
-          switchMainTab('overview');
+          switchMainTab('fleet');
         }
       }
 
@@ -9542,8 +9324,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         state.ws = ws;
 
         ws.onopen = function () {
-          $('wsLiveBadge').textContent = '⚡ WebSocket 2 Chiều';
-          $('wsLiveBadge').className = 'tag tag-ok';
+          if ($('wsLiveBadge')) {
+            $('wsLiveBadge').textContent = '🟢 Trực tuyến';
+            $('wsLiveBadge').className = 'tag tag-ok';
+          }
           if (state.selectedDeviceId && state.mainTab === 'fleet') {
             ws.send(JSON.stringify({ type: 'watch_device', deviceId: state.selectedDeviceId }));
           }
@@ -9580,8 +9364,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             state.wsCmdWaiters[k].resolve(undefined);
           });
           state.wsCmdWaiters = {};
-          $('wsLiveBadge').textContent = 'Đang nối lại WS...';
-          $('wsLiveBadge').className = 'tag tag-warn';
+          if ($('wsLiveBadge')) {
+            $('wsLiveBadge').textContent = 'Đang nối lại...';
+            $('wsLiveBadge').className = 'tag tag-warn';
+          }
           if (!$('appView').hidden) {
             setTimeout(connectAdminWebSocket, 2500);
           }
@@ -10684,25 +10470,25 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           empty.textContent = 'Không có thiết bị nào khớp ô lọc tên.';
           box.appendChild(empty);
         } else {
-          const byLanRoot = new Map();
+          const bySchool = new Map();
           visibleDevs.forEach(function (d) {
-            const lanRoot = resolveDeviceLanTreeRoot(d);
-            if (!byLanRoot.has(lanRoot.key)) byLanRoot.set(lanRoot.key, { title: lanRoot.title, devs: [] });
-            byLanRoot.get(lanRoot.key).devs.push(d);
+            const gName = d.schoolGroup || d.schoolName || 'Chưa đặt tên trường';
+            if (!bySchool.has(gName)) bySchool.set(gName, []);
+            bySchool.get(gName).push(d);
           });
-          Array.from(byLanRoot.entries()).forEach(function (entry) {
-            const gInfo = entry[1];
-            const gList = gInfo.devs.slice().sort(function (a, b) { return a.deviceName.localeCompare(b.deviceName, 'vi'); });
+          Array.from(bySchool.entries()).forEach(function (entry) {
+            const gTitleStr = entry[0];
+            const gList = entry[1].slice().sort(function (a, b) { return a.deviceName.localeCompare(b.deviceName, 'vi'); });
 
             const gHead = document.createElement('div');
             gHead.className = 'batch-group-label';
             const gTitle = document.createElement('span');
-            gTitle.textContent = gInfo.title + ' (' + gList.length + ' máy)';
+            gTitle.textContent = '📁 ' + gTitleStr + ' (' + gList.length + ' máy)';
             const gToggle = document.createElement('button');
             gToggle.type = 'button';
             gToggle.className = 'dev-mini-btn';
             const allGroupChecked = gList.every(function (x) { return state.batchSelectedIds.has(x.deviceId); });
-            gToggle.textContent = allGroupChecked ? 'Bỏ LAN này' : 'Chọn LAN này';
+            gToggle.textContent = allGroupChecked ? 'Bỏ chọn' : 'Chọn cả trường';
             gToggle.addEventListener('click', function () {
               gList.forEach(function (x) {
                 if (allGroupChecked) state.batchSelectedIds.delete(x.deviceId);
@@ -10714,104 +10500,44 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             gHead.appendChild(gToggle);
             box.appendChild(gHead);
 
-            // Tách nhánh con theo từng Phần mềm bên dưới mỗi Mạng LAN
-            const swBuckets = new Map();
             gList.forEach(function (d) {
-              const sw = resolveDeviceSoftwareBranch(d);
-              if (!swBuckets.has(sw.key)) swBuckets.set(sw.key, { title: sw.title, list: [] });
-              swBuckets.get(sw.key).list.push(d);
-            });
+              const checked = state.batchSelectedIds.has(d.deviceId);
+              const lbl = document.createElement('label');
+              lbl.className = 'batch-check-item' + (checked ? ' is-checked' : '');
 
-            const treeWrap = document.createElement('div');
-            treeWrap.className = 'central-tree-children';
-
-            Array.from(swBuckets.values()).forEach(function (swNode) {
-              const swBranch = document.createElement('div');
-              swBranch.className = 'central-tree-branch';
-
-              const swHead = document.createElement('div');
-              swHead.className = 'central-tree-branch-head';
-              const swLbl = document.createElement('span');
-              swLbl.textContent = swNode.title + ' (' + swNode.list.length + ')';
-              const allSwChecked = swNode.list.every(function (x) { return state.batchSelectedIds.has(x.deviceId); });
-              const swBtn = document.createElement('button');
-              swBtn.type = 'button';
-              swBtn.className = 'dev-mini-btn';
-              swBtn.textContent = allSwChecked ? 'Bỏ nhánh' : 'Chọn nhánh';
-              swBtn.addEventListener('click', function () {
-                swNode.list.forEach(function (x) {
-                  if (allSwChecked) state.batchSelectedIds.delete(x.deviceId);
-                  else state.batchSelectedIds.add(x.deviceId);
-                });
+              const cb = document.createElement('input');
+              cb.type = 'checkbox';
+              cb.checked = checked;
+              cb.addEventListener('change', function () {
+                if (cb.checked) state.batchSelectedIds.add(d.deviceId);
+                else state.batchSelectedIds.delete(d.deviceId);
                 renderAll();
               });
-              swHead.appendChild(swLbl);
-              swHead.appendChild(swBtn);
-              swBranch.appendChild(swHead);
 
-              const swLeaves = document.createElement('div');
-              swLeaves.className = 'central-tree-leaves';
+              const dot = document.createElement('span');
+              dot.className = 'dot' + (d.online ? '' : ' is-off');
 
-              swNode.list.forEach(function (d) {
-                const checked = state.batchSelectedIds.has(d.deviceId);
-                const leafWrap = document.createElement('div');
-                leafWrap.className = 'central-tree-leaf-wrap';
+              const info = document.createElement('div');
+              info.style.flex = '1';
+              info.style.minWidth = '0';
 
-                const lbl = document.createElement('label');
-                lbl.className = 'batch-check-item' + (checked ? ' is-checked' : '');
+              const line1 = document.createElement('div');
+              line1.style.fontWeight = '700';
+              line1.textContent = d.deviceName;
 
-                const cb = document.createElement('input');
-                cb.type = 'checkbox';
-                cb.checked = checked;
-                cb.addEventListener('change', function () {
-                  if (cb.checked) state.batchSelectedIds.add(d.deviceId);
-                  else state.batchSelectedIds.delete(d.deviceId);
-                  renderAll();
-                });
+              const line2 = document.createElement('div');
+              line2.className = 'dev-meta';
+              line2.textContent = isPaluzz
+                ? ((d.modeLabel || d.mode || 'PALUZZ') + ' • Máy chấm: ' + (d.fkTerminalsConnected || 0) + '/' + (d.fkTerminalsTotal || 0))
+                : ((d.config && d.config.username ? ('TK: ' + d.config.username + ' • ') : '') + 'USB: ' + d.usbScannersCount + ' đầu đọc');
 
-                const dot = document.createElement('span');
-                dot.className = 'dot' + (d.online ? '' : ' is-off');
-
-                const info = document.createElement('div');
-                info.style.flex = '1';
-                info.style.minWidth = '0';
-
-                const line1 = document.createElement('div');
-                line1.style.fontWeight = '700';
-                line1.style.display = 'flex';
-                line1.style.alignItems = 'center';
-                line1.style.gap = '6px';
-                line1.style.flexWrap = 'wrap';
-                line1.textContent = '📺 ' + d.deviceName + (d.lanIp ? (' (' + d.lanIp + ':' + (d.lanPort || (isPaluzz ? 8080 : 8686)) + ')') : '');
-                if (d.customTag) {
-                  const tSpan = document.createElement('span');
-                  tSpan.className = 'tag';
-                  tSpan.style.fontSize = '0.67rem';
-                  tSpan.style.padding = '1px 6px';
-                  tSpan.textContent = '🏷 ' + d.customTag;
-                  line1.appendChild(tSpan);
-                }
-
-                const line2 = document.createElement('div');
-                line2.className = 'dev-meta';
-                line2.textContent = isPaluzz
-                  ? ((d.modeLabel || d.mode || 'PALUZZ') + ' • Máy chấm: ' + (d.fkTerminalsConnected || 0) + '/' + (d.fkTerminalsTotal || 0))
-                  : ((d.config && d.config.username ? ('TK: ' + d.config.username + ' • ') : '') + 'Đầu đọc USB: ' + d.usbScannersCount);
-
-                info.appendChild(line1);
-                info.appendChild(line2);
-                lbl.appendChild(cb);
-                lbl.appendChild(dot);
-                lbl.appendChild(info);
-                leafWrap.appendChild(lbl);
-                swLeaves.appendChild(leafWrap);
-              });
-
-              swBranch.appendChild(swLeaves);
-              treeWrap.appendChild(swBranch);
+              info.appendChild(line1);
+              info.appendChild(line2);
+              lbl.appendChild(cb);
+              lbl.appendChild(dot);
+              lbl.appendChild(info);
+              box.appendChild(lbl);
             });
-
-            box.appendChild(treeWrap);
           });
         }
 
@@ -11015,22 +10741,26 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
       function renderRemoteAccessTab(ov) {
         if ($('infoMdnsUrl')) {
-          $('infoMdnsUrl').textContent = ov.mdnsUrl || ('http://webtong.local:' + ov.port);
+          $('infoMdnsUrl').textContent = ov.mdnsUrl || ('http://cmis.local:' + ov.port);
         }
-        $('infoLanUrls').textContent = (ov.lanUrls && ov.lanUrls.length) ? ov.lanUrls.join('  |  ') : ('http://localhost:' + ov.port);
-        $('infoPublicUrl').textContent = ov.effectivePublicUrl || 'Chưa bật (Bấm "Bật Link Truy Cập Từ Xa" bên dưới hoặc nhập tên miền Cloudflare Tunnel)';
+        if ($('infoLanUrls')) {
+          $('infoLanUrls').textContent = (ov.lanUrls && ov.lanUrls.length) ? ov.lanUrls.join('  |  ') : ('http://localhost:' + ov.port);
+        }
+        if ($('infoPublicUrl')) {
+          $('infoPublicUrl').textContent = ov.effectivePublicUrl || ('https://' + (ov.primaryDomain || 'cmis.io.vn'));
+        }
         if ($('ssServerTitle') && document.activeElement !== $('ssServerTitle')) {
-          $('ssServerTitle').value = ov.serverTitle || 'Trung Tâm Điều Khiển TV Box Từ Xa';
+          $('ssServerTitle').value = ov.serverTitle || 'Web Tổng TV Box';
         }
         if ($('ssMdnsHost') && document.activeElement !== $('ssMdnsHost')) {
-          $('ssMdnsHost').value = ov.mdnsHostName || 'webtong';
+          $('ssMdnsHost').value = ov.mdnsHostName || 'cmis';
         }
-        if (document.activeElement !== $('ssPublicUrl')) {
+        if ($('ssPublicUrl') && document.activeElement !== $('ssPublicUrl')) {
           $('ssPublicUrl').value = ov.publicServerUrl || '';
         }
-        $('ssAutoApprove').checked = ov.autoApproveAllBoxes !== false;
-        $('tunnelStatusText').textContent = (ov.tunnel && ov.tunnel.message) || '';
-        $('infoEnrollKey').textContent = ov.enrollmentKey || '';
+        if ($('ssAutoApprove')) $('ssAutoApprove').checked = ov.autoApproveAllBoxes !== false;
+        if ($('tunnelStatusText')) $('tunnelStatusText').textContent = (ov.tunnel && ov.tunnel.message) || '';
+        if ($('infoEnrollKey')) $('infoEnrollKey').textContent = ov.enrollmentKey || '';
 
         const cfBadge = $('cloudflaredBinBadge');
         if (cfBadge && ov.tunnel) {
@@ -11676,7 +11406,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         else if (state.mainTab === 'map') renderCmisMapTab();
         else if (state.mainTab === 'alerts') renderCmisAlertsTab(false);
         else if (state.mainTab === 'assign') renderCmisAssignTab();
-        else if (state.mainTab === 'remote') renderCmisSettingsTopPanel(ov);
+        else if (state.mainTab === 'remote' && $('cmisSettingsTopMount') && !$('cmisSettingsTopMount').hidden) renderCmisSettingsTopPanel(ov);
       }
 
       function jumpToFleetDevice(deviceIdOrKey) {
@@ -13885,7 +13615,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           renderCmisUsersTab(true);
         } else if (tab === 'remote') {
           state.renderSigs['cmisSettingsTop'] = '';
-          if (state.overview) renderCmisSettingsTopPanel(state.overview);
+          if (state.overview && $('cmisSettingsTopMount') && !$('cmisSettingsTopMount').hidden) renderCmisSettingsTopPanel(state.overview);
         } else if (tab === 'fleet') {
           if (state.selectedDeviceId && state.ws && state.ws.readyState === 1) {
             try { state.ws.send(JSON.stringify({ type: 'watch_device', deviceId: state.selectedDeviceId })); } catch (_) {}
@@ -14644,21 +14374,23 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
 
         // Tab Truy cập từ nhà & Bảo mật
-        $('serverSettingsForm').addEventListener('submit', async function (ev) {
-          ev.preventDefault();
-          const res = await api('POST', '/api/admin/server-settings', {
-            serverTitle: $('ssServerTitle') ? $('ssServerTitle').value.trim() : undefined,
-            mdnsHostName: $('ssMdnsHost') ? $('ssMdnsHost').value.trim() : undefined,
-            publicServerUrl: $('ssPublicUrl').value.trim(),
-            cloudflareTunnelToken: $('ssTunnelToken').value.trim(),
-            autoApproveAllBoxes: $('ssAutoApprove').checked
+        if ($('serverSettingsForm')) {
+          $('serverSettingsForm').addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const res = await api('POST', '/api/admin/server-settings', {
+              serverTitle: $('ssServerTitle') ? $('ssServerTitle').value.trim() : undefined,
+              mdnsHostName: $('ssMdnsHost') ? $('ssMdnsHost').value.trim() : undefined,
+              publicServerUrl: $('ssPublicUrl') ? $('ssPublicUrl').value.trim() : '',
+              cloudflareTunnelToken: $('ssTunnelToken') ? $('ssTunnelToken').value.trim() : '',
+              autoApproveAllBoxes: $('ssAutoApprove') ? $('ssAutoApprove').checked : true
+            });
+            if (res) {
+              if ($('ssTunnelToken')) $('ssTunnelToken').value = '';
+              toast(res.message);
+              if (res.overview) applyOverview(res.overview);
+            }
           });
-          if (res) {
-            $('ssTunnelToken').value = '';
-            toast(res.message);
-            if (res.overview) applyOverview(res.overview);
-          }
-        });
+        }
 
         if ($('btnInstallCloudflared')) {
           $('btnInstallCloudflared').addEventListener('click', async function () {
@@ -14714,50 +14446,60 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           });
         });
 
-        $('btnStartQuickTunnel').addEventListener('click', async function () {
-          const res = await api('POST', '/api/admin/tunnel', { action: 'quick' });
-          if (res) {
-            toast(res.message);
-            setTimeout(refreshOverview, 2200);
-            setTimeout(refreshOverview, 5000);
-          }
-        });
-
-        $('btnStartTokenTunnel').addEventListener('click', async function () {
-          const res = await api('POST', '/api/admin/tunnel', {
-            action: 'token',
-            token: $('ssTunnelToken').value.trim()
+        if ($('btnStartQuickTunnel')) {
+          $('btnStartQuickTunnel').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/tunnel', { action: 'quick' });
+            if (res) {
+              toast(res.message);
+              setTimeout(refreshOverview, 2200);
+              setTimeout(refreshOverview, 5000);
+            }
           });
-          if (res) {
-            $('ssTunnelToken').value = '';
-            toast(res.message);
-            setTimeout(refreshOverview, 2200);
-          }
-        });
+        }
 
-        $('btnStopTunnel').addEventListener('click', async function () {
-          const res = await api('POST', '/api/admin/tunnel', { action: 'stop' });
-          if (res) {
-            toast(res.message);
-            refreshOverview();
-          }
-        });
+        if ($('btnStartTokenTunnel')) {
+          $('btnStartTokenTunnel').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/tunnel', {
+              action: 'token',
+              token: $('ssTunnelToken') ? $('ssTunnelToken').value.trim() : ''
+            });
+            if (res) {
+              if ($('ssTunnelToken')) $('ssTunnelToken').value = '';
+              toast(res.message);
+              setTimeout(refreshOverview, 2200);
+            }
+          });
+        }
 
-        $('btnEnableAutoStart').addEventListener('click', async function () {
-          const res = await api('POST', '/api/admin/autostart', { action: 'install' });
-          if (res) {
-            toast(res.message);
-            refreshOverview();
-          }
-        });
+        if ($('btnStopTunnel')) {
+          $('btnStopTunnel').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/tunnel', { action: 'stop' });
+            if (res) {
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
 
-        $('btnDisableAutoStart').addEventListener('click', async function () {
-          const res = await api('POST', '/api/admin/autostart', { action: 'uninstall' });
-          if (res) {
-            toast(res.message);
-            refreshOverview();
-          }
-        });
+        if ($('btnEnableAutoStart')) {
+          $('btnEnableAutoStart').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/autostart', { action: 'install' });
+            if (res) {
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
+
+        if ($('btnDisableAutoStart')) {
+          $('btnDisableAutoStart').addEventListener('click', async function () {
+            const res = await api('POST', '/api/admin/autostart', { action: 'uninstall' });
+            if (res) {
+              toast(res.message);
+              refreshOverview();
+            }
+          });
+        }
 
         if ($('srvOtaRepoInput')) {
           $('srvOtaRepoInput').addEventListener('input', function () { state.srvOtaInputDirty = true; });
@@ -15079,8 +14821,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 // 8B. TỰ ĐỘNG CẬP NHẬT WEB TỔNG (SERVER TRUNG TÂM) TỪ NHÁNH `server` TRÊN GITHUB
 // ============================================================================
 
-const SERVER_OTA_CHECK_INTERVAL_MS = 15 * 60 * 1000; // Tự động kiểm tra nhánh server trên GitHub mỗi 15 phút
+const SERVER_OTA_CHECK_INTERVAL_MS = 3 * 60 * 1000; // Tự động kiểm tra nhánh server trên GitHub mỗi 3 phút (dùng ETag 0 tốn hạn ngạch + GitHub Actions ping tức thì)
 let serverOtaBusy = false;
+let lastPublicOtaPingAtMs = 0;
+const githubCommitEtagCache = new Map(); // repo@branch -> { etag, commitSha, candidate }
 const serverOtaState = {
   status: 'IDLE',
   currentVersion: SERVER_VERSION,
@@ -15090,7 +14834,7 @@ const serverOtaState = {
   lastCheckedText: '',
   sourceRepo: '',
   notes: '',
-  message: 'Tự động theo dõi nhánh server trên GitHub (kiểm tra mỗi 15 phút).'
+  message: 'Đang bật tự động cập nhật từ GitHub (tức thì qua GitHub Actions + tự dò mỗi 3 phút).'
 };
 
 function sanitizeGithubRepoSlug(raw) {
@@ -15210,11 +14954,68 @@ function extractServerVersionFromScript(scriptText) {
   return m ? m[1].trim() : '';
 }
 
-async function fetchCandidateServerReleaseFromSource(manifestUrl, scriptUrl, label) {
-  let manifest = null;
-  if (manifestUrl) {
+function appendCacheBustParam(rawUrl, bustToken) {
+  const s = String(rawUrl || '').trim();
+  if (!s || !bustToken) return s;
+  return s + (s.includes('?') ? '&' : '?') + `cb=${encodeURIComponent(bustToken)}`;
+}
+
+function fetchGithubBranchHeadCommit(repoSlug, branchName, prevEtag = '', timeoutMs = 8000) {
+  return new Promise((resolve) => {
+    const apiUrl = `https://api.github.com/repos/${repoSlug}/commits/${encodeURIComponent(branchName)}`;
+    let parsed;
     try {
-      const rawJson = await fetchRemoteUrlText(manifestUrl, 10000);
+      parsed = new URL(apiUrl);
+    } catch (_) {
+      resolve(null);
+      return;
+    }
+    const headers = {
+      'User-Agent': `CardReader-CentralServer/${SERVER_VERSION}`,
+      'Accept': 'application/vnd.github+json',
+      'Cache-Control': 'no-cache'
+    };
+    if (prevEtag) headers['If-None-Match'] = prevEtag;
+    const req = https.get(parsed, { timeout: timeoutMs, headers }, (res) => {
+      const code = res.statusCode || 0;
+      const etag = String(res.headers.etag || '');
+      if (code === 304) {
+        res.resume();
+        resolve({ notModified: true, etag: etag || prevEtag, sha: '' });
+        return;
+      }
+      if (code < 200 || code >= 300) {
+        res.resume();
+        resolve(null);
+        return;
+      }
+      const chunks = [];
+      let total = 0;
+      res.on('data', (c) => {
+        total += c.length;
+        if (total <= 256 * 1024) chunks.push(c);
+      });
+      res.on('end', () => {
+        try {
+          const obj = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          const sha = (obj && typeof obj.sha === 'string' && /^[0-9a-f]{40}$/i.test(obj.sha)) ? obj.sha : '';
+          resolve(sha ? { notModified: false, etag, sha } : null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    });
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+    req.on('error', () => resolve(null));
+  });
+}
+
+async function fetchCandidateServerReleaseFromSource(manifestUrl, scriptUrl, label, bustToken = '') {
+  let manifest = null;
+  const bustedManifestUrl = bustToken ? appendCacheBustParam(manifestUrl, bustToken) : manifestUrl;
+  if (bustedManifestUrl) {
+    try {
+      const rawJson = await fetchRemoteUrlText(bustedManifestUrl, 10000);
       const parsed = JSON.parse(rawJson);
       if (parsed && typeof parsed === 'object' && parsed.version) {
         manifest = parsed;
@@ -15222,7 +15023,8 @@ async function fetchCandidateServerReleaseFromSource(manifestUrl, scriptUrl, lab
     } catch (_) {}
   }
 
-  const effectiveScriptUrl = (manifest && manifest.scriptUrl) ? String(manifest.scriptUrl).trim() : scriptUrl;
+  const rawScriptUrl = scriptUrl || ((manifest && manifest.scriptUrl) ? String(manifest.scriptUrl).trim() : '');
+  const effectiveScriptUrl = bustToken ? appendCacheBustParam(rawScriptUrl, bustToken) : rawScriptUrl;
   let scriptText = '';
   let scriptVer = '';
   if (effectiveScriptUrl) {
@@ -15243,7 +15045,7 @@ async function fetchCandidateServerReleaseFromSource(manifestUrl, scriptUrl, lab
 
   const sha256 = (manifest && String(manifest.version).trim() === bestVer && typeof manifest.sha256 === 'string')
     ? manifest.sha256.trim().toLowerCase()
-    : '';
+    : (scriptText ? crypto.createHash('sha256').update(Buffer.from(scriptText, 'utf8')).digest('hex').toLowerCase() : '');
   return {
     version: bestVer,
     scriptUrl: effectiveScriptUrl,
@@ -15257,6 +15059,7 @@ async function fetchCandidateServerReleaseFromSource(manifestUrl, scriptUrl, lab
 async function checkAndApplyServerGithubUpdate(options = {}) {
   const autoApply = Boolean(options.autoApply);
   const forceReinstall = Boolean(options.forceReinstall);
+  const bypassEtag = Boolean(options.bypassEtag || options.manual || forceReinstall);
   if (serverOtaBusy) {
     return { ok: false, message: 'Web Tổng đang kiểm tra hoặc tải bản cập nhật khác.' };
   }
@@ -15266,38 +15069,73 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
   broadcastAdminOverview();
 
   try {
-    const cacheBust = `t=${Math.floor(Date.now() / 30000)}`;
-    const candidates = [];
+    const bustToken = String(Date.now());
+    let bestCandidate = null;
+    let lastErr = null;
+
     if (process.env.CR_OTA_MANIFEST_URL) {
-      candidates.push({
-        label: 'Custom OTA Endpoint',
-        manifestUrl: process.env.CR_OTA_MANIFEST_URL,
-        scriptUrl: process.env.CR_OTA_SCRIPT_URL || ''
-      });
+      try {
+        bestCandidate = await fetchCandidateServerReleaseFromSource(
+          process.env.CR_OTA_MANIFEST_URL,
+          process.env.CR_OTA_SCRIPT_URL || '',
+          'Custom OTA Endpoint',
+          bustToken
+        );
+      } catch (err) {
+        lastErr = err;
+      }
     } else {
       const primaryRepo = sanitizeGithubRepoSlug(db.settings.serverGithubRepo || 'danhhoa20005/cardreader');
       const fallbackRepo = sanitizeGithubRepoSlug(db.settings.serverGithubFallbackRepo || 'danhhoa20005/paluzz');
-      const branch = encodeURIComponent(String(db.settings.serverGithubBranch || 'server').trim() || 'server');
+      const rawBranch = String(db.settings.serverGithubBranch || 'server').trim() || 'server';
+      const branch = encodeURIComponent(rawBranch);
       const repos = primaryRepo === fallbackRepo ? [primaryRepo] : [primaryRepo, fallbackRepo];
-      for (const r of repos) {
-        candidates.push({
-          label: `${r}@${branch}`,
-          manifestUrl: `https://raw.githubusercontent.com/${r}/${branch}/server-version.json?${cacheBust}`,
-          scriptUrl: `https://raw.githubusercontent.com/${r}/${branch}/cardreader-central-server.js?${cacheBust}`
-        });
-      }
-    }
 
-    let bestCandidate = null;
-    let lastErr = null;
-    for (const c of candidates) {
-      try {
-        const fetched = await fetchCandidateServerReleaseFromSource(c.manifestUrl, c.scriptUrl, c.label);
-        if (!bestCandidate || isNewerSemver(fetched.version, bestCandidate.version)) {
-          bestCandidate = fetched;
+      for (const r of repos) {
+        const cacheKey = `${r}@${rawBranch}`;
+        const cachedEntry = githubCommitEtagCache.get(cacheKey);
+        try {
+          const headInfo = await fetchGithubBranchHeadCommit(r, rawBranch, (!bypassEtag && cachedEntry) ? cachedEntry.etag : '');
+          if (headInfo && headInfo.notModified && cachedEntry && cachedEntry.candidate) {
+            const reused = cachedEntry.candidate;
+            if (!bestCandidate || isNewerSemver(reused.version, bestCandidate.version)) {
+              bestCandidate = reused;
+            }
+            continue;
+          }
+          if (headInfo && headInfo.sha) {
+            // Tải trực tiếp theo mã Commit SHA bất biến để 0% bị kẹt bộ nhớ đệm CDN 5 phút của GitHub Raw
+            const commitRef = headInfo.sha;
+            const fetched = await fetchCandidateServerReleaseFromSource(
+              `https://raw.githubusercontent.com/${r}/${commitRef}/server-version.json`,
+              `https://raw.githubusercontent.com/${r}/${commitRef}/cardreader-central-server.js`,
+              `${r}@${rawBranch}`,
+              ''
+            );
+            githubCommitEtagCache.set(cacheKey, {
+              etag: headInfo.etag || '',
+              commitSha: commitRef,
+              candidate: { ...fetched, scriptText: '' }
+            });
+            if (!bestCandidate || isNewerSemver(fetched.version, bestCandidate.version)) {
+              bestCandidate = fetched;
+            }
+            continue;
+          }
+
+          // Dự phòng khi API GitHub giới hạn tốc độ: dùng raw.githubusercontent.com kèm cache-bust tức thì
+          const fetchedFallback = await fetchCandidateServerReleaseFromSource(
+            `https://raw.githubusercontent.com/${r}/${branch}/server-version.json`,
+            `https://raw.githubusercontent.com/${r}/${branch}/cardreader-central-server.js`,
+            `${r}@${rawBranch}`,
+            bustToken
+          );
+          if (!bestCandidate || isNewerSemver(fetchedFallback.version, bestCandidate.version)) {
+            bestCandidate = fetchedFallback;
+          }
+        } catch (err) {
+          lastErr = err;
         }
-      } catch (err) {
-        lastErr = err;
       }
     }
 
@@ -15316,7 +15154,16 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
     serverOtaState.latestVersion = bestCandidate.version;
     serverOtaState.sourceRepo = bestCandidate.sourceLabel;
     serverOtaState.notes = bestCandidate.notes;
-    const newer = isNewerSemver(bestCandidate.version, SERVER_VERSION);
+    const newerSemver = isNewerSemver(bestCandidate.version, SERVER_VERSION);
+    const sameVersionNewCommit = Boolean(
+      !newerSemver &&
+      bestCandidate.version === SERVER_VERSION &&
+      bestCandidate.sha256 &&
+      bestCandidate.sha256.length === 64 &&
+      LOCAL_SCRIPT_SHA256 &&
+      bestCandidate.sha256.toLowerCase() !== LOCAL_SCRIPT_SHA256
+    );
+    const newer = newerSemver || sameVersionNewCommit;
     serverOtaState.updateAvailable = newer;
 
     if (!newer && !forceReinstall) {
@@ -15394,11 +15241,14 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
       fs.closeSync(fd);
     }
     fs.renameSync(tmpOtaFile, SCRIPT_ABS_PATH);
+    LOCAL_SCRIPT_SHA256 = crypto.createHash('sha256').update(Buffer.from(scriptContent, 'utf8')).digest('hex').toLowerCase();
 
-    const okMsg = `Đã cập nhật Web Tổng lên v${embeddedVer} thành công — đang tự khởi động nóng (< 0.5s)...`;
+    const okMsg = `Đã tự động cập nhật Web Tổng lên v${embeddedVer} từ GitHub — đang khởi động nóng (< 0.5s)...`;
     serverOtaState.status = 'UP_TO_DATE';
+    serverOtaState.currentVersion = embeddedVer;
     serverOtaState.updateAvailable = false;
     serverOtaState.message = okMsg;
+    appendFleetEvent('SUCCESS', `Tự động cập nhật Web Tổng lên v${embeddedVer}`, `Đã tải & kiểm định 3 cổng an toàn từ GitHub (${bestCandidate.sourceLabel}).`);
     for (const ws of adminSockets) {
       ws.sendJson({ type: 'server_restarting_ota', version: embeddedVer, message: okMsg });
     }
@@ -15409,6 +15259,25 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
         stopCloudflareTunnel(false);
         process.exit(OTA_RESTART_EXIT_CODE);
       }, 320);
+    } else if (process.env.CR_OTA_NO_EXIT !== '1') {
+      setTimeout(() => {
+        saveDatabaseNow();
+        stopCloudflareTunnel(false);
+        try {
+          server.close(() => {
+            const nextProc = spawn(process.execPath, [SCRIPT_ABS_PATH, ...process.argv.slice(2)], {
+              cwd: SCRIPT_WORK_DIR,
+              env: process.env,
+              detached: true,
+              stdio: 'ignore'
+            });
+            nextProc.unref();
+            process.exit(0);
+          });
+        } catch (_) {
+          process.exit(0);
+        }
+      }, 350);
     } else {
       console.log(`[OTA GitHub] Đã ghi bản mới v${embeddedVer} vào ${SCRIPT_ABS_PATH}.`);
     }
@@ -16205,7 +16074,7 @@ server.listen(DEFAULT_PORT, BIND_HOST, () => {
   startCentralFleetHealthMonitor();
   startAutoBackupAndSchedulerLoops();
 
-  if (db.settings.autoStartTunnel) {
+  if (db.settings.autoStartTunnel && process.env.CR_SKIP_AUTOSTART_TUNNEL !== '1') {
     if (db.settings.tunnelMode === 'QUICK' && !db.settings.cloudflareTunnelToken) {
       startCloudflareTunnel('QUICK');
     } else if (db.settings.cloudflareTunnelToken) {

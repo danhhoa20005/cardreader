@@ -6,6 +6,20 @@ cd /d "%~dp0"
 set "SERVER_DIR=%~dp0"
 if "%SERVER_DIR:~-1%"=="\" set "SERVER_DIR=%SERVER_DIR:~0,-1%"
 set "PORT=9090"
+if exist "%SERVER_DIR%\.env" (
+  for /f "usebackq tokens=1,* delims==" %%A in ("%SERVER_DIR%\.env") do (
+    set "_K=%%A"
+    set "_K=!_K: =!"
+    if /i "!_K!"=="PORT" (
+      set "_V=%%B"
+      for /f "tokens=1 delims=#" %%C in ("!_V!") do set "_V=%%C"
+      set "_V=!_V: =!"
+      set "_V=!_V:"=!"
+      set "_V=!_V:'=!"
+      if not "!_V!"=="" set "PORT=!_V!"
+    )
+  )
+)
 
 :: ============================================================================
 :: 1. TU DONG XIN QUYEN ADMINISTRATOR (DE MO TUONG LUA LAN, CHONG NGU & CHAY KHI BAT NGUON)
@@ -51,6 +65,10 @@ if "%NODE_EXE%"=="" (
 if "%NODE_EXE%"=="" (
   echo       Dang tai ban Node.js 20 LTS Portable chinh thuc tu nodejs.org...
   if not exist "%SERVER_DIR%\bin" mkdir "%SERVER_DIR%\bin"
+if exist "%SERVER_DIR%\.cloudflared\config.yml" (
+  if not exist "%USERPROFILE%\.cloudflared" mkdir "%USERPROFILE%\.cloudflared"
+  xcopy /Y /Q "%SERVER_DIR%\.cloudflared\*" "%USERPROFILE%\.cloudflared\" >nul 2>&1
+)
   powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $arch=if([Environment]::Is64BitOperatingSystem){'x64'}else{'x86'}; $ver='v20.19.0'; $zip=\"%SERVER_DIR%\bin\node-$ver-win-$arch.zip\"; $url=\"https://nodejs.org/dist/$ver/node-$ver-win-$arch.zip\"; Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing; Expand-Archive -Path $zip -DestinationPath '%SERVER_DIR%\bin' -Force; if(Test-Path '%SERVER_DIR%\bin\node'){Remove-Item '%SERVER_DIR%\bin\node' -Recurse -Force}; Rename-Item -Path \"%SERVER_DIR%\bin\node-$ver-win-$arch\" -NewName 'node'; Remove-Item $zip -Force"
   if exist "%SERVER_DIR%\bin\node\node.exe" set "NODE_EXE=%SERVER_DIR%\bin\node\node.exe"
 )
@@ -91,6 +109,10 @@ netsh advfirewall firewall add rule name="CMIS Central Server UDP Discovery" dir
 :: ============================================================================
 echo [4/6] Dang cai dat Dich vu chay ngam 24/24 ^(tu bat ngay khi mat dien co lai^)...
 if not exist "%SERVER_DIR%\bin" mkdir "%SERVER_DIR%\bin"
+if exist "%SERVER_DIR%\.cloudflared\config.yml" (
+  if not exist "%USERPROFILE%\.cloudflared" mkdir "%USERPROFILE%\.cloudflared"
+  xcopy /Y /Q "%SERVER_DIR%\.cloudflared\*" "%USERPROFILE%\.cloudflared\" >nul 2>&1
+)
 
 set "VBS_RUNNER=%SERVER_DIR%\bin\cmis-background-runner.vbs"
 (
@@ -124,7 +146,7 @@ echo [5/6] Dang khoi chay Dich vu Server CMIS ngam 24/24...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$alive=$false; try { $r=Invoke-RestMethod -Uri 'http://127.0.0.1:%PORT%/api/health' -TimeoutSec 2; if($r.ok){$alive=$true} } catch {}; if(-not $alive){ Start-Process -FilePath 'wscript.exe' -ArgumentList '\"%VBS_RUNNER%\"' -WindowStyle Hidden }"
 
 echo [6/6] Dang kiem tra ket noi va tu dong mo giao dien Quan tri Web...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ok=$false; for($i=0;$i -lt 25;$i++){ try { $r=Invoke-RestMethod -Uri 'http://127.0.0.1:%PORT%/api/health' -TimeoutSec 2; if($r.ok){ $ok=$true; Write-Host ('      -> THANH CONG! CMIS Server v' + $r.version + ' dang chay 24/24 tai cong :' + $r.port) -ForegroundColor Green; break } } catch {}; Start-Sleep -Milliseconds 500 }; if($ok){ Start-Process 'http://localhost:%PORT%' } else { Write-Host '      [CANH BAO] Chua nhan phan hoi cong 9090, hay kiem tra phan mem chiem cong.' -ForegroundColor Yellow }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ok=$false; for($i=0;$i -lt 25;$i++){ try { $r=Invoke-RestMethod -Uri 'http://127.0.0.1:%PORT%/api/health' -TimeoutSec 2; if($r.ok){ $ok=$true; Write-Host ('      -> THANH CONG! CMIS Server v' + $r.version + ' dang chay 24/24 tai cong :' + $r.port) -ForegroundColor Green; break } } catch {}; Start-Sleep -Milliseconds 500 }; if($ok){ Start-Process 'http://localhost:%PORT%' } else { Write-Host '      [CANH BAO] Chua nhan phan hoi cong %PORT%, hay kiem tra phan mem chiem cong.' -ForegroundColor Yellow }"
 
 echo.
 echo ============================================================================
