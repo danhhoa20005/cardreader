@@ -85,7 +85,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '2.3.6';
+const SERVER_VERSION = '3.0.0';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -8364,7 +8364,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         <div class="cmis-side-brand">
           <div class="cmis-logo" style="width:38px;height:38px;font-size:0.9rem">CM</div>
           <div style="min-width:0">
-            <b>Web Tổng TV Box</b>
+            <b>Web Tổng TV Box v3.0</b>
             <span id="sideDomainText">Điều khiển tập trung</span>
           </div>
         </div>
@@ -8395,7 +8395,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b><span class="dot"></span> Đang chạy 24/7</b>
+          <b><span class="dot"></span> Đang chạy 24/7 · v3.0.0</b>
           <div id="sideLiveSummaryText">0/0 Box trực tuyến</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -12184,7 +12184,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         mount.innerHTML =
           '<div class="topo-root-wrap">' +
             '<div class="topo-hub">' +
-              '<div class="topo-hub-title"><span class="dot" style="background:#22c55e;box-shadow:none"></span><span>WEB TỔNG TRUNG TÂM</span></div>' +
+              '<div class="topo-hub-title"><span class="dot" style="background:#22c55e;box-shadow:none"></span><span>WEB TỔNG TRUNG TÂM · v3.0.0</span></div>' +
               '<div class="topo-hub-stats">' +
                 '<span class="topo-hub-pill">' + sites.length + ' điểm / mạng LAN</span>' +
                 '<span class="topo-hub-pill">TV Box: ' + onlinePhysBoxes + '/' + totalPhysBoxes + '</span>' +

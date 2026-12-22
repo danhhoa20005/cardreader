@@ -1,12 +1,12 @@
 {
-  "version": "2.3.6",
+  "version": "3.0.0",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "15177d5fb81220616ff17981501a1cac299b480b3e27d8dba8dd4ab8235bb442",
-  "notes": "CMIS v2.3.6: Sơ đồ toàn bộ máy 5 tầng (Web Tổng › Điểm trường & Switch LAN › TV Box vật lý › Phần mềm › Máy quét), tự gộp 2 phần mềm chung IP Box, chia nhiều cột tự co giãn không rối dây",
-  "releasedAt": "2026-12-22T11:14:36.978Z"
+  "sha256": "3284cd5484c2fa09b0c2dfa80d73541496c4233bcd66faf7cda782cd37b01e63",
+  "notes": "Web Tổng TV Box v3.0.0 (Bước nhảy vọt lớn): Hệ sinh thái đồng bộ v3.0.0 toàn diện, giao diện tối giản, sơ đồ toàn bộ máy 5 tầng, 34 Tỉnh/3.321 Xã, tự cập nhật OTA ngầm 0 hộp thoại",
+  "releasedAt": "2026-12-22T12:46:29.742Z"
 }
