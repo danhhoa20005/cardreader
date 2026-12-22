@@ -1,12 +1,12 @@
 {
-  "version": "3.0.2",
+  "version": "3.0.3",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "db3dff84be1fdb868553b91ffd6ba8b98fc82fb7e34deb7437bf3fe05d83567a",
-  "notes": "Web Tổng TV Box v3.0.2: Gắn chết mã định danh phần cứng cố định TVB-XXXXXX theo từng bo mạch TV Box (tự động khôi phục đúng ID 001 & Trường khi cài lại App/xóa dữ liệu, không tạo Box trùng)",
-  "releasedAt": "2026-12-22T13:07:36.448Z"
+  "sha256": "1a680825d0b3fb4fbf9215f8342469f60ee707b38deb81d60a6f82bf3433ef15",
+  "notes": "Web Tổng TV Box v3.0.3: Đồng bộ giao diện Sáng/Tối toàn hệ sinh thái (Web Tổng + PM Quẹt thẻ + PM Chấm công), hiển thị đồng nhất cặp mã ID 001 + TVB-XXXXXX trên mọi phân mục và tự làm mới trình duyệt khi nâng cấp",
+  "releasedAt": "2026-12-22T13:23:00.693Z"
 }
