@@ -365,13 +365,14 @@ class MainActivity : FragmentActivity() {
         populateFieldsSafely(config)
 
         val launchedAsHome = incomingIntent?.categories?.contains(Intent.CATEGORY_HOME) == true
-        val forcedDirectAfterReboot = com.example.cardreader.lan.SystemRebootAndBootBridge.consumePendingBootStraightIntoApp(this)
+        val forcedDirectAfterReboot = com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(this)
         if (
             config.hasCredentials &&
             loginError.isNullOrEmpty() &&
             !pauseAutoCountdown &&
             (forcedDirectAfterReboot || (launchedAsHome && SystemClock.elapsedRealtime() < 120_000L))
         ) {
+            com.example.cardreader.lan.SystemRebootAndBootBridge.consumePendingBootStraightIntoApp(this)
             stopCountdown(paused = false)
             navigateToWebView(config.username, config.password)
             return
@@ -476,6 +477,11 @@ class MainActivity : FragmentActivity() {
             }
             tvCountdown.visibility = View.VISIBLE
             startCountdown(updatedConfig.username, updatedConfig.password, updatedConfig.countdownSeconds)
+        } else if (!updatedConfig.hasCredentials) {
+            stopCountdown(paused = false)
+            tvCountdown.visibility = View.GONE
+            tvWarning.text = "Chưa có thông tin đăng nhập trường. Có thể nạp tài khoản trực tiếp từ Web Tổng hoặc trên màn hình này."
+            tvWarning.visibility = View.VISIBLE
         }
     }
 

@@ -2634,6 +2634,31 @@
       });
     }
 
+    if ($('btnResetPeripherals')) {
+      $('btnResetPeripherals').addEventListener('click', function () {
+        const run = async function () {
+          const res = await apiPost('/api/action', { action: 'reset_peripherals', payload: {} }, run);
+          if (res) showToast(res.message || 'Đã làm mới đầu đọc USB & đăng nhập lại phiên Web.', false);
+        };
+        run();
+      });
+    }
+
+    if ($('btnFactoryResetApp')) {
+      $('btnFactoryResetApp').addEventListener('click', function () {
+        const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
+        if (!window.confirm('KHÔI PHỤC GỐC CẤU HÌNH TRƯỜNG TRÊN ' + boxTitle + '?\n\n• Xóa sạch tài khoản trường cũ và phiên đăng nhập.\n• VẪN GIỮ NGUYÊN mã định danh Box và kết nối về Web Tổng để nạp trường mới.')) return;
+        const run = async function () {
+          const res = await apiPost('/api/action', { action: 'factory_reset_app', payload: {} }, run);
+          if (res) {
+            showToast(res.message || 'Đã khôi phục gốc cấu hình App.', false);
+            fetchStatus(false);
+          }
+        };
+        run();
+      });
+    }
+
     if ($('btnToggleSystemHome')) {
       $('btnToggleSystemHome').addEventListener('click', function () {
         const run = async function () {

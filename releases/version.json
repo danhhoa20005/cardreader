@@ -1,7 +1,7 @@
 {
-  "versionCode": 30006,
-  "versionName": "3.0.6",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.6/CardReader_v3.0.6_LAN_8686.apk",
-  "sha256": "2064635d14fda8c77c49b9b92ad1b04374482d78c8b61cc02aaa33a63f887b26",
-  "notes": "PM Quẹt thẻ v3.0.6: Cơ chế Reset & Khởi động lại hệ thống TV Box từ xa đa tầng (Device Owner, Root, Trợ năng Power Menu, Cold Alarm) kèm can thiệp hệ thống khóa Màn hình chính để vào thẳng màn hình Đón Trả 0 giây chờ."
+  "versionCode": 30007,
+  "versionName": "3.0.7",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.7/CardReader_v3.0.7_LAN_8686.apk",
+  "sha256": "321802f17f29827648d66c33acc5207424bfcc795ace7b539c1781e2ad3fe8e4",
+  "notes": "PM Quẹt thẻ v3.0.7: Hoàn thiện Hệ thống Reset 4 Cấp (Khởi động lại cứng TV Box + Watchdog chống kẹt Menu Nguồn 6.5s, Cold Reset 3s qua AlarmManager kép chống chặn Android 10-14, Reset Đầu đọc USB & Phiên Web, Khôi phục gốc App giữ kết nối Web Tổng)."
 }

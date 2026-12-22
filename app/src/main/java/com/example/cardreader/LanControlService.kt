@@ -761,6 +761,79 @@ class LanControlService : Service(), LanCommandDispatcher {
                 res
             }
 
+            "reset_peripherals" -> runOnMainSync {
+                val cfg = configStore.load()
+                val usbReaderNames = runCatching {
+                    val found = mutableListOf<String>()
+                    for (id in android.view.InputDevice.getDeviceIds()) {
+                        val dev = android.view.InputDevice.getDevice(id) ?: continue
+                        if (dev.isVirtual) continue
+                        val src = dev.sources
+                        val isKbd = (src and android.view.InputDevice.SOURCE_KEYBOARD) == android.view.InputDevice.SOURCE_KEYBOARD
+                        if (isKbd && dev.keyboardType != android.view.InputDevice.KEYBOARD_TYPE_NONE) {
+                            found.add(dev.name)
+                        }
+                    }
+                    found.toList()
+                }.getOrDefault(emptyList())
+                AppStateHub.updateWebView { it.copy(usbScannersCount = usbReaderNames.size) }
+                val readerNote = if (usbReaderNames.isNotEmpty()) {
+                    "Đã làm mới ${usbReaderNames.size} đầu đọc USB (${usbReaderNames.take(2).joinToString(", ")})"
+                } else {
+                    "Đã quét cổng USB HID (chưa thấy đầu đọc cắm vào)"
+                }
+                val webActivity = AppStateHub.getActiveActivity() as? WebViewActivity
+                if (webActivity != null && !webActivity.isFinishing) {
+                    webActivity.executeLanWebAction("clear_ram_soft", JSONObject())
+                    webActivity.executeLanWebAction("hard_reload", JSONObject())
+                    webActivity.executeLanWebAction("relogin", JSONObject())
+                    schedulePeerAnnounceSoon()
+                    AppStateHub.log("INFO", "Reset ngoại vi & phiên Web trên ${cfg.deviceName}: $readerNote.")
+                    CommandResult(ok = true, message = "$readerNote, xóa cache tạm và đăng nhập lại phiên Đón Trả thành công.")
+                } else if (cfg.hasCredentials) {
+                    launchOrUpdateWebView(cfg)
+                    schedulePeerAnnounceSoon()
+                    AppStateHub.log("INFO", "Reset ngoại vi & mở thẳng màn hình Đón Trả trên ${cfg.deviceName}: $readerNote.")
+                    CommandResult(ok = true, message = "$readerNote và mở thẳng lại màn hình Đón Trả.")
+                } else {
+                    schedulePeerAnnounceSoon()
+                    CommandResult(ok = true, message = "$readerNote. TV Box chưa nạp tài khoản trường.")
+                }
+            }
+
+            "factory_reset_app" -> runOnMainSync {
+                val cur = configStore.load()
+                val resetCfg = com.example.cardreader.lan.SystemRebootAndBootBridge.buildFactoryResetPreservingCentralConfig(cur)
+                configStore.save(resetCfg)
+                runCatching {
+                    android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                    android.webkit.CookieManager.getInstance().flush()
+                    android.webkit.WebStorage.getInstance().deleteAllData()
+                }
+                AppStateHub.updateWebView {
+                    it.copy(
+                        currentUrl = "",
+                        pageTitle = "",
+                        loginState = com.example.cardreader.lan.WebLoginState.IDLE,
+                        loggedInUser = "",
+                        lastError = ""
+                    )
+                }
+                runCatching { (AppStateHub.getActiveActivity() as? WebViewActivity)?.finish() }
+                runCatching {
+                    val mainIntent = Intent(this, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    startActivity(mainIntent)
+                }
+                schedulePeerAnnounceSoon()
+                AppStateHub.log("WARN", "Đã khôi phục gốc cấu hình trường trên ${resetCfg.deviceName} (giữ nguyên kết nối Web Tổng).")
+                CommandResult(
+                    ok = true,
+                    message = "Đã xóa sạch tài khoản trường cũ & phiên Web trên ${resetCfg.deviceName} (vẫn giữ nguyên kết nối Web Tổng để nạp trường mới)."
+                )
+            }
+
             "open_accessibility" -> {
                 AppStateHub.pauseKioskWatchdogForSystemFlow()
                 val ok = CardReaderAccessibilityService.openSettings(this)

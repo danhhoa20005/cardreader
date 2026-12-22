@@ -2902,10 +2902,39 @@ class LanSystemTest {
         assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Khởi động lại"))
         assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Restart"))
         assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Reboot"))
+        assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Reset"))
         assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Tắt nguồn"))
         assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Power off"))
         assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootMenuPositiveLabel("Khôi phục cài đặt gốc"))
         assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootConfirmDialogLabel("OK", windowHasRebootContext = true))
         assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isRebootConfirmDialogLabel("OK", windowHasRebootContext = false))
+
+        // Kiểm chứng Khôi phục gốc App xóa tài khoản trường cũ nhưng bảo toàn 100% định danh Box & kết nối Web Tổng
+        val beforeResetCfg = AppConfig(
+            username = "mn_thankhe",
+            password = "secret_password",
+            targetUrl = "https://paluzz.com",
+            autoRouteAfterLogin = "/tin-hieu-toan-don-vi",
+            schoolGroup = "Xã Thần Khê",
+            adminPin = "8899",
+            deviceId = "hw8899aa",
+            deviceName = "TV Box Cổng Chính",
+            mdnsAlias = "id-001-cong-chinh",
+            centralServerUrl = "https://cmis.io.vn",
+            centralEnrollmentKey = "enr_key_01"
+        )
+        val afterResetCfg = com.example.cardreader.lan.SystemRebootAndBootBridge.buildFactoryResetPreservingCentralConfig(beforeResetCfg)
+        assertFalse(afterResetCfg.hasCredentials)
+        assertEquals("", afterResetCfg.username)
+        assertEquals("", afterResetCfg.password)
+        assertEquals("", afterResetCfg.schoolGroup)
+        assertEquals("", afterResetCfg.adminPin)
+        assertEquals("https://dontrahs.com", afterResetCfg.targetUrl)
+        assertEquals("hw8899aa", afterResetCfg.deviceId)
+        assertEquals("TV Box Cổng Chính", afterResetCfg.deviceName)
+        assertEquals("id-001-cong-chinh", afterResetCfg.mdnsAlias)
+        assertEquals("https://cmis.io.vn", afterResetCfg.centralServerUrl)
+        assertEquals("enr_key_01", afterResetCfg.centralEnrollmentKey)
+        assertTrue(afterResetCfg.kioskWatchdogEnabled)
     }
 }

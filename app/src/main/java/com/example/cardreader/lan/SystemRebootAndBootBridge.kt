@@ -85,6 +85,7 @@ object SystemRebootAndBootBridge {
         "khoi dong lai",
         "restart",
         "reboot",
+        "reset",
     )
 
     private val REBOOT_CONFIRM_LABELS = setOf(
@@ -366,6 +367,20 @@ object SystemRebootAndBootBridge {
         )
     }
 
+    /**
+     * Tạo cấu hình khôi phục gốc trên TV Box (xóa tài khoản trường cũ để chuyển trường/điểm mới)
+     * nhưng BẢO TOÀN 100% định danh phần cứng (`deviceId`, `deviceName`, `mdnsAlias`) và kết nối `centralServerUrl` về Web Tổng.
+     */
+    internal fun buildFactoryResetPreservingCentralConfig(current: AppConfig): AppConfig = current.copy(
+        username = "",
+        password = "",
+        targetUrl = LanConstants.DEFAULT_TARGET_URL,
+        autoRouteAfterLogin = "",
+        schoolGroup = "",
+        adminPin = "",
+        kioskWatchdogEnabled = true,
+    )
+
     private fun executeRebootTierChainNow(appCtx: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isDeviceOwner(appCtx)) {
             val ok = runCatching {
@@ -377,7 +392,12 @@ object SystemRebootAndBootBridge {
             if (ok) return
         }
 
-        if (runRootCommand("sync; svc power reboot || setprop sys.powerctl reboot || reboot", timeoutSec = 5L)) {
+        if (
+            runRootCommand(
+                "sync; svc power reboot || setprop sys.powerctl reboot || /system/bin/reboot || reboot || am broadcast -a android.intent.action.REBOOT",
+                timeoutSec = 5L,
+            )
+        ) {
             return
         }
 
@@ -389,38 +409,16 @@ object SystemRebootAndBootBridge {
         if (pmRebooted) return
 
         val a11ySvc = CardReaderAccessibilityService.getActiveInstance()
-        if (a11ySvc != null && armAndTriggerAccessibilityPowerReboot(a11ySvc)) {
+        if (a11ySvc != null && armAndTriggerAccessibilityPowerReboot(a11ySvc, appCtx)) {
             return
         }
 
         scheduleExactColdRestartNow(appCtx, waitBeforeKillMs = 350L)
     }
 
-    private fun scheduleExactColdRestartNow(appCtx: Context, waitBeforeKillMs: Long) {
-        runCatching {
-            val wakeIntent = Intent(appCtx, BootReceiver::class.java).apply {
-                setPackage(appCtx.packageName)
-                action = CardReaderApp.ACTION_SELF_HEAL_RESTART
-            }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val pi = PendingIntent.getBroadcast(appCtx, 30902, wakeIntent, flags)
-            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-            val triggerAt = SystemClock.elapsedRealtime() + 950L
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am?.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
-            } else {
-                am?.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
-            }
-        }
-        launchTargetActivityNow(appCtx)
-        runCatching { Thread.sleep(waitBeforeKillMs) }
-        exitProcess(0)
-    }
-
-    fun launchTargetActivityNow(context: Context) {
-        val appCtx = context.applicationContext
+    private fun buildTargetActivityIntent(appCtx: Context): Intent {
         val cfg = AppConfigStore(appCtx).load()
-        val intent = if (cfg.hasCredentials) {
+        return if (cfg.hasCredentials) {
             Intent(appCtx, WebViewActivity::class.java).apply {
                 putExtra("username", cfg.username)
                 putExtra("password", cfg.password)
@@ -431,7 +429,41 @@ object SystemRebootAndBootBridge {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
         }
-        runCatching { appCtx.startActivity(intent) }
+    }
+
+    private fun scheduleExactColdRestartNow(appCtx: Context, waitBeforeKillMs: Long) {
+        runCatching {
+            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+            // Kênh 1: Đánh thức BootReceiver khởi chạy dịch vụ nền Kiosk + mở giao diện
+            val wakeIntent = Intent(appCtx, BootReceiver::class.java).apply {
+                setPackage(appCtx.packageName)
+                action = CardReaderApp.ACTION_SELF_HEAL_RESTART
+            }
+            val broadcastPi = PendingIntent.getBroadcast(appCtx, 30902, wakeIntent, flags)
+            val triggerBroadcastAt = SystemClock.elapsedRealtime() + 850L
+
+            // Kênh 2: PendingIntent.getActivity qua AlarmManager được Android 10–14 cấp đặc quyền mở thẳng lên tiền cảnh
+            val activityPi = PendingIntent.getActivity(appCtx, 30903, buildTargetActivityIntent(appCtx), flags)
+            val triggerActivityAt = SystemClock.elapsedRealtime() + 1_150L
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am?.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerBroadcastAt, broadcastPi)
+                am?.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerActivityAt, activityPi)
+            } else {
+                am?.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerBroadcastAt, broadcastPi)
+                am?.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerActivityAt, activityPi)
+            }
+        }
+        launchTargetActivityNow(appCtx)
+        runCatching { Thread.sleep(waitBeforeKillMs) }
+        exitProcess(0)
+    }
+
+    fun launchTargetActivityNow(context: Context) {
+        val appCtx = context.applicationContext
+        runCatching { appCtx.startActivity(buildTargetActivityIntent(appCtx)) }
     }
 
     fun runPostBootForegroundBurst(context: Context) {
@@ -442,11 +474,19 @@ object SystemRebootAndBootBridge {
             val hasRoot = hasRootSu()
             for (waitMs in checkpointsMs) {
                 if (waitMs > 0L) runCatching { Thread.sleep(waitMs) }
-                if (AppStateHub.getScreenType() == ScreenType.BACKGROUND) {
+                val cfg = AppConfigStore(appCtx).load()
+                val desiredScreen = if (cfg.hasCredentials) ScreenType.WEBVIEW else ScreenType.MAIN
+                val currentScreen = AppStateHub.getScreenType()
+                if (currentScreen == ScreenType.BACKGROUND || (hasPendingBootStraightIntoApp(appCtx) && currentScreen != desiredScreen)) {
                     launchTargetActivityNow(appCtx)
                     if (hasRoot) {
+                        val targetComponent = if (cfg.hasCredentials) {
+                            "$pkg/com.example.cardreader.MainActivity"
+                        } else {
+                            "$pkg/com.example.cardreader.MainActivity"
+                        }
                         runRootCommand(
-                            "wm dismiss-keyguard >/dev/null 2>&1; am start -W -n $pkg/com.example.cardreader.MainActivity >/dev/null 2>&1",
+                            "wm dismiss-keyguard >/dev/null 2>&1; am start -W -n $targetComponent >/dev/null 2>&1",
                             timeoutSec = 4L,
                         )
                     }
@@ -463,15 +503,29 @@ object SystemRebootAndBootBridge {
     private fun isPowerMenuRebootArmed(): Boolean =
         SystemClock.elapsedRealtime() < powerMenuRebootArmedUntilElapsedMs
 
-    private fun armAndTriggerAccessibilityPowerReboot(service: AccessibilityService): Boolean {
-        powerMenuRebootArmedUntilElapsedMs = SystemClock.elapsedRealtime() + 12_000L
+    private fun armAndTriggerAccessibilityPowerReboot(service: AccessibilityService, appCtx: Context): Boolean {
+        powerMenuRebootArmedUntilElapsedMs = SystemClock.elapsedRealtime() + 6_500L
         lastPowerMenuClickElapsedMs = 0L
         mainHandler?.removeCallbacks(powerMenuPollRunnable)
         val opened = runCatching {
             service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
         }.getOrDefault(false)
         if (opened) {
-            mainHandler?.postDelayed(powerMenuPollRunnable, 240L)
+            mainHandler?.postDelayed(powerMenuPollRunnable, 220L)
+            // Watchdog bảo hiểm 6.5s: nếu ROM TV Box không có nút "Khởi động lại" trên bảng nguồn,
+            // tự đóng bảng nguồn (BACK) để không bị treo che màn hình TV và chuyển sang Cold-Reset sạch tiến trình!
+            Thread {
+                runCatching { Thread.sleep(6_500L) }
+                powerMenuRebootArmedUntilElapsedMs = 0L
+                mainHandler?.removeCallbacks(powerMenuPollRunnable)
+                runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
+                runCatching { Thread.sleep(250L) }
+                scheduleExactColdRestartNow(appCtx, waitBeforeKillMs = 300L)
+            }.apply {
+                name = "CardReader-PowerDialog-Watchdog"
+                isDaemon = true
+                start()
+            }
         } else {
             powerMenuRebootArmedUntilElapsedMs = 0L
         }
