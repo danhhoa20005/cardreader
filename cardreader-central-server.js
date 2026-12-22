@@ -85,7 +85,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '2.3.3';
+const SERVER_VERSION = '2.3.4';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -102,7 +102,6 @@ const MAX_AUTO_BACKUPS = 14;
 const PRIMARY_DOMAIN = String(process.env.PRIMARY_DOMAIN || 'cmis.io.vn').trim() || 'cmis.io.vn';
 const COOKIE_SECURE_FORCE = process.env.COOKIE_SECURE === '1';
 const TRUST_PROXY = process.env.TRUST_PROXY !== '0';
-const SEED_DEMO = process.env.SEED_DEMO === '1';
 const SESSION_HOURS = Math.max(1, Number(process.env.SESSION_HOURS || 24));
 const COMMAND_TTL_MS = 30 * 60 * 1000;
 const UDP_BEACON_PORT = 53541;
@@ -770,15 +769,13 @@ function loadDatabase() {
           });
         }
       }
+      const purgedDemo = purgeLegacyDemoRecordsFromDb();
       syncPersistedSessionsToDb();
-      if (recoveredFromBackup) {
+      if (recoveredFromBackup || purgedDemo) {
         saveDatabaseNow();
       }
     } else {
       ensureCmisAndUsersStructure();
-      if (SEED_DEMO) {
-        seedCmisDemoData(false);
-      }
       if (!fs.existsSync(DB_FILE)) {
         saveDatabaseNow();
       }
@@ -1617,10 +1614,6 @@ function getHeartbeatSeconds() {
 
 function isDeviceOnline(dev, nowMs = Date.now()) {
   if (!dev || dev.archived) return false;
-  if (dev.demo) {
-    if (dev.demoDead || (dev.rebootUntil && dev.rebootUntil > nowMs)) return false;
-    return (nowMs - (dev.lastSeenMs || 0)) < (getHeartbeatSeconds() * 3 + 15) * 1000;
-  }
   const id = dev.deviceId || dev.key;
   const ws = id ? deviceSockets.get(id) : null;
   if (ws && !ws.closed) return true;
@@ -1892,7 +1885,6 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null) {
     location: String(dev.location || dev.customTag || ''),
     allowReset: dev.allowReset !== false,
     maintenance: Boolean(dev.maintenance),
-    demo: Boolean(dev.demo),
     status: cmisStatus,
     duplicateMac,
     schoolGroup: effectiveGroup,
@@ -3328,7 +3320,6 @@ function buildAdminOverviewPayload(currentUser = null) {
       items: cmisDiag.items.slice(0, 80)
     },
     cmisPendingAssignCount: pendingAssignCount,
-    hasDemoDevices: Object.values(db.devices).some((d) => d && d.demo && !d.archived),
     serverHealth: {
       nodeVersion: process.version,
       platform: `${process.platform} (${process.arch})`,
@@ -3910,7 +3901,7 @@ function applyDesiredConfigModification(dev, body) {
 }
 
 // ============================================================================
-// 7B. GIAO THỨC CMIS AGENT HEARTBEAT, ĐƠN VỊ 4 CẤP, GÁN BOX & DỮ LIỆU DEMO
+// 7B. GIAO THỨC CMIS AGENT HEARTBEAT, ĐƠN VỊ 4 CẤP & GÁN BOX
 // ============================================================================
 
 const CMIS_UNIT_DEFS = {
@@ -4090,28 +4081,6 @@ function handleCmisAgentHeartbeat(req, body, clientIp) {
   };
 }
 
-function simulateCmisDemoCommand(cmd) {
-  const d = findDeviceByIdOrKey(cmd.deviceKey, true);
-  setTimeout(() => {
-    if (!d || d.demoDead) return;
-    cmd.status = 'sent';
-    cmd.sentMs = Date.now();
-    setTimeout(() => {
-      cmd.status = cmd.type === 'screenshot' ? 'failed' : 'done';
-      cmd.updatedMs = Date.now();
-      cmd.message = cmd.type === 'screenshot'
-        ? 'Box mẫu (Demo) không có màn hình phần cứng thật.'
-        : (cmd.type === 'reboot_device' ? 'Box mẫu đã khởi động lại thành công.' : 'Đã thực hiện trên Box mẫu.');
-      if (cmd.type === 'reboot_device') {
-        d.lastSeenMs = Date.now() - 10 * 60000;
-        d.rebootUntil = Date.now() + 20000;
-      }
-      scheduleSaveDatabase();
-      broadcastDeviceUpdateToAdmins(d);
-    }, 900);
-  }, 600);
-}
-
 async function executeUnifiedCmisAction(user, dev, actionName, extra = {}) {
   const actDef = CMIS_REMOTE_ACTIONS[actionName];
   if (!actDef) {
@@ -4150,12 +4119,6 @@ async function executeUnifiedCmisAction(user, dev, actionName, extra = {}) {
   db.commands.push(cmdRec);
   if (db.commands.length > 3000) db.commands = db.commands.slice(-3000);
   recordAuditLog(user, 'Gửi lệnh: ' + actDef.label, dev.name || dev.deviceName || dev.mac || canonicalKey);
-
-  if (dev.demo) {
-    simulateCmisDemoCommand(cmdRec);
-    scheduleSaveDatabase();
-    return { status: 200, json: { ok: true, command: formatCommandRecordForView(cmdRec) } };
-  }
 
   const liveWs = deviceSockets.get(dev.deviceId) || deviceSockets.get(canonicalKey);
   const isHeartbeatOnly = dev.agentProtocol === 'CMIS_HEARTBEAT' && (!liveWs || liveWs.closed);
@@ -4428,220 +4391,33 @@ function autoImportExistingGroupsToCmisUnits(user, autoAssignBoxes = true) {
   return { createdSchools, createdBranches, assignedBoxes };
 }
 
-function seedCmisDemoData(saveAfter = true) {
-  let s = 20251207;
-  const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
-  const GEO = [
-    ['Hà Nội', 'HN', 21.0285, 105.8542, [['Phường Cầu Giấy', 'CG'], ['Phường Hoàn Kiếm', 'HK'], ['Phường Long Biên', 'LB']]],
-    ['Bắc Ninh', 'BN', 21.1861, 106.0763, [['Phường Kinh Bắc', 'KB'], ['Xã Yên Phong', 'YP']]],
-    ['Hải Phòng', 'HP', 20.8449, 106.6881, [['Phường Lê Chân', 'LC'], ['Xã An Lão', 'AL']]],
-    ['Hưng Yên', 'HY', 20.6464, 106.0511, [['Phường Phố Hiến', 'PH']]],
-    ['Ninh Bình', 'NB', 20.2506, 105.9745, [['Phường Hoa Lư', 'HL'], ['Phường Nam Định', 'ND']]],
-    ['Quảng Ninh', 'QN', 20.9599, 107.0425, [['Phường Hạ Long', 'HLG']]]
-  ];
-  const SCH = [
-    ['THCS Nguyễn Trãi', 'NT'], ['Tiểu học Kim Đồng', 'KD'], ['THPT Lê Quý Đôn', 'LQD'],
-    ['Liên cấp Ngôi Sao', 'NS'], ['THCS Chu Văn An', 'CVA'], ['Mầm non Thần Khê', 'TK'],
-    ['THCS Trần Phú', 'TP'], ['Tiểu học Đoàn Thị Điểm', 'DTD']
-  ];
-  const STREETS = ['Trần Duy Hưng', 'Nguyễn Văn Cừ', 'Lê Lợi', 'Hoàng Quốc Việt', 'Phạm Văn Đồng', 'Lý Thường Kiệt', 'Hùng Vương', 'Quang Trung'];
-  const hex = () => Math.floor(r() * 256).toString(16).toUpperCase().padStart(2, '0');
-  let si = 0;
-  let createdBoxes = 0;
-
-  for (const [pn, pc, plat, plng, wards] of GEO) {
-    let pv = db.provinces.find((x) => x.code === pc || x.name === pn);
-    if (!pv) {
-      pv = { id: newEntityId('pr'), name: pn, code: pc, demo: true };
-      db.provinces.push(pv);
-    }
-    for (const [wn, wc] of wards) {
-      let w = db.wards.find((x) => x.provinceId === pv.id && x.name === wn);
-      if (!w) {
-        w = { id: newEntityId('wa'), provinceId: pv.id, name: wn, code: wc, demo: true };
-        db.wards.push(w);
-      }
-      const wlat = plat + (r() - 0.5) * 0.06;
-      const wlng = plng + (r() - 0.5) * 0.06;
-      for (let k = 0; k < 2; k++) {
-        const [sn, sc] = SCH[si++ % SCH.length];
-        const sObj = { id: newEntityId('sc'), wardId: w.id, name: sn, code: sc, contact: 'Ban giám hiệu', demo: true };
-        db.schools.push(sObj);
-        const nb = 2;
-        for (let bi = 0; bi < nb; bi++) {
-          const L = String.fromCharCode(65 + bi);
-          const b = {
-            id: newEntityId('br'),
-            schoolId: sObj.id,
-            name: 'Phân hiệu ' + L,
-            code: `${pc}-${sc}-${L}`,
-            address: `${12 + Math.floor(r() * 160)} ${STREETS[Math.floor(r() * STREETS.length)]}, ${wn}, ${pn}`,
-            contact: 'Phụ trách thiết bị · 09xx xxx ' + (100 + Math.floor(r() * 899)),
-            lat: +(wlat + (r() - 0.5) * 0.025).toFixed(6),
-            lng: +(wlng + (r() - 0.5) * 0.025).toFixed(6),
-            demo: true
-          };
-          db.branches.push(b);
-          const isPaluzzDemo = r() < 0.55;
-          const mac = `A4:5E:60:${hex()}:${hex()}:${hex()}`;
-          const x = r();
-          const nsc = 1 + Math.floor(r() * 2);
-          const scs = [];
-          for (let i = 0; i < nsc; i++) {
-            scs.push({
-              ip: isPaluzzDemo ? ('192.168.1.' + (64 + i)) : `USB-HID-${i + 1}`,
-              name: ['Cổng chính', 'Cổng phụ'][i] || 'Cổng trường',
-              model: isPaluzzDemo ? (r() < 0.65 ? 'Hikvision DS-K1T343' : 'FKAttend Vân tay') : 'USB RFID Reader',
-              online: r() > 0.08,
-              latencyMs: isPaluzzDemo ? (18 + Math.floor(r() * 35)) : 2
-            });
-          }
-          const name = `BOX-${pc}-${sc}-${L}01`;
-          const key = (isPaluzzDemo ? 'paluzz_demo_' : 'cr_demo_') + mac.replace(/:/g, '').toLowerCase();
-          const isDead = x < 0.06;
-          db.devices[key] = {
-            key,
-            deviceId: key,
-            deviceCategory: isPaluzzDemo ? 'PALUZZ_BOX' : 'TV_BOX',
-            agentProtocol: 'DEMO',
-            demo: true,
-            demoDead: isDead,
-            mac,
-            pairingCode: ensureUniquePairingCode('', key),
-            approved: true,
-            deviceName: name,
-            name,
-            schoolGroup: `${sn} - Phân hiệu ${L}`,
-            customTag: scs[0] ? scs[0].name : 'Cổng chính',
-            branchId: b.id,
-            location: scs[0] ? scs[0].name : 'Cổng chính',
-            allowReset: true,
-            appVersion: isPaluzzDemo ? '2.19.1' : '1.0.29',
-            hardware: { manufacturer: r() < 0.5 ? 'Rockchip' : 'Amlogic', model: r() < 0.5 ? 'RK3566' : 'S905X4', androidVersion: '12', rooted: true },
-            network: { lanIps: ['192.168.1.' + (20 + bi)] },
-            runtime: { screen: isPaluzzDemo ? 'Trực chấm công 24/7' : 'Đón trả HS', loginState: 'LOGGED_IN', uptimeSeconds: Math.floor(r() * 25 * 86400) },
-            scanners: scs,
-            reportedStatus: {
-              deviceCategory: isPaluzzDemo ? 'PALUZZ_BOX' : 'TV_BOX',
-              deviceName: name,
-              lanIp: '192.168.1.' + (20 + bi),
-              lanPort: isPaluzzDemo ? 8080 : 8686,
-              versionName: isPaluzzDemo ? '2.19.1' : '1.0.29',
-              currentScreen: isPaluzzDemo ? 'ATTENDANCE_RUNNING' : 'WEBVIEW',
-              loginState: 'LOGGED_IN',
-              loggedInUser: sc.toLowerCase(),
-              currentUrl: isPaluzzDemo ? 'https://paluzz.com' : 'https://dontrahs.com/tin-hieu-don-tra',
-              usbScannersCount: isPaluzzDemo ? 0 : nsc,
-              attendanceRunning: isPaluzzDemo && !isDead,
-              mode: isPaluzzDemo ? 'PALUZZ' : 'DONTRA',
-              modeLabel: isPaluzzDemo ? 'Paluzz Khuôn Mặt & Vân Tay' : 'Đón Trả Học Sinh',
-              schoolName: sn,
-              orgName: sn,
-              totalCheckInsToday: isPaluzzDemo ? Math.floor(r() * 320) : 0,
-              fkTerminalsTotal: isPaluzzDemo ? nsc : 0,
-              fkTerminalsConnected: isPaluzzDemo ? scs.filter((z) => z.online).length : 0,
-              fkTerminals: isPaluzzDemo ? scs.map((z) => ({
-                key: z.ip,
-                ip: z.ip,
-                port: z.model.includes('Hikvision') ? 80 : 5005,
-                name: z.name,
-                protocol: z.model.includes('Hikvision') ? 'HIKVISION' : 'FK',
-                connected: z.online,
-                status: z.online ? 'Đã kết nối' : 'Mất phản hồi LAN'
-              })) : [],
-              offlinePendingCards: (!isPaluzzDemo && x > 0.88) ? (32 + Math.floor(r() * 18)) : 0,
-              pendingCheckInCount: (isPaluzzDemo && x > 0.9) ? (35 + Math.floor(r() * 20)) : 0,
-              logs: scs.some((z) => !z.online)
-                ? [
-                    {
-                      time: '07:42:15',
-                      level: 'ERROR',
-                      ok: false,
-                      message: `Lỗi kết nối LAN tới máy quét ${scs.find((z) => !z.online).ip} (Connection timeout 3000ms)`
-                    }
-                  ]
-                : []
-            },
-            firstSeenMs: Date.now() - Math.floor(r() * 45) * 86400000,
-            lastSeenMs: isDead ? (Date.now() - (20 + Math.floor(r() * 120)) * 60000) : Date.now(),
-            maintenance: x > 0.96,
-            pendingCommands: []
-          };
-          createdBoxes++;
-        }
-      }
-    }
-  }
-  // 3 Box mới cắm mạng chờ gán phân hiệu
-  const PEND = [['192.168.1.45', 2, 6, true], ['192.168.0.108', 2, 18, false], ['10.0.0.35', 1, 55, true]];
-  for (const [ip, n, minAgo, isPz] of PEND) {
-    const mac = `A4:5E:60:${hex()}:${hex()}:${hex()}`;
-    const key = (isPz ? 'paluzz_pend_' : 'cr_pend_') + mac.replace(/:/g, '').toLowerCase();
-    db.devices[key] = {
-      key,
-      deviceId: key,
-      deviceCategory: isPz ? 'PALUZZ_BOX' : 'TV_BOX',
-      agentProtocol: 'DEMO',
-      demo: true,
-      mac,
-      pairingCode: ensureUniquePairingCode('', key),
-      approved: true,
-      deviceName: isPz ? 'rk3566_paluzz_box' : 's905x4_cardreader_box',
-      appVersion: isPz ? '2.19.1' : '1.0.29',
-      hardware: { manufacturer: 'Rockchip', model: 'RK3566', androidVersion: '12', rooted: true },
-      network: { lanIps: [ip] },
-      runtime: { screen: 'Cài đặt', loginState: 'LOGGED_OUT' },
-      scanners: Array.from({ length: n }, (_, i) => ({
-        ip: isPz ? ip.replace(/\.\d+$/, '.' + (64 + i)) : `USB-HID-${i + 1}`,
-        name: `Máy quét #${i + 1}`,
-        model: isPz ? 'Hikvision DS-K1T343' : 'USB RFID Reader',
-        online: true
-      })),
-      reportedStatus: {
-        deviceCategory: isPz ? 'PALUZZ_BOX' : 'TV_BOX',
-        deviceName: isPz ? 'rk3566_paluzz_box' : 's905x4_cardreader_box',
-        lanIp: ip,
-        lanPort: isPz ? 8080 : 8686,
-        versionName: isPz ? '2.19.1' : '1.0.29',
-        usbScannersCount: isPz ? 0 : n,
-        fkTerminalsTotal: isPz ? n : 0,
-        fkTerminalsConnected: isPz ? n : 0
-      },
-      publicIp: `113.190.${Math.floor(r() * 250)}.${Math.floor(r() * 250)}`,
-      firstSeenMs: Date.now() - minAgo * 60000,
-      lastSeenMs: Date.now(),
-      pendingCommands: []
-    };
-    createdBoxes++;
-  }
-  if (saveAfter) {
-    saveDatabaseNow();
-    broadcastAdminOverview();
-  }
-  return { branches: db.branches.length, boxes: createdBoxes };
-}
-
-function clearCmisDemoData(user) {
-  let removedBoxes = 0;
-  for (const [k, d] of Object.entries(db.devices)) {
-    if (d && d.demo) {
+function purgeLegacyDemoRecordsFromDb() {
+  let changed = false;
+  for (const [k, d] of Object.entries(db.devices || {})) {
+    if (d && (d.demo || d.agentProtocol === 'DEMO' || /^(?:cr|paluzz)_(?:demo|pend)_/i.test(k))) {
       delete db.devices[k];
-      removedBoxes++;
+      changed = true;
     }
   }
-  const usedBranchIds = new Set(Object.values(db.devices).map((d) => d && d.branchId).filter(Boolean));
-  db.branches = db.branches.filter((b) => !b.demo || usedBranchIds.has(b.id));
+  const usedBranchIds = new Set(Object.values(db.devices || {}).map((d) => d && d.branchId).filter(Boolean));
+  const prevBr = (db.branches || []).length;
+  db.branches = (db.branches || []).filter((b) => !b.demo || usedBranchIds.has(b.id));
   const usedSchoolIds = new Set(db.branches.map((b) => b.schoolId));
-  db.schools = db.schools.filter((s) => !s.demo || usedSchoolIds.has(s.id));
+  const prevSc = (db.schools || []).length;
+  db.schools = (db.schools || []).filter((s) => !s.demo || usedSchoolIds.has(s.id));
   const usedWardIds = new Set(db.schools.map((s) => s.wardId));
-  db.wards = db.wards.filter((w) => !w.demo || usedWardIds.has(w.id));
+  const prevWa = (db.wards || []).length;
+  db.wards = (db.wards || []).filter((w) => !w.demo || usedWardIds.has(w.id));
   const usedProvIds = new Set(db.wards.map((w) => w.provinceId));
-  db.provinces = db.provinces.filter((p) => !p.demo || usedProvIds.has(p.id));
-  db.commands = db.commands.filter((c) => Boolean(db.devices[c.deviceKey]));
-  recordAuditLog(user, 'Xóa dữ liệu mẫu Demo', `${removedBoxes} box mẫu`);
-  saveDatabaseNow();
-  broadcastAdminOverview();
-  return { removedBoxes };
+  const prevPr = (db.provinces || []).length;
+  db.provinces = (db.provinces || []).filter((p) => !p.demo || usedProvIds.has(p.id));
+  if (db.branches.length !== prevBr || db.schools.length !== prevSc || db.wards.length !== prevWa || db.provinces.length !== prevPr) {
+    changed = true;
+  }
+  if (changed && Array.isArray(db.commands)) {
+    db.commands = db.commands.filter((c) => Boolean(db.devices[c.deviceKey]));
+  }
+  return changed;
 }
 
 async function handleHttpRequest(req, res) {
@@ -5607,19 +5383,6 @@ async function handleHttpRequest(req, res) {
         saveDatabaseNow();
         broadcastAdminOverview();
         sendJson(res, 200, { ok: true });
-        return;
-      }
-
-      if (pathname === '/api/settings/seed-demo' && method === 'POST') {
-        const stats = seedCmisDemoData(true);
-        recordAuditLog(curUser, 'Tạo dữ liệu mẫu Demo 6 tỉnh', `${stats.branches} phân hiệu, ${stats.boxes} box`);
-        sendJson(res, 200, { ok: true, ...stats, message: `Đã khởi tạo dữ liệu mẫu (${stats.branches} phân hiệu, ${stats.boxes} Box) để trải nghiệm đầy đủ Sơ đồ & Bản đồ!` });
-        return;
-      }
-
-      if (pathname === '/api/settings/clear-demo' && method === 'POST') {
-        const stats = clearCmisDemoData(curUser);
-        sendJson(res, 200, { ok: true, ...stats, message: `Đã dọn sạch ${stats.removedBoxes} Box dữ liệu mẫu Demo.` });
         return;
       }
     }
@@ -8662,12 +8425,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 </div>
 
                 <details class="adv-fold">
-                  <summary>🛠 Phím điều khiển TV, Quẹt thẻ thử &amp; Nhật ký (mở khi cần)</summary>
+                  <summary>🛠 Phím điều khiển TV &amp; Nhật ký (mở khi cần)</summary>
                   <div class="stack" style="gap:10px">
-                    <form id="remoteCardForm" class="row-form">
-                      <input id="remoteCardInput" class="input" type="text" placeholder="Nhập mã thẻ để quẹt thử từ xa...">
-                      <button type="submit" class="btn btn-primary btn-sm">Quẹt thử</button>
-                    </form>
                     <form id="remoteTextForm" class="row-form">
                       <input id="remoteTextInput" class="input" type="text" placeholder="Gõ chữ trực tiếp lên ô đang chọn trên TV...">
                       <button type="submit" class="btn btn-secondary btn-sm">Gõ chữ</button>
@@ -9075,7 +8834,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">⬆ Tự động cập nhật &amp; Sao lưu dữ liệu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động cập nhật: Đang bật</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">v2.3.3</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">v2.3.4</span>
               </div>
             </div>
             <label style="font-size:0.83rem;display:flex;align-items:center;gap:8px;margin:8px 0;cursor:pointer;font-weight:600">
@@ -11672,7 +11431,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         const ovSig = JSON.stringify([
           uTree.provinces.map(function (p) { return [p.id, p.name, p.stats]; }),
-          totBoxes, onBoxes, totScan, okScan, alCnt, pendCnt, ov.hasDemoDevices,
+          totBoxes, onBoxes, totScan, okScan, alCnt, pendCnt,
           alerts.slice(0, 6).map(function (a) { return [a.id, a.ack]; }),
           offlineList.map(function (d) { return [d.key, d.lastSeenMs]; }),
           versionsArr
@@ -11695,13 +11454,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }).join('');
         } else {
           provHtml = '<div style="padding:22px;text-align:center">' +
-            '<b style="display:block;margin-bottom:6px">Chưa khai báo danh mục Tỉnh/Thành › Trường › Phân hiệu 4 cấp</b>' +
-            '<p class="panel-sub" style="max-width:54ch;margin:0 auto 14px">Bạn có thể tự động chuyển các Nhóm Trường hiện có của TV Box thành sơ đồ 4 cấp chỉ bằng 1 chạm, hoặc nạp bộ dữ liệu mẫu 6 tỉnh để xem thử bản đồ &amp; sơ đồ cây.</p>' +
+            '<b style="display:block;margin-bottom:6px">Chưa có TV Box nào được gán vào Tỉnh › Phường/Xã › Trường</b>' +
+            '<p class="panel-sub" style="max-width:54ch;margin:0 auto 14px">Hãy mở mục Gán Tỉnh / Xã / Trường để gán TV Box vào đúng đơn vị.</p>' +
             (canUserMinRole('admin')
               ? ('<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
                  (totBoxes > 0 ? '<button type="button" class="btn btn-sm btn-primary" id="btnOvAutoImportUnits">⚡ Tự tạo Đơn vị 4 cấp từ Nhóm Trường hiện có</button>' : '') +
-                 '<button type="button" class="btn btn-sm btn-secondary" id="btnOvGoUnits">🏫 Khai báo Tỉnh / Trường thủ công</button>' +
-                 '<button type="button" class="btn btn-sm btn-accent" id="btnOvSeedDemo">✨ Tạo dữ liệu mẫu 6 tỉnh xem thử</button>' +
+                 '<button type="button" class="btn btn-sm btn-secondary" id="btnOvGoUnits">🏫 Mở Danh mục Tỉnh / Xã</button>' +
                  '</div>')
               : '') +
             '</div>';
@@ -11709,10 +11467,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         el.innerHTML =
           '<div class="cmis-page-head">' +
-            '<div><h1>Tổng quan vận hành (' + escHtml(ov.primaryDomain || 'cmis.io.vn') + ')</h1>' +
+            '<div><h1>Tổng quan vận hành</h1>' +
             '<p>Phạm vi: <b>' + escHtml(scopeTxt) + '</b> · 🟦 CardReader: <b>' + (sum.tvBoxOnline || 0) + '/' + (sum.tvBoxTotal || 0) + '</b> · 🟩 Paluzz: <b>' + (sum.paluzzBoxOnline || 0) + '/' + (sum.paluzzBoxTotal || 0) + '</b> (' + (sum.totalCheckInsToday || 0) + ' lượt chấm hôm nay)</p></div>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-              (ov.hasDemoDevices && canUserMinRole('admin') ? '<button type="button" class="btn btn-sm btn-danger" id="btnOvClearDemo">Xóa dữ liệu mẫu Demo</button>' : '') +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnOvOpenDiag">Tìm kiếm &amp; Chẩn đoán lỗi</button>' +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnOvOpenMap">Mở sơ đồ kết nối</button>' +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnOvOpenFleet">Điều khiển sâu TV Box</button>' +
@@ -11770,19 +11527,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if ($('btnOvAutoImportUnits')) {
           $('btnOvAutoImportUnits').onclick = async function () {
             const res = await api('POST', '/api/units/auto-import-groups', { autoAssign: true });
-            if (res) { toast(res.message); refreshOverview(); }
-          };
-        }
-        if ($('btnOvSeedDemo')) {
-          $('btnOvSeedDemo').onclick = async function () {
-            const res = await api('POST', '/api/settings/seed-demo', {});
-            if (res) { toast(res.message); refreshOverview(); }
-          };
-        }
-        if ($('btnOvClearDemo')) {
-          $('btnOvClearDemo').onclick = async function () {
-            if (!window.confirm('Xóa toàn bộ các Box và Phân hiệu dữ liệu mẫu Demo? (Thiết bị thật của bạn được giữ nguyên 100%)')) return;
-            const res = await api('POST', '/api/settings/clear-demo', {});
             if (res) { toast(res.message); refreshOverview(); }
           };
         }
@@ -14271,14 +14015,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           });
         });
 
-        $('remoteCardForm').addEventListener('submit', function (ev) {
-          ev.preventDefault();
-          const code = $('remoteCardInput').value.trim();
-          if (!code) return;
-          sendDeviceCommand('card_scan', { cardCode: code, submit: true });
-          $('remoteCardInput').value = '';
-        });
-
         if ($('remoteTextForm')) {
           $('remoteTextForm').addEventListener('submit', function (ev) {
             ev.preventDefault();
@@ -16293,16 +16029,6 @@ function startAutoBackupAndSchedulerLoops() {
   setInterval(() => {
     evaluateFleetSchedulesTick(Date.now()).catch(() => {});
   }, 25000).unref();
-
-  // Giữ nhịp trực tuyến tự động cho các thiết bị dữ liệu mẫu (SEED_DEMO)
-  setInterval(() => {
-    const now = Date.now();
-    for (const d of Object.values(db.devices)) {
-      if (d && d.demo && !d.demoDead && !(d.rebootUntil > now)) {
-        d.lastSeenMs = now;
-      }
-    }
-  }, 8000).unref();
 }
 
 // ============================================================================
