@@ -85,7 +85,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.0.3';
+const SERVER_VERSION = '3.0.4';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -3320,11 +3320,14 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
     }
   }
 
+  const assignedShortId = allocateDeviceShortId(dev);
   scheduleSaveDatabase();
 
   const responsePayload = {
     ok: true,
     deviceId: dev.deviceId,
+    shortId: assignedShortId,
+    seqNum: dev.seqNum,
     deviceToken: dev.deviceToken,
     pairingCode: dev.pairingCode,
     approved: dev.approved !== false,
@@ -8617,7 +8620,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div class="cmis-logo" style="width:38px;height:38px;font-size:0.9rem">CM</div>
           <div style="min-width:0">
             <b>Web Tổng TV Box</b>
-            <span id="sideDomainText">Điều khiển tập trung · v3.0.3</span>
+            <span id="sideDomainText">Điều khiển tập trung · v3.0.4</span>
           </div>
         </div>
 
@@ -8647,7 +8650,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Đang chạy 24/7 · v3.0.3</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Đang chạy 24/7 · v3.0.4</b>
           <div id="sideLiveSummaryText">0/0 Box trực tuyến</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -8740,7 +8743,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 <button id="btnFleetOpenFullDiagram" type="button" class="btn btn-sm btn-secondary" style="min-height:32px;padding:4px 9px;white-space:nowrap">Sơ đồ</button>
               </div>
               <select id="schoolFilterSelect" hidden><option value="">Tất cả</option></select>
-              <input id="searchBoxInput" class="input" style="min-height:36px" type="text" placeholder="Tìm ID (001), mã cứng (TVB-...), tên, trường...">
+              <input id="searchBoxInput" class="input" style="min-height:36px" type="text" placeholder="Tìm mã ID (001, 001-1), tên, trường, IP...">
             </div>
             <div id="deviceListContainer" class="device-list"></div>
           </aside>
@@ -8757,8 +8760,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <div class="panel" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
               <div>
                 <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
-                  <span id="detShortIdTag" class="id-pill">ID 001</span>
-                  <span id="detHwBoxIdTag" class="hw-id-pill" style="cursor:pointer" title="Mã phần cứng gắn chết với TV Box (bấm để sao chép)">TVB-000000</span>
+                  <span id="detShortIdTag" class="id-pill" style="cursor:pointer" title="Mã ID gắn cố định với TV Box này (bấm để sao chép)">ID 001</span>
                   <span id="detCategoryTag" class="sw-pill sw-card">PM Quẹt thẻ</span>
                   <span id="detHwTypeTag" class="hw-pill hw-usb">Thẻ USB</span>
                   <h2 id="detTitle" class="panel-title" style="font-size:1.1rem">Thiết bị</h2>
@@ -9283,7 +9285,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.0.3</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.0.4</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -9412,7 +9414,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.0.3';
+      const PORTAL_UI_VERSION = '3.0.4';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY);
@@ -10079,7 +10081,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         $('clsDeviceId').value = dev.deviceId;
         $('clsAppTypeBadge').textContent = (isPaluzz ? 'PM Chấm công' : 'PM Quẹt thẻ');
         $('clsAppTypeBadge').className = isPaluzz ? 'sw-pill sw-bio' : 'sw-pill sw-card';
-        $('clsMetaLine').textContent = 'ID ' + getDevShortId(dev) + ' · ' + getDevHwBoxId(dev) + (dev.lanIp ? (' · LAN ' + dev.lanIp) : '') + (dev.schoolName ? (' · ' + dev.schoolName) : '');
+        $('clsMetaLine').textContent = 'ID ' + getDevShortId(dev) + (dev.lanIp ? (' · LAN ' + dev.lanIp) : '') + (dev.schoolName ? (' · ' + dev.schoolName) : '');
         $('clsDeviceName').value = dev.deviceName || '';
         $('clsSchoolGroup').value = (dev.schoolGroup === 'Chưa đặt nhóm phân loại' || dev.schoolGroup === 'Chưa phân nhóm trường') ? (dev.schoolName || '') : (dev.schoolGroup || '');
         $('clsCustomTag').value = dev.customTag || '';
@@ -10256,9 +10258,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const idBadge = document.createElement('span');
           idBadge.className = 'id-pill';
           idBadge.textContent = 'ID ' + getDevShortId(d);
-          const hwIdBadge = document.createElement('span');
-          hwIdBadge.className = 'hw-id-pill';
-          hwIdBadge.textContent = getDevHwBoxId(d);
           const nm = document.createElement('strong');
           nm.style.fontSize = '0.85rem';
           nm.style.overflow = 'hidden';
@@ -10267,7 +10266,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           nm.textContent = d.deviceName;
           leftTitle.appendChild(dot);
           leftTitle.appendChild(idBadge);
-          leftTitle.appendChild(hwIdBadge);
           leftTitle.appendChild(nm);
 
           const hw = describeBoxHardware(d);
@@ -10561,11 +10559,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         badgeRow.style.flexWrap = 'wrap';
         badgeRow.style.marginTop = '4px';
 
-        const hwIdTag = document.createElement('span');
-        hwIdTag.className = 'hw-id-pill';
-        hwIdTag.textContent = getDevHwBoxId(d);
-        badgeRow.appendChild(hwIdTag);
-
         const swBadge = document.createElement('span');
         swBadge.className = hw.swClass;
         swBadge.textContent = hw.swLabel;
@@ -10813,7 +10806,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   if (!subMap.has(hk)) {
                     subMap.set(hk, {
                       key: rootCollapseKey + '|host:' + hk,
-                      hwBoxId: getDevHwBoxId(d),
                       ip: d.lanIp || '',
                       primaryName: d.deviceName,
                       countSuffix: 'PM',
@@ -10821,13 +10813,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                     });
                   }
                   const entry = subMap.get(hk);
-                  if (d.hwLocked && d.hwBoxId) entry.hwBoxId = d.hwBoxId;
                   if (!entry.ip && d.lanIp) entry.ip = d.lanIp;
                   if (!isPaluzzBox(d) && d.deviceName) entry.primaryName = d.deviceName;
                   entry.devs.push(d);
                 });
                 Array.from(subMap.values()).forEach(function (entry) {
-                  entry.title = entry.hwBoxId + ' · ' + entry.primaryName + (entry.ip ? (' (' + entry.ip + ')') : '');
+                  const idLabel = entry.devs.map(function (x) { return 'ID ' + getDevShortId(x); }).join(' · ');
+                  entry.title = idLabel + ' · ' + entry.primaryName + (entry.ip ? (' (' + entry.ip + ')') : '');
                 });
               }
 
@@ -11117,13 +11109,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               const idSpan = document.createElement('span');
               idSpan.className = 'id-pill';
               idSpan.textContent = 'ID ' + getDevShortId(d);
-              const hwSpan = document.createElement('span');
-              hwSpan.className = 'hw-id-pill';
-              hwSpan.textContent = getDevHwBoxId(d);
               const nmSpan = document.createElement('span');
               nmSpan.textContent = d.deviceName;
               line1.appendChild(idSpan);
-              line1.appendChild(hwSpan);
               line1.appendChild(nmSpan);
 
               const line2 = document.createElement('div');
@@ -11212,15 +11200,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
         }
 
-        if ($('detShortIdTag')) $('detShortIdTag').textContent = 'ID ' + getDevShortId(dev);
-        if ($('detHwBoxIdTag')) {
-          $('detHwBoxIdTag').textContent = getDevHwBoxId(dev);
-          $('detHwBoxIdTag').onclick = function () {
-            const code = getDevHwBoxId(dev);
+        if ($('detShortIdTag')) {
+          const sidTxt = 'ID ' + getDevShortId(dev);
+          $('detShortIdTag').textContent = sidTxt;
+          $('detShortIdTag').onclick = function () {
             if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(code).then(function () { toast('Đã sao chép mã cứng ' + code); }).catch(function () {});
-            } else {
-              toast('Mã cứng cố định của TV Box: ' + code);
+              navigator.clipboard.writeText(sidTxt).then(function () { toast('Đã sao chép ' + sidTxt); }).catch(function () {});
             }
           };
         }
@@ -11254,7 +11239,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           : ('Tài khoản: ' + (dev.config.username || 'Chưa cài'));
         $('detLoginBadge').className = 'tag ' + (dev.loginState === 'LOGGED_IN' ? 'tag-ok' : '');
 
-        $('detUsbBadge').textContent = 'Thẻ USB: ' + dev.usbScannersCount;
+        const usbCntNow = Number(dev.usbScannersCount) || 0;
+        const devSidNow = getDevShortId(dev);
+        if (usbCntNow > 0) {
+          const subUsbIds = [];
+          for (let ui = 1; ui <= Math.min(usbCntNow, 3); ui++) subUsbIds.push(devSidNow + '-' + ui);
+          const usbIdNote = usbCntNow <= 3 ? subUsbIds.join(', ') : (devSidNow + '-1..' + devSidNow + '-' + usbCntNow);
+          $('detUsbBadge').textContent = 'Thẻ USB: ' + usbCntNow + ' (' + usbIdNote + ')';
+        } else {
+          $('detUsbBadge').textContent = 'Thẻ USB: 0';
+        }
         if (dev.offlinePendingCards > 0) {
           $('detOfflineCardBadge').hidden = false;
           $('detOfflineCardBadge').textContent = 'Thẻ lưu ngoại tuyến: ' + dev.offlinePendingCards;
@@ -11609,14 +11603,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           emptyT.textContent = 'Chưa nối máy chấm công. Bấm "Tìm máy LAN" hoặc thêm IP bên dưới.';
           termBox.appendChild(emptyT);
         } else {
-          terminals.forEach(function (t) {
+          const boxSid = getDevShortId(dev);
+          terminals.forEach(function (t, tIdx) {
+            const subCode = boxSid + '-' + (tIdx + 1);
             const isHik = String(t.protocol || '').toUpperCase() === 'HIKVISION';
             const typeLbl = isHik ? 'Khuôn mặt' : 'Vân tay';
             const termKey = t.key || t.ip;
             if (t.connected) {
               const opt = document.createElement('option');
               opt.value = termKey;
-              opt.textContent = '[' + typeLbl + '] ' + (t.name || t.ip) + ' (' + t.ip + ')';
+              opt.textContent = subCode + ' · [' + typeLbl + '] ' + (t.name || t.ip) + ' (' + t.ip + ')';
               targetSel.appendChild(opt);
             }
 
@@ -11637,12 +11633,17 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             title.style.alignItems = 'center';
             title.style.gap = '6px';
             title.style.flexWrap = 'wrap';
+            const subIdBadge = document.createElement('span');
+            subIdBadge.className = 'id-pill';
+            subIdBadge.style.fontSize = '0.68rem';
+            subIdBadge.textContent = subCode;
             const typeBadge = document.createElement('span');
             typeBadge.className = 'hw-pill ' + (isHik ? 'hw-face' : 'hw-fp');
             typeBadge.textContent = typeLbl;
             const nmSpan = document.createElement('strong');
             nmSpan.style.fontSize = '0.84rem';
             nmSpan.textContent = (t.name || 'Máy chấm') + ' · ' + t.ip;
+            title.appendChild(subIdBadge);
             title.appendChild(typeBadge);
             title.appendChild(nmSpan);
             const sub = document.createElement('div');
@@ -12315,7 +12316,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;flex-wrap:wrap">' +
                 '<span class="dot" style="background:' + dotColor + ';box-shadow:none;flex-shrink:0"></span>' +
                 '<span class="id-pill">' + escHtml(boxIdsTxt) + '</span>' +
-                '<span class="hw-id-pill">' + escHtml(pb.hwBoxId || 'TVB-000000') + '</span>' +
                 '<b style="font-size:0.83rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(pb.title) + '">' + escHtml(pb.title) + '</b>' +
                 (pb.softwares.length > 1 ? ('<span class="tag tag-info" style="font-size:0.66rem;padding:1px 6px">' + pb.softwares.length + ' PM</span>') : '') +
               '</div>' +
@@ -12834,7 +12834,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const stOfNode = function (n) { return n.deviceId !== undefined ? n.status : ((n.stats && n.stats.status) || 'empty'); };
         const subOfNode = function (n) {
           if (n.deviceId !== undefined) {
-            return 'ID ' + getDevShortId(n) + ' · ' + getDevHwBoxId(n) + ' · ' + (isPaluzzBox(n) ? 'PM Chấm công' : 'PM Quẹt thẻ') + ' · ' + (n.online ? 'Đang bật' : ('Tắt ' + cmisAgo(n.lastSeenMs)));
+            return 'ID ' + getDevShortId(n) + ' · ' + (isPaluzzBox(n) ? 'PM Chấm công' : 'PM Quẹt thẻ') + ' · ' + (n.online ? 'Đang bật' : ('Tắt ' + cmisAgo(n.lastSeenMs)));
           }
           const st = n.stats || {};
           if (level === 0) return (st.schools || 0) + ' trường · ' + (st.branches || 0) + ' PH · Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' · Máy quét ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0);
@@ -12972,7 +12972,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const scanSummary = !d.online ? '<span class="panel-sub">—</span>' : (d.scanTotal ? ('<b style="color:' + (d.scanOk === d.scanTotal ? 'var(--ok-text)' : 'var(--warn-text)') + '">' + d.scanOk + '/' + d.scanTotal + ' máy quét</b>') : '<span class="panel-sub">Chưa báo máy quét</span>');
           const mainRow =
             '<tr class="' + (S.hot === d.deviceId || S.hot === d.key ? 'is-selected' : '') + '">' +
-              '<td><div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span><span class="hw-id-pill">' + escHtml(getDevHwBoxId(d)) + '</span><b>' + escHtml(d.name || d.deviceName) + '</b><span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span></div>' +
+              '<td><div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span><b>' + escHtml(d.name || d.deviceName) + '</b><span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span></div>' +
                 '<div class="panel-sub" style="font-size:0.73rem;margin-top:3px">' + escHtml(d.model || 'Android Box') + ' · v' + escHtml(d.appVersion || d.versionName) + (d.location ? (' · ' + escHtml(d.location)) : '') + '</div></div></td>' +
               '<td class="mono">' + escHtml(d.mac) + '<div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.lanIp ? (d.lanIp + ':' + d.lanPort) : '—') + '</div></td>' +
               '<td>' + cmisStatusTag(d.maintenance ? 'maint' : (d.online ? 'ok' : 'down'), d.maintenance ? 'Bảo trì' : (d.online ? 'Đang bật' : 'Đang tắt')) + '<div class="panel-sub" style="font-size:0.71rem;margin-top:2px">' + cmisAgo(d.lastSeenMs) + '</div></td>' +
@@ -13691,7 +13691,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                    list.map(function (d) {
                      const hw = describeBoxHardware(d);
                      return '<tr>' +
-                       '<td><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <span class="hw-id-pill">' + escHtml(getDevHwBoxId(d)) + '</span> <b class="mono">' + escHtml(d.name || d.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.location || '') + '</div></td>' +
+                       '<td><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <b class="mono">' + escHtml(d.name || d.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.location || '') + '</div></td>' +
                        '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span> <span class="' + (hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill') + '">' + escHtml(hw.hwSummary) + '</span><div class="panel-sub mono" style="font-size:0.71rem;margin-top:2px">' + escHtml(d.mac) + (d.lanIp ? (' · ' + escHtml(d.lanIp)) : '') + '</div></td>' +
                        '<td>' + escHtml(d.provinceName + ' › ' + d.wardName + ' › ') + '<b>' + escHtml(d.schoolName + ' › ' + d.branchName) + '</b></td>' +
                        '<td>' + cmisStatusTag(d.status) + '</td>' +
@@ -13789,7 +13789,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             : ('<div style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px">' +
                  '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">' +
                    '<span class="id-pill">ID ' + escHtml(getDevShortId(activeDev)) + '</span>' +
-                   '<span class="hw-id-pill">' + escHtml(getDevHwBoxId(activeDev)) + '</span>' +
                    '<span class="' + describeBoxHardware(activeDev).swClass + '">' + escHtml(describeBoxHardware(activeDev).swLabel) + '</span>' +
                    '<span class="' + (describeBoxHardware(activeDev).hwPills[0] ? describeBoxHardware(activeDev).hwPills[0].cls : 'hw-pill') + '">' + escHtml(describeBoxHardware(activeDev).hwSummary) + '</span>' +
                  '</div>' +
@@ -13912,7 +13911,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                      pending.map(function (x) {
                        const hw = describeBoxHardware(x);
                        return '<tr class="is-clickable' + (x.key === S.selKey ? ' is-selected' : '') + '" data-pend-key="' + escHtml(x.key) + '">' +
-                         '<td><span class="id-pill">ID ' + escHtml(getDevShortId(x)) + '</span> <span class="hw-id-pill">' + escHtml(getDevHwBoxId(x)) + '</span> <b>' + escHtml(x.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(x.schoolGroup || '') + '</div></td>' +
+                         '<td><span class="id-pill">ID ' + escHtml(getDevShortId(x)) + '</span> <b>' + escHtml(x.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(x.schoolGroup || '') + '</div></td>' +
                          '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span> <span class="' + (hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill') + '">' + escHtml(hw.hwSummary) + '</span></td>' +
                          '<td class="mono">' + escHtml(x.lanIp || '—') + '<div class="panel-sub" style="font-size:0.71rem">' + escHtml(x.mac) + '</div></td></tr>';
                      }).join('') + '</tbody></table></div>')

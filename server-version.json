@@ -1,12 +1,12 @@
 {
-  "version": "3.0.3",
+  "version": "3.0.4",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "1a680825d0b3fb4fbf9215f8342469f60ee707b38deb81d60a6f82bf3433ef15",
-  "notes": "Web Tổng TV Box v3.0.3: Đồng bộ giao diện Sáng/Tối toàn hệ sinh thái (Web Tổng + PM Quẹt thẻ + PM Chấm công), hiển thị đồng nhất cặp mã ID 001 + TVB-XXXXXX trên mọi phân mục và tự làm mới trình duyệt khi nâng cấp",
-  "releasedAt": "2026-12-22T13:23:00.693Z"
+  "sha256": "140e79ef0f3c73aa68df903ff114d47e5c02bbe0f43e2001de2ced1d0d8fc969",
+  "notes": "Web Tổng TV Box v3.0.4: Lưu ngầm mã định danh phần cứng bên trong để khóa máy, ngoài giao diện chỉ hiển thị gọn ID 001 gắn liền mã máy quét con 001-1, 001-2 và tự đẩy ID 001 xuống màn hình TV Box",
+  "releasedAt": "2026-12-22T13:38:08.179Z"
 }
