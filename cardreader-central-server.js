@@ -85,7 +85,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '2.3.2';
+const SERVER_VERSION = '2.3.3';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -6754,7 +6754,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>CMIS · Trung Tâm Giám Sát &amp; Điều Khiển Thiết Bị (cmis.io.vn)</title>
+  <title>Quản Lý &amp; Điều Khiển TV Box</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
@@ -8354,7 +8354,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         <div class="cmis-logo">CM</div>
         <div>
           <h2 class="brand-title" style="font-size:1.25rem;margin:0">Quản Lý TV Box Từ Xa</h2>
-          <div id="loginDomainSubtitle" class="panel-sub" style="font-size:0.78rem">cmis.io.vn · Điều khiển tập trung</div>
+          <div id="loginDomainSubtitle" class="panel-sub" style="font-size:0.78rem">Hệ thống điều khiển tập trung</div>
         </div>
       </div>
       <form id="loginForm">
@@ -8389,7 +8389,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div class="cmis-logo" style="width:38px;height:38px;font-size:0.9rem">CM</div>
           <div style="min-width:0">
             <b>Web Tổng TV Box</b>
-            <span id="sideDomainText">cmis.io.vn</span>
+            <span id="sideDomainText">Điều khiển tập trung</span>
           </div>
         </div>
 
@@ -8421,7 +8421,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           </button>
           <button type="button" class="cmis-nav-btn" data-main-tab="remote" data-min-role="admin">
             <span class="cmis-nav-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
-            <span>Cài đặt &amp; Sao lưu</span>
+            <span>Cập nhật &amp; Sao lưu</span>
           </button>
         </nav>
 
@@ -8429,7 +8429,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <b><span class="dot"></span> Đang chạy 24/7</b>
           <div id="sideLiveSummaryText">0/0 Box trực tuyến</div>
           <div id="topServerTitle" hidden></div>
-          <div id="topServerAddress" class="mono" style="font-size:0.68rem;color:#94a3b8;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+          <div id="topServerAddress" hidden></div>
         </div>
       </aside>
 
@@ -8514,10 +8514,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <!-- Khu vực khi chưa có Box nào -->
           <div id="emptySelectionPanel" class="panel" style="padding:36px;text-align:center">
             <h2 class="panel-title">Chưa có TV Box nào kết nối</h2>
-            <p class="panel-sub" style="max-width:54ch;margin:8px auto 16px">
+            <p class="panel-sub" style="max-width:54ch;margin:8px auto 0">
               Chỉ cần cắm điện và kết nối mạng cho TV Box (App <strong>Quẹt thẻ</strong> hoặc <strong>Chấm công</strong>), thiết bị sẽ <strong>tự động hiện lên danh sách bên trái</strong> mà không cần cài đặt thủ công trên TV.
             </p>
-            <div id="quickServerUrlBox" class="mono tag tag-info" style="font-size:0.85rem;padding:8px 14px"></div>
+            <div id="quickServerUrlBox" hidden></div>
           </div>
 
           <div id="deviceDetailPanel" hidden>
@@ -9064,133 +9064,61 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       <section id="main-tab-units" hidden></section>
       <section id="main-tab-users" hidden></section>
 
-      <!-- MỤC 4: CÀI ĐẶT & SAO LƯU (TỐI GIẢN ĐÚNG 3 KHỐI DỄ HIỂU, GIỮ NGUYÊN TÊN MIỀN ĐÃ CÀI SẴN) -->
+      <!-- MỤC CẬP NHẬT & SAO LƯU (ẨN TOÀN BỘ PHẦN CÀI TÊN MIỀN / TUNNEL / KỸ THUẬT) -->
       <section id="main-tab-remote" hidden>
         <div id="cmisSettingsTopMount" hidden></div>
 
         <div class="detail-grid">
-          <!-- KHỐI 1: KẾT NỐI TÊN MIỀN ĐÃ CÀI SẴN -->
+          <!-- KHỐI 1: CẬP NHẬT TỰ ĐỘNG TỪ GITHUB & SAO LƯU -->
           <div class="panel">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-              <h2 class="panel-title">🌐 Địa chỉ truy cập &amp; Tên miền</h2>
-              <span id="cloudflaredBinBadge" class="tag tag-ok">Đã cài đặt</span>
+              <h2 class="panel-title">⬆ Tự động cập nhật &amp; Sao lưu dữ liệu</h2>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <span id="srvOtaStatusTag" class="tag tag-ok">Tự động cập nhật: Đang bật</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">v2.3.3</span>
+              </div>
             </div>
-            <p class="panel-sub" style="margin-bottom:14px">
-              Tên miền của hệ thống đã được thiết lập sẵn. Các TV Box ở mọi tỉnh/thành tự động kết nối về địa chỉ dưới đây:
-            </p>
+            <label style="font-size:0.83rem;display:flex;align-items:center;gap:8px;margin:8px 0;cursor:pointer;font-weight:600">
+              <input id="chkServerAutoOta" type="checkbox" checked>
+              Tự động tải &amp; cập nhật ngay khi có phiên bản mới (không cần làm tay)
+            </label>
+            <p id="srvOtaMsgText" class="panel-sub" style="margin-bottom:12px">Hệ thống tự động kiểm tra và cập nhật phiên bản mới hoàn toàn tự động.</p>
 
-            <div class="panel" style="background:var(--surface-2);margin-bottom:14px">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                <div class="label" style="margin:0">Địa chỉ truy cập từ xa qua Internet (Tên miền chính):</div>
-                <button id="btnCopyPublicUrl" type="button" class="dev-mini-btn">📋 Sao chép</button>
-              </div>
-              <div id="infoPublicUrl" class="mono" style="font-size:1.02rem;font-weight:700;margin-top:4px;color:var(--ok-text)">https://cmis.io.vn</div>
+            <button id="btnSyncOtaAllThree" type="button" class="btn btn-accent" style="width:100%;margin-bottom:14px">
+              🔄 Kiểm tra &amp; Cập nhật phần mềm ngay (Server + Toàn bộ TV Box)
+            </button>
 
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">
-                <div class="label" style="margin:0">Địa chỉ IP mạng LAN tại máy chủ:</div>
-                <button id="btnCopyLanUrl" type="button" class="dev-mini-btn">📋 Sao chép IP</button>
-              </div>
-              <div id="infoLanUrls" class="mono" style="font-weight:700;margin-top:3px;color:var(--info-text)"></div>
-
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
-                <div class="label" style="margin:0">Địa chỉ nội bộ (.local):</div>
-                <button id="btnCopyMdnsUrl" type="button" class="dev-mini-btn">📋 Sao chép</button>
-              </div>
-              <div id="infoMdnsUrl" class="mono" style="font-weight:700;margin-top:3px;color:var(--text-muted)">http://cmis.local:5008</div>
+            <hr style="border:none;border-top:1px solid var(--border);margin:12px 0">
+            <p class="panel-sub" style="margin-bottom:10px">Tải file sao lưu danh sách TV Box hoặc xuất bảng Excel:</p>
+            <div class="btn-grid-2" style="margin-bottom:8px">
+              <button id="btnExportCentralBackup" type="button" class="btn btn-primary btn-sm">💾 Tải file Sao lưu (.json)</button>
+              <button id="btnExportFleetCsv" type="button" class="btn btn-secondary btn-sm">📊 Xuất file Excel (.csv)</button>
             </div>
-
-            <div class="status-bar" style="margin-bottom:10px">
-              <span id="infoWatchdogBadge" class="tag tag-ok">Tự phục hồi 24/7</span>
-              <span id="infoAutoStartBadge" class="tag">Tự bật cùng máy tính</span>
-            </div>
-            <p id="tunnelStatusText" class="panel-sub" style="margin:6px 0 12px"></p>
-
-            <button id="btnEnableAutoStart" type="button" class="btn btn-accent btn-sm" style="width:100%">⚡ Bật tự động chạy ngầm khi mở máy tính</button>
-            <p id="infoAutoStartPath" class="panel-sub mono" style="margin-top:6px;word-break:break-all"></p>
-
-            <details class="adv-fold" style="margin-top:14px">
-              <summary>⚙ Cấu hình tên miền / Cloudflare Tunnel (đã cài sẵn — chỉ mở khi cần thay đổi)</summary>
-              <div class="stack" style="gap:10px">
-                <form id="serverSettingsForm">
-                  <input id="ssServerTitle" type="hidden" value="Web Tổng TV Box">
-                  <input id="ssMdnsHost" type="hidden" value="cmis">
-                  <div class="field">
-                    <label class="label" for="ssPublicUrl">Tên miền cố định của Server</label>
-                    <input id="ssPublicUrl" class="input mono" type="text" placeholder="https://cmis.io.vn">
-                  </div>
-                  <div class="field">
-                    <label class="label" for="ssTunnelToken">Cloudflare Tunnel Token (bỏ trống nếu giữ nguyên Token đã cài)</label>
-                    <input id="ssTunnelToken" class="input mono" type="password" placeholder="Đã cài sẵn trong hệ thống">
-                  </div>
-                  <label style="font-size:0.8rem;display:flex;align-items:center;gap:8px;margin:4px 0 12px;cursor:pointer">
-                    <input id="ssAutoApprove" type="checkbox" checked> Tự động nhận các TV Box kết nối về Server này
-                  </label>
-                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%">Lưu cấu hình tên miền</button>
-                </form>
-                <div class="btn-grid-2">
-                  <button id="btnStartTokenTunnel" type="button" class="btn btn-secondary btn-sm">🌐 Khởi động lại Tunnel tên miền</button>
-                  <button id="btnStartQuickTunnel" type="button" class="btn btn-outline btn-sm">⚡ Dùng Link tạm miễn phí</button>
-                  <button id="btnInstallCloudflared" type="button" class="btn btn-outline btn-sm">⬇ Cài lại Cloudflared</button>
-                  <button id="btnStopTunnel" type="button" class="btn btn-outline btn-sm">⏹ Tạm dừng Tunnel</button>
-                </div>
-                <button id="btnDisableAutoStart" type="button" class="btn btn-outline btn-sm">Tắt tự khởi động cùng máy tính</button>
-                <span id="infoEnrollKey" hidden></span>
-              </div>
-            </details>
+            <input id="centralBackupFileInput" type="file" accept=".json,application/json" hidden>
+            <button id="btnImportCentralMerge" type="button" class="btn btn-outline btn-sm" style="width:100%">📂 Khôi phục dữ liệu từ file Sao lưu (.json)</button>
           </div>
 
-          <div class="stack">
-            <!-- KHỐI 2: CẬP NHẬT TỰ ĐỘNG TỪ GITHUB & SAO LƯU -->
-            <div class="panel">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-                <h2 class="panel-title">⬆ Tự động cập nhật GitHub &amp; Sao lưu</h2>
-                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                  <span id="srvOtaStatusTag" class="tag tag-ok">Tự động OTA: Đang bật</span>
-                  <span id="srvOtaCurVerBadge" class="tag tag-info mono">v2.3.1</span>
-                </div>
+          <!-- KHỐI 2: ĐỔI MẬT KHẨU -->
+          <div class="panel">
+            <h2 class="panel-title">🔒 Đổi mật khẩu đăng nhập</h2>
+            <p class="panel-sub" style="margin-bottom:12px">Đổi tên tài khoản hoặc mật khẩu quản trị hệ thống</p>
+            <form id="changePassForm">
+              <div class="field">
+                <label class="label" for="cpUser">Tên đăng nhập</label>
+                <input id="cpUser" class="input" type="text" value="admin" required>
               </div>
-              <label style="font-size:0.83rem;display:flex;align-items:center;gap:8px;margin:8px 0;cursor:pointer;font-weight:600">
-                <input id="chkServerAutoOta" type="checkbox" checked>
-                Tự động tải &amp; cập nhật ngay khi GitHub có bản mới (không cần làm tay)
-              </label>
-              <p id="srvOtaMsgText" class="panel-sub" style="margin-bottom:12px">Hệ thống tự động kiểm tra GitHub mỗi 3 phút &amp; nhận tín hiệu tức thì từ GitHub Actions.</p>
-
-              <button id="btnSyncOtaAllThree" type="button" class="btn btn-accent" style="width:100%;margin-bottom:14px">
-                🔄 Kiểm tra &amp; Cập nhật phần mềm ngay (Server + Toàn bộ TV Box)
-              </button>
-
-              <hr style="border:none;border-top:1px solid var(--border);margin:12px 0">
-              <p class="panel-sub" style="margin-bottom:10px">Tải file sao lưu danh sách TV Box hoặc xuất bảng Excel:</p>
-              <div class="btn-grid-2" style="margin-bottom:8px">
-                <button id="btnExportCentralBackup" type="button" class="btn btn-primary btn-sm">💾 Tải file Sao lưu (.json)</button>
-                <button id="btnExportFleetCsv" type="button" class="btn btn-secondary btn-sm">📊 Xuất file Excel (.csv)</button>
-              </div>
-              <input id="centralBackupFileInput" type="file" accept=".json,application/json" hidden>
-              <button id="btnImportCentralMerge" type="button" class="btn btn-outline btn-sm" style="width:100%">📂 Khôi phục dữ liệu từ file Sao lưu (.json)</button>
-            </div>
-
-            <!-- KHỐI 3: ĐỔI MẬT KHẨU -->
-            <div class="panel">
-              <h2 class="panel-title">🔒 Đổi mật khẩu đăng nhập</h2>
-              <p class="panel-sub" style="margin-bottom:12px">Đổi tên tài khoản hoặc mật khẩu quản trị Web Tổng</p>
-              <form id="changePassForm">
+              <div class="form-grid-2">
                 <div class="field">
-                  <label class="label" for="cpUser">Tên đăng nhập</label>
-                  <input id="cpUser" class="input" type="text" value="admin" required>
+                  <label class="label" for="cpOld">Mật khẩu hiện tại</label>
+                  <input id="cpOld" class="input" type="password" required>
                 </div>
-                <div class="form-grid-2">
-                  <div class="field">
-                    <label class="label" for="cpOld">Mật khẩu hiện tại</label>
-                    <input id="cpOld" class="input" type="password" required>
-                  </div>
-                  <div class="field">
-                    <label class="label" for="cpNew">Mật khẩu mới (&gt;= 6 ký tự)</label>
-                    <input id="cpNew" class="input" type="password" required>
-                  </div>
+                <div class="field">
+                  <label class="label" for="cpNew">Mật khẩu mới (&gt;= 6 ký tự)</label>
+                  <input id="cpNew" class="input" type="password" required>
                 </div>
-                <button type="submit" class="btn btn-primary" style="width:100%">Lưu mật khẩu mới</button>
-              </form>
-            </div>
+              </div>
+              <button type="submit" class="btn btn-primary" style="width:100%">Lưu mật khẩu mới</button>
+            </form>
           </div>
         </div>
       </section>
@@ -9841,12 +9769,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const ov = state.overview;
         if (!ov) return;
         $('topServerTitle').textContent = ov.serverTitle || 'Trung Tâm Điều Khiển TV Box Từ Xa';
-        const lanStr = (ov.lanUrls && ov.lanUrls.length) ? ov.lanUrls.join(' • ') : ('http://localhost:' + ov.port);
-        const mdnsPart = ov.mdnsUrl ? (ov.mdnsUrl + ' • ') : '';
-        const pubStr = ov.effectivePublicUrl ? (' • Từ nhà (Internet): ' + ov.effectivePublicUrl) : '';
-        $('topServerAddress').textContent = 'LAN: ' + mdnsPart + lanStr + pubStr;
-        $('quickServerUrlBox').textContent = 'Địa chỉ nhập vào TV Box: ' + (ov.effectivePublicUrl || ov.mdnsUrl || (ov.lanUrls && ov.lanUrls[0]) || location.origin);
-
         $('defaultPassNotice').hidden = !ov.mustChangeDefaultPassword;
 
         const sum = ov.summary || {};
@@ -11075,42 +10997,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       }
 
       function renderRemoteAccessTab(ov) {
-        if ($('infoMdnsUrl')) {
-          $('infoMdnsUrl').textContent = ov.mdnsUrl || ('http://cmis.local:' + ov.port);
-        }
-        if ($('infoLanUrls')) {
-          $('infoLanUrls').textContent = (ov.lanUrls && ov.lanUrls.length) ? ov.lanUrls.join('  |  ') : ('http://localhost:' + ov.port);
-        }
-        if ($('infoPublicUrl')) {
-          $('infoPublicUrl').textContent = ov.effectivePublicUrl || ('https://' + (ov.primaryDomain || 'cmis.io.vn'));
-        }
-        if ($('ssServerTitle') && document.activeElement !== $('ssServerTitle')) {
-          $('ssServerTitle').value = ov.serverTitle || 'Web Tổng TV Box';
-        }
-        if ($('ssMdnsHost') && document.activeElement !== $('ssMdnsHost')) {
-          $('ssMdnsHost').value = ov.mdnsHostName || 'cmis';
-        }
-        if ($('ssPublicUrl') && document.activeElement !== $('ssPublicUrl')) {
-          $('ssPublicUrl').value = ov.publicServerUrl || '';
-        }
-        if ($('ssAutoApprove')) $('ssAutoApprove').checked = ov.autoApproveAllBoxes !== false;
-        if ($('tunnelStatusText')) $('tunnelStatusText').textContent = (ov.tunnel && ov.tunnel.message) || '';
-        if ($('infoEnrollKey')) $('infoEnrollKey').textContent = ov.enrollmentKey || '';
-
-        const cfBadge = $('cloudflaredBinBadge');
-        if (cfBadge && ov.tunnel) {
-          if (ov.tunnel.installing) {
-            cfBadge.textContent = '⬇ Đang tự tải cloudflared...';
-            cfBadge.className = 'tag tag-warn';
-          } else if (ov.tunnel.binaryInstalled) {
-            cfBadge.textContent = '✓ Cloudflared sẵn sàng';
-            cfBadge.className = 'tag tag-ok';
-          } else {
-            cfBadge.textContent = 'Chưa có cloudflared (tự tải khi bật)';
-            cfBadge.className = 'tag tag-info';
-          }
-        }
-
         const sch = ov.schedules || {};
         if ($('schedulesForm') && !state.schedulesFormDirty) {
           if ($('schMorningEnabled')) $('schMorningEnabled').checked = sch.morningSyncEnabled !== false;
@@ -11698,9 +11584,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
       function updateCmisShellBadgesAndActiveTab(ov) {
         if (!ov) return;
-        const dom = ov.primaryDomain || 'cmis.io.vn';
-        if ($('sideDomainText')) $('sideDomainText').textContent = dom + ' · v' + (ov.serverVersion || '2.0.0');
-        if ($('loginDomainSubtitle')) $('loginDomainSubtitle').textContent = dom + ' · Hệ thống quản trị tập trung';
+        if ($('sideDomainText')) $('sideDomainText').textContent = 'Điều khiển tập trung · v' + (ov.serverVersion || '2.3.3');
+        if ($('loginDomainSubtitle')) $('loginDomainSubtitle').textContent = 'Hệ thống điều khiển tập trung';
         const sum = ov.summary || {};
         const totBox = Number(sum.totalDevices) || 0;
         const onBox = Number(sum.onlineDevices) || 0;
@@ -12164,13 +12049,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         const nodesHtml = [];
         const rootSt = focus ? ((focus.stats && focus.stats.status) || 'empty') : ((U.total && U.total.status) || 'empty');
-        const domName = (state.overview && state.overview.primaryDomain) || 'cmis.io.vn';
         nodesHtml.push(
           '<div class="cmis-gnode is-root" style="left:' + cols[0] + 'px;top:' + Math.round(rootY - NH / 2) + 'px;width:' + NW[0] + 'px">' +
           '<span class="cmis-gnode-ic">' + cmisDevIcon(level === 0 ? 'server' : ['province', 'province', 'ward', 'school'][level], 30) +
           '<span class="cmis-gnode-dot" style="background:' + (CMIS_ST_COLOR[rootSt] || '#94A3B8') + '"></span></span>' +
-          '<span class="cmis-gnode-txt"><b>' + escHtml(focus ? focus.name : 'Máy chủ CMIS') + '</b>' +
-          '<span>' + escHtml(focus ? ((focus.stats.branches || 0) + ' phân hiệu · Box ' + (focus.stats.boxOn || 0) + '/' + (focus.stats.boxTotal || 0)) : (domName + ' · ' + U.provinces.length + ' tỉnh/thành')) + '</span></span></div>'
+          '<span class="cmis-gnode-txt"><b>' + escHtml(focus ? focus.name : 'Hệ thống Trung tâm') + '</b>' +
+          '<span>' + escHtml(focus ? ((focus.stats.branches || 0) + ' phân hiệu · Box ' + (focus.stats.boxOn || 0) + '/' + (focus.stats.boxTotal || 0)) : ('Toàn quốc · ' + U.provinces.length + ' tỉnh/thành')) + '</span></span></div>'
         );
 
         placed.forEach(function (item) {
@@ -12293,7 +12177,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '<div style="min-width:0"><b>' + escHtml(title) + '</b><span>' + escHtml(sub) + '</span></div></div>'
             );
           };
-          pushTNode(TW / 2 - 82, 6, 164, 'modem', 'Internet · Modem', 'Kết nối về ' + ((state.overview && state.overview.primaryDomain) || 'cmis.io.vn'), '#16A34A');
+          pushTNode(TW / 2 - 82, 6, 164, 'modem', 'Internet · Modem', 'Kết nối trực tuyến 24/7', '#16A34A');
           const subLanLabel = devs[0].lanIp ? devs[0].lanIp.replace(/[.][0-9]+$/, '.0/24') : 'Mạng LAN nội bộ';
           pushTNode(TW / 2 - 82, 84, 164, 'switch', 'Switch LAN Trường', subLanLabel, '#16A34A');
           TE.lan += 'M' + Math.round(TW / 2) + ' ' + (6 + NH) + ' L' + Math.round(TW / 2) + ' 84 ';
@@ -13882,7 +13766,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const userObj = u || { role: 'operator', provinceIds: [], active: true };
         const provinces = (state.overview && state.overview.cmisUnits && state.overview.cmisUnits.provinces) || [];
         const roleDescs = [
-          ['admin', 'Quản trị viên (Admin)', 'Toàn quyền: đơn vị 4 cấp, tài khoản, tên miền cmis.io.vn, điều khiển & cài đặt máy chủ'],
+          ['admin', 'Quản trị viên (Admin)', 'Toàn quyền: quản lý đơn vị, tài khoản, điều khiển & sao lưu hệ thống'],
           ['operator', 'Kỹ thuật vận hành (Operator)', 'Gán Box vào phân hiệu, điều khiển TV Box từ xa, xem màn hình & xác nhận cảnh báo'],
           ['viewer', 'Chỉ xem (Viewer)', 'Chỉ theo dõi Tổng quan, Sơ đồ kết nối, Tường màn hình & Cảnh báo (không được điều khiển)']
         ];
@@ -13951,138 +13835,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         };
       }
 
-      // ----------------------------------------------------------------------
-      // KHỐI TÊN MIỀN cmis.io.vn, SETUP VPS UBUNTU NGINX/CERTBOT & MÃ KẾT NỐI BOX
-      // ----------------------------------------------------------------------
-      function renderCmisSettingsTopPanel(ov) {
-        const mount = $('cmisSettingsTopMount');
-        if (!mount || !ov || !canUserMinRole('admin')) return;
-        if (document.activeElement && mount.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
-
-        const dom = ov.primaryDomain || 'cmis.io.vn';
-        const keys = Array.isArray(ov.agentKeys) ? ov.agentKeys : [];
-        const hbSec = Number(ov.heartbeatSeconds) || 30;
-        const vpsCmd = 'sudo bash deploy/install-vps-cmis.sh ' + dom;
-        const srvUrl = ov.effectivePublicUrl || ('https://' + dom);
-
-        const sig = JSON.stringify([dom, hbSec, srvUrl, ov.hasDemoDevices, keys, state.cmisRevealedKeys]);
-        if (!sigChanged('cmisSettingsTop', sig)) return;
-
-        mount.innerHTML =
-          '<div class="panel">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">' +
-              '<div><h2 class="panel-title">🌐 Tên Miền Chính Thức ' + escHtml(dom) + ' &amp; Mã Kết Nối Box (Chuẩn Triển Khai CMIS)</h2>' +
-              '<p class="panel-sub">Hỗ trợ song song cả 2 cách vận hành: <b>VPS Ubuntu (Nginx + Certbot SSL + systemd)</b> và <b>Máy tính cắm dây LAN (Cloudflare Tunnel + cmis.local)</b></p></div>' +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-                '<button type="button" class="btn btn-sm btn-accent" id="btnSetSeedDemo">✨ Tạo dữ liệu mẫu 6 tỉnh</button>' +
-                (ov.hasDemoDevices ? '<button type="button" class="btn btn-sm btn-danger" id="btnSetClearDemo">🧹 Xóa dữ liệu mẫu</button>' : '') +
-              '</div>' +
-            '</div>' +
-
-            '<div class="cmis-grid-2">' +
-              '<div class="panel" style="background:var(--surface-2)">' +
-                '<h3 class="panel-title" style="font-size:0.9rem">Cách 1: Chuẩn VPS Ubuntu + Nginx + HTTPS (' + escHtml(dom) + ')</h3>' +
-                '<p class="panel-sub" style="margin:4px 0 10px">Trỏ bản ghi DNS <code>A</code> của <b>' + escHtml(dom) + '</b> và <b>www.' + escHtml(dom) + '</b> về IP VPS Ubuntu 22.04/24.04, sau đó chạy đúng 1 lệnh tự động cài Node.js + systemd (<code>cmis.service</code>) + Nginx WebSocket + SSL Let&#39;s Encrypt:</p>' +
-                '<div class="cmis-code-box"><span>' + escHtml(vpsCmd) + '</span><button type="button" class="dev-mini-btn" data-cmis-copy="' + escHtml(vpsCmd) + '">📋 Chép lệnh</button></div>' +
-                '<div class="panel-sub" style="margin-top:8px;font-size:0.74rem">• Đã tích hợp sẵn cấu hình nâng cấp WebSocket <code>/ws/device</code>, <code>/ws/admin</code> &amp; <code>/remote-console/</code> trong <code>deploy/nginx-cmis.conf</code>.</div>' +
-              '</div>' +
-
-              '<div class="panel" style="background:var(--surface-2)">' +
-                '<h3 class="panel-title" style="font-size:0.9rem">Cách 2: Máy Tính Cắm Dây LAN + Chu Kỳ Báo Trạng Thái</h3>' +
-                '<p class="panel-sub" style="margin:4px 0 10px">Nếu chạy trên máy tính tại văn phòng/trường: trỏ Cloudflare Named Tunnel của tên miền <b>https://' + escHtml(dom) + '</b> vào cổng <code>localhost:' + ov.port + '</code> bên dưới (0 cần thuê VPS, 0 cần mở port modem).</p>' +
-                '<form id="cmisHbForm" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">' +
-                  '<div class="field" style="margin:0;flex:1;min-width:150px"><label class="label">Tên miền chính</label><input name="primaryDomain" class="input mono" value="' + escHtml(dom) + '"></div>' +
-                  '<div class="field" style="margin:0;width:130px"><label class="label">Chu kỳ Heartbeat (s)</label><input name="hb" type="number" min="5" max="600" class="input mono" value="' + hbSec + '"></div>' +
-                  '<button type="submit" class="btn btn-sm btn-primary" style="min-height:40px">Lưu</button>' +
-                '</form>' +
-              '</div>' +
-            '</div>' +
-
-            '<div style="border-top:1px solid var(--border);padding-top:12px">' +
-              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-                '<div><b style="font-size:0.88rem">🔑 Mã kết nối Box (Agent Keys — dùng cho cả CMIS Heartbeat &amp; TV Box tỉnh xa)</b>' +
-                '<span class="panel-sub" style="margin-left:8px">Địa chỉ Server nhập trên Box: <code class="mono">' + escHtml(srvUrl) + '</code></span></div>' +
-                '<button type="button" class="btn btn-sm btn-secondary" id="btnAddCmisAgentKey">+ Tạo mã kết nối mới</button>' +
-              '</div>' +
-              '<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Tên đội lắp đặt / Tỉnh</th><th>Mã kết nối (Bearer / Enrollment)</th><th>Ngày tạo</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>' +
-                keys.map(function (k) {
-                  const shown = Boolean(state.cmisRevealedKeys[k.id]);
-                  return '<tr>' +
-                    '<td><b>' + escHtml(k.label) + '</b></td>' +
-                    '<td class="mono">' + escHtml(shown ? k.key : (String(k.key || '').slice(0, 10) + '••••••••••••')) + '</td>' +
-                    '<td>' + cmisFmtDt(k.createdMs) + '</td>' +
-                    '<td style="text-align:right;white-space:nowrap">' +
-                      '<button type="button" class="dev-mini-btn" data-ak-toggle="' + escHtml(k.id) + '">' + (shown ? 'Ẩn' : '👁 Hiện') + '</button> ' +
-                      '<button type="button" class="dev-mini-btn" data-cmis-copy="' + escHtml(k.key) + '">📋 Chép mã</button> ' +
-                      (keys.length > 1 ? ('<button type="button" class="dev-mini-btn" style="color:var(--err-text)" data-ak-del="' + escHtml(k.id) + '">Thu hồi</button>') : '') +
-                    '</td></tr>';
-                }).join('') +
-              '</tbody></table></div>' +
-            '</div>' +
-          '</div>';
-
-        mount.querySelectorAll('[data-cmis-copy]').forEach(function (btn) {
-          btn.onclick = function () {
-            const val = btn.getAttribute('data-cmis-copy') || '';
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(val).then(function () { toast('Đã sao chép: ' + val); }).catch(function () { window.prompt('Sao chép:', val); });
-            } else {
-              window.prompt('Sao chép:', val);
-            }
-          };
-        });
-        mount.querySelectorAll('[data-ak-toggle]').forEach(function (btn) {
-          btn.onclick = function () {
-            const id = btn.getAttribute('data-ak-toggle');
-            state.cmisRevealedKeys[id] = !state.cmisRevealedKeys[id];
-            renderCmisSettingsTopPanel(state.overview);
-          };
-        });
-        mount.querySelectorAll('[data-ak-del]').forEach(function (btn) {
-          btn.onclick = async function () {
-            const id = btn.getAttribute('data-ak-del');
-            if (!window.confirm('Thu hồi mã kết nối này? Các Box đang dùng mã này sẽ cần nhập mã mới.')) return;
-            const res = await api('DELETE', '/api/settings/agent-keys/' + encodeURIComponent(id));
-            if (res) { toast('Đã thu hồi mã kết nối.'); refreshOverview(); }
-          };
-        });
-        if ($('btnAddCmisAgentKey')) {
-          $('btnAddCmisAgentKey').onclick = async function () {
-            const lbl = window.prompt('Nhập tên gợi nhớ cho mã kết nối mới (VD: Đội lắp đặt Hà Nội):', 'Đội lắp đặt tỉnh');
-            if (lbl === null) return;
-            const res = await api('POST', '/api/settings/agent-keys', { label: lbl.trim() || 'Mã kết nối CMIS' });
-            if (res && res.key) {
-              state.cmisRevealedKeys[res.key.id] = true;
-              toast('Đã tạo mã kết nối mới: ' + res.key.label);
-              refreshOverview();
-            }
-          };
-        }
-        if ($('cmisHbForm')) {
-          $('cmisHbForm').onsubmit = async function (ev) {
-            ev.preventDefault();
-            const fm = ev.target;
-            const res = await api('PUT', '/api/settings', {
-              primaryDomain: fm.primaryDomain.value.trim(),
-              heartbeatSeconds: Number(fm.hb.value) || 30
-            });
-            if (res) { toast('Đã lưu cấu hình tên miền & chu kỳ báo trạng thái.'); refreshOverview(); }
-          };
-        }
-        if ($('btnSetSeedDemo')) {
-          $('btnSetSeedDemo').onclick = async function () {
-            const res = await api('POST', '/api/settings/seed-demo', {});
-            if (res) { toast(res.message); refreshOverview(); }
-          };
-        }
-        if ($('btnSetClearDemo')) {
-          $('btnSetClearDemo').onclick = async function () {
-            if (!window.confirm('Xóa toàn bộ dữ liệu mẫu Demo?')) return;
-            const res = await api('POST', '/api/settings/clear-demo', {});
-            if (res) { toast(res.message); refreshOverview(); }
-          };
-        }
-      }
+      // Đã ẩn toàn bộ phần cài đặt tên miền / VPS / Nginx / Tunnel theo yêu cầu tối giản
+      function renderCmisSettingsTopPanel() {}
 
       function setupCmisGlobalSearch() {
         const inp = $('cmisGlobalSearch');
@@ -15012,54 +14766,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             window.prompt('Sao chép ' + label + ':', txt);
           }
         }
-        if ($('btnCopyMdnsUrl')) {
-          $('btnCopyMdnsUrl').addEventListener('click', function () {
-            copyTextToClipboard(state.overview && state.overview.mdnsUrl, 'địa chỉ nội bộ .local');
-          });
-        }
-        if ($('btnCopyLanUrl')) {
-          $('btnCopyLanUrl').addEventListener('click', function () {
-            const firstLan = state.overview && state.overview.lanUrls && state.overview.lanUrls[0];
-            copyTextToClipboard(firstLan || location.origin, 'địa chỉ IP LAN');
-          });
-        }
-        if ($('btnCopyPublicUrl')) {
-          $('btnCopyPublicUrl').addEventListener('click', function () {
-            copyTextToClipboard(state.overview && state.overview.effectivePublicUrl, 'địa chỉ truy cập từ nhà');
-          });
-        }
-
-        // Tab Truy cập từ nhà & Bảo mật
-        if ($('serverSettingsForm')) {
-          $('serverSettingsForm').addEventListener('submit', async function (ev) {
-            ev.preventDefault();
-            const res = await api('POST', '/api/admin/server-settings', {
-              serverTitle: $('ssServerTitle') ? $('ssServerTitle').value.trim() : undefined,
-              mdnsHostName: $('ssMdnsHost') ? $('ssMdnsHost').value.trim() : undefined,
-              publicServerUrl: $('ssPublicUrl') ? $('ssPublicUrl').value.trim() : '',
-              cloudflareTunnelToken: $('ssTunnelToken') ? $('ssTunnelToken').value.trim() : '',
-              autoApproveAllBoxes: $('ssAutoApprove') ? $('ssAutoApprove').checked : true
-            });
-            if (res) {
-              if ($('ssTunnelToken')) $('ssTunnelToken').value = '';
-              toast(res.message);
-              if (res.overview) applyOverview(res.overview);
-            }
-          });
-        }
-
-        if ($('btnInstallCloudflared')) {
-          $('btnInstallCloudflared').addEventListener('click', async function () {
-            toast('Đang tự động tải & cài đặt công cụ Cloudflare chính hãng vào máy chủ...');
-            const res = await api('POST', '/api/admin/tunnel', { action: 'install_binary' });
-            if (res) {
-              toast(res.message);
-              if (res.overview) applyOverview(res.overview);
-              else refreshOverview();
-            }
-          });
-        }
-
         ['schMorningEnabled', 'schMorningTime', 'schOtaEnabled', 'schOtaTime', 'schReportEnabled', 'schReportTime'].forEach(function (id) {
           if ($(id)) {
             $(id).addEventListener('input', function () { state.schedulesFormDirty = true; });
@@ -15101,61 +14807,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             }
           });
         });
-
-        if ($('btnStartQuickTunnel')) {
-          $('btnStartQuickTunnel').addEventListener('click', async function () {
-            const res = await api('POST', '/api/admin/tunnel', { action: 'quick' });
-            if (res) {
-              toast(res.message);
-              setTimeout(refreshOverview, 2200);
-              setTimeout(refreshOverview, 5000);
-            }
-          });
-        }
-
-        if ($('btnStartTokenTunnel')) {
-          $('btnStartTokenTunnel').addEventListener('click', async function () {
-            const res = await api('POST', '/api/admin/tunnel', {
-              action: 'token',
-              token: $('ssTunnelToken') ? $('ssTunnelToken').value.trim() : ''
-            });
-            if (res) {
-              if ($('ssTunnelToken')) $('ssTunnelToken').value = '';
-              toast(res.message);
-              setTimeout(refreshOverview, 2200);
-            }
-          });
-        }
-
-        if ($('btnStopTunnel')) {
-          $('btnStopTunnel').addEventListener('click', async function () {
-            const res = await api('POST', '/api/admin/tunnel', { action: 'stop' });
-            if (res) {
-              toast(res.message);
-              refreshOverview();
-            }
-          });
-        }
-
-        if ($('btnEnableAutoStart')) {
-          $('btnEnableAutoStart').addEventListener('click', async function () {
-            const res = await api('POST', '/api/admin/autostart', { action: 'install' });
-            if (res) {
-              toast(res.message);
-              refreshOverview();
-            }
-          });
-        }
-
-        if ($('btnDisableAutoStart')) {
-          $('btnDisableAutoStart').addEventListener('click', async function () {
-            const res = await api('POST', '/api/admin/autostart', { action: 'uninstall' });
-            if (res) {
-              toast(res.message);
-              refreshOverview();
-            }
-          });
-        }
 
         if ($('srvOtaRepoInput')) {
           $('srvOtaRepoInput').addEventListener('input', function () { state.srvOtaInputDirty = true; });
@@ -16739,13 +16390,9 @@ server.listen(DEFAULT_PORT, BIND_HOST, () => {
   }
 
   const lanList = getLocalLanIpv4List();
-  const mdnsHost = sanitizeMdnsHostName(db.settings.mdnsHostName);
-  const altMdnsHost = mdnsHost === 'cmis' ? 'webtong' : 'cmis';
   console.log('======================================================================');
-  console.log(`  CMIS CENTRAL SERVER v${SERVER_VERSION} (${db.settings.primaryDomain || PRIMARY_DOMAIN}) — SẴN SÀNG 24/7`);
+  console.log(`  SERVER TRUNG TÂM TV BOX v${SERVER_VERSION} — SẴN SÀNG 24/7`);
   console.log('======================================================================');
-  console.log(`  • Tên miền chính thức (VPS/Tunnel): https://${db.settings.primaryDomain || PRIMARY_DOMAIN}`);
-  console.log(`  • Tên miền mạng LAN (.local):       http://${mdnsHost}.local:${activeBoundPort} (hoặc http://${altMdnsHost}.local:${activeBoundPort})`);
   if (lanList.length > 0) {
     for (const item of lanList) {
       console.log(`  • Truy cập mạng LAN (${item.name}): http://${item.ip}:${activeBoundPort}`);
@@ -16753,12 +16400,8 @@ server.listen(DEFAULT_PORT, BIND_HOST, () => {
   } else {
     console.log(`  • Truy cập trên máy này:          http://127.0.0.1:${activeBoundPort}`);
   }
-  if (db.settings.publicServerUrl) {
-    console.log(`  • Truy cập từ nhà (Internet):     ${db.settings.publicServerUrl}`);
-  }
-  console.log(`  • Tài khoản Admin:                ${db.admin.username}` + (db.admin.mustChangeDefaultPassword ? ' (Mật khẩu lần đầu: admin123)' : ''));
+  console.log(`  • Tài khoản quản trị:             ${db.admin.username}` + (db.admin.mustChangeDefaultPassword ? ' (Mật khẩu lần đầu: admin123)' : ''));
   console.log(`  • File lưu trữ dữ liệu:           ${DB_FILE}`);
-  console.log('  • Phát sóng tự nhận Box cùng LAN: Đang bật (UDP ' + UDP_BEACON_PORT + ')');
   console.log('  • Bảo vệ chống sập 24/7:          ' + (process.env.CR_WORKER === '1' ? 'Watchdog tự phục hồi 1.5s + Sao lưu DB .bak' : 'Sao lưu DB .bak'));
   console.log('======================================================================');
 });

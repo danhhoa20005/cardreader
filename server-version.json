@@ -1,12 +1,12 @@
 {
-  "version": "2.3.2",
+  "version": "2.3.3",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "d5b5a80160107caf6d79b36df2b6db91633af5fa0f1dfd5a30b0f14206498142",
-  "notes": "CMIS v2.3.2: Tích hợp đầy đủ 34 Tỉnh/Thành phố & 3.321 Phường/Xã/Đặc khu toàn quốc + tìm kiếm nhanh & tạo Trường/Phân hiệu 1 chạm ngay trên màn hình Gán TV Box",
-  "releasedAt": "2026-12-22T10:13:33.114Z"
+  "sha256": "085c60ddb7722f43f6ac73365fc9288e0d7885949cfda1e042a8b4a2e03b1859",
+  "notes": "CMIS v2.3.3: Ẩn & lược bỏ toàn bộ phần cài đặt tên miền, Cloudflare Tunnel, cấu hình VPS/Nginx trên giao diện Web Tổng",
+  "releasedAt": "2026-12-22T10:21:32.902Z"
 }

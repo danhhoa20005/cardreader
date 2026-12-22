@@ -1,6 +1,6 @@
 {
   "name": "cmis-central-server",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "private": true,
   "description": "CMIS (cmis.io.vn v2.3.2) - Web Tong dieu khien TV Box toi gian, tich hop du 34 Tinh/Thanh & 3.321 Phuong/Xa/Dac khu toan quoc, tu dong cap nhat GitHub tuc thi",
   "main": "cardreader-central-server.js",
