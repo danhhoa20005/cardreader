@@ -85,7 +85,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.0.1';
+const SERVER_VERSION = '3.0.2';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -1718,6 +1718,65 @@ function isAgentOrEnrollmentKeyValid(token) {
   return keys.some((k) => k && k.key && safeTimingEqual(clean, k.key));
 }
 
+function resolvePermanentHardwareIdentity(dev, incomingBody = null) {
+  const b = incomingBody && typeof incomingBody === 'object' ? incomingBody : null;
+  const bHw = b && b.hardware && typeof b.hardware === 'object' ? b.hardware : null;
+  const bSt = b && b.status && typeof b.status === 'object' ? b.status : null;
+  const dHw = dev && dev.hardware && typeof dev.hardware === 'object' ? dev.hardware : null;
+
+  const rawHwId = String(
+    (b && b.hwBoxId) || (bHw && bHw.hwBoxId) || (bSt && bSt.hwBoxId) ||
+    (dev && dev.hwBoxId) || (dHw && dHw.hwBoxId) || ''
+  ).trim().toUpperCase();
+  const rawFp = String(
+    (b && b.hwFingerprint) || (bHw && bHw.hwFingerprint) || (bSt && bSt.hwFingerprint) ||
+    (dev && dev.hwFingerprint) || (dHw && dHw.hwFingerprint) || ''
+  ).trim().toUpperCase();
+  const rawSrc = String(
+    (b && b.hwSource) || (bHw && bHw.hwSource) || (bSt && bSt.hwSource) ||
+    (dev && dev.hwSource) || (dHw && dHw.hwSource) || ''
+  ).trim().toUpperCase();
+
+  if (/^TVB-[0-9A-Z]{6,10}$/.test(rawHwId) && rawFp && ['MAC', 'SOC', 'DRM'].includes(rawSrc)) {
+    return { hwBoxId: rawHwId, hwFingerprint: rawFp, hwSource: rawSrc, hwLocked: true };
+  }
+
+  const macCand = String(
+    (b && b.mac) || (bSt && bSt.mac) || (dev && dev.mac) || ''
+  ).trim().toUpperCase().replace(/-/g, ':');
+  if (
+    /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/.test(macCand) &&
+    macCand !== '00:00:00:00:00:00' &&
+    macCand !== 'FF:FF:FF:FF:FF:FF' &&
+    macCand !== '02:00:00:00:00:00' &&
+    !macCand.startsWith('02:FA:') &&
+    !macCand.startsWith('02:C5:')
+  ) {
+    const hex = macCand.replace(/:/g, '');
+    const firstByte = parseInt(hex.slice(0, 2), 16);
+    const isGlobalIeee = !Number.isNaN(firstByte) && ((firstByte & 0x02) === 0);
+    return {
+      hwBoxId: 'TVB-' + hex.slice(-6),
+      hwFingerprint: 'MAC:' + hex,
+      hwSource: isGlobalIeee ? 'MAC' : 'MAC_LOCAL',
+      hwLocked: isGlobalIeee
+    };
+  }
+
+  if (/^TVB-[0-9A-Z]{6,10}$/.test(rawHwId) && rawFp) {
+    return { hwBoxId: rawHwId, hwFingerprint: rawFp, hwSource: rawSrc || 'PERSISTED', hwLocked: false };
+  }
+
+  const seed = String((dev && (dev.deviceId || dev.key)) || (b && b.deviceId) || 'tvbox');
+  const sha = crypto.createHash('sha256').update(seed).digest('hex').toUpperCase();
+  return {
+    hwBoxId: 'TVB-' + sha.slice(0, 6),
+    hwFingerprint: 'DEV:' + seed,
+    hwSource: 'DERIVED',
+    hwLocked: false
+  };
+}
+
 function findDeviceByIdOrKey(rawKey, includeArchived = false) {
   const k = String(rawKey || '').trim();
   if (!k) return null;
@@ -1731,6 +1790,7 @@ function findDeviceByIdOrKey(rawKey, includeArchived = false) {
     if (!dev || (!includeArchived && dev.archived)) continue;
     if (dev.deviceId === k || dev.key === k) return dev;
     if (dev.mac && (`MAC:${dev.mac.toUpperCase()}` === upper || dev.mac.toUpperCase() === upper)) return dev;
+    if (upper.startsWith('TVB-') && resolvePermanentHardwareIdentity(dev).hwBoxId === upper) return dev;
     if (wantedSeq > 0 && Number(dev.seqNum) === wantedSeq) return dev;
   }
   return null;
@@ -1952,6 +2012,13 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null) {
   const shotAtMs = shot ? shot.capturedAtMs : (dev.lastScreenshot ? dev.lastScreenshot.atMs : 0);
   const shortId = dev.shortId || allocateDeviceShortId(dev);
   const seqNum = Number(dev.seqNum) || 1;
+  const hwIdent = resolvePermanentHardwareIdentity(dev);
+  if (!dev.hwBoxId || (hwIdent.hwLocked && !dev.hwLocked)) {
+    dev.hwBoxId = hwIdent.hwBoxId;
+    dev.hwFingerprint = hwIdent.hwFingerprint;
+    dev.hwSource = hwIdent.hwSource;
+    dev.hwLocked = hwIdent.hwLocked;
+  }
 
   return {
     // Trường khóa chung cho cả cmis-web (key/mac/name) và Server_TrungTam (deviceId/deviceName)
@@ -1960,6 +2027,10 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null) {
     seqNum,
     shortId,
     idLabel: `ID ${shortId}`,
+    hwBoxId: hwIdent.hwBoxId,
+    hwFingerprint: hwIdent.hwFingerprint,
+    hwSource: hwIdent.hwSource,
+    hwLocked: hwIdent.hwLocked,
     agentProtocol: dev.agentProtocol || (wsConnected ? 'WEBSOCKET' : 'SYNC'),
     mac: effectiveMac,
     rawMac: String(dev.mac || ''),
@@ -2959,6 +3030,48 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
   const incomingCategory = normalizeDeviceCategory(body.deviceCategory || (body.status && body.status.deviceCategory), rawId);
   const incomingIsPaluzz = isPaluzzCategory(incomingCategory);
   const defaultTitle = incomingIsPaluzz ? 'TV Box Máy Chấm Công (paluzz)' : 'TV Box Quẹt Thẻ (cardreader)';
+  const incomingHwIdent = resolvePermanentHardwareIdentity({ deviceId: rawId }, body);
+
+  // Tự động khôi phục đúng bản ghi cũ (giữ nguyên ID 001 + Trường/Phân hiệu) nếu TV Box bị gỡ cài lại App hoặc xóa trắng dữ liệu
+  if (!dev && incomingHwIdent.hwLocked && incomingHwIdent.hwFingerprint) {
+    const rebound = Object.values(db.devices).find((cand) => {
+      if (!cand || cand.archived || cand.agentProtocol === 'CMIS_HEARTBEAT') return false;
+      const candId = String(cand.deviceId || cand.key || '');
+      if (!candId || !/^[a-zA-Z0-9_-]{4,48}$/.test(candId)) return false;
+      const candCat = normalizeDeviceCategory(cand.deviceCategory, candId);
+      if (candCat !== incomingCategory) return false;
+      const candHw = resolvePermanentHardwareIdentity(cand);
+      if (!candHw.hwLocked || candHw.hwFingerprint !== incomingHwIdent.hwFingerprint) return false;
+      if (wsConnectedFor(candId)) return false;
+      return (now - (cand.lastSeenMs || 0)) > 3500;
+    });
+    if (rebound && rebound.deviceId && rebound.deviceId !== rawId) {
+      rebound.allowTokenRebind = true;
+      rebound.hwBoxId = incomingHwIdent.hwBoxId;
+      rebound.hwFingerprint = incomingHwIdent.hwFingerprint;
+      rebound.hwSource = incomingHwIdent.hwSource;
+      rebound.hwLocked = true;
+      appendFleetEvent(
+        'INFO',
+        'Tự nhận diện lại phần cứng TV Box cố định',
+        `Mã cứng ${incomingHwIdent.hwBoxId} vừa kết nối lại sau khi cài mới -> tự động khôi phục về [ID ${rebound.shortId || '001'}] "${rebound.name || rebound.deviceName}".`,
+        rebound.deviceId
+      );
+      return {
+        status: 200,
+        hardwareRebound: true,
+        reassignedDeviceId: rebound.deviceId,
+        json: {
+          ok: true,
+          reassignedDeviceId: rebound.deviceId,
+          reason: 'HARDWARE_ID_REBOUND',
+          hwBoxId: incomingHwIdent.hwBoxId,
+          shortId: rebound.shortId || '001',
+          message: `Đã nhận diện mã cứng ${incomingHwIdent.hwBoxId} và khôi phục về ID ${rebound.shortId || '001'}.`
+        }
+      };
+    }
+  }
 
   if (!dev) {
     const enrollMatches = Boolean(suppliedEnrollKey && isAgentOrEnrollmentKeyValid(suppliedEnrollKey));
@@ -3067,6 +3180,13 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
     };
   }
   dev.deviceCategory = normalizeDeviceCategory(body.deviceCategory || (body.status && body.status.deviceCategory) || dev.deviceCategory, rawId);
+  const resolvedNowHw = resolvePermanentHardwareIdentity(dev, body);
+  if (resolvedNowHw.hwBoxId && (resolvedNowHw.hwLocked || !dev.hwLocked)) {
+    dev.hwBoxId = resolvedNowHw.hwBoxId;
+    dev.hwFingerprint = resolvedNowHw.hwFingerprint;
+    dev.hwSource = resolvedNowHw.hwSource;
+    dev.hwLocked = resolvedNowHw.hwLocked;
+  }
   dev.lastSeenMs = now;
   dev.publicIp = clientIp || dev.publicIp || '';
   if (!dev.pairingCode) {
@@ -7683,6 +7803,21 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       color: #0f172a;
       border-color: #cbd5e1;
     }
+    .hw-id-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
 
     /* Sơ đồ cây Bezier & Topology LAN */
     .cmis-filters-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
@@ -8510,7 +8645,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b><span class="dot"></span> Đang chạy 24/7 · v3.0.1</b>
+          <b><span class="dot"></span> Đang chạy 24/7 · v3.0.2</b>
           <div id="sideLiveSummaryText">0/0 Box trực tuyến</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -8603,7 +8738,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 <button id="btnFleetOpenFullDiagram" type="button" class="btn btn-sm btn-secondary" style="min-height:32px;padding:4px 9px;white-space:nowrap">Sơ đồ</button>
               </div>
               <select id="schoolFilterSelect" hidden><option value="">Tất cả</option></select>
-              <input id="searchBoxInput" class="input" style="min-height:36px" type="text" placeholder="Tìm mã ID (001), tên máy, trường, IP...">
+              <input id="searchBoxInput" class="input" style="min-height:36px" type="text" placeholder="Tìm ID (001), mã cứng (TVB-...), tên, trường...">
             </div>
             <div id="deviceListContainer" class="device-list"></div>
           </aside>
@@ -8621,6 +8756,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <div>
                 <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
                   <span id="detShortIdTag" class="id-pill">ID 001</span>
+                  <span id="detHwBoxIdTag" class="hw-id-pill" style="cursor:pointer" title="Mã phần cứng gắn chết với TV Box (bấm để sao chép)">TVB-000000</span>
                   <span id="detCategoryTag" class="sw-pill sw-card">PM Quẹt thẻ</span>
                   <span id="detHwTypeTag" class="hw-pill hw-usb">Thẻ USB</span>
                   <h2 id="detTitle" class="panel-title" style="font-size:1.1rem">Thiết bị</h2>
@@ -9728,6 +9864,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         return String(n).padStart(3, '0');
       }
 
+      function getDevHwBoxId(d) {
+        return (d && d.hwBoxId) ? String(d.hwBoxId) : 'TVB-000000';
+      }
+
       function matchesShortIdOrText(d, rawQuery, extraText) {
         const q = String(rawQuery || '').trim().toLowerCase();
         if (!q) return true;
@@ -9751,6 +9891,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
         const hay = [
           'id ' + sid, '#' + sid, 'id' + sid,
+          getDevHwBoxId(d), getDevHwBoxId(d).replace('TVB-', ''), d && d.hwFingerprint,
           d && d.name, d && d.deviceName, d && d.schoolGroup, d && d.customTag,
           d && d.provinceName, d && d.wardName, d && d.schoolName, d && d.branchName,
           d && d.pairingCode, d && d.lanIp, d && d.mac, d && d.location,
@@ -10417,7 +10558,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         metaLine.className = 'dev-meta';
         const grpTxt = (d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại') ? d.schoolGroup : 'Chưa gán trường';
         const stTxt = d.online ? (hw.isPaluzz ? (d.attendanceRunning ? 'Đang trực' : 'Tạm dừng') : 'Đang bật') : 'Đang tắt';
-        metaLine.textContent = grpTxt + ' · ' + stTxt + (d.lanIp ? (' · ' + d.lanIp) : '');
+        metaLine.textContent = getDevHwBoxId(d) + ' · ' + grpTxt + ' · ' + stTxt + (d.lanIp ? (' · ' + d.lanIp) : '');
 
         card.appendChild(top);
         card.appendChild(badgeRow);
@@ -10945,7 +11086,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
               const line2 = document.createElement('div');
               line2.className = 'dev-meta';
-              line2.textContent = hw.hwSummary + (d.lanIp ? (' · ' + d.lanIp) : '');
+              line2.textContent = getDevHwBoxId(d) + ' · ' + hw.hwSummary + (d.lanIp ? (' · ' + d.lanIp) : '');
 
               info.appendChild(line1);
               info.appendChild(line2);
@@ -11030,6 +11171,17 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
 
         if ($('detShortIdTag')) $('detShortIdTag').textContent = 'ID ' + getDevShortId(dev);
+        if ($('detHwBoxIdTag')) {
+          $('detHwBoxIdTag').textContent = getDevHwBoxId(dev);
+          $('detHwBoxIdTag').onclick = function () {
+            const code = getDevHwBoxId(dev);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(code).then(function () { toast('Đã sao chép mã cứng ' + code); }).catch(function () {});
+            } else {
+              toast('Mã cứng cố định của TV Box: ' + code);
+            }
+          };
+        }
         $('detTitle').textContent = dev.deviceName;
         $('detSchoolTag').textContent = dev.schoolGroup || dev.schoolName || 'Chưa gán trường';
         if ($('detCustomTagBadge')) {
@@ -12013,10 +12165,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         siteDevs.forEach(function (d) {
           const cleanIp = String(d.lanIp || '').trim();
           const realMac = String(d.rawMac || '').trim().toUpperCase();
-          const hostKey = cleanIp ? ('ip:' + cleanIp) : (realMac ? ('mac:' + realMac) : ('dev:' + d.deviceId));
+          const lockedFp = (d.hwLocked && d.hwFingerprint) ? String(d.hwFingerprint) : '';
+          const hostKey = lockedFp
+            ? ('hw:' + lockedFp)
+            : (cleanIp ? ('ip:' + cleanIp) : (realMac ? ('mac:' + realMac) : ('dev:' + d.deviceId)));
           if (!boxMap.has(hostKey)) {
             boxMap.set(hostKey, {
               hostKey: hostKey,
+              hwBoxId: getDevHwBoxId(d),
               lanIp: cleanIp,
               mac: d.mac || realMac || '',
               title: d.name || d.deviceName || 'TV Box',
@@ -12025,7 +12181,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             });
           }
           const b = boxMap.get(hostKey);
+          if (!b.lanIp && cleanIp) b.lanIp = cleanIp;
           if (!b.location && d.location) b.location = d.location;
+          if (d.hwLocked && d.hwBoxId) b.hwBoxId = d.hwBoxId;
           if (!isPaluzzBox(d) && (d.name || d.deviceName)) b.title = d.name || d.deviceName;
           b.softwares.push(d);
         });
@@ -12112,9 +12270,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const boxIdsTxt = sortedSw.map(function (x) { return 'ID ' + getDevShortId(x); }).join(' · ');
           return '<div class="topo-box-card' + (anyOn ? '' : ' is-off') + '">' +
             '<div class="topo-box-head">' +
-              '<div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1">' +
+              '<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;flex-wrap:wrap">' +
                 '<span class="dot" style="background:' + dotColor + ';box-shadow:none;flex-shrink:0"></span>' +
                 '<span class="id-pill">' + escHtml(boxIdsTxt) + '</span>' +
+                '<span class="hw-id-pill">' + escHtml(pb.hwBoxId || 'TVB-000000') + '</span>' +
                 '<b style="font-size:0.83rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(pb.title) + '">' + escHtml(pb.title) + '</b>' +
                 (pb.softwares.length > 1 ? ('<span class="tag tag-info" style="font-size:0.66rem;padding:1px 6px">' + pb.softwares.length + ' PM</span>') : '') +
               '</div>' +
@@ -12378,7 +12537,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         mount.innerHTML =
           '<div class="topo-root-wrap">' +
             '<div class="topo-hub">' +
-              '<div class="topo-hub-title"><span class="dot" style="background:#22c55e;box-shadow:none"></span><span>WEB TỔNG TRUNG TÂM · v3.0.1</span></div>' +
+              '<div class="topo-hub-title"><span class="dot" style="background:#22c55e;box-shadow:none"></span><span>WEB TỔNG TRUNG TÂM · v3.0.2</span></div>' +
               '<div class="topo-hub-stats">' +
                 '<span class="topo-hub-pill">' + sites.length + ' điểm / mạng LAN</span>' +
                 '<span class="topo-hub-pill">TV Box: ' + onlinePhysBoxes + '/' + totalPhysBoxes + '</span>' +
@@ -13491,7 +13650,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                    list.map(function (d) {
                      const hw = describeBoxHardware(d);
                      return '<tr>' +
-                       '<td><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <b class="mono">' + escHtml(d.name || d.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.location || '') + '</div></td>' +
+                       '<td><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <span class="hw-id-pill">' + escHtml(getDevHwBoxId(d)) + '</span> <b class="mono">' + escHtml(d.name || d.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.location || '') + '</div></td>' +
                        '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span> <span class="' + (hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill') + '">' + escHtml(hw.hwSummary) + '</span><div class="panel-sub mono" style="font-size:0.71rem;margin-top:2px">' + escHtml(d.mac) + (d.lanIp ? (' · ' + escHtml(d.lanIp)) : '') + '</div></td>' +
                        '<td>' + escHtml(d.provinceName + ' › ' + d.wardName + ' › ') + '<b>' + escHtml(d.schoolName + ' › ' + d.branchName) + '</b></td>' +
                        '<td>' + cmisStatusTag(d.status) + '</td>' +
@@ -13589,6 +13748,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             : ('<div style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px">' +
                  '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">' +
                    '<span class="id-pill">ID ' + escHtml(getDevShortId(activeDev)) + '</span>' +
+                   '<span class="hw-id-pill">' + escHtml(getDevHwBoxId(activeDev)) + '</span>' +
                    '<span class="' + describeBoxHardware(activeDev).swClass + '">' + escHtml(describeBoxHardware(activeDev).swLabel) + '</span>' +
                    '<span class="' + (describeBoxHardware(activeDev).hwPills[0] ? describeBoxHardware(activeDev).hwPills[0].cls : 'hw-pill') + '">' + escHtml(describeBoxHardware(activeDev).hwSummary) + '</span>' +
                  '</div>' +
@@ -13711,7 +13871,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                      pending.map(function (x) {
                        const hw = describeBoxHardware(x);
                        return '<tr class="is-clickable' + (x.key === S.selKey ? ' is-selected' : '') + '" data-pend-key="' + escHtml(x.key) + '">' +
-                         '<td><span class="id-pill">ID ' + escHtml(getDevShortId(x)) + '</span> <b>' + escHtml(x.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(x.schoolGroup || '') + '</div></td>' +
+                         '<td><span class="id-pill">ID ' + escHtml(getDevShortId(x)) + '</span> <span class="hw-id-pill">' + escHtml(getDevHwBoxId(x)) + '</span> <b>' + escHtml(x.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(x.schoolGroup || '') + '</div></td>' +
                          '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span> <span class="' + (hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill') + '">' + escHtml(hw.hwSummary) + '</span></td>' +
                          '<td class="mono">' + escHtml(x.lanIp || '—') + '<div class="panel-sub" style="font-size:0.71rem">' + escHtml(x.mac) + '</div></td></tr>';
                      }).join('') + '</tbody></table></div>')
