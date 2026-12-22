@@ -72,6 +72,7 @@ if not "%PALUZZ_APK%"=="" (
 "%ADB_BIN%" shell cmd appops set com.edusing.chamcongtvbox REQUEST_INSTALL_PACKAGES allow >nul 2>&1
 "%ADB_BIN%" shell cmd appops set com.edusing.chamcongtvbox RUN_IN_BACKGROUND allow >nul 2>&1
 "%ADB_BIN%" shell pm grant com.edusing.chamcongtvbox android.permission.POST_NOTIFICATIONS >nul 2>&1
+"%ADB_BIN%" shell pm grant com.edusing.chamcongtvbox android.permission.WRITE_SECURE_SETTINGS >nul 2>&1
 
 :CHECK_CARD
 if "%MODE_CHOICE%"=="2" goto INSTALL_CARD
@@ -88,6 +89,7 @@ if not "%CARD_APK%"=="" (
 "%ADB_BIN%" shell cmd appops set com.example.cardreader REQUEST_INSTALL_PACKAGES allow >nul 2>&1
 "%ADB_BIN%" shell cmd appops set com.example.cardreader RUN_IN_BACKGROUND allow >nul 2>&1
 "%ADB_BIN%" shell pm grant com.example.cardreader android.permission.POST_NOTIFICATIONS >nul 2>&1
+"%ADB_BIN%" shell pm grant com.example.cardreader android.permission.WRITE_SECURE_SETTINGS >nul 2>&1
 
 :ENABLE_A11Y
 if "%MODE_CHOICE%"=="1" (
@@ -113,6 +115,16 @@ if "%MODE_CHOICE%"=="3" (
 "%ADB_BIN%" shell settings put global window_animation_scale 0 >nul 2>&1
 "%ADB_BIN%" shell settings put global transition_animation_scale 0 >nul 2>&1
 "%ADB_BIN%" shell settings put global animator_duration_scale 0 >nul 2>&1
+"%ADB_BIN%" shell locksettings set-disabled true >nul 2>&1
+"%ADB_BIN%" shell wm dismiss-keyguard >nul 2>&1
+if "%MODE_CHOICE%"=="1" (
+  "%ADB_BIN%" shell pm enable com.edusing.chamcongtvbox/com.edusing.chamcongtvbox.TvHomeLauncherAlias >nul 2>&1
+  "%ADB_BIN%" shell cmd package set-home-activity com.edusing.chamcongtvbox/com.edusing.chamcongtvbox.TvHomeLauncherAlias >nul 2>&1
+)
+if "%MODE_CHOICE%"=="2" (
+  "%ADB_BIN%" shell pm enable com.example.cardreader/com.example.cardreader.TvHomeLauncherAlias >nul 2>&1
+  "%ADB_BIN%" shell cmd package set-home-activity com.example.cardreader/com.example.cardreader.TvHomeLauncherAlias >nul 2>&1
+)
 if "%MODE_CHOICE%"=="2" (
   "%ADB_BIN%" shell monkey -p com.example.cardreader -c android.intent.category.LAUNCHER 1 >nul 2>&1
 ) else (

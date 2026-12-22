@@ -1,12 +1,12 @@
 {
-  "version": "3.0.7",
+  "version": "3.0.8",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "f874194e3593552e6fbd946df4c22264116c2b94df729013164198bed769249b",
-  "notes": "Web Tổng TV Box v3.0.7: Chọn chi tiết TV Box nào hiển thị trực tiếp giao diện Localhost 1:1 của đúng máy đó (/box/001-.../, http://id-001-...local), cô lập phiên dữ liệu từng máy và khóa chống đồng bộ nhầm nhân sự đa tầng",
-  "releasedAt": "2026-12-22T14:55:00.000Z"
+  "sha256": "8d85b691e10d08ec9e03e2b01d81ed7d4fcc82cac29d2b5a0f458294a00c1c37",
+  "notes": "Web Tổng TV Box v3.0.8: Bổ sung cơ chế Reset & Khởi động lại hệ thống TV Box từ xa (đơn lẻ & hàng loạt) kèm can thiệp hệ thống khóa App làm Màn hình chính để vào thẳng App ngay khi vừa bật nguồn",
+  "releasedAt": "2026-12-22T15:10:00.000Z"
 }

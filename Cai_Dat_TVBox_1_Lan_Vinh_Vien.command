@@ -61,6 +61,7 @@ grant_permanent_permissions() {
   "$ADB_BIN" shell cmd appops set "$PKG" RUN_IN_BACKGROUND allow >/dev/null 2>&1 || true
   "$ADB_BIN" shell cmd appops set "$PKG" RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1 || true
   "$ADB_BIN" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+  "$ADB_BIN" shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1 || true
 }
 
 enable_accessibility_service() {
@@ -117,6 +118,17 @@ fi
 "$ADB_BIN" shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
 "$ADB_BIN" shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
 "$ADB_BIN" shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
+"$ADB_BIN" shell locksettings set-disabled true >/dev/null 2>&1 || true
+"$ADB_BIN" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+
+# Khóa chế độ tự mở thẳng App làm Màn hình chính hệ thống khi khởi động lại TV Box (1=Paluzz, 2=CardReader)
+if [ "$MODE_CHOICE" = "1" ]; then
+  "$ADB_BIN" shell pm enable com.edusing.chamcongtvbox/com.edusing.chamcongtvbox.TvHomeLauncherAlias >/dev/null 2>&1 || true
+  "$ADB_BIN" shell cmd package set-home-activity com.edusing.chamcongtvbox/com.edusing.chamcongtvbox.TvHomeLauncherAlias >/dev/null 2>&1 || true
+elif [ "$MODE_CHOICE" = "2" ]; then
+  "$ADB_BIN" shell pm enable com.example.cardreader/com.example.cardreader.TvHomeLauncherAlias >/dev/null 2>&1 || true
+  "$ADB_BIN" shell cmd package set-home-activity com.example.cardreader/com.example.cardreader.TvHomeLauncherAlias >/dev/null 2>&1 || true
+fi
 
 # Tự động mở thẳng ứng dụng ngay sau khi nạp xong (0 cần cầm Remote bấm mở)
 if [ "$MODE_CHOICE" = "2" ]; then
