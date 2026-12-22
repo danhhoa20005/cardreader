@@ -1,27 +1,57 @@
-# Web Tổng — Server Trung Tâm (`cardreader-central-server.js` — `v1.0.28`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Web Giám Sát & Điều Khiển Tập Trung (`v2.0.0`)
 
-Nhánh **`server`** chứa trọn bộ mã nguồn **Web Tổng (Server Trung Tâm)** độc lập (`0` thư viện ngoài, không cần `npm install`), quản lý tập trung **2 ứng dụng Android TV Box tách biệt** qua **WebSocket thời gian thực 2 chiều**:
+Phiên bản **`v2.0.0`** dung hợp hoàn chỉnh 100% dự án **`cmis-web` (`cmis.io.vn`)** với **`Server_TrungTam` (`chamcongBox`)** trong **1 file Node.js thuần độc lập duy nhất** (`cardreader-central-server.js` — `0` thư viện ngoài, không cần `npm install`, chỉ cần Node.js 18+).
 
-1. **`cardreader` (`TV_BOX`, nhánh `main` kho `danhhoa20005/cardreader`, `v1.0.28`)**: App Android TV Box Quẹt Thẻ USB (`:8686`).
-2. **`paluzz` (`PALUZZ_BOX`, nhánh `main` kho `danhhoa20005/paluzz`, `v2.18.0`)**: App Android TV Box Cầu Nối Máy Chấm Công Hikvision & FKAttend (`:8080`).
+Hệ thống đồng thời quản lý và tương thích 100% với cả **3 giao thức thiết bị**:
+1. **`cardreader` (`TV_BOX`, `v1.0.29`, cổng LAN `:8686`)**: Android TV Box Quẹt Thẻ USB Đón Trả / Điểm Danh (`WebSocket /ws/device` + `/api/device/sync`).
+2. **`paluzz` (`PALUZZ_BOX`, `v2.19.1`, cổng LAN `:8080`)**: Android TV Box Cầu Nối Máy Chấm Công Khuôn Mặt Hikvision & Vân Tay FKAttend (`WebSocket /ws/device` + đường hầm `/remote-console/:deviceId/`).
+3. **`cmis-agent` (`CMIS_HEARTBEAT`)**: Android Box gửi nhịp `POST /api/agent/v1/heartbeat` kèm `Authorization: Bearer cmis-...`.
 
-## 1. Tải riêng nhánh `server` & Chạy ngay (1 dòng lệnh)
+---
+
+## 1. Cách chạy nhanh trên Máy tính cắm dây LAN hoặc xem thử giao diện
 
 ```bash
-git clone -b server --single-branch https://github.com/danhhoa20005/paluzz.git Server_TrungTam
-cd Server_TrungTam
+# Chạy thực tế (tự động nạp file .env nếu có; mặc định cổng 9090 hoặc theo PORT trong .env):
 node cardreader-central-server.js
+
+# Hoặc chạy kèm dữ liệu mẫu 6 tỉnh/thành để trải nghiệm Sơ đồ Bezier & Bản đồ OpenStreetMap:
+SEED_DEMO=1 node cardreader-central-server.js
 ```
-*(Hoặc bấm đúp trực tiếp file chạy 1-Click theo hệ điều hành: `Chay_Web_Tong_Windows.bat` trên Windows, `Chay_Web_Tong_Mac.command` trên macOS, hoặc `./chay-web-tong-linux.sh` trên Linux).*
 
-## 2. Truy cập & Vận hành
+- **Truy cập mạng nội bộ không lo đổi IP**: `http://cmis.local:9090` (hoặc `http://webtong.local:9090`).
+- **Tài khoản quản trị lần đầu**: `admin` / `admin123` (hoặc giá trị `ADMIN_PASSWORD` đặt trong `.env`).
 
-- Mở trình duyệt tại: `http://localhost:9090` (hoặc `http://<IP-LAN>:9090`).
-- Tài khoản Quản trị viên lần đầu: `admin` / `admin123` (đổi mật khẩu ngay trong ngăn **Hệ Thống & Cập Nhật GitHub**).
-- **Cùng mạng LAN**: Mọi TV Box chạy `cardreader` hoặc `paluzz` tự động bắt sóng UDP `53541` và kết nối WebSocket `/ws/device` sau vài giây (`0` cần nhập IP).
-- **Nhánh Cây 3 tầng (`Mạng LAN ▸ Máy TV Box (IP) ▸ Phần mềm`)**: Tự gom nhóm nhiều máy và nhiều phần mềm chạy chung 1 mạng LAN (hoặc 1 TV Box cài song song cả `CardReader :8686` lẫn `Paluzz :8080`) kèm ô tích chọn phân cấp.
-- **Điều khiển song song 2 chiều (`Localhost ⇄ Web Tổng`)**:
-  - Vẫn giữ nguyên điều khiển qua Localhost LAN của từng Box (`:8686` và `:8080`), tự động đồng bộ WebSocket 2 chiều với Web Tổng.
-  - Có sẵn nút **`🏠 Localhost LAN`** và **`🌐 Mở Giao Diện Localhost Từ Xa`** (`/remote-console/:deviceId/`) để mở nguyên giao diện Localhost gốc của cả `cardreader` và `paluzz` xuyên qua Internet.
-- **Tự động cập nhật từ GitHub cho cả 3**: Web Tổng tự kiểm tra nhánh `server` mỗi 15 phút (`server-version.json`), xác minh `SHA-256` + cú pháp CommonJS trong RAM, sao lưu `.bak` và Hot-Restart `0.25s` kèm tự Rollback; đồng thời cho phép bật/tắt hoặc kích hoạt kiểm tra cập nhật GitHub từ xa cho toàn bộ TV Box `cardreader` và `paluzz`.
-- **Chống sập 24/7**: Nếu Web Tổng tắt hoặc mất mạng, toàn bộ TV Box vẫn hoạt động độc lập 100% bình thường; Web Tổng bật lại tự kết nối lại ngay.
+---
+
+## 2. Cách triển khai chuẩn lên VPS Ubuntu cho tên miền chính thức `https://cmis.io.vn`
+
+1. Trỏ 2 bản ghi DNS loại `A` của **`cmis.io.vn`** và **`www.cmis.io.vn`** về IP công cộng của VPS Ubuntu 22.04 / 24.04.
+2. Sao chép thư mục này lên VPS và chạy **1 lệnh cài đặt tự động**:
+
+```bash
+sudo bash deploy/install-vps-cmis.sh cmis.io.vn
+```
+
+Script tự động cài Node.js 20, tạo user hệ thống `cmis`, kích hoạt dịch vụ `systemd` (`deploy/cmis.service`, lưu dữ liệu bền vững tại `/var/lib/cmis`), và cấu hình **Nginx Reverse Proxy** (`deploy/nginx-cmis.conf`) hỗ trợ đầy đủ **HTTP + WebSocket 2 chiều (`/ws/device`, `/ws/admin`, `/remote-console/`)**.
+
+3. Bật chứng chỉ HTTPS miễn phí tự gia hạn với Let's Encrypt:
+
+```bash
+sudo certbot --nginx -d cmis.io.vn -d www.cmis.io.vn
+```
+
+*(Ngoài ra, nếu không thuê VPS mà đặt máy tính Server cắm dây LAN tại văn phòng/trường, bạn chỉ cần mở mục **🌐 Tên miền cmis.io.vn & Cài đặt** trên giao diện Web và dán **Cloudflare Named Tunnel Token** của tên miền `cmis.io.vn` — hệ thống tự tải `cloudflared` và kết nối `https://cmis.io.vn` về thẳng máy tính LAN không cần mở port modem).*
+
+---
+
+## 3. Các phân mục hợp nhất trên giao diện `cmis.io.vn` (`v2.0.0`)
+
+- **📊 Tổng quan vận hành**: KPI 4 cấp hành chính + 2 dòng Box (`CardReader` & `Paluzz`), tỷ lệ Box bật theo từng Tỉnh/Thành phố, cảnh báo mới, danh sách Box mất tín hiệu và phân bố phiên bản App.
+- **🗺 Sơ đồ kết nối & Bản đồ**: Lọc 4 cấp `Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu`, **Sơ đồ cây đường nối Bezier SVG**, **Bản đồ OpenStreetMap (Leaflet)**, **Sơ đồ mạng LAN tại điểm (`Modem › Switch › Android Box › Máy quét Hikvision / FK / USB`)**, kèm nút nhảy thẳng sang Điều khiển sâu, Web riêng từ xa, Bảo trì và Reset Box.
+- **📺 Tường màn hình (TV Wall)**: Quan sát trực tiếp màn hình của hàng chục TV Box các trường cùng lúc theo thời gian thực.
+- **🔔 Cảnh báo sự cố**: Tự phát hiện Box mất tín hiệu, máy chấm công LAN mất kết nối, trùng MAC, tồn thẻ chờ bù; hỗ trợ xác nhận **Đã nắm thông tin** + gửi tin báo động **Telegram / Webhook**.
+- **🎛 Điều khiển từng TV Box & ☑ Điều khiển nhiều máy**: Xem & chạm click trực tiếp màn hình TV, phím D-Pad, gõ chữ từ xa, mở nguyên vẹn giao diện Localhost 5 phân khu từ xa, cấu hình chờ khi Box tắt điện.
+- **🔗 Gán Box cho phân hiệu & 🏫 Đơn vị 4 cấp**: Quy trình gán Box theo MAC (tự đẩy tên `BOX-...` xuống TV Box qua WebSocket), chấm tọa độ GPS trực tiếp trên bản đồ, và nút **1-chạm tự tạo Đơn vị 4 cấp từ Nhóm Trường hiện có**.
+- **👥 Người dùng & Phân quyền (RBAC)**: 3 vai trò (`Quản trị viên`, `Kỹ thuật vận hành`, `Chỉ xem`), giới hạn phạm vi quản lý theo từng Tỉnh/Thành phố + bảng **Nhật ký thao tác (`Audit Log`)**.
+- **🌐 Tên miền `cmis.io.vn` & Hệ thống**: Quản lý Mã kết nối Box (`cmis-...`), tự động OTA GitHub cho cả 3, Lịch trình vận hành tự động 24/7 (`05:45` / `02:30` / `18:00`), và Sao lưu tự động xoay vòng 14 bản kèm khôi phục 1-chạm.

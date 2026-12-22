@@ -1,0 +1,31 @@
+[Unit]
+Description=CMIS (cmis.io.vn) - He thong giam sat va dieu khien tap trung Android TV Box & May cham cong
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cmis
+Group=cmis
+WorkingDirectory=/opt/cmis
+ExecStart=/usr/bin/node /opt/cmis/cardreader-central-server.js
+Restart=always
+RestartSec=2
+Environment=PORT=8080
+Environment=HOST=127.0.0.1
+Environment=DATA_DIR=/var/lib/cmis
+Environment=PRIMARY_DOMAIN=cmis.io.vn
+Environment=PUBLIC_SERVER_URL=https://cmis.io.vn
+Environment=COOKIE_SECURE=1
+Environment=TRUST_PROXY=1
+Environment=SESSION_HOURS=12
+# Đổi mật khẩu khởi tạo bên dưới trước lần chạy đầu tiên (sau khi đã tạo DB có thể bỏ dòng này):
+Environment=ADMIN_PASSWORD=DOI_MAT_KHAU_NAY
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cmis /opt/cmis
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

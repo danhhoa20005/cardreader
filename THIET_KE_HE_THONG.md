@@ -2,9 +2,9 @@
 
 Hệ thống **`chamcongBox`** bao gồm **2 ứng dụng cài trên Android TV Box (`.apk`)** hoạt động độc lập 24/7 tại các cổng trường / cơ quan (không dùng phần mềm cài trên PC tại điểm chấm), kết hợp cơ chế điều khiển song song qua **Localhost mạng LAN** và **Web Tổng (`Server_TrungTam`)**:
 
-1. **`cardreader/` (`cardreader-v1.0.28.apk` — `com.example.cardreader`)**: **App Android TV Box Quẹt Thẻ USB** (`dontrahs.com` / `diemdanhhs.com` / `paluzz.com`), cổng Localhost LAN + WebSocket `:8686`, tích hợp chứng chỉ Let's Encrypt `ISRG Root X1` & TLS SNI/IPv4 cho TV Box Android 6.0+.
-2. **`paluzz/` (`paluzz-v2.18.0.apk` — `com.edusing.chamcongtvbox`)**: **App Android TV Box Cầu Nối Máy Chấm Công 24/7** (nối trực tiếp máy khuôn mặt Hikvision ISAPI/SADP `:80/:443` & máy vân tay/thẻ FKAttend `:5005`), cổng Localhost LAN + Nhánh Cây dò Box LAN + WebSocket `:8080`.
-3. **`Server_TrungTam/` (`cardreader-central-server.js` — `v1.0.28`)**: **Web Tổng Quản Trị Tập Trung (`:9090`)** quản lý chung cả 2 dòng Android TV Box từ xa theo cấu trúc Nhánh Cây 3 tầng, tự tách Clone ID, Cảnh báo sự cố toàn hệ thống qua Telegram/Webhook kèm Nhật ký vận hành, lưu phiên Admin bền vững qua Hot-OTA, Sao lưu/Khôi phục/Xuất CSV, bộ file chạy 1-Click và đồng bộ WebSocket 2 chiều với Localhost của từng Box.
+1. **`cardreader/` (`cardreader-v1.0.29.apk` — `com.example.cardreader`)**: **App Android TV Box Quẹt Thẻ USB** (`dontrahs.com` / `diemdanhhs.com` / `paluzz.com`), cổng Localhost LAN + WebSocket `:8686`, tự cài OTA không chạm 4 tầng, tích hợp chứng chỉ Let's Encrypt `ISRG Root X1` & TLS SNI/IPv4 cho TV Box Android 6.0+.
+2. **`paluzz/` (`paluzz-v2.19.1.apk` — `com.edusing.chamcongtvbox`)**: **App Android TV Box Cầu Nối Máy Chấm Công 24/7** (nối trực tiếp máy khuôn mặt Hikvision ISAPI/SADP `:80/:443` & máy vân tay/thẻ FKAttend `:5005`, tự bắt đầu trực chấm công ngay khi nối máy, quét LAN chống treo kèm nút dừng tức thì), cổng Localhost LAN + Nhánh Cây dò Box LAN + WebSocket `:8080`.
+3. **`Server_TrungTam/` (`cardreader-central-server.js` — `v1.1.0`)**: **Web Tổng Quản Trị Tập Trung (`:9090` / `http://webtong.local:9090`)** quản lý chung cả 2 dòng Android TV Box từ xa theo cấu trúc Nhánh Cây 3 tầng, hỗ trợ Tường Màn Hình Trực Tiếp (TV Wall), ghép mảnh RFC 6455 WebSocket qua Cloudflare Tunnel, tự tải `cloudflared` 1-chạm, Lịch trình vận hành tự động 24/7, Sao lưu tự động xoay vòng 14 bản, Cảnh báo Telegram/Webhook và đồng bộ WebSocket 2 chiều với Localhost của từng Box.
 
 ---
 

@@ -1,6 +1,13 @@
-# Dữ liệu vận hành thực tế & mật khẩu Admin cục bộ (KHÔNG đẩy lên Git)
+# Dữ liệu vận hành thực tế, bản sao lưu & biến môi trường cục bộ (KHÔNG đẩy lên Git)
+.env
+db.json
+db.json.tmp
 cardreader-central-db.json
 cardreader-central-db.json.bak
+*.pre-restore.bak
+*.ota.tmp.*
+backups/
+bin/
 *.db
 *.sqlite
 *.log

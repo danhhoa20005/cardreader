@@ -1,11 +1,16 @@
 {
-  "name": "chamcongbox-central-server",
-  "version": "1.0.29",
+  "name": "cmis-central-server",
+  "version": "2.0.0",
   "private": true,
-  "description": "Web Tong (Server Trung Tam) dieu khien tu xa dung chung cho 2 ung dung Android TV Box: cardreader (TV Box Quet The USB) va paluzz (TV Box Cau Noi May Cham Cong Hikvision & FKAttend)",
+  "description": "CMIS (cmis.io.vn v2.0.0) - He thong Web quan tri & dieu khien tap trung dung hop cmis-web (4 cap Tinh/Xa/Truong/Phan hieu, Ban do, RBAC, Heartbeat) va Server_TrungTam (WebSocket 2 chieu cho CardReader & Paluzz, TV Wall, OTA GitHub)",
   "main": "cardreader-central-server.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node cardreader-central-server.js",
+    "demo": "SEED_DEMO=1 node cardreader-central-server.js",
+    "check": "node --check cardreader-central-server.js",
     "autostart:install": "node cardreader-central-server.js --install-autostart",
     "autostart:uninstall": "node cardreader-central-server.js --uninstall-autostart"
   }
