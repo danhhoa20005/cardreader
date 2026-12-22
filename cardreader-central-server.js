@@ -85,7 +85,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '2.3.5';
+const SERVER_VERSION = '2.3.6';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -7659,6 +7659,181 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     }
     .cmis-tnode b { display: block; font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cmis-tnode span { display: block; font-size: 0.67rem; color: var(--text-muted); white-space: nowrap; }
+
+    /* Sơ đồ toàn bộ máy (5 tầng rõ ràng, tự co giãn nhiều cột, không rối dây khi nhiều máy) */
+    .topo-root-wrap { display: flex; flex-direction: column; align-items: flex-start; }
+    .topo-hub {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #1e293b;
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .topo-hub-title { font-size: 0.92rem; font-weight: 800; letter-spacing: 0.01em; display: flex; align-items: center; gap: 8px; }
+    .topo-hub-stats { display: flex; gap: 8px; flex-wrap: wrap; font-size: 0.76rem; }
+    .topo-hub-pill {
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.1);
+      color: #e2e8f0;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .topo-sites {
+      width: 100%;
+      margin-left: 16px;
+      padding-left: 18px;
+      padding-top: 12px;
+      border-left: 2.5px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-sizing: border-box;
+      max-width: calc(100% - 16px);
+    }
+    .topo-site {
+      position: relative;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 12px;
+      box-shadow: var(--shadow-card);
+    }
+    .topo-site::before {
+      content: "";
+      position: absolute;
+      left: -22px;
+      top: 24px;
+      width: 18px;
+      height: 2.5px;
+      background: var(--border);
+    }
+    .topo-site.st-ok { border-left-color: #16A34A; }
+    .topo-site.st-warn { border-left-color: #D97706; }
+    .topo-site.st-down { border-left-color: #DC2626; }
+    .topo-site-head {
+      padding: 11px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      cursor: pointer;
+      user-select: none;
+    }
+    .topo-site-head:hover { background: var(--surface-hover); border-radius: 10px; }
+    .topo-site-body {
+      padding: 0 14px 14px;
+      border-top: 1px solid var(--border);
+    }
+    .topo-lan-bus {
+      margin-top: 10px;
+      margin-bottom: 12px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px dashed var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+    .topo-box-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+      gap: 12px;
+      align-items: start;
+    }
+    .topo-box-card {
+      position: relative;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 11px;
+    }
+    .topo-box-card.is-off {
+      border-color: rgba(220,38,38,0.45);
+      background: rgba(220,38,38,0.03);
+    }
+    .topo-box-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid var(--border);
+    }
+    .topo-sw-tree {
+      margin-top: 8px;
+      margin-left: 7px;
+      padding-left: 13px;
+      border-left: 2px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .topo-sw-node {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3.5px solid #2563EB;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .topo-sw-node::before {
+      content: "";
+      position: absolute;
+      left: -15px;
+      top: 15px;
+      width: 12px;
+      height: 2px;
+      background: var(--border);
+    }
+    .topo-sw-node.is-bio { border-left-color: #059669; }
+    .topo-sw-node.is-off { border-left-color: #DC2626; border-style: dashed; border-left-style: solid; }
+    .topo-scan-list {
+      margin-top: 7px;
+      margin-left: 6px;
+      padding-left: 12px;
+      border-left: 1.5px dashed var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .topo-scan-leaf {
+      position: relative;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 7px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.74rem;
+    }
+    .topo-scan-leaf::before {
+      content: "";
+      position: absolute;
+      left: -13px;
+      top: 50%;
+      width: 11px;
+      height: 1.5px;
+      background: var(--border);
+    }
+    .topo-scan-leaf.is-lost {
+      border-color: rgba(220,38,38,0.5);
+      color: var(--err-text);
+    }
     #cmisLeafMap { height: 320px; border-radius: 10px; border: 1px solid var(--border); z-index: 1; }
     .cmis-map-empty {
       height: 320px;
@@ -8301,12 +8476,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <div id="groupChipsBar" class="chip-strip" style="margin-bottom:8px"></div>
             <div id="tagChipsBar" hidden></div>
 
-            <div>
-              <select id="groupByModeSelect" hidden>
-                <option value="GROUP" selected>GROUP</option>
-              </select>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <div style="display:flex;gap:6px;align-items:center">
+                <select id="groupByModeSelect" class="input" style="min-height:32px;font-size:0.77rem;padding:4px 8px;flex:1" aria-label="Cách gom nhóm danh sách máy">
+                  <option value="GROUP" selected>Gom: Theo trường</option>
+                  <option value="TREE_HOST_SW">Gom: Cây LAN › Box › PM</option>
+                  <option value="CATEGORY">Gom: Theo phần mềm</option>
+                  <option value="NAME_AZ">Gom: Tên A → Z</option>
+                </select>
+                <button id="btnFleetOpenFullDiagram" type="button" class="btn btn-sm btn-secondary" style="min-height:32px;padding:4px 9px;white-space:nowrap">Sơ đồ</button>
+              </div>
               <select id="schoolFilterSelect" hidden><option value="">Tất cả</option></select>
-              <input id="searchBoxInput" class="input" style="min-height:36px" type="text" placeholder="Tìm tên máy, trường...">
+              <input id="searchBoxInput" class="input" style="min-height:36px" type="text" placeholder="Tìm tên máy, trường, IP...">
             </div>
             <div id="deviceListContainer" class="device-list"></div>
           </aside>
@@ -9037,7 +9218,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         wallFetchingIds: new Set(),
         schedulesFormDirty: false,
         renderSigs: {},
-        cmisMap: { p: '', w: '', s: '', b: '', issues: false, hot: '', leaflet: null, leafletBranchId: '' },
+        cmisMap: { viewMode: 'full', q: '', sw: 'ALL', hw: 'ALL', health: 'ALL', collapsedSites: {}, p: '', w: '', s: '', b: '', issues: false, hot: '', leaflet: null, leafletBranchId: '' },
         cmisAlerts: { q: '', source: '', level: '', provinceId: '', category: '', showAck: false, list: [], counts: null, checkedAtMs: 0, loading: false },
         cmisAssign: { tab: 'pending', selKey: '', q: '', wardQ: '', globalQ: '', moving: null, form: null },
         cmisCommands: { q: '', list: [] },
@@ -10104,48 +10285,31 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const subnet = extractLanSubnetLabel(d.lanIp);
         const grp = (d.schoolGroup || '').trim();
         const wan = (d.publicIp || '').trim();
-        if (grp) {
+        if (grp && grp !== 'Chưa đặt nhóm phân loại') {
           const key = 'grp:' + grp + (subnet ? ('|lan:' + subnet) : '');
-          const title = '🌐 ' + grp + (subnet ? (' • LAN ' + subnet) : '');
+          const title = grp + (subnet ? (' · LAN ' + subnet) : '');
           return { key: key, title: title, subnet: subnet };
         }
-        const siteId = (wan ? ('WAN ' + wan) : 'Cục bộ') + (subnet ? (' • LAN ' + subnet) : '');
         return {
           key: 'lan:' + (wan || 'local') + '|' + (subnet || 'unknown'),
-          title: '🌐 Mạng ' + (subnet || 'LAN chưa đặt nhóm') + (wan && wan !== '127.0.0.1' ? (' (' + wan + ')') : ''),
+          title: 'LAN ' + (subnet || 'Chưa đặt nhóm') + (wan && wan !== '127.0.0.1' ? (' (' + wan + ')') : ''),
           subnet: subnet
         };
       }
 
       function resolveDeviceSoftwareBranch(d) {
         if (isPaluzzBox(d)) {
-          const mLbl = d.modeLabel || d.mode || 'PALUZZ';
           return {
             key: 'PZ_' + (d.mode || 'PALUZZ'),
-            shortBadge: '🟩 Paluzz :' + (d.lanPort || 8080),
-            title: '🟩 Paluzz Chấm Công • ' + mLbl + ' (:' + (d.lanPort || 8080) + ')'
+            shortBadge: 'PM Chấm công :' + (d.lanPort || 8080),
+            title: 'PM Chấm công (:' + (d.lanPort || 8080) + ')'
           };
         }
-        const tUrl = String((d.config && d.config.targetUrl) || d.targetUrl || 'https://dontrahs.com').toLowerCase();
         const port = d.lanPort || 8686;
-        if (tUrl.includes('diemdanhhs.com')) {
-          return {
-            key: 'CR_DIEMDANH',
-            shortBadge: '🟦 CardReader :' + port,
-            title: '🟦 CardReader • Phần mềm Điểm Danh (diemdanhhs.com)'
-          };
-        }
-        if (tUrl.includes('paluzz.com')) {
-          return {
-            key: 'CR_PALUZZ_WEB',
-            shortBadge: '🟦 CardReader :' + port,
-            title: '🟦 CardReader • Phần mềm PALUZZ Web (paluzz.com)'
-          };
-        }
         return {
-          key: 'CR_DONTRA',
-          shortBadge: '🟦 CardReader :' + port,
-          title: '🟦 CardReader • Phần mềm Đón Trả (dontrahs.com)'
+          key: 'CR_CARD',
+          shortBadge: 'PM Quẹt thẻ :' + port,
+          title: 'PM Quẹt thẻ (:' + port + ')'
         };
       }
 
@@ -10262,7 +10426,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             const pickLanBtn = document.createElement('button');
             pickLanBtn.type = 'button';
             pickLanBtn.className = 'dev-mini-btn';
-            pickLanBtn.textContent = '☑ Chọn LAN';
+            pickLanBtn.textContent = 'Chọn LAN';
             pickLanBtn.title = 'Tích chọn toàn bộ các máy và phần mềm trong nhánh mạng LAN này';
             pickLanBtn.addEventListener('click', function (ev) {
               ev.stopPropagation();
@@ -10312,7 +10476,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   entry.devs.push(d);
                 });
                 Array.from(subMap.values()).forEach(function (entry) {
-                  entry.title = '📺 Máy ' + entry.primaryName + (entry.ip ? (' (' + entry.ip + ')') : '');
+                  entry.title = 'Box ' + entry.primaryName + (entry.ip ? (' (' + entry.ip + ')') : '');
                 });
               }
 
@@ -10351,7 +10515,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   const bPick = document.createElement('button');
                   bPick.type = 'button';
                   bPick.className = 'dev-mini-btn';
-                  bPick.textContent = '☑ Nhánh';
+                  bPick.textContent = 'Chọn';
                   bPick.title = 'Tích chọn nhánh con này để gửi lệnh hàng loạt';
                   bPick.addEventListener('click', function (ev) {
                     ev.stopPropagation();
@@ -11589,10 +11753,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
         el.querySelectorAll('[data-jump-prov]').forEach(function (row) {
           row.onclick = function () {
+            state.cmisMap.viewMode = 'geo';
             state.cmisMap.p = row.getAttribute('data-jump-prov') || '';
             state.cmisMap.w = '';
             state.cmisMap.s = '';
             state.cmisMap.b = '';
+            if ($('main-tab-map')) $('main-tab-map').innerHTML = '';
             switchMainTab('map');
           };
         });
@@ -11612,13 +11778,446 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
       }
 
+      function collectUnifiedScannerLeaves(d) {
+        const isPz = isPaluzzBox(d);
+        if (!isPz) {
+          const usbCnt = Number(d && d.usbScannersCount) || 0;
+          const out = [];
+          for (let i = 0; i < Math.min(usbCnt, 16); i++) {
+            out.push({
+              kind: 'USB',
+              pillCls: 'hw-pill hw-usb',
+              pillTxt: 'Thẻ USB',
+              name: 'Đầu đọc USB #' + (i + 1),
+              addr: '',
+              online: d.online ? true : null
+            });
+          }
+          return out;
+        }
+        const rawTerms = (Array.isArray(d.fkTerminals) && d.fkTerminals.length)
+          ? d.fkTerminals
+          : (Array.isArray(d.scanners) && d.scanners.length ? d.scanners : (Array.isArray(d.discovered) ? d.discovered : []));
+        return rawTerms.map(function (t, idx) {
+          const protoStr = String((t && (t.protocol || t.model)) || '').toUpperCase();
+          const isFace = protoStr.includes('HIK') || protoStr.includes('FACE');
+          const isOn = d.online
+            ? (t && t.connected !== undefined ? Boolean(t.connected) : (t && t.online !== undefined ? t.online : null))
+            : null;
+          const ipTxt = String((t && t.ip) || '').trim();
+          const portTxt = (t && t.port) ? (':' + t.port) : '';
+          return {
+            kind: isFace ? 'FACE' : 'FP',
+            pillCls: isFace ? 'hw-pill hw-face' : 'hw-pill hw-fp',
+            pillTxt: isFace ? 'Khuôn mặt' : 'Vân tay',
+            name: String((t && (t.name || t.rawName || t.model)) || ('Máy #' + (idx + 1))),
+            addr: ipTxt ? (ipTxt + portTxt) : '',
+            online: isOn
+          };
+        });
+      }
+
+      function groupSiteDevicesIntoPhysicalBoxes(siteDevs) {
+        const boxMap = new Map();
+        siteDevs.forEach(function (d) {
+          const cleanIp = String(d.lanIp || '').trim();
+          const realMac = String(d.rawMac || '').trim().toUpperCase();
+          const hostKey = cleanIp ? ('ip:' + cleanIp) : (realMac ? ('mac:' + realMac) : ('dev:' + d.deviceId));
+          if (!boxMap.has(hostKey)) {
+            boxMap.set(hostKey, {
+              hostKey: hostKey,
+              lanIp: cleanIp,
+              mac: d.mac || realMac || '',
+              title: d.name || d.deviceName || 'TV Box',
+              location: d.location || '',
+              softwares: []
+            });
+          }
+          const b = boxMap.get(hostKey);
+          if (!b.location && d.location) b.location = d.location;
+          if (!isPaluzzBox(d) && (d.name || d.deviceName)) b.title = d.name || d.deviceName;
+          b.softwares.push(d);
+        });
+        return Array.from(boxMap.values()).sort(function (a, b) {
+          const aOn = a.softwares.some(function (x) { return x.online; });
+          const bOn = b.softwares.some(function (x) { return x.online; });
+          if (aOn !== bOn) return aOn ? -1 : 1;
+          return String(a.title).localeCompare(String(b.title), 'vi');
+        });
+      }
+
+      function buildSiteLanDiagramHtml(siteDevs, subLanLabel) {
+        const physBoxes = groupSiteDevicesIntoPhysicalBoxes(siteDevs);
+        let totalScans = 0;
+        let okScans = 0;
+        siteDevs.forEach(function (d) {
+          const leaves = collectUnifiedScannerLeaves(d);
+          totalScans += leaves.length;
+          okScans += leaves.filter(function (l) { return l.online === true; }).length;
+        });
+        const busHtml =
+          '<div class="topo-lan-bus">' +
+            '<span><b style="color:var(--text)">Switch LAN</b> · <span class="mono">' + escHtml(subLanLabel || 'Mạng nội bộ') + '</span></span>' +
+            '<span><b>' + physBoxes.length + '</b> TV Box vật lý · <b>' + siteDevs.length + '</b> phần mềm · <b>' + okScans + '/' + totalScans + '</b> máy quét</span>' +
+          '</div>';
+
+        const cardsHtml = physBoxes.map(function (pb) {
+          const anyOn = pb.softwares.some(function (x) { return x.online; });
+          const allOn = pb.softwares.every(function (x) { return x.online; });
+          const dotColor = allOn ? '#16A34A' : (anyOn ? '#D97706' : '#DC2626');
+          const sortedSw = pb.softwares.slice().sort(function (a, b) {
+            return (isPaluzzBox(a) ? 1 : 0) - (isPaluzzBox(b) ? 1 : 0);
+          });
+
+          const swNodesHtml = sortedSw.map(function (d) {
+            const isPz = isPaluzzBox(d);
+            const leaves = collectUnifiedScannerLeaves(d);
+            const pend = isPz ? (d.pendingCheckInCount || 0) : (d.offlinePendingCards || 0);
+            const runTxt = !d.online
+              ? ('Đang tắt · ' + cmisAgo(d.lastSeenMs))
+              : (isPz
+                  ? ((d.attendanceRunning ? 'Đang trực' : 'Tạm dừng') + ' · Nay: ' + (d.totalCheckInsToday || 0))
+                  : ('Đang bật' + (d.loggedInUser ? (' · TK: ' + d.loggedInUser) : '')));
+
+            const leavesHtml = leaves.length
+              ? leaves.map(function (lf) {
+                  const lfDot = lf.online === true ? '#16A34A' : (lf.online === false ? '#DC2626' : '#94A3B8');
+                  return '<div class="topo-scan-leaf' + (lf.online === false ? ' is-lost' : '') + '">' +
+                    '<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1">' +
+                      '<span class="dot" style="width:7px;height:7px;background:' + lfDot + ';box-shadow:none;flex-shrink:0"></span>' +
+                      '<span class="' + lf.pillCls + '">' + escHtml(lf.pillTxt) + '</span>' +
+                      '<span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(lf.name) + '">' + escHtml(lf.name) + '</span>' +
+                    '</div>' +
+                    (lf.addr ? ('<span class="mono panel-sub" style="font-size:0.69rem;flex-shrink:0">' + escHtml(lf.addr) + '</span>') : '') +
+                  '</div>';
+                }).join('')
+              : ('<div class="topo-scan-leaf" style="color:var(--text-muted)">' +
+                  '<span>' + (isPz ? 'Chưa nối máy khuôn mặt / vân tay' : 'Chưa cắm đầu đọc thẻ USB') + '</span>' +
+                '</div>');
+
+            return '<div class="topo-sw-node ' + (isPz ? 'is-bio' : 'is-card') + (d.online ? '' : ' is-off') + '">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
+                '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                  '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
+                  '<span class="mono panel-sub" style="font-size:0.71rem">:' + (d.lanPort || (isPz ? 8080 : 8686)) + ' · v' + escHtml(d.appVersion || d.versionName || '1.0') + '</span>' +
+                '</div>' +
+                '<div style="display:flex;gap:4px">' +
+                  '<button type="button" class="dev-mini-btn" data-topo-fleet="' + escHtml(d.deviceId) + '">Điều khiển</button>' +
+                  (d.online && d.wsConnected ? ('<button type="button" class="dev-mini-btn" data-topo-web="' + escHtml(d.deviceId) + '">Web</button>') : '') +
+                '</div>' +
+              '</div>' +
+              '<div class="panel-sub" style="font-size:0.72rem;margin-top:3px;color:' + (d.online ? 'var(--text-muted)' : 'var(--err-text)') + '">' +
+                escHtml(runTxt) + (pend > 0 ? (' · Chờ bù ' + pend) : '') +
+              '</div>' +
+              '<div class="topo-scan-list">' + leavesHtml + '</div>' +
+            '</div>';
+          }).join('');
+
+          return '<div class="topo-box-card' + (anyOn ? '' : ' is-off') + '">' +
+            '<div class="topo-box-head">' +
+              '<div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1">' +
+                '<span class="dot" style="background:' + dotColor + ';box-shadow:none;flex-shrink:0"></span>' +
+                '<b style="font-size:0.83rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(pb.title) + '">' + escHtml(pb.title) + '</b>' +
+                (pb.softwares.length > 1 ? ('<span class="tag tag-info" style="font-size:0.66rem;padding:1px 6px">' + pb.softwares.length + ' PM</span>') : '') +
+              '</div>' +
+              '<span class="mono panel-sub" style="font-size:0.72rem;flex-shrink:0">' + escHtml(pb.lanIp || pb.mac || '—') + '</span>' +
+            '</div>' +
+            (pb.location ? ('<div class="panel-sub" style="font-size:0.71rem;margin-top:4px">Vị trí: ' + escHtml(pb.location) + '</div>') : '') +
+            '<div class="topo-sw-tree">' + swNodesHtml + '</div>' +
+          '</div>';
+        }).join('');
+
+        return busHtml + '<div class="topo-box-grid">' + cardsHtml + '</div>';
+      }
+
+      function bindTopoDiagramActions(containerEl) {
+        if (!containerEl) return;
+        containerEl.querySelectorAll('[data-topo-fleet]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            jumpToFleetDevice(btn.getAttribute('data-topo-fleet'));
+          };
+        });
+        containerEl.querySelectorAll('[data-topo-web]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            window.open('/remote-console/' + encodeURIComponent(btn.getAttribute('data-topo-web')) + '/', '_blank');
+          };
+        });
+        containerEl.querySelectorAll('[data-topo-assign]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            state.cmisAssign.tab = 'pending';
+            state.cmisAssign.selKey = btn.getAttribute('data-topo-assign') || '';
+            switchMainTab('assign');
+          };
+        });
+        containerEl.querySelectorAll('[data-topo-branch]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            state.cmisMap.viewMode = 'geo';
+            state.cmisMap.b = btn.getAttribute('data-topo-branch') || '';
+            if ($('main-tab-map')) $('main-tab-map').innerHTML = '';
+            renderCmisMapTab();
+          };
+        });
+      }
+
+      function renderCmisFullMachinesDiagram(el, ov, U) {
+        const S = state.cmisMap;
+        const allDevs = ov.devices || [];
+
+        if (!el.querySelector('#topoFullShell')) {
+          destroyCmisLeafletMap();
+          el.innerHTML =
+            '<div id="topoFullShell">' +
+              '<div class="cmis-page-head">' +
+                '<div><h1>Sơ đồ hệ thống</h1><p class="panel-sub">Toàn cảnh Web Tổng › Điểm trường &amp; Switch LAN › TV Box › Phần mềm › Máy quét</p></div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                  '<button type="button" class="btn btn-sm btn-primary" id="btnTopoModeFull">Sơ đồ toàn bộ máy</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnTopoModeGeo">Theo địa bàn &amp; Bản đồ</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="panel" style="margin-bottom:14px;padding:12px 14px;display:flex;flex-direction:column;gap:9px">' +
+                '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+                  '<input id="topoSearchInput" class="input" style="min-height:34px;flex:1;min-width:210px" type="text" placeholder="Tìm trường, tên Box, IP LAN, máy khuôn mặt, vân tay, thẻ USB...">' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnTopoExpandAll" style="min-height:34px">Mở hết</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnTopoCollapseAll" style="min-height:34px">Thu gọn hết</button>' +
+                '</div>' +
+                '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between">' +
+                  '<div class="chip-strip" style="margin:0" id="topoSwChips">' +
+                    '<button type="button" class="filter-chip" data-topo-sw="ALL">Mọi phần mềm</button>' +
+                    '<button type="button" class="filter-chip" data-topo-sw="CARD">PM Quẹt thẻ</button>' +
+                    '<button type="button" class="filter-chip" data-topo-sw="BIO">PM Chấm công</button>' +
+                  '</div>' +
+                  '<div class="chip-strip" style="margin:0" id="topoHwChips">' +
+                    '<button type="button" class="filter-chip" data-topo-hw="ALL">Mọi loại máy</button>' +
+                    '<button type="button" class="filter-chip" data-topo-hw="USB">Thẻ USB</button>' +
+                    '<button type="button" class="filter-chip" data-topo-hw="FACE">Khuôn mặt</button>' +
+                    '<button type="button" class="filter-chip" data-topo-hw="FP">Vân tay</button>' +
+                  '</div>' +
+                  '<div class="chip-strip" style="margin:0" id="topoHealthChips">' +
+                    '<button type="button" class="filter-chip" data-topo-hl="ALL">Mọi trạng thái</button>' +
+                    '<button type="button" class="filter-chip" data-topo-hl="ISSUE">Có lỗi / Tắt</button>' +
+                    '<button type="button" class="filter-chip" data-topo-hl="ONLINE">Đang bật</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div id="topoDiagramMount"></div>' +
+            '</div>';
+
+          $('btnTopoModeGeo').onclick = function () { S.viewMode = 'geo'; el.innerHTML = ''; renderCmisMapTab(); };
+          $('topoSearchInput').value = S.q || '';
+          $('topoSearchInput').oninput = function (e) { S.q = e.target.value || ''; renderCmisFullMachinesDiagram(el, state.overview || ov, (state.overview && state.overview.cmisUnits) || U); };
+          $('btnTopoExpandAll').onclick = function () { S.collapsedSites = {}; renderCmisFullMachinesDiagram(el, state.overview || ov, (state.overview && state.overview.cmisUnits) || U); };
+          $('btnTopoCollapseAll').onclick = function () {
+            const next = {};
+            el.querySelectorAll('[data-site-key]').forEach(function (n) { next[n.getAttribute('data-site-key')] = true; });
+            S.collapsedSites = next;
+            renderCmisFullMachinesDiagram(el, state.overview || ov, (state.overview && state.overview.cmisUnits) || U);
+          };
+          el.querySelectorAll('[data-topo-sw]').forEach(function (b) {
+            b.onclick = function () { S.sw = b.getAttribute('data-topo-sw') || 'ALL'; renderCmisFullMachinesDiagram(el, state.overview || ov, (state.overview && state.overview.cmisUnits) || U); };
+          });
+          el.querySelectorAll('[data-topo-hw]').forEach(function (b) {
+            b.onclick = function () { S.hw = b.getAttribute('data-topo-hw') || 'ALL'; renderCmisFullMachinesDiagram(el, state.overview || ov, (state.overview && state.overview.cmisUnits) || U); };
+          });
+          el.querySelectorAll('[data-topo-hl]').forEach(function (b) {
+            b.onclick = function () { S.health = b.getAttribute('data-topo-hl') || 'ALL'; renderCmisFullMachinesDiagram(el, state.overview || ov, (state.overview && state.overview.cmisUnits) || U); };
+          });
+        }
+
+        el.querySelectorAll('[data-topo-sw]').forEach(function (b) { b.classList.toggle('is-active', (S.sw || 'ALL') === b.getAttribute('data-topo-sw')); });
+        el.querySelectorAll('[data-topo-hw]').forEach(function (b) { b.classList.toggle('is-active', (S.hw || 'ALL') === b.getAttribute('data-topo-hw')); });
+        el.querySelectorAll('[data-topo-hl]').forEach(function (b) { b.classList.toggle('is-active', (S.health || 'ALL') === b.getAttribute('data-topo-hl')); });
+
+        const qLower = String(S.q || '').trim().toLowerCase();
+        const filtered = allDevs.filter(function (d) {
+          const isPz = isPaluzzBox(d);
+          if (S.sw === 'CARD' && isPz) return false;
+          if (S.sw === 'BIO' && !isPz) return false;
+          if (S.hw && S.hw !== 'ALL' && !matchesHwTypeFilter(d, S.hw)) return false;
+          if (S.health === 'ONLINE' && !d.online) return false;
+          if (S.health === 'ISSUE') {
+            const leaves = collectUnifiedScannerLeaves(d);
+            const hasBadScan = leaves.some(function (l) { return l.online === false; });
+            if (d.online && !hasBadScan && getDeviceHealthAlerts(d).length === 0) return false;
+          }
+          if (!qLower) return true;
+          const leaves = collectUnifiedScannerLeaves(d);
+          const scanTxt = leaves.map(function (l) { return l.name + ' ' + l.addr + ' ' + l.pillTxt; }).join(' ');
+          const hay = [
+            d.name, d.deviceName, d.schoolGroup, d.provinceName, d.wardName, d.schoolName, d.branchName,
+            d.lanIp, d.mac, d.location, isPz ? 'pm chấm công' : 'pm quẹt thẻ', scanTxt
+          ].join(' ').toLowerCase();
+          return hay.includes(qLower);
+        });
+
+        const mount = $('topoDiagramMount');
+        if (!allDevs.length) {
+          mount.innerHTML =
+            '<div class="panel" style="padding:36px;text-align:center">' +
+              '<h3 class="panel-title">Chưa có TV Box kết nối</h3>' +
+              '<p class="panel-sub" style="max-width:50ch;margin:8px auto 0">Khi các TV Box bật nguồn, sơ đồ đầy đủ 5 tầng (Web Tổng › Điểm trường › TV Box › Phần mềm › Máy quét) sẽ tự động vẽ tại đây.</p>' +
+            '</div>';
+          return;
+        }
+        if (!filtered.length) {
+          mount.innerHTML =
+            '<div class="panel" style="padding:28px;text-align:center">' +
+              '<b style="display:block;margin-bottom:6px">Không có máy nào khớp bộ lọc đang chọn</b>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnTopoClearFilter">Xóa bộ lọc</button>' +
+            '</div>';
+          if ($('btnTopoClearFilter')) {
+            $('btnTopoClearFilter').onclick = function () {
+              Object.assign(S, { q: '', sw: 'ALL', hw: 'ALL', health: 'ALL' });
+              if ($('topoSearchInput')) $('topoSearchInput').value = '';
+              renderCmisFullMachinesDiagram(el, ov, U);
+            };
+          }
+          return;
+        }
+
+        // Gom thiết bị thành các Điểm trường / Mạng LAN (bao gồm cả Box đã gán 4 cấp và Box chưa gán)
+        const siteMap = new Map();
+        filtered.forEach(function (d) {
+          const subnet = extractLanSubnetLabel(d.lanIp);
+          let siteKey, title, areaPath, isAssigned = Boolean(d.branchId);
+          if (d.branchId) {
+            siteKey = 'br:' + d.branchId;
+            title = (d.schoolName ? (d.schoolName + ' › ') : '') + (d.branchName || 'Phân hiệu');
+            areaPath = [d.provinceName, d.wardName].filter(Boolean).join(' › ');
+          } else {
+            const rawGrp = (d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại') ? d.schoolGroup.trim() : '';
+            const wanKey = String(d.publicIp || 'local').trim();
+            siteKey = rawGrp ? ('grp:' + rawGrp + '|' + (subnet || wanKey)) : ('lan:' + wanKey + '|' + (subnet || 'default'));
+            title = rawGrp || ('Điểm mạng LAN ' + (subnet || 'chưa đặt tên'));
+            areaPath = 'Chưa gán Tỉnh / Phường / Trường';
+          }
+          if (!siteMap.has(siteKey)) {
+            siteMap.set(siteKey, {
+              siteKey: siteKey,
+              branchId: d.branchId || '',
+              isAssigned: isAssigned,
+              title: title,
+              areaPath: areaPath,
+              subnets: new Set(),
+              devs: []
+            });
+          }
+          const site = siteMap.get(siteKey);
+          if (subnet) site.subnets.add(subnet);
+          site.devs.push(d);
+        });
+
+        const sites = Array.from(siteMap.values());
+        let totalPhysBoxes = 0, onlinePhysBoxes = 0, totalCardSw = 0, totalBioSw = 0, totalUsb = 0, totalFace = 0, totalFp = 0;
+
+        sites.forEach(function (site) {
+          const pBoxes = groupSiteDevicesIntoPhysicalBoxes(site.devs);
+          site.physCount = pBoxes.length;
+          site.physOnline = pBoxes.filter(function (pb) { return pb.softwares.some(function (x) { return x.online; }); }).length;
+          totalPhysBoxes += site.physCount;
+          onlinePhysBoxes += site.physOnline;
+
+          let sCard = 0, sBio = 0, sScanOk = 0, sScanTot = 0;
+          site.devs.forEach(function (d) {
+            if (isPaluzzBox(d)) { sBio++; totalBioSw++; } else { sCard++; totalCardSw++; }
+            const lvs = collectUnifiedScannerLeaves(d);
+            sScanTot += lvs.length;
+            sScanOk += lvs.filter(function (l) { return l.online === true; }).length;
+            lvs.forEach(function (l) {
+              if (l.kind === 'USB') totalUsb++;
+              else if (l.kind === 'FACE') totalFace++;
+              else totalFp++;
+            });
+          });
+          site.cardCount = sCard;
+          site.bioCount = sBio;
+          site.scanOk = sScanOk;
+          site.scanTotal = sScanTot;
+          site.health = site.physOnline < site.physCount
+            ? 'down'
+            : ((sScanOk < sScanTot || site.devs.some(function (d) { return !d.online; })) ? 'warn' : 'ok');
+        });
+
+        // Ưu tiên đưa điểm có sự cố lên đầu để dễ nhìn ngay khi có hàng chục trường
+        const healthRank = { down: 0, warn: 1, ok: 2 };
+        sites.sort(function (a, b) {
+          if (healthRank[a.health] !== healthRank[b.health]) return healthRank[a.health] - healthRank[b.health];
+          return a.title.localeCompare(b.title, 'vi');
+        });
+
+        const sitesHtml = sites.map(function (site) {
+          const collapsed = Boolean(S.collapsedSites && S.collapsedSites[site.siteKey]);
+          const subnetLabel = Array.from(site.subnets).join(', ') || 'LAN nội bộ';
+          const dotColor = site.health === 'down' ? '#DC2626' : (site.health === 'warn' ? '#D97706' : '#16A34A');
+          const firstUnassignedKey = !site.isAssigned && site.devs[0] ? site.devs[0].key : '';
+
+          return '<div class="topo-site st-' + site.health + '" data-site-key="' + escHtml(site.siteKey) + '">' +
+            '<div class="topo-site-head" data-toggle-site="' + escHtml(site.siteKey) + '">' +
+              '<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">' +
+                '<span style="font-size:0.78rem;color:var(--text-muted);width:12px">' + (collapsed ? '▸' : '▾') + '</span>' +
+                '<span class="dot" style="background:' + dotColor + ';box-shadow:none;flex-shrink:0"></span>' +
+                '<div style="min-width:0">' +
+                  '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
+                    '<b style="font-size:0.93rem">' + escHtml(site.title) + '</b>' +
+                    '<span class="tag mono" style="font-size:0.7rem">' + escHtml(subnetLabel) + '</span>' +
+                    (!site.isAssigned ? '<span class="tag tag-warn" style="font-size:0.68rem">Chưa gán đơn vị</span>' : '') +
+                  '</div>' +
+                  '<div class="panel-sub" style="font-size:0.74rem;margin-top:2px">' + escHtml(site.areaPath) + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                '<span class="tag ' + (site.physOnline < site.physCount ? 'tag-err' : 'tag-ok') + '">' + site.physOnline + '/' + site.physCount + ' Box</span>' +
+                (site.cardCount > 0 ? ('<span class="sw-pill sw-card">PM Quẹt thẻ: ' + site.cardCount + '</span>') : '') +
+                (site.bioCount > 0 ? ('<span class="sw-pill sw-bio">PM Chấm công: ' + site.bioCount + '</span>') : '') +
+                '<span class="hw-pill">Máy quét: ' + site.scanOk + '/' + site.scanTotal + '</span>' +
+                (site.branchId ? ('<button type="button" class="dev-mini-btn" data-topo-branch="' + escHtml(site.branchId) + '">Bản đồ</button>') : '') +
+                (!site.isAssigned && canUserMinRole('operator') && firstUnassignedKey ? ('<button type="button" class="dev-mini-btn" data-topo-assign="' + escHtml(firstUnassignedKey) + '">Gán đơn vị</button>') : '') +
+              '</div>' +
+            '</div>' +
+            (collapsed ? '' : ('<div class="topo-site-body">' + buildSiteLanDiagramHtml(site.devs, subnetLabel) + '</div>')) +
+          '</div>';
+        }).join('');
+
+        mount.innerHTML =
+          '<div class="topo-root-wrap">' +
+            '<div class="topo-hub">' +
+              '<div class="topo-hub-title"><span class="dot" style="background:#22c55e;box-shadow:none"></span><span>WEB TỔNG TRUNG TÂM</span></div>' +
+              '<div class="topo-hub-stats">' +
+                '<span class="topo-hub-pill">' + sites.length + ' điểm / mạng LAN</span>' +
+                '<span class="topo-hub-pill">TV Box: ' + onlinePhysBoxes + '/' + totalPhysBoxes + '</span>' +
+                '<span class="topo-hub-pill" style="background:rgba(59,130,246,0.28)">PM Quẹt thẻ: ' + totalCardSw + '</span>' +
+                '<span class="topo-hub-pill" style="background:rgba(16,185,129,0.28)">PM Chấm công: ' + totalBioSw + '</span>' +
+                '<span class="topo-hub-pill">Thẻ USB: ' + totalUsb + ' · Mặt: ' + totalFace + ' · Vân tay: ' + totalFp + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="topo-sites">' + sitesHtml + '</div>' +
+          '</div>';
+
+        mount.querySelectorAll('[data-toggle-site]').forEach(function (headEl) {
+          headEl.onclick = function () {
+            const sk = headEl.getAttribute('data-toggle-site');
+            if (!S.collapsedSites) S.collapsedSites = {};
+            S.collapsedSites[sk] = !S.collapsedSites[sk];
+            renderCmisFullMachinesDiagram(el, ov, U);
+          };
+        });
+        bindTopoDiagramActions(mount);
+      }
+
       function renderCmisMapTab() {
         const el = $('main-tab-map');
         const ov = state.overview;
         if (!el || !ov) return;
         const U = ov.cmisUnits || { provinces: [], wards: [], schools: [], branches: [], total: { branches: 0, schools: 0, boxTotal: 0, boxOn: 0, scanTotal: 0, scanOk: 0, down: 0, warn: 0, status: 'empty' } };
-        const assignedDevs = (ov.devices || []).filter(function (d) { return Boolean(d.branchId); });
         const S = state.cmisMap;
+        if (S.viewMode !== 'geo') {
+          renderCmisFullMachinesDiagram(el, ov, U);
+          return;
+        }
+        const assignedDevs = (ov.devices || []).filter(function (d) { return Boolean(d.branchId); });
 
         if (S.b) {
           const bFound = U.branches.find(function (x) { return x.id === S.b; });
@@ -11637,8 +12236,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if (!el.querySelector('#cmisMapRightPane')) {
           destroyCmisLeafletMap();
           el.innerHTML =
-            '<div class="cmis-page-head"><div><h1>Sơ đồ kết nối &amp; Bản đồ điểm trường</h1><nav id="cmisMapCrumbs" class="cmis-crumbs"></nav></div>' +
-            '<div class="panel-sub">⚡ WebSocket thời gian thực + Chu kỳ Heartbeat ' + (ov.heartbeatSeconds || 30) + 's</div></div>' +
+            '<div class="cmis-page-head"><div><h1>Sơ đồ theo địa bàn &amp; Bản đồ</h1><nav id="cmisMapCrumbs" class="cmis-crumbs"></nav></div>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnGeoBackToFull">Sơ đồ toàn bộ máy</button>' +
+              '<button type="button" class="btn btn-sm btn-primary">Theo địa bàn &amp; Bản đồ</button>' +
+            '</div></div>' +
             '<div class="panel cmis-filters-bar">' +
               '<div class="field"><label class="label">Tỉnh / Thành phố</label><select id="cmisFp" class="input"></select></div>' +
               '<div class="field"><label class="label">Phường / Xã</label><select id="cmisFw" class="input"></select></div>' +
@@ -11653,6 +12255,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '<div id="cmisMapRightPane" class="stack"></div>' +
             '</div>';
 
+          if ($('btnGeoBackToFull')) $('btnGeoBackToFull').onclick = function () { S.viewMode = 'full'; el.innerHTML = ''; renderCmisMapTab(); };
           $('cmisFp').onchange = function (e) { Object.assign(S, { p: e.target.value, w: '', s: '', b: '', hot: '' }); renderCmisMapTab(); };
           $('cmisFw').onchange = function (e) { Object.assign(S, { w: e.target.value, s: '', b: '', hot: '' }); renderCmisMapTab(); };
           $('cmisFs').onchange = function (e) { Object.assign(S, { s: e.target.value, b: '', hot: '' }); renderCmisMapTab(); };
@@ -11957,55 +12560,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           };
         }
 
-        // Vẽ Topology Mạng LAN tại điểm
+        // Vẽ Topology Mạng LAN tại điểm (tự co giãn nhiều cột, không rối dây khi nhiều máy)
         const topoMount = $('cmisBranchTopoMount');
         if (!devs.length) {
           topoMount.innerHTML = '<div class="cmis-map-empty" style="height:240px"><b>Chưa có TV Box nào được gán vào phân hiệu này</b><span>Bấm "+ Gán thêm Box" để đưa thiết bị lên sơ đồ mạng LAN.</span></div>';
         } else {
-          const allScans = [];
-          devs.forEach(function (d) {
-            (d.scanners || []).forEach(function (sc) { allScans.push({ ip: sc.ip, name: sc.name, model: sc.model, online: sc.online, boxKey: d.key }); });
-          });
-          const TW = Math.max(390, Math.max(devs.length, allScans.length) * 134 + 24);
-          const NW = 122, NH = 50;
-          const cx = function (cnt, idx) { return Math.round(TW / 2 + (idx - (cnt - 1) / 2) * (NW + 10)); };
-          const tNodes = [];
-          const TE = { lan: '', ok: '', lost: '' };
-          const pushTNode = function (x, y, w, icName, title, sub, dotColor) {
-            tNodes.push(
-              '<div class="cmis-tnode" style="left:' + Math.round(x) + 'px;top:' + Math.round(y) + 'px;width:' + w + 'px">' +
-              '<span style="position:relative;display:flex">' + cmisDevIcon(icName, 28) + '<span class="cmis-gnode-dot" style="width:9px;height:9px;background:' + dotColor + '"></span></span>' +
-              '<div style="min-width:0"><b>' + escHtml(title) + '</b><span>' + escHtml(sub) + '</span></div></div>'
-            );
-          };
-          pushTNode(TW / 2 - 82, 6, 164, 'modem', 'Internet · Modem', 'Kết nối trực tuyến 24/7', '#16A34A');
-          const subLanLabel = devs[0].lanIp ? devs[0].lanIp.replace(/[.][0-9]+$/, '.0/24') : 'Mạng LAN nội bộ';
-          pushTNode(TW / 2 - 82, 84, 164, 'switch', 'Switch LAN Trường', subLanLabel, '#16A34A');
-          TE.lan += 'M' + Math.round(TW / 2) + ' ' + (6 + NH) + ' L' + Math.round(TW / 2) + ' 84 ';
-          const boxCenterX = {};
-          devs.forEach(function (d, idx) {
-            const x = cx(devs.length, idx);
-            boxCenterX[d.key] = x;
-            TE.lan += 'M' + Math.round(TW / 2) + ' ' + (84 + NH) + ' C' + Math.round(TW / 2) + ' 150 ' + x + ' 142 ' + x + ' 168 ';
-            pushTNode(x - NW / 2, 168, NW, 'box', d.name || d.deviceName, d.online ? (isPaluzzBox(d) ? 'Paluzz · Bật' : 'CardReader · Bật') : 'Mất tín hiệu', CMIS_ST_COLOR[d.online ? 'ok' : 'down']);
-          });
-          allScans.forEach(function (sc, idx) {
-            const x = cx(allScans.length, idx);
-            const px = boxCenterX[sc.boxKey] || Math.round(TW / 2);
-            const bKey = sc.online === false ? 'lost' : (sc.online === true ? 'ok' : 'lan');
-            TE[bKey] += 'M' + px + ' ' + (168 + NH) + ' C' + px + ' 236 ' + x + ' 232 ' + x + ' 256 ';
-            pushTNode(x - NW / 2, 256, NW, 'scanner', sc.name || 'Máy quét', sc.ip, sc.online == null ? '#94A3B8' : (sc.online ? '#16A34A' : '#DC2626'));
-          });
-          const TH = allScans.length ? 316 : 228;
-          topoMount.innerHTML =
-            '<div class="cmis-topo" style="width:' + TW + 'px;height:' + TH + 'px">' +
-              '<svg width="' + TW + '" height="' + TH + '" style="position:absolute;inset:0" aria-hidden="true">' +
-                '<path d="' + TE.lan + '" fill="none" stroke="#94A3B8" stroke-width="2"/>' +
-                '<path d="' + TE.ok + '" fill="none" stroke="#16A34A" stroke-width="2.5"/>' +
-                '<path d="' + TE.lost + '" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="6 5"/>' +
-              '</svg>' +
-              tNodes.join('') +
-            '</div>';
+          const subLanLabel = extractLanSubnetLabel(devs[0].lanIp) || 'Mạng LAN nội bộ';
+          topoMount.innerHTML = buildSiteLanDiagramHtml(devs, subLanLabel);
+          bindTopoDiagramActions(topoMount);
         }
 
         // Vẽ bảng thiết bị & máy quét trực thuộc Phân hiệu
@@ -12606,8 +13168,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         });
         resMount.querySelectorAll('[data-diag-map]').forEach(function (btn) {
           btn.onclick = function () {
+            state.cmisMap.viewMode = 'geo';
             state.cmisMap.b = btn.getAttribute('data-diag-map') || '';
             state.cmisMap.hot = btn.getAttribute('data-diag-box') || '';
+            if ($('main-tab-map')) $('main-tab-map').innerHTML = '';
             switchMainTab('map');
           };
         });
@@ -14001,6 +14565,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           localStorage.setItem('cr_group_by_mode', state.groupByMode);
           if (state.overview) renderDeviceList(state.overview.devices || []);
         });
+        if ($('btnFleetOpenFullDiagram')) {
+          $('btnFleetOpenFullDiagram').addEventListener('click', function () {
+            state.cmisMap.viewMode = 'full';
+            switchMainTab('map');
+          });
+        }
 
         $('searchBoxInput').addEventListener('input', function () {
           state.searchQuery = this.value;
