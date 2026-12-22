@@ -1,11 +1,12 @@
 {
-  "version": "2.0.0",
+  "version": "2.2.0",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "2a1cd87ff62c9eebe0a1270a3ee029c1ca1881fcfedd8780c3d006ea96f51aa7",
-  "notes": "Dung hợp hoàn chỉnh CMIS (cmis.io.vn) v2.0.0: Tên miền cmis.io.vn + cách setup chuẩn VPS Ubuntu (systemd, Nginx WebSocket, Certbot SSL, .env) & LAN/Cloudflare Tunnel, mô hình 4 cấp Tỉnh/Xã/Trường/Phân hiệu, sơ đồ Bezier SVG, bản đồ OpenStreetMap, sơ đồ mạng LAN, phân quyền RBAC đa tài khoản, giao thức Heartbeat + WebSocket 2 chiều cho cả CardReader & Paluzz."
+  "sha256": "1e6aabc0820d7d09cff69cf71a2ff4f3936fc03be649ff29db33637cb0419c8f",
+  "notes": "CMIS v2.2.0: Hệ sinh thái Zero-Touch (0 cần cài đặt trên TV Box, tự nối cmis.io.vn & tự mở màn trực khi nạp tài khoản) + Giao diện 0-Animation/0-Blur siêu nhẹ vận hành xuyên suốt 24/7",
+  "releasedAt": "2026-12-22T04:11:22.076Z"
 }
