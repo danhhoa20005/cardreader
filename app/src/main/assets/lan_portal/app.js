@@ -7,7 +7,8 @@
 
   const DEFAULT_PORT = 8686;
   const DEFAULT_DOMAIN = 'https://dontrahs.com';
-  const THEME_KEY = 'cr_simple_theme';
+  const THEME_KEY = 'cr_central_theme';
+  const LEGACY_THEME_KEY = 'cr_simple_theme';
   const PIN_STORE_KEY = 'cr_simple_pins';
 
   const DOMAIN_PROFILES = {
@@ -171,14 +172,15 @@
   // =========================================================================
 
   function applyTheme(theme) {
-    const clean = theme === 'light' ? 'light' : 'dark';
+    const clean = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', clean);
     const label = $('themeLabel');
     if (label) label.textContent = clean === 'dark' ? 'Nền sáng' : 'Nền tối';
     const meta = $('metaThemeColor');
-    if (meta) meta.setAttribute('content', clean === 'dark' ? '#0B1120' : '#EEF2F7');
+    if (meta) meta.setAttribute('content', clean === 'dark' ? '#070D19' : '#F3F6FB');
     try {
       localStorage.setItem(THEME_KEY, clean);
+      localStorage.setItem(LEGACY_THEME_KEY, clean);
     } catch (_) {}
   }
 
@@ -512,10 +514,10 @@
     }
     if (net && net.internetConnected === false) {
       pill.className = 'status-pill is-warn';
-      txt.textContent = 'LAN bình thường • Đang mất Internet (Vẫn nhận thẻ)';
+      txt.textContent = 'LAN bình thường · Mất Internet (Vẫn nhận thẻ)';
     } else {
       pill.className = 'status-pill is-online';
-      txt.textContent = state.wsConnected ? '⚡ Trực tuyến (WebSocket)' : 'Đang trực tuyến';
+      txt.textContent = 'Trực tuyến';
     }
   }
 
@@ -540,7 +542,23 @@
     // Thanh đầu trang
     const isRemotePeer = !!(state.selectedPeerKey && state.selectedPeerKey !== state.selfDeviceId);
     $('headerDeviceName').textContent = app.deviceName || cfg.deviceName || 'TV Box Đón Trả';
-    $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '1.0');
+    $('headerVersion').textContent = 'v' + (app.versionName || upd.currentVersion || '3.0.2');
+    const hwEl = $('headerHwBoxId');
+    const resolvedHwId = (central && central.hwBoxId) || (app && app.hwBoxId) || 'TVB-000000';
+    if (hwEl) {
+      hwEl.textContent = resolvedHwId;
+      if (!hwEl._copyBound) {
+        hwEl._copyBound = true;
+        hwEl.addEventListener('click', function () {
+          const code = hwEl.textContent || '';
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(function () {
+              showToast('Đã sao chép mã phần cứng: ' + code, false);
+            });
+          }
+        });
+      }
+    }
     const ip = Array.isArray(data.lanIps) && data.lanIps.length > 0 ? data.lanIps[0] : '';
     const host = data.uniqueHostname || data.hostname || 'dontra.local';
     if (isRemotePeer) {
@@ -2539,12 +2557,16 @@
   function init() {
     let savedTheme = '';
     try {
-      savedTheme = localStorage.getItem(THEME_KEY) || '';
+      savedTheme = localStorage.getItem(THEME_KEY) || localStorage.getItem(LEGACY_THEME_KEY) || '';
     } catch (_) {}
-    if (!savedTheme) {
-      const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
-      savedTheme = prefersLight ? 'light' : 'dark';
+    if (savedTheme !== 'dark' && savedTheme !== 'light') {
+      savedTheme = 'light';
     }
+    window.addEventListener('storage', function (ev) {
+      if ((ev.key === THEME_KEY || ev.key === LEGACY_THEME_KEY) && (ev.newValue === 'light' || ev.newValue === 'dark')) {
+        applyTheme(ev.newValue);
+      }
+    });
     try {
       const sp = new URLSearchParams(location.search || '');
       const qd = (sp.get('device') || '').trim();

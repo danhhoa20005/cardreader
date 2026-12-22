@@ -910,8 +910,8 @@ class WebViewActivity : FragmentActivity() {
         cardOfflineRecorder.visibility = View.VISIBLE
 
         if (isInternetOnline && pendingCount > 0) {
-            tvOfflineModeTitle.text = "🔄 ĐÃ CÓ INTERNET — ĐANG CẬP NHẬT THẺ LÊN HỆ THỐNG"
-            tvOfflineModeTitle.setTextColor(0xFF34D399.toInt())
+            tvOfflineModeTitle.text = "ĐÃ CÓ INTERNET — ĐANG CẬP NHẬT THẺ LÊN HỆ THỐNG"
+            tvOfflineModeTitle.setTextColor(0xFF15803D.toInt())
             tvOfflineModeSubtitle.text = syncProgressNote.ifBlank {
                 "Đang lần lượt đồng bộ bù các lượt thẻ đã ghi nhận lúc mất mạng lên hệ thống Đón Trả..."
             }
@@ -921,28 +921,28 @@ class WebViewActivity : FragmentActivity() {
                 rfidScannerBuffer.getDetectedScannerCount()
             )
             val readerInfo = if (usbCount > 0) "Đang sẵn sàng $usbCount máy quét thẻ USB." else "Sẵn sàng nhận quẹt thẻ USB."
-            tvOfflineModeTitle.text = "📡 CHẾ ĐỘ QUẸT THẺ NGOẠI TUYẾN (MẤT MẠNG)"
-            tvOfflineModeTitle.setTextColor(0xFFFBBF24.toInt())
+            tvOfflineModeTitle.text = "CHẾ ĐỘ QUẸT THẺ NGOẠI TUYẾN (MẤT MẠNG)"
+            tvOfflineModeTitle.setTextColor(0xFFB45309.toInt())
             tvOfflineModeSubtitle.text = "$readerInfo Mọi lượt quẹt vẫn được ghi nhận bình thường và tự cập nhật lên Web ngay khi có mạng."
         }
 
         val recent = offlineCardQueue.recentCards(limit = 5)
         if (lastOfflineRecordedSummary.isNotBlank()) {
             tvOfflineLatestScan.text = lastOfflineRecordedSummary
-            tvOfflineLatestScan.setTextColor(0xFF34D399.toInt())
+            tvOfflineLatestScan.setTextColor(0xFF15803D.toInt())
         } else if (recent.isNotEmpty()) {
             val latest = recent.first()
-            tvOfflineLatestScan.text = "✅ Gần nhất: Thẻ ${maskCardId(latest.cardId)} • Lúc ${formatEpochTime(latest.capturedAtEpochMs)} (${latest.scannerLabel})"
-            tvOfflineLatestScan.setTextColor(0xFF34D399.toInt())
+            tvOfflineLatestScan.text = "Gần nhất: Thẻ ${maskCardId(latest.cardId)} · Lúc ${formatEpochTime(latest.capturedAtEpochMs)} (${latest.scannerLabel})"
+            tvOfflineLatestScan.setTextColor(0xFF15803D.toInt())
         } else {
-            tvOfflineLatestScan.text = "💳 Quẹt thẻ bình thường tại đầu đọc — Hệ thống sẽ ghi nhận ngay lập tức."
-            tvOfflineLatestScan.setTextColor(0xFF93C5FD.toInt())
+            tvOfflineLatestScan.text = "Quẹt thẻ bình thường tại đầu đọc — Hệ thống sẽ ghi nhận ngay lập tức."
+            tvOfflineLatestScan.setTextColor(0xFF1D4ED8.toInt())
         }
 
         tvOfflineQueueSummary.text = if (pendingCount > 0) {
-            "📥 Đang ghi nhận chờ cập nhật lên Web: $pendingCount lượt thẻ"
+            "Đang ghi nhận chờ cập nhật lên Web: $pendingCount lượt thẻ"
         } else {
-            "📥 Chưa có lượt thẻ nào đang chờ đồng bộ"
+            "Chưa có lượt thẻ nào đang chờ đồng bộ"
         }
 
         if (recent.isNotEmpty()) {

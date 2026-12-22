@@ -48,6 +48,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private lateinit var tvDeviceTitle: TextView
+    private lateinit var tvHwBoxBadge: TextView
     private lateinit var rgSystemDomain: RadioGroup
     private lateinit var rbDomainDontra: RadioButton
     private lateinit var rbDomainDiemdanh: RadioButton
@@ -182,6 +183,7 @@ class MainActivity : FragmentActivity() {
 
     private fun bindViews() {
         tvDeviceTitle = findViewById(R.id.tvDeviceTitle)
+        tvHwBoxBadge = findViewById(R.id.tvHwBoxBadge)
         rgSystemDomain = findViewById(R.id.rgSystemDomain)
         rbDomainDontra = findViewById(R.id.rbDomainDontra)
         rbDomainDiemdanh = findViewById(R.id.rbDomainDiemdanh)
@@ -239,7 +241,7 @@ class MainActivity : FragmentActivity() {
             } else {
                 "Đang tự động tìm máy tính Server trong cùng mạng LAN..."
             }
-            tvCentralStatus.setTextColor(0xFF93C5FD.toInt())
+            tvCentralStatus.setTextColor(0xFF1D4ED8.toInt())
             true
         }
 
@@ -294,8 +296,8 @@ class MainActivity : FragmentActivity() {
                 )
                 LanControlService.ensureStarted(this)
                 renderLanAndUpdatePanel()
-                tvWarning.text = "✓ Đã lưu định danh TV Box (${savedServerOnly.deviceName}) & kết nối Web Tổng — có thể nạp tài khoản từ xa!"
-                tvWarning.setTextColor(0xFF6EE7B7.toInt())
+                tvWarning.text = "Đã lưu định danh TV Box (${savedServerOnly.deviceName}) & kết nối Web Tổng — có thể nạp tài khoản từ xa."
+                tvWarning.setTextColor(0xFF15803D.toInt())
                 tvWarning.visibility = View.VISIBLE
                 return@setOnClickListener
             }
@@ -344,7 +346,7 @@ class MainActivity : FragmentActivity() {
                 val res = updater.triggerCheckAsync(repoInput)
                 if (!res.ok) {
                     tvUpdateStatus.text = res.message
-                    tvUpdateStatus.setTextColor(0xFFFCA5A5.toInt())
+                    tvUpdateStatus.setTextColor(0xFFB91C1C.toInt())
                 }
             }
         }
@@ -367,7 +369,7 @@ class MainActivity : FragmentActivity() {
                 tvWarning.visibility = View.VISIBLE
             } else if (!isNetworkConnected) {
                 val pendingNote = if (pendingOffline > 0) " (đang lưu $pendingOffline thẻ chờ gửi)" else ""
-                tvWarning.text = "📡 Đang mất Internet$pendingNote — Vẫn tự mở chế độ Quẹt Thẻ Ngoại Tuyến và tự cập nhật khi có mạng."
+                tvWarning.text = "Đang mất Internet$pendingNote — Vẫn tự mở chế độ Quẹt Thẻ Ngoại Tuyến và tự cập nhật khi có mạng."
                 tvWarning.visibility = View.VISIBLE
             } else {
                 tvWarning.visibility = View.GONE
@@ -385,9 +387,9 @@ class MainActivity : FragmentActivity() {
             if (!loginError.isNullOrEmpty()) {
                 tvWarning.text = loginError
             } else if (!isNetworkConnected) {
-                tvWarning.text = "⚠️ Mất kết nối mạng và chưa có tài khoản. Vui lòng nhập Tên đăng nhập và Mật khẩu."
+                tvWarning.text = "Mất kết nối mạng và chưa có tài khoản. Vui lòng nhập Tên đăng nhập và Mật khẩu."
             } else {
-                tvWarning.text = "⚠️ Cảnh báo: Chưa có thông tin đăng nhập. Vui lòng nhập Tên đăng nhập và Mật khẩu để tiếp tục."
+                tvWarning.text = "Chưa có thông tin đăng nhập. Vui lòng nhập Tên đăng nhập và Mật khẩu để tiếp tục."
             }
             tvWarning.visibility = View.VISIBLE
             tvCountdown.visibility = View.GONE
@@ -471,9 +473,9 @@ class MainActivity : FragmentActivity() {
 
         val grpBadge = if (cfg.schoolGroup.isNotBlank()) " · ${cfg.schoolGroup}" else ""
         tvDeviceTitle.text = if (cfg.deviceName.isNotBlank() && cfg.deviceName != "TV Box Đón Trả") {
-            "PM QUẸT THẺ · ${cfg.deviceName}$grpBadge"
+            "${cfg.deviceName}$grpBadge"
         } else {
-            "PM QUẸT THẺ · ĐẦU ĐỌC USB$grpBadge"
+            "TV Box Đón Trả · Đầu đọc USB$grpBadge"
         }
 
         tvLanDomainUrl.text = domainUrl
@@ -482,10 +484,10 @@ class MainActivity : FragmentActivity() {
         if (net.httpRunning) {
             val fleetNote = if (onlineCount > 1) " · $onlineCount máy LAN" else ""
             tvLanStatusBadge.text = "Đang bật$fleetNote"
-            tvLanStatusBadge.setTextColor(0xFF34D399.toInt())
+            tvLanStatusBadge.setTextColor(0xFF15803D.toInt())
         } else {
             tvLanStatusBadge.text = "Đang khởi tạo..."
-            tvLanStatusBadge.setTextColor(0xFFFBBF24.toInt())
+            tvLanStatusBadge.setTextColor(0xFFB45309.toInt())
         }
 
         val qrTarget = if (ipUrl.isNotEmpty() && cfg.deviceId.isNotEmpty()) {
@@ -505,15 +507,16 @@ class MainActivity : FragmentActivity() {
 
         val hwBox = com.example.cardreader.lan.HardwareBoxIdentity.getFast(this)
         com.example.cardreader.lan.HardwareBoxIdentity.warmUpAsync(this)
+        tvHwBoxBadge.text = hwBox.hwBoxId
         val central = AppStateHub.getCentralSnapshot()
         val pairingCode = central.pairingCode.ifEmpty { configStore.getOrCreateCentralPairingCode() }
-        tvCentralTitle.text = "Mã cứng: ${hwBox.hwBoxId} · Ghép: $pairingCode"
+        tvCentralTitle.text = "${hwBox.hwBoxId} · Ghép: $pairingCode"
         if (central.connected) {
             tvCentralStatus.text = "Đã nối Web Tổng"
-            tvCentralStatus.setTextColor(0xFF34D399.toInt())
+            tvCentralStatus.setTextColor(0xFF15803D.toInt())
         } else {
             tvCentralStatus.text = "Tự động kết nối"
-            tvCentralStatus.setTextColor(0xFF93C5FD.toInt())
+            tvCentralStatus.setTextColor(0xFF1D4ED8.toInt())
         }
         if (!etCentralServerUrl.hasFocus() && etCentralServerUrl.text.toString() != cfg.centralServerUrl) {
             isProgrammaticUpdate = true
@@ -532,44 +535,44 @@ class MainActivity : FragmentActivity() {
 
         when (upd.status) {
             UpdateStatus.UPDATE_AVAILABLE -> {
-                tvUpdateStatus.setTextColor(0xFF34D399.toInt())
+                tvUpdateStatus.setTextColor(0xFF15803D.toInt())
                 btnGithubUpdate.isEnabled = true
                 btnGithubUpdate.text = "Tải & Cập Nhật (${upd.latestVersion})"
             }
             UpdateStatus.CHECKING -> {
-                tvUpdateStatus.setTextColor(0xFF93C5FD.toInt())
+                tvUpdateStatus.setTextColor(0xFF1D4ED8.toInt())
                 btnGithubUpdate.isEnabled = false
                 btnGithubUpdate.text = "Đang Kiểm Tra..."
             }
             UpdateStatus.DOWNLOADING -> {
-                tvUpdateStatus.setTextColor(0xFF38BDF8.toInt())
+                tvUpdateStatus.setTextColor(0xFF1D4ED8.toInt())
                 btnGithubUpdate.isEnabled = false
                 btnGithubUpdate.text = "Đang Tải APK (${upd.downloadProgress}%)..."
             }
             UpdateStatus.READY_TO_INSTALL -> {
-                tvUpdateStatus.setTextColor(0xFF34D399.toInt())
+                tvUpdateStatus.setTextColor(0xFF15803D.toInt())
                 btnGithubUpdate.isEnabled = true
                 btnGithubUpdate.text = "Cài Đặt Bản Mới Ngay"
             }
             UpdateStatus.INSTALLING -> {
-                tvUpdateStatus.setTextColor(0xFFFBBF24.toInt())
+                tvUpdateStatus.setTextColor(0xFFB45309.toInt())
                 btnGithubUpdate.isEnabled = false
                 btnGithubUpdate.text = "Đang Cài Đặt Bản Mới..."
             }
             UpdateStatus.NEEDS_PERMISSION -> {
-                tvUpdateStatus.setTextColor(0xFFFBBF24.toInt())
+                tvUpdateStatus.setTextColor(0xFFB45309.toInt())
                 btnGithubUpdate.isEnabled = true
                 btnGithubUpdate.text = "Cấp Quyền & Cài Đặt"
             }
             UpdateStatus.ERROR -> {
-                tvUpdateStatus.setTextColor(0xFFFCA5A5.toInt())
+                tvUpdateStatus.setTextColor(0xFFB91C1C.toInt())
                 btnGithubUpdate.isEnabled = true
                 btnGithubUpdate.text = "Thử Kiểm Tra Lại"
             }
             else -> {
-                tvUpdateStatus.setTextColor(0xFF94A3B8.toInt())
+                tvUpdateStatus.setTextColor(0xFF475569.toInt())
                 btnGithubUpdate.isEnabled = true
-                btnGithubUpdate.text = "Kiểm Tra / Cập Nhật GitHub"
+                btnGithubUpdate.text = "Cập nhật"
             }
         }
     }
