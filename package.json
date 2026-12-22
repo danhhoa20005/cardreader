@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "private": true,
-  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.1 (Reset 4 cap + Live Reset Tracker + So do day mang LAN SVG chuan cmis-web, chiu tai 5.000+ TV Box)",
+  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.2 (Chong bao thong bao Digest + Per-Device Flood Guard + Delta Heartbeat O(1) + Benchmark 5.000+ TV Box)",
   "main": "cardreader-central-server.js",
   "engines": {
     "node": ">=18"

@@ -1,12 +1,12 @@
 {
-  "version": "3.1.1",
+  "version": "3.1.2",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "1bec554df307e34e58c7133c24cc17f07d4c8cbd8855122a6028ffd8eb251b6b",
-  "notes": "CMIS Web + Web Tổng v3.1.1: Hoàn thiện Hệ thống Reset 4 Cấp (Reboot OS, Cold Reset App 3s, Reset Máy quét & Phiên, Khôi phục gốc App giữ kết nối Web Tổng) kèm Live Reset Tracker 3 pha thời gian thực + Hủy lệnh Reset đang chờ, và chỉnh sửa chuẩn Sơ đồ kết nối Bezier 4 cấp (hỗ trợ nhánh Box chưa gán) + Sơ đồ dây mạng LAN đồ họa SVG có cáp nối chuẩn cmis-web",
-  "releasedAt": "2026-12-23T02:25:00.000Z"
+  "sha256": "86ef34562621dbe0e4064a8523c0096ef68da67adcea8f779901f5993a7c4a0d",
+  "notes": "CMIS Web + Web Tổng v3.1.2: Xử lý triệt để bão thông báo & bão gói tin 5.000+ TV Box (Leading-Edge + Trailing Digest 3.2s gom hàng trăm cảnh báo vào 1 bản tin Email/Telegram/Webhook, chống flapping 10 phút, Per-Device Flood Guard 24 gói/4s, Heartbeat thích ứng 30-48s + Delta Fast-Path O(1), Zero-Copy WebSocket frame, Async DB I/O và Single-Pass DOM + Toast Coalescing trên trình duyệt).",
+  "releasedAt": "2026-12-23T02:50:00.000Z"
 }

@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.1';
+const SERVER_VERSION = '3.1.2';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -954,15 +954,78 @@ function loadDatabase() {
 }
 
 let lastBakRotateMs = 0;
+let dbSoftDirtyOnly = false;
+let dbHardDirty = false;
+let dbAsyncWriteInFlight = false;
+let dbAsyncWriteQueued = false;
+let _cachedFastDevCount = 0;
+let _cachedFastDevCountAtMs = 0;
+
+function invalidateFastDeviceCount() {
+  _cachedFastDevCountAtMs = 0;
+}
+
+function getFastDeviceCount() {
+  const now = Date.now();
+  if (_cachedFastDevCountAtMs > 0 && (now - _cachedFastDevCountAtMs) < 500) {
+    return _cachedFastDevCount;
+  }
+  _cachedFastDevCount = (db && db.devices) ? Object.keys(db.devices).length : 0;
+  _cachedFastDevCountAtMs = now;
+  return _cachedFastDevCount;
+}
+
+async function saveDatabaseAsync() {
+  if (dbAsyncWriteInFlight) {
+    dbAsyncWriteQueued = true;
+    return;
+  }
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  dbAsyncWriteInFlight = true;
+  dbSoftDirtyOnly = false;
+  dbHardDirty = false;
+  try {
+    await fs.promises.mkdir(DATA_DIR, { recursive: true });
+    const devCount = getFastDeviceCount();
+    const serialized = devCount >= 180 ? JSON.stringify(db) : JSON.stringify(db, null, 2);
+    const tmpFile = `${DB_FILE}.tmp.${process.pid}.async`;
+    await fs.promises.writeFile(tmpFile, serialized, 'utf8');
+    const nowMs = Date.now();
+    if ((devCount < 180 || (nowMs - lastBakRotateMs) >= 90000) && fs.existsSync(DB_FILE)) {
+      try {
+        const st = await fs.promises.stat(DB_FILE);
+        if (st.size > 24) {
+          await fs.promises.copyFile(DB_FILE, `${DB_FILE}.bak`);
+          lastBakRotateMs = nowMs;
+        }
+      } catch (_) {}
+    }
+    await fs.promises.rename(tmpFile, DB_FILE);
+  } catch (err) {
+    console.error('[DB Async] Lỗi ghi dữ liệu:', err.message);
+    recordServerError('ERR_DB_WRITE', 'Database', 'critical', 'Lỗi ghi cơ sở dữ liệu xuống ổ đĩa', err.message || String(err));
+  } finally {
+    dbAsyncWriteInFlight = false;
+    if (dbAsyncWriteQueued) {
+      dbAsyncWriteQueued = false;
+      scheduleSaveDatabase(false, false);
+    }
+  }
+}
 
 function saveDatabaseNow() {
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  dbSoftDirtyOnly = false;
+  dbHardDirty = false;
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    const devCount = db && db.devices ? Object.keys(db.devices).length : 0;
+    const devCount = getFastDeviceCount();
     const serialized = devCount >= 180 ? JSON.stringify(db) : JSON.stringify(db, null, 2);
     const tmpFile = `${DB_FILE}.tmp.${process.pid}`;
     const fd = fs.openSync(tmpFile, 'w');
@@ -1025,15 +1088,31 @@ function recordServerError(code, component, level, title, detail, extra = {}) {
   } catch (_) {}
 }
 
-function scheduleSaveDatabase(urgent = false) {
-  if (saveTimer && !urgent) return;
-  if (saveTimer && urgent) {
+function scheduleSaveDatabase(urgent = false, softHeartbeatOnly = false) {
+  if (!softHeartbeatOnly) {
+    dbHardDirty = true;
+  } else if (!dbHardDirty) {
+    dbSoftDirtyOnly = true;
+  }
+  if (saveTimer) {
+    if (!urgent && !(dbHardDirty && dbSoftDirtyOnly)) return;
     clearTimeout(saveTimer);
     saveTimer = null;
   }
-  const devCount = db && db.devices ? Object.keys(db.devices).length : 0;
-  const delayMs = urgent ? 350 : (devCount >= 500 ? 4500 : (devCount >= 150 ? 1800 : 350));
-  saveTimer = setTimeout(saveDatabaseNow, delayMs);
+  if (!urgent && dbSoftDirtyOnly && !dbHardDirty) {
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      saveDatabaseAsync();
+    }, 30000);
+    return;
+  }
+  dbSoftDirtyOnly = false;
+  const devCount = getFastDeviceCount();
+  const delayMs = urgent ? 350 : (devCount >= 1500 ? 5500 : (devCount >= 400 ? 3200 : (devCount >= 120 ? 1500 : 350)));
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveDatabaseAsync();
+  }, delayMs);
 }
 
 // ============================================================================
@@ -1237,6 +1316,42 @@ class RawWebSocketConnection {
     socket.on('error', () => this._handleClose());
   }
 
+  static buildTextFrameBuffer(obj) {
+    const payloadBuf = Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj), 'utf8');
+    const len = payloadBuf.length;
+    let header;
+    if (len < 126) {
+      header = Buffer.allocUnsafe(2);
+      header[0] = 0x81;
+      header[1] = len;
+    } else if (len < 65536) {
+      header = Buffer.allocUnsafe(4);
+      header[0] = 0x81;
+      header[1] = 126;
+      header.writeUInt16BE(len, 2);
+    } else {
+      header = Buffer.allocUnsafe(10);
+      header[0] = 0x81;
+      header[1] = 127;
+      header.writeBigUInt64BE(BigInt(len), 2);
+    }
+    return Buffer.concat([header, payloadBuf]);
+  }
+
+  sendPrebuiltFrame(frameBuf) {
+    if (this.closed || !this.socket.writable || !frameBuf) return false;
+    if (typeof this.socket.writableLength === 'number' && this.socket.writableLength > MAX_BODY_BYTES * 2) {
+      return false;
+    }
+    try {
+      this.socket.write(frameBuf);
+      return true;
+    } catch (_) {
+      this._handleClose();
+      return false;
+    }
+  }
+
   sendJson(obj) {
     if (this.closed) return false;
     try {
@@ -1250,7 +1365,7 @@ class RawWebSocketConnection {
 
   ping() {
     if (this.closed) return;
-    this._sendFrame(0x09, Buffer.alloc(0));
+    this.sendPrebuiltFrame(WS_EMPTY_PING_FRAME);
   }
 
   close() {
@@ -1269,22 +1384,25 @@ class RawWebSocketConnection {
     const len = payloadBuf.length;
     let header;
     if (len < 126) {
-      header = Buffer.alloc(2);
+      header = Buffer.allocUnsafe(2);
       header[0] = 0x80 | (opcode & 0x0f);
       header[1] = len;
     } else if (len < 65536) {
-      header = Buffer.alloc(4);
+      header = Buffer.allocUnsafe(4);
       header[0] = 0x80 | (opcode & 0x0f);
       header[1] = 126;
       header.writeUInt16BE(len, 2);
     } else {
-      header = Buffer.alloc(10);
+      header = Buffer.allocUnsafe(10);
       header[0] = 0x80 | (opcode & 0x0f);
       header[1] = 127;
       header.writeBigUInt64BE(BigInt(len), 2);
     }
     try {
-      this.socket.write(Buffer.concat([header, payloadBuf]));
+      if (typeof this.socket.cork === 'function') this.socket.cork();
+      this.socket.write(header);
+      if (len > 0) this.socket.write(payloadBuf);
+      if (typeof this.socket.uncork === 'function') this.socket.uncork();
     } catch (_) {
       this._handleClose();
     }
@@ -1336,10 +1454,21 @@ class RawWebSocketConnection {
       const maskKey = masked ? this.recvBuffer.subarray(offset, offset + 4) : null;
       const dataStart = offset + maskBytesLen;
       const payload = Buffer.from(this.recvBuffer.subarray(dataStart, dataStart + payloadLen));
-      this.recvBuffer = this.recvBuffer.subarray(totalFrameLen);
+      this.recvBuffer = totalFrameLen === this.recvBuffer.length
+        ? Buffer.alloc(0)
+        : this.recvBuffer.subarray(totalFrameLen);
 
       if (masked && maskKey) {
-        for (let i = 0; i < payload.length; i++) {
+        const plen = payload.length;
+        let i = 0;
+        if (plen >= 8) {
+          const m32 = maskKey.readInt32LE(0);
+          const limit = plen - 3;
+          for (; i < limit; i += 4) {
+            payload.writeInt32LE(payload.readInt32LE(i) ^ m32, i);
+          }
+        }
+        for (; i < plen; i++) {
           payload[i] ^= maskKey[i & 3];
         }
       }
@@ -1357,6 +1486,9 @@ class RawWebSocketConnection {
         continue;
       }
       if (opcode === 0x0a) {
+        if (this.deviceId && db.devices[this.deviceId]) {
+          db.devices[this.deviceId].lastSeenMs = this.lastFrameAtMs;
+        }
         continue;
       }
 
@@ -1411,6 +1543,8 @@ class RawWebSocketConnection {
     }
   }
 }
+
+const WS_EMPTY_PING_FRAME = Buffer.from([0x89, 0x00]);
 
 function acceptWebSocketUpgrade(req, socket, role) {
   const key = req.headers['sec-websocket-key'];
@@ -1564,16 +1698,20 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
     };
   }
   const shortId = String(shortIdOverride || dev.shortId || allocateDeviceShortId(dev) || '001').trim();
-  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
   const isPaluzz = isPaluzzCategory(dev.deviceCategory || (dev.reportedStatus && dev.reportedStatus.deviceCategory));
   const reported = dev.reportedStatus || {};
   const desired = dev.desiredConfig || {};
   const port = reported.lanPort !== undefined ? (Number(reported.lanPort) || (isPaluzz ? 8080 : 8686)) : (isPaluzz ? 8080 : 8686);
   const rawTitle = String(displayTitleOverride || dev.name || desired.deviceName || reported.deviceName || dev.deviceName || '').trim();
+  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
+  const cacheSig = `${shortId}|${port}|${rawTitle}|${rawGroup}`;
+  if (dev._cachedLhIdent && dev._cachedLhIdentSig === cacheSig) {
+    return dev._cachedLhIdent;
+  }
+  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
   const cleanNameSlug = slugifyAsciiDnsLabel(rawTitle, 26)
     .replace(/^(?:tv-box-|tvbox-|cham-cong-|chamcong-|don-tra-|dontra-|diem-danh-|diemdanh-)/, '')
     .replace(/^-+|-+$/g, '');
-  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
   let groupSlug = slugifyAsciiDnsLabel(rawGroup, 24);
   if (
     groupSlug.startsWith('chua-phan-nhom') ||
@@ -1588,7 +1726,7 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
   if (cleanNameSlug) slugParts.push(cleanNameSlug);
   if (groupSlug && (!cleanNameSlug || !cleanNameSlug.includes(groupSlug))) slugParts.push(groupSlug);
   const boxSlug = slugParts.join('-').slice(0, 58).replace(/-+$/g, '') || sidSlug;
-  return {
+  const built = {
     shortId,
     port,
     localhostHost,
@@ -1596,6 +1734,9 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
     boxSlug,
     boxConsolePath: `/box/${boxSlug}/`
   };
+  dev._cachedLhIdentSig = cacheSig;
+  dev._cachedLhIdent = built;
+  return built;
 }
 
 function resolveBoxSlugOrKeyToDevice(rawSegment, includeArchived = false) {
@@ -2002,16 +2143,20 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
     };
   }
   const shortId = String(shortIdOverride || dev.shortId || allocateDeviceShortId(dev) || '001').trim();
-  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
   const isPaluzz = isPaluzzCategory(dev.deviceCategory || (dev.reportedStatus && dev.reportedStatus.deviceCategory));
   const reported = dev.reportedStatus || {};
   const desired = dev.desiredConfig || {};
   const port = reported.lanPort !== undefined ? (Number(reported.lanPort) || (isPaluzz ? 8080 : 8686)) : (isPaluzz ? 8080 : 8686);
   const rawTitle = String(displayTitleOverride || dev.name || desired.deviceName || reported.deviceName || dev.deviceName || '').trim();
+  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
+  const cacheSig = `${shortId}|${port}|${rawTitle}|${rawGroup}`;
+  if (dev._cachedLhIdent && dev._cachedLhIdentSig === cacheSig) {
+    return dev._cachedLhIdent;
+  }
+  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
   const cleanNameSlug = slugifyAsciiDnsLabel(rawTitle, 26)
     .replace(/^(?:tv-box-|tvbox-|cham-cong-|chamcong-|don-tra-|dontra-|diem-danh-|diemdanh-)/, '')
     .replace(/^-+|-+$/g, '');
-  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
   let groupSlug = slugifyAsciiDnsLabel(rawGroup, 24);
   if (
     groupSlug.startsWith('chua-phan-nhom') ||
@@ -2026,7 +2171,7 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
   if (cleanNameSlug) slugParts.push(cleanNameSlug);
   if (groupSlug && (!cleanNameSlug || !cleanNameSlug.includes(groupSlug))) slugParts.push(groupSlug);
   const boxSlug = slugParts.join('-').slice(0, 58).replace(/-+$/g, '') || sidSlug;
-  return {
+  const built = {
     shortId,
     port,
     localhostHost,
@@ -2034,6 +2179,9 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
     boxSlug,
     boxConsolePath: `/box/${boxSlug}/`
   };
+  dev._cachedLhIdentSig = cacheSig;
+  dev._cachedLhIdent = built;
+  return built;
 }
 
 function resolveBoxSlugOrKeyToDevice(rawSegment, includeArchived = false) {
@@ -2173,14 +2321,57 @@ function getHeartbeatSeconds() {
   return Math.min(600, Math.max(5, Number(db.settings && db.settings.heartbeatSeconds) || 30));
 }
 
+function getEffectiveDeviceHeartbeatSeconds() {
+  const base = getHeartbeatSeconds();
+  const total = getFastDeviceCount();
+  if (total > 3500) return Math.max(base, 48);
+  if (total > 1500) return Math.max(base, 36);
+  return base;
+}
+
+const inboundDeviceRateMap = new Map(); // key -> { winStartMs, count }
+let lastRateMapPruneMs = 0;
+const inboundFloodMetrics = { throttledPackets: 0, lastThrottledAtMs: 0 };
+
+function checkPerDeviceInboundFloodGuard(deviceKey, bypassForImportantEvent = false, nowMs = Date.now()) {
+  if (bypassForImportantEvent || !deviceKey) return false;
+  if ((nowMs - lastRateMapPruneMs) > 60000) {
+    lastRateMapPruneMs = nowMs;
+    if (inboundDeviceRateMap.size > 12000) {
+      for (const [k, v] of inboundDeviceRateMap.entries()) {
+        if ((nowMs - v.winStartMs) > 30000) inboundDeviceRateMap.delete(k);
+      }
+    }
+  }
+  let slot = inboundDeviceRateMap.get(deviceKey);
+  if (!slot || (nowMs - slot.winStartMs) >= 4000) {
+    if (!slot) {
+      slot = { winStartMs: nowMs, count: 1 };
+      inboundDeviceRateMap.set(deviceKey, slot);
+    } else {
+      slot.winStartMs = nowMs;
+      slot.count = 1;
+    }
+    return false;
+  }
+  slot.count += 1;
+  if (slot.count > 24) {
+    inboundFloodMetrics.throttledPackets += 1;
+    inboundFloodMetrics.lastThrottledAtMs = nowMs;
+    return true;
+  }
+  return false;
+}
+
 function isDeviceOnline(dev, nowMs = Date.now()) {
   if (!dev || dev.archived) return false;
   const id = dev.deviceId || dev.key;
   const ws = id ? deviceSockets.get(id) : null;
   if (ws && !ws.closed) return true;
+  const effHb = getEffectiveDeviceHeartbeatSeconds();
   const thresholdMs = dev.agentProtocol === 'CMIS_HEARTBEAT'
-    ? (getHeartbeatSeconds() * 3 + 15) * 1000
-    : Math.max(DEVICE_ONLINE_THRESHOLD_MS, (getHeartbeatSeconds() * 2 + 10) * 1000);
+    ? (effHb * 3 + 15) * 1000
+    : Math.max(DEVICE_ONLINE_THRESHOLD_MS, (effHb * 2 + 15) * 1000);
   return (nowMs - (dev.lastSeenMs || 0)) <= thresholdMs;
 }
 
@@ -2300,16 +2491,20 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
     };
   }
   const shortId = String(shortIdOverride || dev.shortId || allocateDeviceShortId(dev) || '001').trim();
-  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
   const isPaluzz = isPaluzzCategory(dev.deviceCategory || (dev.reportedStatus && dev.reportedStatus.deviceCategory));
   const reported = dev.reportedStatus || {};
   const desired = dev.desiredConfig || {};
   const port = reported.lanPort !== undefined ? (Number(reported.lanPort) || (isPaluzz ? 8080 : 8686)) : (isPaluzz ? 8080 : 8686);
   const rawTitle = String(displayTitleOverride || dev.name || desired.deviceName || reported.deviceName || dev.deviceName || '').trim();
+  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
+  const cacheSig = `${shortId}|${port}|${rawTitle}|${rawGroup}`;
+  if (dev._cachedLhIdent && dev._cachedLhIdentSig === cacheSig) {
+    return dev._cachedLhIdent;
+  }
+  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
   const cleanNameSlug = slugifyAsciiDnsLabel(rawTitle, 26)
     .replace(/^(?:tv-box-|tvbox-|cham-cong-|chamcong-|don-tra-|dontra-|diem-danh-|diemdanh-)/, '')
     .replace(/^-+|-+$/g, '');
-  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
   let groupSlug = slugifyAsciiDnsLabel(rawGroup, 24);
   if (
     groupSlug.startsWith('chua-phan-nhom') ||
@@ -2324,7 +2519,7 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
   if (cleanNameSlug) slugParts.push(cleanNameSlug);
   if (groupSlug && (!cleanNameSlug || !cleanNameSlug.includes(groupSlug))) slugParts.push(groupSlug);
   const boxSlug = slugParts.join('-').slice(0, 58).replace(/-+$/g, '') || sidSlug;
-  return {
+  const built = {
     shortId,
     port,
     localhostHost,
@@ -2332,6 +2527,9 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
     boxSlug,
     boxConsolePath: `/box/${boxSlug}/`
   };
+  dev._cachedLhIdentSig = cacheSig;
+  dev._cachedLhIdent = built;
+  return built;
 }
 
 function resolveBoxSlugOrKeyToDevice(rawSegment, includeArchived = false) {
@@ -2432,16 +2630,73 @@ function resolveEffectiveGroup(dev) {
   return 'Chưa đặt nhóm phân loại';
 }
 
+let _cachedUnitMaps = null;
+let _cachedUnitMapsSig = '';
+let _cachedUnitMapsAtMs = 0;
+let _cachedMacCounts = null;
+let _cachedMacCountsAtMs = 0;
+const hwFingerprintDeviceIndex = new Map();
+let hwFingerprintIndexPrimed = false;
+
+function registerHwFingerprintIndex(dev) {
+  if (!dev || dev.archived || !dev.hwLocked || !dev.hwFingerprint || !dev.deviceId) return;
+  const cat = normalizeDeviceCategory(dev.deviceCategory, dev.deviceId);
+  hwFingerprintDeviceIndex.set(`${cat}|${dev.hwFingerprint}`, dev.deviceId);
+}
+
+function findDeviceByHwFingerprintFast(category, hwFingerprint) {
+  if (!hwFingerprint) return null;
+  if (!hwFingerprintIndexPrimed) {
+    hwFingerprintIndexPrimed = true;
+    for (const d of Object.values((db && db.devices) || {})) {
+      if (d && !d.archived && d.agentProtocol !== 'CMIS_HEARTBEAT') {
+        const hw = resolvePermanentHardwareIdentity(d);
+        if (hw.hwLocked && hw.hwFingerprint) {
+          d.hwBoxId = hw.hwBoxId;
+          d.hwFingerprint = hw.hwFingerprint;
+          d.hwSource = hw.hwSource;
+          d.hwLocked = true;
+          registerHwFingerprintIndex(d);
+        }
+      }
+    }
+  }
+  const candId = hwFingerprintDeviceIndex.get(`${category}|${hwFingerprint}`);
+  if (!candId) return null;
+  const cand = db.devices[candId];
+  if (!cand || cand.archived || cand.agentProtocol === 'CMIS_HEARTBEAT') {
+    hwFingerprintDeviceIndex.delete(`${category}|${hwFingerprint}`);
+    return null;
+  }
+  return cand;
+}
+
+function invalidateMacCountsCache() {
+  _cachedMacCountsAtMs = 0;
+}
+
 function buildUnitLookupMaps() {
+  const now = Date.now();
+  const pArr = db.provinces || [];
+  const wArr = db.wards || [];
+  const sArr = db.schools || [];
+  const bArr = db.branches || [];
+  const sig = `${pArr.length}:${wArr.length}:${sArr.length}:${bArr.length}`;
+  if (_cachedUnitMaps && _cachedUnitMapsSig === sig && (now - _cachedUnitMapsAtMs) < 350) {
+    return _cachedUnitMaps;
+  }
   const branchById = new Map();
   const schoolById = new Map();
   const wardById = new Map();
   const provById = new Map();
-  for (const p of (db.provinces || [])) if (p && p.id) provById.set(p.id, p);
-  for (const w of (db.wards || [])) if (w && w.id) wardById.set(w.id, w);
-  for (const s of (db.schools || [])) if (s && s.id) schoolById.set(s.id, s);
-  for (const b of (db.branches || [])) if (b && b.id) branchById.set(b.id, b);
-  return { branchById, schoolById, wardById, provById };
+  for (const p of pArr) if (p && p.id) provById.set(p.id, p);
+  for (const w of wArr) if (w && w.id) wardById.set(w.id, w);
+  for (const s of sArr) if (s && s.id) schoolById.set(s.id, s);
+  for (const b of bArr) if (b && b.id) branchById.set(b.id, b);
+  _cachedUnitMaps = { branchById, schoolById, wardById, provById };
+  _cachedUnitMapsSig = sig;
+  _cachedUnitMapsAtMs = now;
+  return _cachedUnitMaps;
 }
 
 function resolveDeviceBranchChain(dev, unitMaps = null) {
@@ -2463,6 +2718,10 @@ function resolveDeviceBranchChain(dev, unitMaps = null) {
 }
 
 function computeActiveMacCounts() {
+  const now = Date.now();
+  if (_cachedMacCounts && (now - _cachedMacCountsAtMs) < 450) {
+    return _cachedMacCounts;
+  }
   const counts = {};
   for (const d of Object.values(db.devices)) {
     if (d && !d.archived && d.mac) {
@@ -2470,16 +2729,19 @@ function computeActiveMacCounts() {
       counts[m] = (counts[m] || 0) + 1;
     }
   }
+  _cachedMacCounts = counts;
+  _cachedMacCountsAtMs = now;
   return counts;
 }
 
 function synthesizeStableMacForDevice(dev) {
   if (dev.mac) return String(dev.mac).toUpperCase();
+  if (dev._synthMac) return dev._synthMac;
   const seed = String(dev.deviceId || dev.key || 'box');
   const h = crypto.createHash('sha256').update(seed).digest();
-  // Locally administered unicast MAC prefix 02:CM:15:...
   const hex = (b) => b.toString(16).toUpperCase().padStart(2, '0');
-  return `02:C5:${hex(h[0])}:${hex(h[1])}:${hex(h[2])}:${hex(h[3])}`;
+  dev._synthMac = `02:C5:${hex(h[0])}:${hex(h[1])}:${hex(h[2])}:${hex(h[3])}`;
+  return dev._synthMac;
 }
 
 function projectUnifiedScannersForDevice(dev, online) {
@@ -3867,30 +4129,53 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
   const suppliedToken = String(body.deviceToken || '').trim();
   const suppliedEnrollKey = String(body.enrollmentKey || '').trim();
   const now = Date.now();
+  const hasImportantInboundEvent =
+    body.type === 'hello' ||
+    (Array.isArray(body.commandAcks) && body.commandAcks.length > 0) ||
+    (typeof body.screenshotBase64 === 'string' && body.screenshotBase64.length > 64) ||
+    (dev && Array.isArray(dev.pendingCommands) && dev.pendingCommands.length > 0) ||
+    (dev && (dev.desiredRevision || 0) > (dev.appliedRevision || 0));
+
+  if (dev && dev.approved !== false && !dev.blocked && checkPerDeviceInboundFloodGuard(rawId, hasImportantInboundEvent, now)) {
+    dev.lastSeenMs = now;
+    return {
+      status: 200,
+      throttled: true,
+      device: dev,
+      json: {
+        ok: true,
+        throttled: true,
+        deviceId: dev.deviceId,
+        shortId: dev.shortId || allocateDeviceShortId(dev),
+        seqNum: dev.seqNum,
+        deviceToken: dev.deviceToken,
+        pairingCode: dev.pairingCode,
+        approved: true,
+        heartbeatSeconds: getEffectiveDeviceHeartbeatSeconds(),
+        watchScreen: isScreenWatched(dev.deviceId, now),
+        publicServerUrl: detectEffectivePublicUrl()
+      }
+    };
+  }
+
+  const wasOnlineBeforeSync = dev ? isDeviceOnline(dev, now) : false;
+  const isNewDeviceArrival = !dev;
   const incomingCategory = normalizeDeviceCategory(body.deviceCategory || (body.status && body.status.deviceCategory), rawId);
   const incomingIsPaluzz = isPaluzzCategory(incomingCategory);
   const defaultTitle = incomingIsPaluzz ? 'TV Box Máy Chấm Công (paluzz)' : 'TV Box Quẹt Thẻ (cardreader)';
   const incomingHwIdent = resolvePermanentHardwareIdentity({ deviceId: rawId }, body);
 
-  // Tự động khôi phục đúng bản ghi cũ (giữ nguyên ID 001 + Trường/Phân hiệu) nếu TV Box bị gỡ cài lại App hoặc xóa trắng dữ liệu
+  // Tự động khôi phục đúng bản ghi cũ (giữ nguyên ID 001 + Trường/Phân hiệu) qua chỉ mục phần cứng O(1)
   if (!dev && incomingHwIdent.hwLocked && incomingHwIdent.hwFingerprint) {
-    const rebound = Object.values(db.devices).find((cand) => {
-      if (!cand || cand.archived || cand.agentProtocol === 'CMIS_HEARTBEAT') return false;
-      const candId = String(cand.deviceId || cand.key || '');
-      if (!candId || !/^[a-zA-Z0-9_-]{4,48}$/.test(candId)) return false;
-      const candCat = normalizeDeviceCategory(cand.deviceCategory, candId);
-      if (candCat !== incomingCategory) return false;
-      const candHw = resolvePermanentHardwareIdentity(cand);
-      if (!candHw.hwLocked || candHw.hwFingerprint !== incomingHwIdent.hwFingerprint) return false;
-      if (wsConnectedFor(candId)) return false;
-      return (now - (cand.lastSeenMs || 0)) > 3500;
-    });
+    const cand = findDeviceByHwFingerprintFast(incomingCategory, incomingHwIdent.hwFingerprint);
+    const rebound = (cand && !wsConnectedFor(cand.deviceId) && (now - (cand.lastSeenMs || 0)) > 3500) ? cand : null;
     if (rebound && rebound.deviceId && rebound.deviceId !== rawId) {
       rebound.allowTokenRebind = true;
       rebound.hwBoxId = incomingHwIdent.hwBoxId;
       rebound.hwFingerprint = incomingHwIdent.hwFingerprint;
       rebound.hwSource = incomingHwIdent.hwSource;
       rebound.hwLocked = true;
+      registerHwFingerprintIndex(rebound);
       appendFleetEvent(
         'INFO',
         'Tự nhận diện lại phần cứng TV Box cố định',
@@ -3948,16 +4233,20 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
       reportedStatus: {}
     };
     db.devices[rawId] = dev;
+    invalidateFastDeviceCount();
+    invalidateMacCountsCache();
     allocateDeviceShortId(dev);
     if (!dev.approved) {
       const unappMsg = `[ID ${dev.shortId}] ${dev.deviceName} (Mã ghép: ${pairingCode}${incomingLanIp ? ' · LAN ' + incomingLanIp : ''} · WAN ${clientIp}) đang chờ Admin duyệt cho phép kết nối.`;
       appendFleetEvent('WARN', 'TV Box lạ mới kết nối — Chờ Admin duyệt', unappMsg, rawId);
-      dispatchExternalAlertNotification({
+      enqueueSmartAlertNotification({
+        code: 'UNAPPROVED_BOX',
+        categoryLabel: 'TV Box lạ mới kết nối chờ Admin duyệt',
         level: 'WARN',
         title: 'CÓ TV BOX LẠ MỚI KẾT NỐI CHỜ ADMIN DUYỆT',
         detail: unappMsg,
         device: dev
-      }).catch(() => {});
+      });
     } else {
       appendFleetEvent(
         'SUCCESS',
@@ -4022,7 +4311,10 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
     candidateMac !== '00:00:00:00:00:00' &&
     candidateMac !== 'FF:FF:FF:FF:FF:FF'
   ) {
-    dev.mac = candidateMac;
+    if (dev.mac !== candidateMac) {
+      dev.mac = candidateMac;
+      invalidateMacCountsCache();
+    }
   }
   const incomingHw = (body.hardware && typeof body.hardware === 'object')
     ? body.hardware
@@ -4043,6 +4335,7 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
     dev.hwFingerprint = resolvedNowHw.hwFingerprint;
     dev.hwSource = resolvedNowHw.hwSource;
     dev.hwLocked = resolvedNowHw.hwLocked;
+    registerHwFingerprintIndex(dev);
   }
   dev.lastSeenMs = now;
   dev.publicIp = clientIp || dev.publicIp || '';
@@ -4064,6 +4357,7 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
   const rep = body.status && typeof body.status === 'object' ? body.status : null;
   if (rep) {
     const prevCachedUsers = dev.reportedStatus && dev.reportedStatus.cachedDeviceUsers ? dev.reportedStatus.cachedDeviceUsers : null;
+    const prevReportedLogs = (dev.reportedStatus && Array.isArray(dev.reportedStatus.logs)) ? dev.reportedStatus.logs : [];
     const isPaluzz = isPaluzzCategory(dev.deviceCategory);
     dev.reportedStatus = {
       deviceCategory: dev.deviceCategory,
@@ -4121,7 +4415,7 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
       fkTerminals: Array.isArray(rep.fkTerminals) ? rep.fkTerminals.slice(0, 64) : [],
       lastPushSummary: String(rep.lastPushSummary || ''),
       cachedDeviceUsers: (rep.cachedDeviceUsers && typeof rep.cachedDeviceUsers === 'object') ? rep.cachedDeviceUsers : prevCachedUsers,
-      logs: Array.isArray(rep.logs) ? rep.logs.slice(0, 40) : []
+      logs: Array.isArray(rep.logs) ? rep.logs.slice(0, 40) : prevReportedLogs
     };
 
     // Đồng bộ 2 chiều Localhost (:8686 / :8080 / màn hình TV) ⇄ Web Tổng (:9090):
@@ -4178,8 +4472,45 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
   }
 
   const assignedShortId = allocateDeviceShortId(dev);
+  const prevResetState = (dev.resetTracker && dev.resetTracker.state) || '';
   evaluateResetTrackerOnDeviceReport(dev, body, now);
-  scheduleSaveDatabase();
+  const nextResetState = (dev.resetTracker && dev.resetTracker.state) || '';
+
+  const rs = dev.reportedStatus || {};
+  const liveStateSig = [
+    dev.approved !== false ? 1 : 0,
+    dev.deviceName || '',
+    dev.schoolGroup || '',
+    dev.branchId || '',
+    dev.publicIp || '',
+    rs.lanIp || '',
+    rs.versionName || '',
+    rs.currentScreen || '',
+    rs.loginState || '',
+    rs.loggedInUser || '',
+    rs.currentUrl || '',
+    rs.usbScannersCount || 0,
+    rs.offlinePendingCards || 0,
+    rs.updateStatus || '',
+    rs.updateAvailable ? 1 : 0,
+    rs.mode || '',
+    rs.orgName || '',
+    rs.attendanceRunning ? 1 : 0,
+    rs.busyScanningOrConnecting ? 1 : 0,
+    rs.totalCheckInsToday || 0,
+    rs.pendingCheckInCount || 0,
+    rs.fkTerminalsTotal || 0,
+    rs.fkTerminalsConnected || 0,
+    rs.logs ? rs.logs.length : 0,
+    rs.logs && rs.logs[0]
+      ? (typeof rs.logs[0] === 'string'
+          ? rs.logs[0].slice(0, 64)
+          : `${rs.logs[0].timestampMs || rs.logs[0].time || ''}:${String(rs.logs[0].message || '').slice(0, 48)}`)
+      : '',
+    dev.desiredRevision || 0,
+    dev.appliedRevision || 0,
+    nextResetState
+  ].join('|');
 
   const responsePayload = {
     ok: true,
@@ -4189,33 +4520,67 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
     deviceToken: dev.deviceToken,
     pairingCode: dev.pairingCode,
     approved: dev.approved !== false,
+    heartbeatSeconds: getEffectiveDeviceHeartbeatSeconds(),
     watchScreen: isScreenWatched(dev.deviceId, now),
     publicServerUrl: detectEffectivePublicUrl()
   };
 
+  let dispatchedPendingWork = false;
   if (dev.approved !== false) {
     if ((dev.desiredRevision || 0) > (dev.appliedRevision || 0)) {
       responsePayload.desiredConfig = buildDesiredConfigPayloadForDevice(dev);
+      dispatchedPendingWork = true;
     }
     if (Array.isArray(dev.pendingCommands) && dev.pendingCommands.length > 0) {
       responsePayload.commands = dev.pendingCommands.splice(0, dev.pendingCommands.length);
-      scheduleSaveDatabase();
+      dispatchedPendingWork = true;
     }
   }
 
-  broadcastDeviceUpdateToAdmins(dev);
+  const isPureUnchangedHeartbeat =
+    !isNewDeviceArrival &&
+    wasOnlineBeforeSync &&
+    body.type !== 'hello' &&
+    prevResetState === nextResetState &&
+    !dispatchedPendingWork &&
+    !(Array.isArray(body.commandAcks) && body.commandAcks.length > 0) &&
+    !(typeof body.screenshotBase64 === 'string' && body.screenshotBase64.length > 64) &&
+    dev._lastLiveStateSig === liveStateSig;
+
+  if (isPureUnchangedHeartbeat) {
+    scheduleSaveDatabase(false, true);
+    if (isScreenWatched(dev.deviceId, now) || (now - (dev._lastAdminBroadcastMs || 0)) >= 45000) {
+      dev._lastAdminBroadcastMs = now;
+      broadcastDeviceUpdateToAdmins(dev);
+    }
+  } else {
+    dev._lastLiveStateSig = liveStateSig;
+    dev._lastAdminBroadcastMs = now;
+    scheduleSaveDatabase(false, false);
+    broadcastDeviceUpdateToAdmins(dev);
+  }
   return { status: 200, json: responsePayload, device: dev };
 }
 
+const MAX_SCREENSHOT_CACHE_ENTRIES = 120;
+
 function storeDeviceScreenshot(deviceId, jpegBuffer) {
   const now = Date.now();
+  if (screenshotCache.has(deviceId)) screenshotCache.delete(deviceId);
   screenshotCache.set(deviceId, { jpegBuffer, capturedAtMs: now });
+  while (screenshotCache.size > MAX_SCREENSHOT_CACHE_ENTRIES) {
+    const oldestKey = screenshotCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    screenshotCache.delete(oldestKey);
+  }
+  if (adminSockets.size === 0) return;
+  const frameBuf = RawWebSocketConnection.buildTextFrameBuffer({
+    type: 'screenshot_ready',
+    deviceId,
+    capturedAtMs: now
+  });
   for (const adminWs of adminSockets) {
-    adminWs.sendJson({
-      type: 'screenshot_ready',
-      deviceId,
-      capturedAtMs: now
-    });
+    adminWs.sendPrebuiltFrame(frameBuf);
   }
 }
 
@@ -4513,18 +4878,25 @@ function flushAdminOverviewBroadcastNow() {
   pendingOverviewBroadcastTimer = null;
   if (adminSockets.size === 0) return;
   const cachedGlobalPayload = buildAdminOverviewPayload(null);
+  let cachedGlobalFrame = null;
   for (const ws of adminSockets) {
     const u = ws.adminUser || null;
     const hasScopedProvinces = Boolean(u && Array.isArray(u.provinceIds) && u.provinceIds.length > 0);
     const isNonAdmin = Boolean(u && !canUserRole(u, 'admin'));
-    const payload = (hasScopedProvinces || isNonAdmin) ? buildAdminOverviewPayload(u) : cachedGlobalPayload;
-    ws.sendJson({ type: 'overview', data: payload });
+    if (hasScopedProvinces || isNonAdmin) {
+      ws.sendJson({ type: 'overview', data: buildAdminOverviewPayload(u) });
+    } else {
+      if (!cachedGlobalFrame) {
+        cachedGlobalFrame = RawWebSocketConnection.buildTextFrameBuffer({ type: 'overview', data: cachedGlobalPayload });
+      }
+      ws.sendPrebuiltFrame(cachedGlobalFrame);
+    }
   }
 }
 
 function broadcastAdminOverview(immediate = false) {
   if (adminSockets.size === 0) return;
-  const devCount = db && db.devices ? Object.keys(db.devices).length : 0;
+  const devCount = getFastDeviceCount();
   if (immediate || devCount < 80) {
     if (pendingOverviewBroadcastTimer) {
       clearTimeout(pendingOverviewBroadcastTimer);
@@ -4534,7 +4906,8 @@ function broadcastAdminOverview(immediate = false) {
     return;
   }
   if (pendingOverviewBroadcastTimer) return;
-  pendingOverviewBroadcastTimer = setTimeout(flushAdminOverviewBroadcastNow, 280);
+  const waitMs = devCount > 2000 ? 600 : 280;
+  pendingOverviewBroadcastTimer = setTimeout(flushAdminOverviewBroadcastNow, waitMs);
 }
 
 function flushPendingDeviceBroadcasts() {
@@ -4543,7 +4916,7 @@ function flushPendingDeviceBroadcasts() {
   const ids = Array.from(pendingDeviceBroadcastSet);
   pendingDeviceBroadcastSet.clear();
   if (adminSockets.size === 0) return;
-  const totalDevs = db && db.devices ? Object.keys(db.devices).length : 0;
+  const totalDevs = getFastDeviceCount();
   const mc = computeActiveMacCounts();
   const uMaps = buildUnitLookupMaps();
   const compactMode = totalDevs > 80;
@@ -4555,12 +4928,36 @@ function flushPendingDeviceBroadcasts() {
     sanitizedList.push(sanitizeDeviceForAdmin(dev, mc, uMaps, { compact: compactMode && !isWatched }));
   }
   if (!sanitizedList.length) return;
+
+  const CHUNK_SIZE = 500;
+  let globalFrames = null;
   for (const ws of adminSockets) {
-    const visible = sanitizedList.filter((s) => isDeviceVisibleToUser(s, ws.adminUser || null, true));
-    if (visible.length === 1) {
-      ws.sendJson({ type: 'device_updated', device: visible[0] });
-    } else if (visible.length > 1) {
-      ws.sendJson({ type: 'devices_updated_batch', devices: visible });
+    const u = ws.adminUser || null;
+    const isUnrestrictedAdmin = !u || (!((u.provinceIds || []).length) && canUserRole(u, 'admin'));
+    if (isUnrestrictedAdmin) {
+      if (!globalFrames) {
+        globalFrames = [];
+        if (sanitizedList.length === 1) {
+          globalFrames.push(RawWebSocketConnection.buildTextFrameBuffer({ type: 'device_updated', device: sanitizedList[0] }));
+        } else {
+          for (let off = 0; off < sanitizedList.length; off += CHUNK_SIZE) {
+            globalFrames.push(RawWebSocketConnection.buildTextFrameBuffer({
+              type: 'devices_updated_batch',
+              devices: sanitizedList.slice(off, off + CHUNK_SIZE)
+            }));
+          }
+        }
+      }
+      for (const f of globalFrames) ws.sendPrebuiltFrame(f);
+    } else {
+      const visible = sanitizedList.filter((s) => isDeviceVisibleToUser(s, u, true));
+      if (visible.length === 1) {
+        ws.sendJson({ type: 'device_updated', device: visible[0] });
+      } else if (visible.length > 1) {
+        for (let off = 0; off < visible.length; off += CHUNK_SIZE) {
+          ws.sendJson({ type: 'devices_updated_batch', devices: visible.slice(off, off + CHUNK_SIZE) });
+        }
+      }
     }
   }
 }
@@ -4569,7 +4966,7 @@ function broadcastDeviceUpdateToAdmins(dev) {
   if (!dev || dev.archived) return;
   const canonicalId = dev.deviceId || dev.key;
   if (adminSockets.size > 0 && canonicalId) {
-    const totalDevs = db && db.devices ? Object.keys(db.devices).length : 0;
+    const totalDevs = getFastDeviceCount();
     if (totalDevs < 80) {
       const sanitized = sanitizeDeviceForAdmin(dev);
       for (const ws of adminSockets) {
@@ -4580,11 +4977,14 @@ function broadcastDeviceUpdateToAdmins(dev) {
     } else {
       pendingDeviceBroadcastSet.add(canonicalId);
       if (!pendingDeviceBroadcastTimer) {
-        pendingDeviceBroadcastTimer = setTimeout(flushPendingDeviceBroadcasts, 220);
+        const coalesceMs = totalDevs > 2500 ? 620 : (totalDevs > 600 ? 360 : 220);
+        pendingDeviceBroadcastTimer = setTimeout(flushPendingDeviceBroadcasts, coalesceMs);
       }
     }
   }
-  pushLiveUpdateToRemoteConsoleSockets(canonicalId);
+  if (remoteConsoleWsClients.has(canonicalId)) {
+    pushLiveUpdateToRemoteConsoleSockets(canonicalId);
+  }
 }
 
 const remoteConsoleWsClients = new Map(); // deviceId -> Set<RawWebSocketConnection>
@@ -4740,16 +5140,20 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
     };
   }
   const shortId = String(shortIdOverride || dev.shortId || allocateDeviceShortId(dev) || '001').trim();
-  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
   const isPaluzz = isPaluzzCategory(dev.deviceCategory || (dev.reportedStatus && dev.reportedStatus.deviceCategory));
   const reported = dev.reportedStatus || {};
   const desired = dev.desiredConfig || {};
   const port = reported.lanPort !== undefined ? (Number(reported.lanPort) || (isPaluzz ? 8080 : 8686)) : (isPaluzz ? 8080 : 8686);
   const rawTitle = String(displayTitleOverride || dev.name || desired.deviceName || reported.deviceName || dev.deviceName || '').trim();
+  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
+  const cacheSig = `${shortId}|${port}|${rawTitle}|${rawGroup}`;
+  if (dev._cachedLhIdent && dev._cachedLhIdentSig === cacheSig) {
+    return dev._cachedLhIdent;
+  }
+  const sidSlug = slugifyAsciiDnsLabel(shortId, 10) || '001';
   const cleanNameSlug = slugifyAsciiDnsLabel(rawTitle, 26)
     .replace(/^(?:tv-box-|tvbox-|cham-cong-|chamcong-|don-tra-|dontra-|diem-danh-|diemdanh-)/, '')
     .replace(/^-+|-+$/g, '');
-  const rawGroup = String(groupOverride || dev.schoolGroup || reported.orgName || '').trim();
   let groupSlug = slugifyAsciiDnsLabel(rawGroup, 24);
   if (
     groupSlug.startsWith('chua-phan-nhom') ||
@@ -4764,7 +5168,7 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
   if (cleanNameSlug) slugParts.push(cleanNameSlug);
   if (groupSlug && (!cleanNameSlug || !cleanNameSlug.includes(groupSlug))) slugParts.push(groupSlug);
   const boxSlug = slugParts.join('-').slice(0, 58).replace(/-+$/g, '') || sidSlug;
-  return {
+  const built = {
     shortId,
     port,
     localhostHost,
@@ -4772,6 +5176,9 @@ function buildBoxLocalhostIdentity(dev, shortIdOverride = '', displayTitleOverri
     boxSlug,
     boxConsolePath: `/box/${boxSlug}/`
   };
+  dev._cachedLhIdentSig = cacheSig;
+  dev._cachedLhIdent = built;
+  return built;
 }
 
 function resolveBoxSlugOrKeyToDevice(rawSegment, includeArchived = false) {
@@ -5241,7 +5648,25 @@ function handleCmisAgentHeartbeat(req, body, clientIp) {
   const key = resolveCmisHeartbeatDeviceKey(body || {});
   if (!key) return { status: 400, json: { ok: false, message: 'Thiếu deviceId hoặc mac' } };
   const now = Date.now();
-  const prev = db.devices[key] || {
+  const existingHbDev = db.devices[key];
+  const hasHbAckResults = Array.isArray(body && body.results) && body.results.length > 0;
+  if (existingHbDev && checkPerDeviceInboundFloodGuard(key, hasHbAckResults, now)) {
+    existingHbDev.lastSeenMs = now;
+    return {
+      status: 200,
+      json: {
+        ok: true,
+        throttled: true,
+        serverTimeMs: now,
+        heartbeatSeconds: getEffectiveDeviceHeartbeatSeconds(),
+        ackResults: [],
+        commands: []
+      }
+    };
+  }
+  const wasHbOnlineBefore = existingHbDev ? isDeviceOnline(existingHbDev, now) : false;
+  const isNewHbDev = !existingHbDev;
+  const prev = existingHbDev || {
     key,
     deviceId: key,
     deviceCategory: normalizeDeviceCategory(body.deviceCategory, body.deviceId || key),
@@ -5295,6 +5720,10 @@ function handleCmisAgentHeartbeat(req, body, clientIp) {
     })).filter((s) => s.ip);
   }
   db.devices[key] = dev;
+  if (isNewHbDev) {
+    invalidateFastDeviceCount();
+    invalidateMacCountsCache();
+  }
   allocateDeviceShortId(dev);
   evaluateResetTrackerOnDeviceReport(dev, body, now);
 
@@ -5346,14 +5775,35 @@ function handleCmisAgentHeartbeat(req, body, clientIp) {
     })
     .filter(Boolean);
 
-  scheduleSaveDatabase();
-  broadcastDeviceUpdateToAdmins(dev);
+  const hbSig = [
+    dev.mac || '',
+    dev.deviceName || '',
+    dev.branchId || '',
+    dev.appVersion || '',
+    primaryLanIp,
+    dev.reportedStatus.currentScreen,
+    dev.reportedStatus.loginState,
+    Array.isArray(dev.scanners) ? dev.scanners.map((s) => `${s.ip}:${s.online}`).join(',') : ''
+  ].join('|');
+
+  if (!isNewHbDev && wasHbOnlineBefore && !ackResults.length && !commands.length && !assign && dev._lastHbSig === hbSig) {
+    scheduleSaveDatabase(false, true);
+    if ((now - (dev._lastAdminBroadcastMs || 0)) >= 45000) {
+      dev._lastAdminBroadcastMs = now;
+      broadcastDeviceUpdateToAdmins(dev);
+    }
+  } else {
+    dev._lastHbSig = hbSig;
+    dev._lastAdminBroadcastMs = now;
+    scheduleSaveDatabase(false, false);
+    broadcastDeviceUpdateToAdmins(dev);
+  }
   return {
     status: 200,
     json: {
       ok: true,
       serverTimeMs: now,
-      heartbeatSeconds: getHeartbeatSeconds(),
+      heartbeatSeconds: getEffectiveDeviceHeartbeatSeconds(),
       ackResults,
       assign,
       commands
@@ -8328,7 +8778,8 @@ function handleWebSocketUpgrade(req, socket) {
           }
           const dev = outcome.device;
           const prevWs = deviceSockets.get(dev.deviceId);
-          if (prevWs && prevWs !== ws) {
+          const socketChanged = prevWs !== ws;
+          if (prevWs && socketChanged) {
             prevWs.onClose = null;
             prevWs.close();
           }
@@ -8337,7 +8788,9 @@ function handleWebSocketUpgrade(req, socket) {
           ws.reportedLanIp = String((msg.status && msg.status.lanIp) || '').trim();
           deviceSockets.set(dev.deviceId, ws);
           ws.sendJson({ type: 'sync_reply', ...outcome.json });
-          broadcastDeviceUpdateToAdmins(dev);
+          if (socketChanged) {
+            broadcastDeviceUpdateToAdmins(dev);
+          }
         } else if (msg.type === 'ack' && ws.deviceId) {
           resolveCommandAck(msg);
         } else if (msg.type === 'web_proxy_res' && ws.deviceId && msg.reqId) {
@@ -11830,7 +12283,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.1.1';
+      const PORTAL_UI_VERSION = '3.1.2';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY);
@@ -12090,14 +12543,50 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         return;
       }
 
+      let _lastToastEl = null;
+      let _lastToastMsg = '';
+      let _lastToastCount = 1;
+      let _lastToastAtMs = 0;
+      let _lastToastTimer = null;
+
       function toast(msg, isErr) {
         const box = $('toastBox');
         if (!box || !msg) return;
+        const now = Date.now();
+        if (_lastToastEl && _lastToastEl.parentNode === box && (_lastToastMsg === msg || (now - _lastToastAtMs) < 220)) {
+          _lastToastCount += 1;
+          _lastToastAtMs = now;
+          if (_lastToastMsg === msg) {
+            _lastToastEl.textContent = msg + ' (×' + _lastToastCount + ')';
+          } else {
+            _lastToastMsg = msg;
+            _lastToastEl.textContent = msg + ' (+' + (_lastToastCount - 1) + ' thông báo khác)';
+          }
+          if (isErr) _lastToastEl.className = 'toast is-err';
+          if (_lastToastTimer) clearTimeout(_lastToastTimer);
+          const targetEl = _lastToastEl;
+          _lastToastTimer = setTimeout(function () {
+            if (targetEl.parentNode) targetEl.parentNode.removeChild(targetEl);
+            if (_lastToastEl === targetEl) { _lastToastEl = null; _lastToastCount = 1; }
+          }, 3800);
+          return;
+        }
+        while (box.childElementCount >= 4) {
+          box.removeChild(box.firstElementChild);
+        }
         const el = document.createElement('div');
         el.className = 'toast' + (isErr ? ' is-err' : '');
         el.textContent = msg;
         box.appendChild(el);
-        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3600);
+        _lastToastEl = el;
+        _lastToastMsg = msg;
+        _lastToastCount = 1;
+        _lastToastAtMs = now;
+        if (_lastToastTimer) clearTimeout(_lastToastTimer);
+        _lastToastTimer = setTimeout(function () {
+          if (el.parentNode) el.parentNode.removeChild(el);
+          if (_lastToastEl === el) { _lastToastEl = null; _lastToastCount = 1; }
+        }, 3600);
       }
 
       function authHeaders(isJson) {
@@ -12289,16 +12778,21 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               }
             } else if (msg.type === 'admin_live_alert') {
               const isBad = msg.level === 'ERROR' || msg.level === 'WARN';
-              toast((msg.title ? (msg.title + ': ') : '') + (msg.detail || ''), msg.level === 'ERROR');
-              if (isBad && typeof window.Notification !== 'undefined' && Notification.permission === 'granted') {
+              const summaryLine = msg.isDigest
+                ? ((msg.title || 'Tổng hợp cảnh báo hệ thống') + ' — Mở mục Cảnh báo để xem chi tiết.')
+                : ((msg.title ? (msg.title + ': ') : '') + (msg.detail || ''));
+              toast(summaryLine, msg.level === 'ERROR');
+              const nowAlertMs = Date.now();
+              if (isBad && typeof window.Notification !== 'undefined' && Notification.permission === 'granted' && (nowAlertMs - (state._lastOsNotifAtMs || 0)) >= 5000) {
+                state._lastOsNotifAtMs = nowAlertMs;
                 try {
-                  const n = new Notification(msg.title || 'Cảnh báo lỗi TV Box', {
-                    body: msg.detail || '',
-                    tag: 'cmis_alert_' + (msg.deviceId || Date.now())
+                  const n = new Notification(msg.title || 'Cảnh báo hệ thống TV Box', {
+                    body: String(msg.detail || '').slice(0, 220),
+                    tag: 'cmis_fleet_alert_rolling'
                   });
                   n.onclick = function () {
                     window.focus();
-                    if (msg.deviceId) jumpToFleetDevice(msg.deviceId);
+                    if (!msg.isDigest && msg.deviceId) jumpToFleetDevice(msg.deviceId);
                     else switchMainTab('alerts');
                   };
                 } catch (_) {}
@@ -12352,13 +12846,27 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         for (let i = 0; i < list.length; i++) {
           const d = list[i];
           if (!d) continue;
-          ensureDevSearchIndex(d);
           if (d.deviceId) state.devIndexMap.set(d.deviceId, i);
           if (d.key && d.key !== d.deviceId) state.devIndexMap.set(d.key, i);
         }
       }
 
+      if (!window._cmisVisibilityRenderBound) {
+        window._cmisVisibilityRenderBound = true;
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden && state._deferredRenderWhileHidden) {
+            state._deferredRenderWhileHidden = false;
+            state.lastRenderAtMs = Date.now();
+            recomputeSummaryAndRender();
+          }
+        });
+      }
+
       function scheduleRecomputeAndRender(immediate) {
+        if (document.hidden && !immediate) {
+          state._deferredRenderWhileHidden = true;
+          return;
+        }
         const devLen = (state.overview && Array.isArray(state.overview.devices)) ? state.overview.devices.length : 0;
         if (immediate || devLen < 80) {
           if (state.renderThrottleTimer) {
@@ -12370,10 +12878,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           return;
         }
         if (state.renderThrottleTimer) return;
+        const minFrameGap = devLen > 2500 ? 650 : (devLen > 600 ? 380 : 240);
         const elapsed = Date.now() - (state.lastRenderAtMs || 0);
-        const waitMs = elapsed >= 240 ? 16 : (240 - elapsed);
+        const waitMs = elapsed >= minFrameGap ? 16 : (minFrameGap - elapsed);
         state.renderThrottleTimer = setTimeout(function () {
           state.renderThrottleTimer = null;
+          if (document.hidden) {
+            state._deferredRenderWhileHidden = true;
+            return;
+          }
           state.lastRenderAtMs = Date.now();
           recomputeSummaryAndRender();
         }, waitMs);
@@ -12391,7 +12904,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         for (let i = 0; i < updatedArr.length; i++) {
           const u = updatedArr[i];
           if (!u) continue;
-          ensureDevSearchIndex(u);
           let idx = state.devIndexMap.has(u.deviceId) ? state.devIndexMap.get(u.deviceId) : -1;
           if (idx < 0 && u.key && state.devIndexMap.has(u.key)) idx = state.devIndexMap.get(u.key);
           if (idx >= 0 && list[idx]) {
@@ -12900,10 +13412,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       }
 
       function describeBoxHardware(d) {
+        if (d && d._cachedHwInfo) return d._cachedHwInfo;
         const isPz = isPaluzzBox(d);
         if (!isPz) {
           const usb = Number(d && d.usbScannersCount) || 0;
-          return {
+          const resCard = {
             isPaluzz: false,
             swLabel: 'PM Quẹt thẻ',
             swClass: 'sw-pill sw-card',
@@ -12916,6 +13429,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             hwSummary: usb > 0 ? ('Thẻ USB: ' + usb) : 'Chưa gắn thẻ USB',
             hwPills: [{ text: usb > 0 ? ('Thẻ USB: ' + usb) : 'Thẻ USB: 0', cls: 'hw-pill hw-usb' }]
           };
+          if (d) d._cachedHwInfo = resCard;
+          return resCard;
         }
         const terms = Array.isArray(d && d.fkTerminals) && d.fkTerminals.length
           ? d.fkTerminals
@@ -12945,7 +13460,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if (!pills.length) {
           pills.push({ text: 'Chưa nối máy chấm', cls: 'hw-pill' });
         }
-        return {
+        const resBio = {
           isPaluzz: true,
           swLabel: 'PM Chấm công',
           swClass: 'sw-pill sw-bio',
@@ -12958,6 +13473,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           hwSummary: parts.length ? parts.join(' · ') : 'Chưa nối máy chấm',
           hwPills: pills
         };
+        if (d) d._cachedHwInfo = resBio;
+        return resBio;
       }
 
       function matchesHwTypeFilter(d, hwFilter) {
@@ -12972,25 +13489,61 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       function recomputeSummaryAndRender() {
         if (!state.overview) return;
         const devs = state.overview.devices || [];
-        const tvBoxes = devs.filter(function (d) { return !isPaluzzBox(d); });
-        const pzBoxes = devs.filter(function (d) { return isPaluzzBox(d); });
+        let onlineCnt = 0, tvTot = 0, tvOn = 0, pzTot = 0, pzOn = 0;
+        let ccRun = 0, checkInsToday = 0, usbOn = 0, fkConnOn = 0, fkTot = 0, offPend = 0;
+        let faceOn = 0, faceAll = 0, fpOn = 0, fpAll = 0;
+        for (let i = 0; i < devs.length; i++) {
+          const d = devs[i];
+          if (!d) continue;
+          const on = Boolean(d.online);
+          if (on) onlineCnt++;
+          const hw = describeBoxHardware(d);
+          if (hw.isPaluzz) {
+            pzTot++;
+            if (on) {
+              pzOn++;
+              if (d.attendanceRunning) ccRun++;
+              fkConnOn += (d.fkTerminalsConnected || 0);
+              faceOn += hw.faceOn;
+              fpOn += hw.fpOn;
+            }
+            checkInsToday += (d.totalCheckInsToday || 0);
+            fkTot += (d.fkTerminalsTotal || 0);
+            offPend += (d.pendingCheckInCount || 0);
+            faceAll += hw.faceTotal;
+            fpAll += hw.fpTotal;
+          } else {
+            tvTot++;
+            if (on) {
+              tvOn++;
+              usbOn += hw.usbCount;
+            }
+            offPend += (d.offlinePendingCards || 0);
+          }
+        }
         const prevSum = state.overview.summary || {};
         state.overview.summary = {
           ...prevSum,
           totalDevices: devs.length,
-          onlineDevices: devs.filter(function (d) { return d.online; }).length,
-          offlineDevices: devs.filter(function (d) { return !d.online; }).length,
-          tvBoxTotal: tvBoxes.length,
-          tvBoxOnline: tvBoxes.filter(function (d) { return d.online; }).length,
-          paluzzBoxTotal: pzBoxes.length,
-          paluzzBoxOnline: pzBoxes.filter(function (d) { return d.online; }).length,
-          chamCongRunningCount: pzBoxes.filter(function (d) { return d.online && d.attendanceRunning; }).length,
-          totalCheckInsToday: pzBoxes.reduce(function (s, d) { return s + (d.totalCheckInsToday || 0); }, 0),
-          totalUsbScanners: tvBoxes.reduce(function (s, d) { return s + (d.online ? d.usbScannersCount : 0); }, 0),
-          totalFkTerminalsConnected: pzBoxes.reduce(function (s, d) { return s + (d.online ? (d.fkTerminalsConnected || 0) : 0); }, 0),
-          totalFkTerminals: pzBoxes.reduce(function (s, d) { return s + (d.fkTerminalsTotal || 0); }, 0),
-          totalOfflinePendingCards: tvBoxes.reduce(function (s, d) { return s + d.offlinePendingCards; }, 0) +
-            pzBoxes.reduce(function (s, d) { return s + (d.pendingCheckInCount || 0); }, 0)
+          onlineDevices: onlineCnt,
+          offlineDevices: devs.length - onlineCnt,
+          tvBoxTotal: tvTot,
+          tvBoxOnline: tvOn,
+          paluzzBoxTotal: pzTot,
+          paluzzBoxOnline: pzOn,
+          chamCongRunningCount: ccRun,
+          totalCheckInsToday: checkInsToday,
+          totalUsbScanners: usbOn,
+          totalFkTerminalsConnected: fkConnOn,
+          totalFkTerminals: fkTot,
+          totalScannersOk: usbOn + faceOn + fpOn,
+          totalScannersAll: usbOn + faceAll + fpAll,
+          totalOfflinePendingCards: offPend,
+          _totUsbOn: usbOn,
+          _totFaceOn: faceOn,
+          _totFaceAll: faceAll,
+          _totFpOn: fpOn,
+          _totFpAll: fpAll
         };
         renderAll();
       }
@@ -13557,17 +14110,22 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         const sum = ov.summary || {};
         const allDevs = ov.devices || [];
-        let totUsb = 0, totFaceOn = 0, totFaceAll = 0, totFpOn = 0, totFpAll = 0;
-        for (let i = 0; i < allDevs.length; i++) {
-          const d = allDevs[i];
-          const hw = describeBoxHardware(d);
-          if (d.online) {
-            totUsb += hw.usbCount;
-            totFaceOn += hw.faceOn;
-            totFpOn += hw.fpOn;
+        let totUsb = sum._totUsbOn;
+        let totFaceOn = sum._totFaceOn, totFaceAll = sum._totFaceAll;
+        let totFpOn = sum._totFpOn, totFpAll = sum._totFpAll;
+        if (totUsb === undefined) {
+          totUsb = 0; totFaceOn = 0; totFaceAll = 0; totFpOn = 0; totFpAll = 0;
+          for (let i = 0; i < allDevs.length; i++) {
+            const d = allDevs[i];
+            const hw = describeBoxHardware(d);
+            if (d.online) {
+              totUsb += hw.usbCount;
+              totFaceOn += hw.faceOn;
+              totFpOn += hw.fpOn;
+            }
+            totFaceAll += hw.faceTotal;
+            totFpAll += hw.fpTotal;
           }
-          totFaceAll += hw.faceTotal;
-          totFpAll += hw.fpTotal;
         }
         $('kpiTotal').textContent = fmtNumVi(sum.onlineDevices || 0) + ' / ' + fmtNumVi(sum.totalDevices || 0);
         $('kpiTvBoxes').textContent = fmtNumVi(sum.tvBoxOnline || 0) + ' / ' + fmtNumVi(sum.tvBoxTotal || 0);
@@ -13585,28 +14143,32 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           b.classList.toggle('is-active', b.getAttribute('data-hw-filter') === state.hwTypeFilter);
         });
 
-        const gStats = collectGroupStats(allDevs);
-        const groupNames = gStats.groups.map(function (g) { return g.name; });
-        if (state.schoolFilter && !groupNames.includes(state.schoolFilter)) state.schoolFilter = '';
-        if (state.tagFilter && !gStats.tags.some(function (t) { return t.tag === state.tagFilter; })) state.tagFilter = '';
+        const needsGroupStats = (state.mainTab === 'fleet' || state.mainTab === 'wall' || state.mainTab === 'batch');
+        let gStats = null;
+        let groupNames = [];
+        if (needsGroupStats) {
+          gStats = collectGroupStats(allDevs);
+          groupNames = gStats.groups.map(function (g) { return g.name; });
+          if (state.schoolFilter && !groupNames.includes(state.schoolFilter)) state.schoolFilter = '';
+          if (state.tagFilter && !gStats.tags.some(function (t) { return t.tag === state.tagFilter; })) state.tagFilter = '';
 
-        if ($('groupByModeSelect')) $('groupByModeSelect').value = state.groupByMode;
-        const dl = $('existingGroupsDatalist');
-        if (dl) {
-          const dlSig = groupNames.slice(0, 120).join('|') + '#' + groupNames.length;
-          if (sigChanged('groupsDatalist', dlSig)) {
-            dl.textContent = '';
-            groupNames.slice(0, 200).forEach(function (gn) {
-              if (gn === 'Chưa đặt nhóm phân loại') return;
-              const opt = document.createElement('option');
-              opt.value = gn;
-              dl.appendChild(opt);
-            });
+          if ($('groupByModeSelect')) $('groupByModeSelect').value = state.groupByMode;
+          const dl = $('existingGroupsDatalist');
+          if (dl) {
+            const dlSig = groupNames.slice(0, 120).join('|') + '#' + groupNames.length;
+            if (sigChanged('groupsDatalist', dlSig)) {
+              dl.textContent = '';
+              groupNames.slice(0, 200).forEach(function (gn) {
+                if (gn === 'Chưa đặt nhóm phân loại') return;
+                const opt = document.createElement('option');
+                opt.value = gn;
+                dl.appendChild(opt);
+              });
+            }
           }
+          syncProvinceSelectElement($('fleetProvinceSelect'), allDevs, state.fleetProvinceFilter, 'Tất cả Tỉnh/Thành');
+          syncSchoolDropdowns(groupNames);
         }
-
-        syncProvinceSelectElement($('fleetProvinceSelect'), allDevs, state.fleetProvinceFilter, 'Tất cả Tỉnh/Thành');
-        syncSchoolDropdowns(groupNames);
 
         if ($('btnFleetSubModeConsole')) $('btnFleetSubModeConsole').classList.toggle('is-active', state.fleetSubMode !== 'TABLE');
         if ($('btnFleetSubModeTable')) $('btnFleetSubModeTable').classList.toggle('is-active', state.fleetSubMode === 'TABLE');
@@ -21692,22 +22254,40 @@ function formatVnDateTime(epochMs = Date.now()) {
   }
 }
 
-function appendFleetEvent(level, title, detail, deviceId = '') {
+function appendFleetEvent(level, title, detail, deviceId = '', skipScheduleSave = false) {
   if (!Array.isArray(db.fleetEvents)) db.fleetEvents = [];
   const now = Date.now();
+  const cleanLevel = String(level || 'INFO').toUpperCase();
+  const cleanTitle = String(title || '').slice(0, 140);
+  const cleanDetail = String(detail || '').slice(0, 420);
+  const head = db.fleetEvents[0];
+  if (head && head.level === cleanLevel && head.title === cleanTitle && (now - (head.timestampMs || 0)) < 1800 && head.deviceId !== deviceId) {
+    head.burstCount = (Number(head.burstCount) || 1) + 1;
+    head.timestampMs = now;
+    head.time = formatVnDateTime(now);
+    if (head.burstCount <= 3) {
+      head.detail = `${head.detail} | ${cleanDetail}`.slice(0, 420);
+    } else {
+      const baseFirst = String(head.firstDetail || head.detail).slice(0, 260);
+      head.firstDetail = baseFirst;
+      head.detail = `${baseFirst} (+${head.burstCount - 1} TV Box khác cùng sự kiện)`;
+    }
+    if (!skipScheduleSave) scheduleSaveDatabase();
+    return;
+  }
   db.fleetEvents.unshift({
     id: `ev_${now}_${randomToken(3)}`,
     timestampMs: now,
     time: formatVnDateTime(now),
-    level: String(level || 'INFO').toUpperCase(),
-    title: String(title || '').slice(0, 140),
-    detail: String(detail || '').slice(0, 420),
+    level: cleanLevel,
+    title: cleanTitle,
+    detail: cleanDetail,
     deviceId: String(deviceId || '')
   });
   if (db.fleetEvents.length > 120) {
     db.fleetEvents.length = 120;
   }
-  scheduleSaveDatabase();
+  if (!skipScheduleSave) scheduleSaveDatabase();
 }
 
 function getSanitizedAlertsConfig() {
@@ -21950,22 +22530,24 @@ function postJsonOverHttpOrHttps(rawUrl, payloadObj, timeoutMs = 10000) {
   });
 }
 
-async function dispatchExternalAlertNotification({ level = 'WARN', title = '', detail = '', device = null, forceSendEvenIfDisabled = false }) {
+async function dispatchExternalAlertNotification({ level = 'WARN', title = '', detail = '', device = null, isDigest = false, totalCount = 1, forceSendEvenIfDisabled = false }) {
   const cfg = (db.settings && db.settings.alerts) || {};
   const timeStr = formatVnDateTime();
 
-  // Luôn đẩy thông báo thời gian thực lên mọi tab trình duyệt Admin đang mở
-  for (const adminWs of adminSockets) {
-    try {
-      adminWs.sendJson({
-        type: 'admin_live_alert',
-        level,
-        title,
-        detail,
-        time: timeStr,
-        deviceId: (device && device.deviceId) || ''
-      });
-    } catch (_) {}
+  if (adminSockets.size > 0) {
+    const liveFrame = RawWebSocketConnection.buildTextFrameBuffer({
+      type: 'admin_live_alert',
+      level,
+      title,
+      detail,
+      time: timeStr,
+      isDigest: Boolean(isDigest),
+      totalCount: Number(totalCount) || 1,
+      deviceId: (!isDigest && device && device.deviceId) || ''
+    });
+    for (const adminWs of adminSockets) {
+      adminWs.sendPrebuiltFrame(liveFrame);
+    }
   }
 
   if (!cfg.enabled && !forceSendEvenIfDisabled) {
@@ -22004,64 +22586,75 @@ async function dispatchExternalAlertNotification({ level = 'WARN', title = '', d
 
   const results = [];
   const errors = [];
+  const channelTasks = [];
 
   if (hasEmail) {
-    try {
-      await sendSmtpEmailPure({
-        host: smtpHost,
-        port: smtpPort,
-        user: smtpUser,
-        pass: smtpPass,
-        from: smtpUser || `alert@${db.settings.primaryDomain || 'cmis.local'}`,
-        toList: emailTo,
-        subject: `${icon} [Web Tổng TV Box] ${title || 'Thông báo hệ thống'}`,
-        textBody: textMsg
-      });
-      results.push('Email');
-    } catch (err) {
-      errors.push(`Email lỗi (${err.message})`);
-    }
+    channelTasks.push((async () => {
+      try {
+        await sendSmtpEmailPure({
+          host: smtpHost,
+          port: smtpPort,
+          user: smtpUser,
+          pass: smtpPass,
+          from: smtpUser || `alert@${db.settings.primaryDomain || 'cmis.local'}`,
+          toList: emailTo,
+          subject: `${icon} [Web Tổng TV Box] ${title || 'Thông báo hệ thống'}`,
+          textBody: textMsg
+        });
+        results.push('Email');
+      } catch (err) {
+        errors.push(`Email lỗi (${err.message})`);
+      }
+    })());
   }
 
   if (hasTg) {
-    try {
-      await postJsonOverHttpOrHttps(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
-        chat_id: tgChatId,
-        text: textMsg,
-        disable_web_page_preview: true
-      });
-      results.push('Telegram');
-    } catch (err) {
-      errors.push(`Telegram lỗi (${err.message})`);
-    }
+    channelTasks.push((async () => {
+      try {
+        await postJsonOverHttpOrHttps(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+          chat_id: tgChatId,
+          text: textMsg,
+          disable_web_page_preview: true
+        });
+        results.push('Telegram');
+      } catch (err) {
+        errors.push(`Telegram lỗi (${err.message})`);
+      }
+    })());
   }
 
   if (hasWh) {
-    try {
-      const whPayload = {
-        app: 'CardReaderCentralServer',
-        version: SERVER_VERSION,
-        level,
-        title,
-        detail,
-        text: textMsg,
-        content: textMsg,
-        timestampMs: Date.now(),
-        device: device ? {
-          deviceId: device.deviceId,
-          shortId: device.shortId || '',
-          hwBoxId: device.hwBoxId || '',
-          deviceName: device.deviceName,
-          schoolGroup: resolveEffectiveGroup(device),
-          category: device.deviceCategory
-        } : null
-      };
-      await postJsonOverHttpOrHttps(webhookUrl, whPayload);
-      results.push('Webhook');
-    } catch (err) {
-      errors.push(`Webhook lỗi (${err.message})`);
-    }
+    channelTasks.push((async () => {
+      try {
+        const whPayload = {
+          app: 'CardReaderCentralServer',
+          version: SERVER_VERSION,
+          level,
+          title,
+          detail,
+          text: textMsg,
+          content: textMsg,
+          isDigest: Boolean(isDigest),
+          totalCount: Number(totalCount) || 1,
+          timestampMs: Date.now(),
+          device: device ? {
+            deviceId: device.deviceId,
+            shortId: device.shortId || '',
+            hwBoxId: device.hwBoxId || '',
+            deviceName: device.deviceName,
+            schoolGroup: resolveEffectiveGroup(device),
+            category: device.deviceCategory
+          } : null
+        };
+        await postJsonOverHttpOrHttps(webhookUrl, whPayload);
+        results.push('Webhook');
+      } catch (err) {
+        errors.push(`Webhook lỗi (${err.message})`);
+      }
+    })());
   }
+
+  await Promise.all(channelTasks);
 
   if (results.length > 0) {
     const suffix = errors.length > 0 ? ` (Lưu ý: ${errors.join('; ')})` : '';
@@ -22075,12 +22668,207 @@ function cleanIsLocalMockSmtp(hostStr) {
   return h === '127.0.0.1' || h === 'localhost';
 }
 
+const ALERT_FLAP_COOLDOWN_MS = 10 * 60 * 1000;
+const ALERT_DIGEST_WINDOW_MS = 3200;
+const ALERT_MAX_EXTERNAL_PER_MIN = 6;
+const lastDeviceAlertAtByCode = new Map();
+const externalDispatchTimestamps = [];
+let pendingAlertDigestTimer = null;
+let externalAlertInFlight = false;
+let lastExternalAlertDispatchAtMs = 0;
+let pendingDigestTotalCount = 0;
+let pendingDigestHighestLevel = 'INFO';
+const pendingDigestByCat = new Map();
+
+function rankAlertLevel(lv) {
+  const u = String(lv || 'INFO').toUpperCase();
+  if (u === 'ERROR') return 3;
+  if (u === 'WARN') return 2;
+  if (u === 'SUCCESS') return 1;
+  return 0;
+}
+
+function countRecentExternalDispatches(nowMs = Date.now()) {
+  while (externalDispatchTimestamps.length > 0 && (nowMs - externalDispatchTimestamps[0]) > 60000) {
+    externalDispatchTimestamps.shift();
+  }
+  return externalDispatchTimestamps.length;
+}
+
+function shouldSuppressFlappingDeviceAlert(device, code, nowMs = Date.now()) {
+  if (!device || !device.deviceId || !code) return false;
+  if (lastDeviceAlertAtByCode.size > 25000) {
+    for (const [k, ts] of lastDeviceAlertAtByCode.entries()) {
+      if ((nowMs - ts) > ALERT_FLAP_COOLDOWN_MS) lastDeviceAlertAtByCode.delete(k);
+    }
+  }
+  const key = `${device.deviceId}::${code}`;
+  const prev = lastDeviceAlertAtByCode.get(key) || 0;
+  if (prev > 0 && (nowMs - prev) < ALERT_FLAP_COOLDOWN_MS) {
+    return true;
+  }
+  lastDeviceAlertAtByCode.set(key, nowMs);
+  return false;
+}
+
+function addAlertItemToDigestBucket(item) {
+  pendingDigestTotalCount += 1;
+  if (rankAlertLevel(item.level) > rankAlertLevel(pendingDigestHighestLevel)) {
+    pendingDigestHighestLevel = String(item.level || 'WARN').toUpperCase();
+  }
+  const cat = String(item.categoryLabel || item.title || 'Sự kiện thiết bị');
+  let entry = pendingDigestByCat.get(cat);
+  if (!entry) {
+    entry = { count: 0, level: item.level || 'WARN', samples: [], firstItem: item };
+    pendingDigestByCat.set(cat, entry);
+  }
+  entry.count += 1;
+  if (entry.samples.length < 8) {
+    const sid = (item.device && item.device.shortId) ? `[ID ${item.device.shortId}] ` : '';
+    entry.samples.push(`${sid}${item.detail || item.title}`.slice(0, 180));
+  }
+}
+
+async function flushPendingAlertDigestNow() {
+  if (pendingAlertDigestTimer) {
+    clearTimeout(pendingAlertDigestTimer);
+    pendingAlertDigestTimer = null;
+  }
+  if (pendingDigestTotalCount === 0) return;
+  if (externalAlertInFlight) {
+    pendingAlertDigestTimer = setTimeout(() => { flushPendingAlertDigestNow().catch(() => {}); }, 1200);
+    return;
+  }
+  const now = Date.now();
+  if (countRecentExternalDispatches(now) >= ALERT_MAX_EXTERNAL_PER_MIN) {
+    pendingAlertDigestTimer = setTimeout(() => { flushPendingAlertDigestNow().catch(() => {}); }, 10000);
+    return;
+  }
+
+  const total = pendingDigestTotalCount;
+  const topLevel = pendingDigestHighestLevel;
+  const catEntries = Array.from(pendingDigestByCat.entries());
+  pendingDigestTotalCount = 0;
+  pendingDigestHighestLevel = 'INFO';
+  pendingDigestByCat.clear();
+
+  externalAlertInFlight = true;
+  lastExternalAlertDispatchAtMs = now;
+  externalDispatchTimestamps.push(now);
+  try {
+    if (total === 1 && catEntries.length === 1 && catEntries[0][1].firstItem) {
+      const single = catEntries[0][1].firstItem;
+      await dispatchExternalAlertNotification({
+        level: single.level,
+        title: single.title,
+        detail: single.detail,
+        device: single.device || null,
+        isDigest: false,
+        totalCount: 1
+      });
+      return;
+    }
+
+    const catBreakdown = catEntries.map(([catName, info]) => `• ${catName}: ${info.count} thiết bị`).join('\n');
+    const sampleLines = [];
+    for (const [, info] of catEntries) {
+      for (const s of info.samples) {
+        if (sampleLines.length < 10) sampleLines.push(`  - ${s}`);
+      }
+    }
+    const remaining = Math.max(0, total - sampleLines.length);
+    const digestTitle = `TỔNG HỢP ${total} SỰ KIỆN HỆ THỐNG TV BOX CÙNG LÚC`;
+    const digestDetail = [
+      `Hệ thống vừa tự động gom nhóm ${total} thông báo đồng thời để chống nghẽn:`,
+      catBreakdown,
+      sampleLines.length ? 'Thiết bị tiêu biểu:' : '',
+      ...sampleLines,
+      remaining > 0 ? `  ... và ${remaining} TV Box khác (xem đầy đủ trên mục Cảnh báo & Chẩn đoán của Web Tổng).` : ''
+    ].filter(Boolean).join('\n');
+
+    await dispatchExternalAlertNotification({
+      level: topLevel,
+      title: digestTitle,
+      detail: digestDetail,
+      device: null,
+      isDigest: true,
+      totalCount: total
+    });
+  } catch (_) {
+  } finally {
+    externalAlertInFlight = false;
+    if (pendingDigestTotalCount > 0 && !pendingAlertDigestTimer) {
+      pendingAlertDigestTimer = setTimeout(() => { flushPendingAlertDigestNow().catch(() => {}); }, ALERT_DIGEST_WINDOW_MS);
+    }
+  }
+}
+
+function enqueueSmartAlertNotification(item) {
+  if (!item) return;
+  const now = Date.now();
+  if (shouldSuppressFlappingDeviceAlert(item.device, item.code, now)) {
+    return;
+  }
+  const canFireLeadingEdgeImmediately =
+    !externalAlertInFlight &&
+    pendingDigestTotalCount === 0 &&
+    !pendingAlertDigestTimer &&
+    (now - lastExternalAlertDispatchAtMs) >= ALERT_DIGEST_WINDOW_MS &&
+    countRecentExternalDispatches(now) < ALERT_MAX_EXTERNAL_PER_MIN;
+
+  if (canFireLeadingEdgeImmediately) {
+    externalAlertInFlight = true;
+    lastExternalAlertDispatchAtMs = now;
+    externalDispatchTimestamps.push(now);
+    dispatchExternalAlertNotification({
+      level: item.level,
+      title: item.title,
+      detail: item.detail,
+      device: item.device || null,
+      isDigest: false,
+      totalCount: 1
+    }).catch(() => {}).finally(() => {
+      externalAlertInFlight = false;
+      if (pendingDigestTotalCount > 0 && !pendingAlertDigestTimer) {
+        pendingAlertDigestTimer = setTimeout(() => { flushPendingAlertDigestNow().catch(() => {}); }, ALERT_DIGEST_WINDOW_MS);
+      }
+    });
+    return;
+  }
+
+  addAlertItemToDigestBucket(item);
+  if (!pendingAlertDigestTimer) {
+    pendingAlertDigestTimer = setTimeout(() => {
+      flushPendingAlertDigestNow().catch(() => {});
+    }, ALERT_DIGEST_WINDOW_MS);
+  }
+}
+
+function enqueueBatchSmartAlerts(alertList) {
+  if (!Array.isArray(alertList) || alertList.length === 0) return;
+  if (alertList.length === 1) {
+    enqueueSmartAlertNotification(alertList[0]);
+    return;
+  }
+  const now = Date.now();
+  let added = 0;
+  for (const it of alertList) {
+    if (shouldSuppressFlappingDeviceAlert(it.device, it.code, now)) continue;
+    addAlertItemToDigestBucket(it);
+    added++;
+  }
+  if (added > 0) {
+    flushPendingAlertDigestNow().catch(() => {});
+  }
+}
+
 async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
   const cfg = (db.settings && db.settings.alerts) || {};
   const offlineThresholdMs = Math.max(1, Number(cfg.offlineThresholdMin) || 5) * 60 * 1000;
   const pendingLimit = Math.max(5, Number(cfg.pendingCardsThreshold) || 30);
   const validIds = new Set();
   let stateChanged = false;
+  const tickAlerts = [];
 
   for (const dev of Object.values(db.devices)) {
     if (!dev || !dev.deviceId || dev.approved === false) continue;
@@ -22095,15 +22883,17 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
       offlineSinceByDevice.delete(dev.deviceId);
       if (offlineAlertedDevices.delete(dev.deviceId)) {
         const recDetail = `${displayName} (${catLabel} • LAN ${rep.lanIp || '—'}) đã có điện / Internet kết nối trở lại.`;
-        appendFleetEvent('SUCCESS', 'TV Box đã kết nối trở lại', recDetail, dev.deviceId);
+        appendFleetEvent('SUCCESS', 'TV Box đã kết nối trở lại', recDetail, dev.deviceId, true);
         stateChanged = true;
         if (cfg.enabled && cfg.notifyOnRecovery !== false) {
-          dispatchExternalAlertNotification({
+          tickAlerts.push({
+            code: 'RECOVERED_ONLINE',
+            categoryLabel: 'TV Box có điện / mạng kết nối lại',
             level: 'SUCCESS',
             title: 'TV BOX ĐÃ KẾT NỐI LẠI',
             detail: recDetail,
             device: dev
-          }).catch(() => {});
+          });
         }
       }
     } else if ((dev.lastSeenMs || 0) > 0) {
@@ -22115,15 +22905,17 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
         offlineAlertedDevices.add(dev.deviceId);
         const mins = Math.max(1, Math.round((nowMs - offlineSince) / 60000));
         const offDetail = `${displayName} (${catLabel} • LAN ${rep.lanIp || '—'}) đã mất kết nối ${mins} phút.`;
-        appendFleetEvent('ERROR', 'Cảnh báo mất kết nối TV Box', offDetail, dev.deviceId);
+        appendFleetEvent('ERROR', 'Cảnh báo mất kết nối TV Box', offDetail, dev.deviceId, true);
         stateChanged = true;
         if (cfg.enabled) {
-          dispatchExternalAlertNotification({
+          tickAlerts.push({
+            code: 'BOX_OFFLINE',
+            categoryLabel: 'Mất kết nối TV Box tại trường / cơ quan',
             level: 'ERROR',
             title: 'MẤT KẾT NỐI TV BOX TẠI TRƯỜNG / CƠ QUAN',
             detail: offDetail,
             device: dev
-          }).catch(() => {});
+          });
         }
       }
     }
@@ -22134,21 +22926,22 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
     if (pendingCount >= pendingLimit && !pendingAlertedDevices.has(dev.deviceId)) {
       pendingAlertedDevices.add(dev.deviceId);
       const pendDetail = `${displayName} (${catLabel}) đang tồn ${pendingCount} lượt thẻ/chấm công chờ đồng bộ lên máy chủ.`;
-      appendFleetEvent('WARN', 'Tồn đọng lượt chờ đồng bộ bù', pendDetail, dev.deviceId);
+      appendFleetEvent('WARN', 'Tồn đọng lượt chờ đồng bộ bù', pendDetail, dev.deviceId, true);
       stateChanged = true;
       if (cfg.enabled) {
-        dispatchExternalAlertNotification({
+        tickAlerts.push({
+          code: 'PENDING_QUEUE_HIGH',
+          categoryLabel: 'Tồn đọng lượt thẻ / chấm công chờ đồng bộ bù',
           level: 'WARN',
           title: 'CẢNH BÁO TỒN ĐỌNG LƯỢT CHỜ BÙ',
           detail: pendDetail,
           device: dev
-        }).catch(() => {});
+        });
       }
     } else if (pendingCount < Math.max(1, Math.floor(pendingLimit / 2))) {
       pendingAlertedDevices.delete(dev.deviceId);
     }
 
-    // Giám sát máy quét con (Khuôn mặt Hikvision / Vân tay FKAttend / Đầu đọc thẻ USB) khi TV Box đang bật
     if (online && !dev.maintenance && cfg.notifyScannerFault !== false) {
       const sid = dev.shortId || '---';
       if (isPaluzzCategory(dev.deviceCategory)) {
@@ -22165,29 +22958,33 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
             if (ticks >= 2 && !scannerAlertedKeys.has(faultKey)) {
               scannerAlertedKeys.add(faultKey);
               const scanMsg = `[ID ${sid}] ${displayName}: Máy chấm công con ${subCode} (${t.name || termId} · ${termId}) mất kết nối mạng LAN.`;
-              appendFleetEvent('ERROR', `Rớt máy chấm công ${subCode}`, scanMsg, dev.deviceId);
+              appendFleetEvent('ERROR', 'Rớt kết nối máy chấm công LAN', scanMsg, dev.deviceId, true);
               stateChanged = true;
               if (cfg.enabled) {
-                dispatchExternalAlertNotification({
+                tickAlerts.push({
+                  code: `SCANNER_DOWN_${termId}`,
+                  categoryLabel: 'Máy chấm công Khuôn mặt / Vân tay mất kết nối LAN',
                   level: 'ERROR',
                   title: `MÁY CHẤM CÔNG ${subCode} MẤT KẾT NỐI`,
                   detail: scanMsg,
                   device: dev
-                }).catch(() => {});
+                });
               }
             }
           } else {
             scannerFaultTicksByKey.delete(faultKey);
             if (scannerAlertedKeys.delete(faultKey) && cfg.enabled && cfg.notifyOnRecovery !== false) {
               const recScanMsg = `[ID ${sid}] ${displayName}: Máy chấm công ${subCode} (${t.name || termId}) đã kết nối hoạt động trở lại.`;
-              appendFleetEvent('SUCCESS', `Máy chấm công ${subCode} đã nối lại`, recScanMsg, dev.deviceId);
+              appendFleetEvent('SUCCESS', 'Máy chấm công LAN đã nối lại', recScanMsg, dev.deviceId, true);
               stateChanged = true;
-              dispatchExternalAlertNotification({
+              tickAlerts.push({
+                code: `SCANNER_UP_${termId}`,
+                categoryLabel: 'Máy chấm công LAN đã kết nối lại',
                 level: 'SUCCESS',
                 title: `MÁY CHẤM CÔNG ${subCode} ĐÃ KẾT NỐI LẠI`,
                 detail: recScanMsg,
                 device: dev
-              }).catch(() => {});
+              });
             }
           }
         });
@@ -22199,14 +22996,16 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
           scannerFaultTicksByKey.delete(usbFaultKey);
           if (scannerAlertedKeys.delete(usbFaultKey) && cfg.enabled && cfg.notifyOnRecovery !== false) {
             const recUsbMsg = `[ID ${sid}] ${displayName}: Đầu đọc thẻ USB (${usbCnt} máy) đã nhận tín hiệu trở lại.`;
-            appendFleetEvent('SUCCESS', 'Đầu đọc thẻ USB đã nối lại', recUsbMsg, dev.deviceId);
+            appendFleetEvent('SUCCESS', 'Đầu đọc thẻ USB đã nối lại', recUsbMsg, dev.deviceId, true);
             stateChanged = true;
-            dispatchExternalAlertNotification({
+            tickAlerts.push({
+              code: 'USB_READER_UP',
+              categoryLabel: 'Đầu đọc thẻ USB đã nhận lại',
               level: 'SUCCESS',
               title: `ĐẦU ĐỌC THẺ USB ĐÃ NHẬN LẠI [ID ${sid}]`,
               detail: recUsbMsg,
               device: dev
-            }).catch(() => {});
+            });
           }
         } else if (knownUsbDevicesSet.has(dev.deviceId)) {
           const ticks = (scannerFaultTicksByKey.get(usbFaultKey) || 0) + 1;
@@ -22214,22 +23013,23 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
           if (ticks >= 2 && !scannerAlertedKeys.has(usbFaultKey)) {
             scannerAlertedKeys.add(usbFaultKey);
             const usbErrMsg = `[ID ${sid}] ${displayName}: Phát hiện tuột cáp hoặc mất tín hiệu đầu đọc thẻ USB (0 đầu đọc).`;
-            appendFleetEvent('WARN', 'Cảnh báo tuột đầu đọc thẻ USB', usbErrMsg, dev.deviceId);
+            appendFleetEvent('WARN', 'Cảnh báo tuột đầu đọc thẻ USB', usbErrMsg, dev.deviceId, true);
             stateChanged = true;
             if (cfg.enabled) {
-              dispatchExternalAlertNotification({
+              tickAlerts.push({
+                code: 'USB_READER_DOWN',
+                categoryLabel: 'Tuột cáp / mất tín hiệu đầu đọc thẻ USB',
                 level: 'WARN',
                 title: `MẤT TÍN HIỆU ĐẦU ĐỌC THẺ USB [ID ${sid}]`,
                 detail: usbErrMsg,
                 device: dev
-              }).catch(() => {});
+              });
             }
           }
         }
       }
     }
 
-    // Giám sát lỗi đăng nhập tài khoản trường hoặc lỗi cập nhật phần mềm trên TV Box
     if (online && !dev.maintenance && cfg.notifyAppFault !== false) {
       const sid = dev.shortId || '---';
       const loginFaultKey = `${dev.deviceId}::login_err`;
@@ -22237,15 +23037,17 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
         if (!appFaultAlertedKeys.has(loginFaultKey)) {
           appFaultAlertedKeys.add(loginFaultKey);
           const lgMsg = `[ID ${sid}] ${displayName} (${catLabel}) báo lỗi đăng nhập tài khoản trường (${rep.lastError || 'sai tài khoản hoặc mật khẩu'}).`;
-          appendFleetEvent('WARN', 'Lỗi đăng nhập tài khoản trên TV Box', lgMsg, dev.deviceId);
+          appendFleetEvent('WARN', 'Lỗi đăng nhập tài khoản trên TV Box', lgMsg, dev.deviceId, true);
           stateChanged = true;
           if (cfg.enabled) {
-            dispatchExternalAlertNotification({
+            tickAlerts.push({
+              code: 'APP_LOGIN_ERR',
+              categoryLabel: 'Lỗi đăng nhập tài khoản trường trên TV Box',
               level: 'WARN',
               title: `LỖI ĐĂNG NHẬP TRÊN TV BOX [ID ${sid}]`,
               detail: lgMsg,
               device: dev
-            }).catch(() => {});
+            });
           }
         }
       } else {
@@ -22257,15 +23059,17 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
         if (!appFaultAlertedKeys.has(otaFaultKey)) {
           appFaultAlertedKeys.add(otaFaultKey);
           const otaMsg = `[ID ${sid}] ${displayName} (${catLabel}) gặp lỗi khi tải/cài bản cập nhật APK (${rep.updateMessage || dev.updateMessage || 'lỗi OTA'}).`;
-          appendFleetEvent('WARN', 'Lỗi cập nhật OTA trên TV Box', otaMsg, dev.deviceId);
+          appendFleetEvent('WARN', 'Lỗi cập nhật OTA trên TV Box', otaMsg, dev.deviceId, true);
           stateChanged = true;
           if (cfg.enabled) {
-            dispatchExternalAlertNotification({
+            tickAlerts.push({
+              code: 'APP_OTA_ERR',
+              categoryLabel: 'Lỗi tải / cài bản cập nhật APK trên TV Box',
               level: 'WARN',
               title: `LỖI CẬP NHẬT PHẦN MỀM TV BOX [ID ${sid}]`,
               detail: otaMsg,
               device: dev
-            }).catch(() => {});
+            });
           }
         }
       } else {
@@ -22283,7 +23087,11 @@ async function evaluateCentralFleetHealthTick(nowMs = Date.now()) {
   for (const k of Array.from(pendingAlertedDevices)) {
     if (!validIds.has(k)) pendingAlertedDevices.delete(k);
   }
+  if (tickAlerts.length > 0) {
+    enqueueBatchSmartAlerts(tickAlerts);
+  }
   if (stateChanged) {
+    scheduleSaveDatabase(false, false);
     broadcastAdminOverview();
   }
 }
@@ -22592,39 +23400,45 @@ async function executeScheduledJobNow(jobId, isManual = false) {
 
     const approvedDevs = Object.values(db.devices).filter((d) => d && d.approved !== false);
 
+    const jobChunkSize = 80;
+    const jobWaitMs = approvedDevs.length > 80 ? 360 : 1800;
+
     if (cleanJob === 'morning_sync') {
       let pzSent = 0;
       let crSent = 0;
       let queued = 0;
-      await Promise.all(
-        approvedDevs.map(async (dev) => {
-          if (isPaluzzCategory(dev.deviceCategory)) {
-            const r = await dispatchCommandToDevice(
-              dev,
-              'chamcong',
-              { action: 'push_members', payload: { targetKey: 'ALL' } },
-              { waitMs: 2000, queueIfOffline: true }
-            );
-            if (r.queued) queued++;
-            else if (r.ok) pzSent++;
-          } else {
-            const r1 = await dispatchCommandToDevice(
-              dev,
-              'action',
-              { action: 'sync_offline_now', payload: {} },
-              { waitMs: 1800, queueIfOffline: true }
-            );
-            await dispatchCommandToDevice(
-              dev,
-              'action',
-              { action: 'clear_ram_soft', payload: {} },
-              { waitMs: 1800, queueIfOffline: true }
-            );
-            if (r1.queued) queued++;
-            else if (r1.ok) crSent++;
-          }
-        })
-      );
+      for (let off = 0; off < approvedDevs.length; off += jobChunkSize) {
+        const wave = approvedDevs.slice(off, off + jobChunkSize);
+        await Promise.all(
+          wave.map(async (dev) => {
+            if (isPaluzzCategory(dev.deviceCategory)) {
+              const r = await dispatchCommandToDevice(
+                dev,
+                'chamcong',
+                { action: 'push_members', payload: { targetKey: 'ALL' } },
+                { waitMs: jobWaitMs, queueIfOffline: true }
+              );
+              if (r.queued) queued++;
+              else if (r.ok) pzSent++;
+            } else {
+              const r1 = await dispatchCommandToDevice(
+                dev,
+                'action',
+                { action: 'sync_offline_now', payload: {} },
+                { waitMs: jobWaitMs, queueIfOffline: true }
+              );
+              await dispatchCommandToDevice(
+                dev,
+                'action',
+                { action: 'clear_ram_soft', payload: {} },
+                { waitMs: jobWaitMs, queueIfOffline: true }
+              );
+              if (r1.queued) queued++;
+              else if (r1.ok) crSent++;
+            }
+          })
+        );
+      }
       const summaryMsg = `Đã chạy Bảo trì & Đồng bộ đầu ngày cho ${approvedDevs.length} TV Box (Paluzz đồng bộ nhân sự: ${pzSent} máy, CardReader đẩy bù thẻ & dọn RAM: ${crSent} máy, xếp hàng chờ mở điện: ${queued} máy).`;
       appendFleetEvent('SUCCESS', isManual ? 'Chạy thủ công: Bảo trì đầu ngày' : 'Lịch tự động: Bảo trì đầu ngày', summaryMsg);
       return { ok: true, message: summaryMsg };
@@ -22634,18 +23448,21 @@ async function executeScheduledJobNow(jobId, isManual = false) {
       writeLocalAutoBackup('pre-ota', true);
       let liveBoxes = 0;
       let queuedBoxes = 0;
-      await Promise.all(
-        approvedDevs.map(async (dev) => {
-          const r = await dispatchCommandToDevice(
-            dev,
-            'update_check',
-            { autoInstall: true, safeBackground: true },
-            { waitMs: 2000, queueIfOffline: true }
-          );
-          if (r.queued) queuedBoxes++;
-          else if (r.ok) liveBoxes++;
-        })
-      );
+      for (let off = 0; off < approvedDevs.length; off += jobChunkSize) {
+        const wave = approvedDevs.slice(off, off + jobChunkSize);
+        await Promise.all(
+          wave.map(async (dev) => {
+            const r = await dispatchCommandToDevice(
+              dev,
+              'update_check',
+              { autoInstall: true, safeBackground: true },
+              { waitMs: jobWaitMs, queueIfOffline: true }
+            );
+            if (r.queued) queuedBoxes++;
+            else if (r.ok) liveBoxes++;
+          })
+        );
+      }
       const srvOutcome = await checkAndApplyServerGithubUpdate({ autoApply: true, manual: isManual });
       const otaMsg = `Đã chạy Kiểm tra & Cập nhật OTA tự động cho cả 3: ${srvOutcome.message} • TV Box kiểm tra ngay: ${liveBoxes}, chờ mở điện: ${queuedBoxes}.`;
       appendFleetEvent('INFO', isManual ? 'Chạy thủ công: Kiểm tra OTA toàn hệ thống' : 'Lịch tự động: Kiểm tra OTA ban đêm', otaMsg);
