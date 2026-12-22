@@ -503,9 +503,11 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        val hwBox = com.example.cardreader.lan.HardwareBoxIdentity.getFast(this)
+        com.example.cardreader.lan.HardwareBoxIdentity.warmUpAsync(this)
         val central = AppStateHub.getCentralSnapshot()
         val pairingCode = central.pairingCode.ifEmpty { configStore.getOrCreateCentralPairingCode() }
-        tvCentralTitle.text = "Mã Box: $pairingCode"
+        tvCentralTitle.text = "Mã cứng: ${hwBox.hwBoxId} · Ghép: $pairingCode"
         if (central.connected) {
             tvCentralStatus.text = "Đã nối Web Tổng"
             tvCentralStatus.setTextColor(0xFF34D399.toInt())

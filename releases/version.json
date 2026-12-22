@@ -1,7 +1,7 @@
 {
-  "versionCode": 30000,
-  "versionName": "3.0.0",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.0/CardReader_v3.0.0_LAN_8686.apk",
-  "sha256": "db0f485e0d9838fa9dd5134ba2f347e0987be810b47ff8fddabb4f9cd42198a4",
-  "notes": "PM Quẹt thẻ v3.0.0 (Bước nhảy vọt lớn): Hệ sinh thái đồng bộ v3.0.0, giao diện tối giản phân biệt rõ Đầu đọc thẻ USB, tự động cập nhật OTA ngầm 4 tầng 0 hộp thoại."
+  "versionCode": 30001,
+  "versionName": "3.0.1",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.0.1/CardReader_v3.0.1_LAN_8686.apk",
+  "sha256": "fe6c3401bd02d764e25783cd9c3d2ca8aef06ed98c5d314c1fcb17037dec1fec",
+  "notes": "PM Quẹt thẻ v3.0.1: Gắn chết mã định danh phần cứng cố định TVB-XXXXXX theo từng TV Box (khớp chip mạng/SoC/DRM, không mất ID khi gỡ cài lại hoặc đổi IP)."
 }

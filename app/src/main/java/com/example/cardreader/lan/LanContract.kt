@@ -1654,6 +1654,7 @@ object AppStateHub {
                     put("connected", central.connected)
                     put("transportMode", central.transportMode)
                     put("pairingCode", central.pairingCode)
+                    put("hwBoxId", HardwareBoxIdentity.getCachedOrDefault(selfPeer.deviceId).hwBoxId)
                     put("approved", central.approved)
                     put("appliedRevision", central.appliedRevision)
                     put("lastSyncTime", central.lastSyncTime)

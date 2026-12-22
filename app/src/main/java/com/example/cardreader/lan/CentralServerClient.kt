@@ -787,7 +787,8 @@ class CentralServerClient(
             acksArray.put(ack)
         }
 
-        val hwMac = NetworkUtils.getHardwareMacAddress(selfPeer.deviceId)
+        val hwIdentity = HardwareBoxIdentity.getCachedOrDefault(selfPeer.deviceId)
+        val hwMac = hwIdentity.realMac.ifEmpty { NetworkUtils.getHardwareMacAddress(selfPeer.deviceId) }
         val hwManufacturer = try { android.os.Build.MANUFACTURER?.trim().orEmpty() } catch (_: Throwable) { "" }
         val hwModel = try { android.os.Build.MODEL?.trim().orEmpty() } catch (_: Throwable) { "" }
         val hwAndroidVer = try { android.os.Build.VERSION.RELEASE?.trim().orEmpty() } catch (_: Throwable) { "" }
@@ -800,6 +801,9 @@ class CentralServerClient(
             put("pairingCode", pairingCodeProvider())
             put("enrollmentKey", cfg.centralEnrollmentKey)
             put("mac", hwMac)
+            put("hwBoxId", hwIdentity.hwBoxId)
+            put("hwFingerprint", hwIdentity.hwFingerprint)
+            put("hwSource", hwIdentity.hwSource)
             put("deviceModel", combinedModel)
             put(
                 "hardware",
@@ -807,6 +811,9 @@ class CentralServerClient(
                     put("manufacturer", hwManufacturer.ifEmpty { "Android" })
                     put("model", hwModel.ifEmpty { "TV Box" })
                     put("androidVersion", hwAndroidVer.ifEmpty { "Android" })
+                    put("hwBoxId", hwIdentity.hwBoxId)
+                    put("hwFingerprint", hwIdentity.hwFingerprint)
+                    put("hwSource", hwIdentity.hwSource)
                 }
             )
             put("schoolGroup", cfg.schoolGroup)
@@ -821,6 +828,9 @@ class CentralServerClient(
                     put("deviceName", cfg.deviceName)
                     put("schoolGroup", cfg.schoolGroup)
                     put("mac", hwMac)
+                    put("hwBoxId", hwIdentity.hwBoxId)
+                    put("hwFingerprint", hwIdentity.hwFingerprint)
+                    put("hwSource", hwIdentity.hwSource)
                     put("deviceModel", combinedModel)
                     val primaryLanIp = net.lanIps.firstOrNull().orEmpty()
                     put("lanIp", primaryLanIp)
