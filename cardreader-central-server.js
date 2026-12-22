@@ -85,7 +85,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.0.4';
+const SERVER_VERSION = '3.0.5';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -1571,6 +1571,7 @@ function stopCloudflareTunnel(isManual = true) {
   }
   tunnelState.running = false;
   if (isManual) {
+    stopBackupQuickTunnel();
     tunnelState.mode = 'NONE';
     tunnelState.detectedUrl = '';
     tunnelState.lastMessage = 'Đã dừng Cloudflare Tunnel.';
@@ -1687,6 +1688,193 @@ function startCloudflareTunnel(mode, customToken) {
     tunnelState.lastMessage = `Không thể chạy cloudflared: ${err.message}`;
     return { ok: false, message: tunnelState.lastMessage };
   }
+}
+
+// Tự động mở song song Tên miền HTTPS dự phòng (trycloudflare.com) nếu tên miền chính (.io.vn) chưa kích hoạt DNS công cộng
+const backupQuickTunnel = {
+  running: false,
+  url: '',
+  domainDnsResolved: null,
+  proc: null,
+  watchdogTimer: null,
+  reconnectTimer: null
+};
+
+function queryDnsOverHttpsJson(dohUrl, timeoutMs = 4200) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (val) => {
+      if (!settled) {
+        settled = true;
+        resolve(val);
+      }
+    };
+    try {
+      const req = https.get(
+        dohUrl,
+        {
+          timeout: timeoutMs,
+          headers: {
+            Accept: 'application/dns-json',
+            'User-Agent': `CMIS-CentralServer/${SERVER_VERSION}`
+          }
+        },
+        (res) => {
+          if ((res.statusCode || 0) !== 200) {
+            res.resume();
+            done(null);
+            return;
+          }
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            try {
+              done(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+            } catch (_) {
+              done(null);
+            }
+          });
+        }
+      );
+      req.on('timeout', () => {
+        req.destroy();
+        done(null);
+      });
+      req.on('error', () => done(null));
+    } catch (_) {
+      done(null);
+    }
+  });
+}
+
+async function probeDomainPublicDnsActive(domainName) {
+  const clean = String(domainName || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').trim();
+  if (!clean || !clean.includes('.')) return null;
+  const endpoints = [
+    `https://1.1.1.1/dns-query?name=${encodeURIComponent(clean)}&type=A`,
+    `https://dns.google/resolve?name=${encodeURIComponent(clean)}&type=A`
+  ];
+  for (const ep of endpoints) {
+    const data = await queryDnsOverHttpsJson(ep, 4200);
+    if (data && typeof data.Status === 'number') {
+      if (data.Status === 0 && Array.isArray(data.Answer) && data.Answer.some((a) => a && (a.type === 1 || a.type === 5 || a.type === 28))) {
+        return true;
+      }
+      if (data.Status === 3 || data.Status === 2 || (data.Status === 0 && !Array.isArray(data.Answer))) {
+        return false;
+      }
+    }
+  }
+  return null;
+}
+
+function stopBackupQuickTunnel() {
+  if (backupQuickTunnel.reconnectTimer) {
+    clearTimeout(backupQuickTunnel.reconnectTimer);
+    backupQuickTunnel.reconnectTimer = null;
+  }
+  if (backupQuickTunnel.proc) {
+    const oldP = backupQuickTunnel.proc;
+    backupQuickTunnel.proc = null;
+    try { oldP.kill('SIGTERM'); } catch (_) {}
+  }
+  backupQuickTunnel.running = false;
+  backupQuickTunnel.url = '';
+}
+
+function startBackupQuickTunnel() {
+  if (backupQuickTunnel.running && backupQuickTunnel.proc) return;
+  if (process.env.CR_SKIP_AUTOSTART_TUNNEL === '1' || process.env.CR_NO_BACKUP_TUNNEL === '1') return;
+  const binPath = resolveCloudflaredBinaryPath();
+  if (!binPath) return;
+
+  stopBackupQuickTunnel();
+  const emptyCfgPath = path.join(os.tmpdir(), `cmis_quick_tunnel_empty_${activeBoundPort}.yml`);
+  try {
+    fs.writeFileSync(emptyCfgPath, '# quick tunnel clean config\n', 'utf8');
+  } catch (_) {}
+
+  const qArgs = fs.existsSync(emptyCfgPath)
+    ? ['tunnel', '--no-autoupdate', '--config', emptyCfgPath, '--url', `http://127.0.0.1:${activeBoundPort}`]
+    : ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${activeBoundPort}`];
+
+  try {
+    const child = spawn(binPath, qArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+    backupQuickTunnel.proc = child;
+    backupQuickTunnel.running = true;
+
+    const onChunk = (buf) => {
+      const line = buf.toString('utf8');
+      const m = line.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
+      if (m && m[0] && backupQuickTunnel.url !== m[0]) {
+        backupQuickTunnel.url = m[0];
+        console.log(`  • Tên miền dự phòng HTTPS (sẵn sàng ngay): ${m[0]}`);
+        broadcastAdminOverview();
+      }
+    };
+    child.stdout.on('data', onChunk);
+    child.stderr.on('data', onChunk);
+    child.on('error', () => {
+      if (backupQuickTunnel.proc === child) {
+        backupQuickTunnel.proc = null;
+        backupQuickTunnel.running = false;
+      }
+    });
+    child.on('exit', () => {
+      if (backupQuickTunnel.proc === child) {
+        backupQuickTunnel.proc = null;
+        backupQuickTunnel.running = false;
+        backupQuickTunnel.url = '';
+        if (!tunnelState.manualStop && backupQuickTunnel.domainDnsResolved === false && db.settings.autoStartTunnel) {
+          backupQuickTunnel.reconnectTimer = setTimeout(() => {
+            if (!tunnelState.manualStop && backupQuickTunnel.domainDnsResolved === false) {
+              startBackupQuickTunnel();
+            }
+          }, 6000);
+          if (backupQuickTunnel.reconnectTimer.unref) backupQuickTunnel.reconnectTimer.unref();
+        }
+        broadcastAdminOverview();
+      }
+    });
+  } catch (_) {
+    backupQuickTunnel.running = false;
+    backupQuickTunnel.proc = null;
+  }
+}
+
+async function checkDomainDnsAndEnsureAccess() {
+  if (process.env.CR_SKIP_AUTOSTART_TUNNEL === '1' || !db.settings.autoStartTunnel) return;
+  if (!db.settings.cloudflareTunnelToken && tunnelState.mode === 'QUICK') return;
+  const dom = db.settings.primaryDomain || PRIMARY_DOMAIN;
+  const resolved = await probeDomainPublicDnsActive(dom);
+  if (resolved === false) {
+    const changed = backupQuickTunnel.domainDnsResolved !== false;
+    backupQuickTunnel.domainDnsResolved = false;
+    if (!backupQuickTunnel.running) {
+      startBackupQuickTunnel();
+    }
+    if (changed) broadcastAdminOverview();
+  } else if (resolved === true) {
+    const changed = backupQuickTunnel.domainDnsResolved !== true;
+    backupQuickTunnel.domainDnsResolved = true;
+    if (backupQuickTunnel.running) {
+      stopBackupQuickTunnel();
+    }
+    if (changed) broadcastAdminOverview();
+  }
+}
+
+function startDomainDnsWatchdogLoop() {
+  if (process.env.CR_SKIP_AUTOSTART_TUNNEL === '1' || !db.settings.autoStartTunnel) return;
+  const initTimer = setTimeout(() => {
+    checkDomainDnsAndEnsureAccess().catch(() => {});
+  }, 2500);
+  if (initTimer.unref) initTimer.unref();
+  if (backupQuickTunnel.watchdogTimer) clearInterval(backupQuickTunnel.watchdogTimer);
+  backupQuickTunnel.watchdogTimer = setInterval(() => {
+    checkDomainDnsAndEnsureAccess().catch(() => {});
+  }, 180000);
+  if (backupQuickTunnel.watchdogTimer.unref) backupQuickTunnel.watchdogTimer.unref();
 }
 
 // ============================================================================
@@ -3516,6 +3704,11 @@ function buildAdminOverviewPayload(currentUser = null) {
     lanUrls,
     publicServerUrl: db.settings.publicServerUrl || '',
     effectivePublicUrl: detectEffectivePublicUrl(),
+    domainDnsActive: backupQuickTunnel.domainDnsResolved,
+    backupTunnelUrl: backupQuickTunnel.url || '',
+    activeAccessUrl: (backupQuickTunnel.domainDnsResolved === false && backupQuickTunnel.url)
+      ? backupQuickTunnel.url
+      : (detectEffectivePublicUrl() || (tunnelState.detectedUrl || `https://${db.settings.primaryDomain || PRIMARY_DOMAIN}`)),
     enrollmentKey: isAdmin ? db.settings.enrollmentKey : '',
     agentKeys: isAdmin ? (db.settings.agentKeys || []) : [],
     autoApproveAllBoxes: db.settings.autoApproveAllBoxes !== false,
@@ -4678,10 +4871,21 @@ async function handleHttpRequest(req, res) {
   }
 
   if (method === 'GET' && pathname === '/api/health') {
+    const domName = db.settings.primaryDomain || PRIMARY_DOMAIN;
+    const primaryUrl = `https://${domName}`;
+    const effPub = detectEffectivePublicUrl() || tunnelState.detectedUrl || primaryUrl;
+    const activeAccessUrl = (backupQuickTunnel.domainDnsResolved === false && backupQuickTunnel.url)
+      ? backupQuickTunnel.url
+      : effPub;
     sendJson(res, 200, {
       ok: true,
       app: 'CMIS-CardReader-CentralServer',
-      domain: db.settings.primaryDomain || PRIMARY_DOMAIN,
+      domain: domName,
+      primaryUrl,
+      domainDnsActive: backupQuickTunnel.domainDnsResolved,
+      backupTunnelUrl: backupQuickTunnel.url || '',
+      activeAccessUrl,
+      tunnelRunning: Boolean(tunnelState.running),
       version: SERVER_VERSION,
       port: activeBoundPort,
       mdnsHost: `${sanitizeMdnsHostName(db.settings.mdnsHostName)}.local`,
@@ -8620,7 +8824,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div class="cmis-logo" style="width:38px;height:38px;font-size:0.9rem">CM</div>
           <div style="min-width:0">
             <b>Web Tổng TV Box</b>
-            <span id="sideDomainText">Điều khiển tập trung · v3.0.4</span>
+            <span id="sideDomainText">Điều khiển tập trung · v3.0.5</span>
           </div>
         </div>
 
@@ -8650,7 +8854,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Đang chạy 24/7 · v3.0.4</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Đang chạy 24/7 · v3.0.5</b>
           <div id="sideLiveSummaryText">0/0 Box trực tuyến</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -8667,6 +8871,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           </div>
           <div style="flex:1"></div>
           <div class="topbar-actions">
+            <button id="btnCopyRemoteLink" type="button" class="btn btn-sm btn-outline" hidden title="Sao chép link truy cập Web Tổng từ xa">Link từ xa</button>
             <button id="btnOpenPairModal" type="button" class="btn btn-sm btn-primary" data-min-role="operator">+ Thêm Box</button>
             <button id="btnTheme" type="button" class="btn btn-sm btn-outline">Nền tối</button>
             <button id="btnLogoutAdmin" type="button" class="btn btn-sm btn-outline">Thoát</button>
@@ -8762,22 +8967,25 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
                   <span id="detShortIdTag" class="id-pill" style="cursor:pointer" title="Mã ID gắn cố định với TV Box này (bấm để sao chép)">ID 001</span>
                   <span id="detCategoryTag" class="sw-pill sw-card">PM Quẹt thẻ</span>
-                  <span id="detHwTypeTag" class="hw-pill hw-usb">Thẻ USB</span>
+                  <span id="detHwTypeTag" class="hw-pill hw-usb" hidden>Thẻ USB</span>
                   <h2 id="detTitle" class="panel-title" style="font-size:1.1rem">Thiết bị</h2>
-                  <span id="detSchoolTag" class="tag">Nhóm</span>
+                  <span id="detSchoolTag" class="tag" hidden>Nhóm</span>
                   <span id="detCustomTagBadge" class="tag tag-info" hidden></span>
                   <span id="detOnlineTag" class="tag tag-ok">Đang bật</span>
                   <span id="detPendingSyncTag" class="tag tag-warn" hidden>Chờ nạp</span>
                 </div>
-                <p id="detSubMeta" class="panel-sub mono" style="margin-top:4px"></p>
+                <p id="detSubMeta" class="panel-sub mono" style="margin-top:4px" hidden></p>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button id="btnToggleDevDetails" type="button" class="btn btn-sm btn-outline">Xem chi tiết</button>
                 <button id="btnOpenClassifyCurrent" type="button" class="btn btn-sm btn-secondary">Đổi tên</button>
                 <a id="btnOpenDirectLanUrl" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline" hidden>Mạng LAN</a>
                 <button id="btnOpenFullPaluzzConsole" type="button" class="btn btn-sm btn-accent">Trang riêng</button>
                 <button id="btnDeleteDevice" type="button" class="btn btn-sm btn-danger">Xóa</button>
               </div>
             </div>
+
+            <div id="devTechDetailsPanel" class="panel" style="margin-bottom:12px" hidden></div>
 
             <!-- PHẦN MỀM 1: QUẸT THẺ ĐẦU ĐỌC USB -->
             <div id="tvBoxDetailSection" class="detail-grid">
@@ -8799,7 +9007,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                     <span id="remotePreviewHud" class="preview-hud" hidden>Trực tiếp</span>
                   </div>
 
-                  <div class="status-bar">
+                  <div class="status-bar dev-extra-detail" hidden>
                     <span id="detScreenBadge" class="tag">Màn hình: —</span>
                     <span id="detLoginBadge" class="tag">Tài khoản: —</span>
                     <span id="detUsbBadge" class="hw-pill hw-usb">Thẻ USB: 0</span>
@@ -8878,7 +9086,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   <div id="quickRouteGrid" class="route-grid"></div>
                 </div>
 
-                <div class="panel">
+                <div class="panel dev-extra-detail" hidden>
                   <div style="display:flex;justify-content:space-between;align-items:center">
                     <h3 class="panel-title">Phần mềm</h3>
                     <span id="detOtaTag" class="tag">Sẵn sàng</span>
@@ -8890,7 +9098,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   </div>
                 </div>
 
-                <details class="adv-fold">
+                <details class="adv-fold dev-extra-detail" hidden>
                   <summary>Phím TV &amp; Nhật ký</summary>
                   <div class="stack" style="gap:10px">
                     <form id="remoteTextForm" class="row-form">
@@ -8948,7 +9156,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                     <span id="ccPreviewHud" class="preview-hud" hidden>Trực tiếp</span>
                   </div>
 
-                  <div class="status-bar">
+                  <div class="status-bar dev-extra-detail" hidden>
                     <span id="ccRunningBadge" class="tag">Trạng thái: —</span>
                     <span id="ccEditionBadge" class="tag tag-info">Chế độ: —</span>
                     <span id="ccOrgBadge" class="tag">Đơn vị: —</span>
@@ -9019,7 +9227,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   <p id="ccLastPushSummary" class="panel-sub" style="margin-top:8px;color:var(--ok-text)" hidden></p>
                 </div>
 
-                <div class="panel">
+                <div class="panel dev-extra-detail" hidden>
                   <div style="display:flex;justify-content:space-between;align-items:center">
                     <h3 class="panel-title">Phần mềm</h3>
                     <span id="ccOtaTag" class="tag">Sẵn sàng</span>
@@ -9031,7 +9239,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   </div>
                 </div>
 
-                <details class="adv-fold">
+                <details class="adv-fold dev-extra-detail" hidden>
                   <summary>Thêm IP, Phím TV &amp; Nhật ký</summary>
                   <div class="stack" style="gap:10px">
                     <form id="ccAddTerminalForm">
@@ -9285,7 +9493,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.0.4</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.0.5</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -9414,7 +9622,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.0.4';
+      const PORTAL_UI_VERSION = '3.0.5';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY);
@@ -9455,6 +9663,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         currentUser: null,
         overview: null,
         selectedDeviceId: '',
+        showDevDetails: false,
         mainTab: 'fleet',
         categoryFilter: 'ALL',
         healthFilter: 'ALL',
@@ -9879,6 +10088,88 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
       function getDevHwBoxId(d) {
         return (d && d.hwBoxId) ? String(d.hwBoxId) : 'TVB-000000';
+      }
+
+      function describeHwSourceVi(d) {
+        const src = String((d && d.hwSource) || '').toUpperCase();
+        if (src === 'MAC') return 'Khóa cứng chip mạng (IEEE MAC)';
+        if (src === 'SOC') return 'Khóa cứng Serial vi xử lý SoC';
+        if (src === 'DRM') return 'Khóa cứng Widevine DRM';
+        if (src === 'MAC_LOCAL') return 'MAC nội bộ thiết bị';
+        return 'Mã định danh lưu bền vững';
+      }
+
+      function buildDeviceDetailRowsHtml(d) {
+        const isPz = isPaluzzBox(d);
+        const hw = describeBoxHardware(d);
+        const sid = getDevShortId(d);
+        const hwCode = getDevHwBoxId(d);
+        const leaves = collectUnifiedScannerLeaves(d);
+        const subIdsTxt = leaves.length
+          ? leaves.map(function (lf) { return lf.subCode + ' (' + lf.pillTxt + (lf.addr ? (' · ' + lf.addr) : '') + ')'; }).join(', ')
+          : 'Chưa gắn máy quét con';
+        const unitTxt = d.branchId
+          ? ([d.provinceName, d.wardName, d.schoolName, d.branchName].filter(Boolean).join(' › '))
+          : ((d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại') ? d.schoolGroup : 'Chưa gán trường');
+        const lanTxt = d.lanIp ? (d.lanIp + ':' + (d.lanPort || (isPz ? 8080 : 8686))) : '—';
+        const verTxt = 'v' + (d.appVersion || d.versionName || '3.0.0');
+        const accTxt = isPz
+          ? ((d.schoolId || d.loginState === 'LOGGED_IN') ? (d.schoolName || d.loggedInUser || (d.config && d.config.username) || 'Đã đăng nhập') : 'Chưa đăng nhập')
+          : (d.loginState === 'LOGGED_IN' ? (d.loggedInUser || (d.config && d.config.username) || 'Đã đăng nhập') : ((d.config && d.config.username) || 'Chưa cài tài khoản'));
+        const rows = [
+          ['Mã ID hiển thị', 'ID ' + sid],
+          ['Mã định danh cứng (lưu ngầm)', hwCode + ' · ' + describeHwSourceVi(d) + (d.hwFingerprint ? (' (' + d.hwFingerprint + ')') : '')],
+          ['Phần mềm & Loại máy', hw.swLabel + ' · ' + hw.hwSummary],
+          ['Danh sách máy quét con', subIdsTxt],
+          ['Đơn vị / Trường', unitTxt + (d.location ? (' · Vị trí: ' + d.location) : '')],
+          ['Địa chỉ IP LAN & Cổng', lanTxt + (d.publicIp ? (' · WAN: ' + d.publicIp) : '')],
+          ['Địa chỉ MAC vật lý', d.mac || '—'],
+          ['Mã ghép nối 6 số', d.pairingCode || '—'],
+          ['Phiên bản & Thiết bị', verTxt + (d.model ? (' · ' + d.model) : '')],
+          ['Tài khoản & Tín hiệu', accTxt + ' · ' + (d.online ? 'Đang trực tuyến' : ('Mất kết nối (' + cmisAgo(d.lastSeenMs) + ')'))]
+        ];
+        return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">' +
+          rows.map(function (pair) {
+            return '<div style="padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border)">' +
+              '<div class="label" style="font-size:0.71rem;margin-bottom:2px">' + escHtml(pair[0]) + '</div>' +
+              '<div class="mono" style="font-size:0.8rem;font-weight:700;word-break:break-word">' + escHtml(pair[1]) + '</div>' +
+            '</div>';
+          }).join('') +
+        '</div>';
+      }
+
+      function openDeviceDetailsModal(devOrId) {
+        const all = (state.overview && state.overview.devices) || [];
+        const d = (devOrId && typeof devOrId === 'object')
+          ? devOrId
+          : all.find(function (x) { return x.deviceId === devOrId || x.key === devOrId; });
+        if (!d) return;
+        const isPz = isPaluzzBox(d);
+        const lanUrl = d.webConsoleUrl || (d.lanIp ? ('http://' + d.lanIp + ':' + (d.lanPort || (isPz ? 8080 : 8686))) : '');
+        openCmisModal(
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
+            '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
+              '<span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span>' +
+              '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
+              '<h2 class="panel-title" style="font-size:1.05rem">' + escHtml(d.name || d.deviceName || 'TV Box') + '</h2>' +
+            '</div>' +
+            '<span class="tag ' + (d.online ? 'tag-ok' : 'tag-err') + '">' + (d.online ? 'Đang bật' : 'Đang tắt') + '</span>' +
+          '</div>' +
+          buildDeviceDetailRowsHtml(d) +
+          '<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px">' +
+            (lanUrl ? ('<a href="' + escHtml(lanUrl) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline">Mở LAN trực tiếp</a>') : '') +
+            '<button type="button" class="btn btn-sm btn-primary" id="btnModalJumpDevice">Mở điều khiển</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseDevDetail">Đóng</button>' +
+          '</div>',
+          640
+        );
+        if ($('btnModalCloseDevDetail')) $('btnModalCloseDevDetail').onclick = closeCmisModal;
+        if ($('btnModalJumpDevice')) {
+          $('btnModalJumpDevice').onclick = function () {
+            closeCmisModal();
+            jumpToFleetDevice(d.deviceId);
+          };
+        }
       }
 
       function matchesShortIdOrText(d, rawQuery, extraText) {
@@ -10555,7 +10846,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const badgeRow = document.createElement('div');
         badgeRow.style.display = 'flex';
         badgeRow.style.alignItems = 'center';
-        badgeRow.style.gap = '5px';
+        badgeRow.style.gap = '6px';
         badgeRow.style.flexWrap = 'wrap';
         badgeRow.style.marginTop = '4px';
 
@@ -10564,32 +10855,17 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         swBadge.textContent = hw.swLabel;
         badgeRow.appendChild(swBadge);
 
-        hw.hwPills.forEach(function (p) {
-          const hp = document.createElement('span');
-          hp.className = p.cls;
-          hp.textContent = p.text;
-          badgeRow.appendChild(hp);
-        });
-
-        const healthAlerts = getDeviceHealthAlerts(d);
-        if (d.online && healthAlerts.length > 0) {
-          const warnBadge = document.createElement('span');
-          warnBadge.className = 'tag tag-warn';
-          warnBadge.style.fontSize = '0.67rem';
-          warnBadge.style.padding = '1px 6px';
-          warnBadge.textContent = healthAlerts[0];
-          badgeRow.appendChild(warnBadge);
-        }
-
-        const metaLine = document.createElement('div');
-        metaLine.className = 'dev-meta';
         const grpTxt = (d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại') ? d.schoolGroup : 'Chưa gán trường';
-        const stTxt = d.online ? (hw.isPaluzz ? (d.attendanceRunning ? 'Đang trực' : 'Tạm dừng') : 'Đang bật') : 'Đang tắt';
-        metaLine.textContent = grpTxt + ' · ' + stTxt + (d.lanIp ? (' · ' + d.lanIp) : '');
+        const grpSpan = document.createElement('span');
+        grpSpan.className = 'dev-meta';
+        grpSpan.style.overflow = 'hidden';
+        grpSpan.style.textOverflow = 'ellipsis';
+        grpSpan.style.whiteSpace = 'nowrap';
+        grpSpan.textContent = grpTxt;
+        badgeRow.appendChild(grpSpan);
 
         card.appendChild(top);
         card.appendChild(badgeRow);
-        card.appendChild(metaLine);
         card.addEventListener('click', function () {
           selectDevice(d.deviceId);
         });
@@ -11116,13 +11392,20 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
               const line2 = document.createElement('div');
               line2.className = 'dev-meta';
-              line2.textContent = hw.hwSummary + (d.lanIp ? (' · ' + d.lanIp) : '');
+              line2.textContent = hw.swLabel;
+
+              const detailBtn = document.createElement('button');
+              detailBtn.type = 'button';
+              detailBtn.className = 'dev-mini-btn';
+              detailBtn.setAttribute('data-dev-detail', d.deviceId);
+              detailBtn.textContent = 'Xem chi tiết';
 
               info.appendChild(line1);
               info.appendChild(line2);
               lbl.appendChild(cb);
               lbl.appendChild(dot);
               lbl.appendChild(info);
+              lbl.appendChild(detailBtn);
               box.appendChild(lbl);
             });
           });
@@ -11185,13 +11468,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if ($('detHwTypeTag')) {
           $('detHwTypeTag').textContent = hw.hwSummary;
           $('detHwTypeTag').className = hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill';
+          $('detHwTypeTag').hidden = !state.showDevDetails;
         }
         $('btnOpenFullPaluzzConsole').hidden = false;
         $('btnOpenFullPaluzzConsole').textContent = 'Trang riêng';
         const directLanBtn = $('btnOpenDirectLanUrl');
         if (directLanBtn) {
           const lanUrl = dev.webConsoleUrl || (dev.lanIp ? ('http://' + dev.lanIp + ':' + (dev.lanPort || (isPaluzz ? 8080 : 8686))) : '');
-          if (lanUrl) {
+          if (lanUrl && state.showDevDetails) {
             directLanBtn.hidden = false;
             directLanBtn.href = lanUrl;
             directLanBtn.textContent = 'LAN ' + (dev.lanIp || '');
@@ -11211,17 +11495,39 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
         $('detTitle').textContent = dev.deviceName;
         $('detSchoolTag').textContent = dev.schoolGroup || dev.schoolName || 'Chưa gán trường';
+        $('detSchoolTag').hidden = !state.showDevDetails;
         if ($('detCustomTagBadge')) {
-          $('detCustomTagBadge').hidden = !dev.customTag;
+          $('detCustomTagBadge').hidden = !state.showDevDetails || !dev.customTag;
           $('detCustomTagBadge').textContent = dev.customTag || '';
         }
         $('detOnlineTag').textContent = dev.online ? 'Đang bật' : 'Đang tắt';
         $('detOnlineTag').className = 'tag ' + (dev.online ? 'tag-ok' : 'tag-err');
-        $('detPendingSyncTag').hidden = !dev.pendingConfigSync;
+        $('detPendingSyncTag').hidden = !state.showDevDetails || !dev.pendingConfigSync;
+        $('detSubMeta').hidden = !state.showDevDetails;
         $('detSubMeta').textContent =
           (dev.lanIp ? ('LAN ' + dev.lanIp + ':' + dev.lanPort + ' · ') : '') +
           'v' + dev.versionName +
           (dev.pairingCode ? (' · Mã ' + dev.pairingCode) : '');
+
+        if ($('btnToggleDevDetails')) {
+          $('btnToggleDevDetails').textContent = state.showDevDetails ? 'Ẩn chi tiết' : 'Xem chi tiết';
+          $('btnToggleDevDetails').className = 'btn btn-sm ' + (state.showDevDetails ? 'btn-secondary' : 'btn-outline');
+        }
+        document.querySelectorAll('#deviceDetailPanel .dev-extra-detail').forEach(function (el) {
+          el.hidden = !state.showDevDetails;
+        });
+        const techDrawer = $('devTechDetailsPanel');
+        if (techDrawer) {
+          techDrawer.hidden = !state.showDevDetails;
+          if (state.showDevDetails) {
+            techDrawer.innerHTML =
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
+                '<b style="font-size:0.86rem">Thông tin chi tiết &amp; Mã định danh phần cứng</b>' +
+                '<span class="hw-id-pill mono" style="font-size:0.73rem;padding:2px 8px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border)">' + escHtml(getDevHwBoxId(dev)) + '</span>' +
+              '</div>' +
+              buildDeviceDetailRowsHtml(dev);
+          }
+        }
 
         $('tvBoxDetailSection').hidden = isPaluzz;
         $('chamCongDetailSection').hidden = !isPaluzz;
@@ -11984,6 +12290,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if ($('cpUser') && state.currentUser && document.activeElement !== $('cpUser')) {
           $('cpUser').value = state.currentUser.username || 'admin';
         }
+        const remLinkBtn = $('btnCopyRemoteLink');
+        if (remLinkBtn) {
+          const remoteUrl = String(ov.activeAccessUrl || ov.backupTunnelUrl || ov.effectivePublicUrl || '').trim();
+          remLinkBtn.hidden = !remoteUrl;
+          remLinkBtn._remoteUrl = remoteUrl;
+        }
 
         if (state.mainTab === 'overview') renderCmisOverviewTab();
         else if (state.mainTab === 'map') renderCmisMapTab();
@@ -12284,7 +12596,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                       '<span class="' + lf.pillCls + '">' + escHtml(lf.pillTxt) + '</span>' +
                       '<span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(lf.name) + '">' + escHtml(lf.name) + '</span>' +
                     '</div>' +
-                    (lf.addr ? ('<span class="mono panel-sub" style="font-size:0.69rem;flex-shrink:0">' + escHtml(lf.addr) + '</span>') : '') +
                   '</div>';
                 }).join('')
               : ('<div class="topo-scan-leaf" style="color:var(--text-muted)">' +
@@ -12296,9 +12607,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
                   '<span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span>' +
                   '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
-                  '<span class="mono panel-sub" style="font-size:0.71rem">:' + (d.lanPort || (isPz ? 8080 : 8686)) + ' · v' + escHtml(d.appVersion || d.versionName || '1.0') + '</span>' +
                 '</div>' +
                 '<div style="display:flex;gap:4px">' +
+                  '<button type="button" class="dev-mini-btn" data-dev-detail="' + escHtml(d.deviceId) + '">Xem chi tiết</button>' +
                   '<button type="button" class="dev-mini-btn" data-topo-fleet="' + escHtml(d.deviceId) + '">Điều khiển</button>' +
                   (d.online && d.wsConnected ? ('<button type="button" class="dev-mini-btn" data-topo-web="' + escHtml(d.deviceId) + '">Web</button>') : '') +
                 '</div>' +
@@ -12319,9 +12630,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '<b style="font-size:0.83rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(pb.title) + '">' + escHtml(pb.title) + '</b>' +
                 (pb.softwares.length > 1 ? ('<span class="tag tag-info" style="font-size:0.66rem;padding:1px 6px">' + pb.softwares.length + ' PM</span>') : '') +
               '</div>' +
-              '<span class="mono panel-sub" style="font-size:0.72rem;flex-shrink:0">' + escHtml(pb.lanIp || pb.mac || '—') + '</span>' +
             '</div>' +
-            (pb.location ? ('<div class="panel-sub" style="font-size:0.71rem;margin-top:4px">Vị trí: ' + escHtml(pb.location) + '</div>') : '') +
             '<div class="topo-sw-tree">' + swNodesHtml + '</div>' +
           '</div>';
         }).join('');
@@ -12972,12 +13281,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const scanSummary = !d.online ? '<span class="panel-sub">—</span>' : (d.scanTotal ? ('<b style="color:' + (d.scanOk === d.scanTotal ? 'var(--ok-text)' : 'var(--warn-text)') + '">' + d.scanOk + '/' + d.scanTotal + ' máy quét</b>') : '<span class="panel-sub">Chưa báo máy quét</span>');
           const mainRow =
             '<tr class="' + (S.hot === d.deviceId || S.hot === d.key ? 'is-selected' : '') + '">' +
-              '<td><div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span><b>' + escHtml(d.name || d.deviceName) + '</b><span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span></div>' +
-                '<div class="panel-sub" style="font-size:0.73rem;margin-top:3px">' + escHtml(d.model || 'Android Box') + ' · v' + escHtml(d.appVersion || d.versionName) + (d.location ? (' · ' + escHtml(d.location)) : '') + '</div></div></td>' +
-              '<td class="mono">' + escHtml(d.mac) + '<div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.lanIp ? (d.lanIp + ':' + d.lanPort) : '—') + '</div></td>' +
-              '<td>' + cmisStatusTag(d.maintenance ? 'maint' : (d.online ? 'ok' : 'down'), d.maintenance ? 'Bảo trì' : (d.online ? 'Đang bật' : 'Đang tắt')) + '<div class="panel-sub" style="font-size:0.71rem;margin-top:2px">' + cmisAgo(d.lastSeenMs) + '</div></td>' +
+              '<td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span><b>' + escHtml(d.name || d.deviceName) + '</b><span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span></div></td>' +
+              '<td>' + cmisStatusTag(d.maintenance ? 'maint' : (d.online ? 'ok' : 'down'), d.maintenance ? 'Bảo trì' : (d.online ? 'Đang bật' : 'Đang tắt')) + '</td>' +
               '<td>' + scanSummary + '</td>' +
               '<td style="text-align:right;white-space:nowrap">' +
+                '<button type="button" class="btn btn-sm btn-outline" data-dev-detail="' + escHtml(d.deviceId) + '">Xem chi tiết</button> ' +
                 '<button type="button" class="btn btn-sm btn-primary" data-br-fleet="' + escHtml(d.deviceId) + '">Điều khiển</button> ' +
                 (d.online && d.wsConnected ? ('<button type="button" class="btn btn-sm btn-accent" data-br-web="' + escHtml(d.deviceId) + '">Trang riêng</button> ') : '') +
                 (canOp ? ('<button type="button" class="btn btn-sm btn-outline" data-br-maint="' + escHtml(d.key) + '" data-cur-maint="' + (d.maintenance ? '1' : '0') + '">' + (d.maintenance ? 'Bật lại' : 'Bảo trì') + '</button> ') : '') +
@@ -12986,10 +13294,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '</tr>';
           const subRows = (d.scanners || []).map(function (sc, sIdx) {
             return '<tr class="is-subrow"><td><div style="display:flex;gap:9px;align-items:center;padding-left:20px"><span style="color:var(--text-muted)">└</span><span class="mono" style="font-weight:800;color:var(--primary)">' + escHtml(getDevShortId(d) + '-' + (sIdx + 1)) + '</span>' + cmisDevIcon('scanner', 24) +
-              '<div><b>' + escHtml(sc.name || 'Máy quét') + '</b><div class="panel-sub" style="font-size:0.7rem">' + escHtml(sc.model || '') + '</div></div></div></td>' +
-              '<td class="mono panel-sub">' + escHtml(sc.ip) + '</td>' +
+              '<b>' + escHtml(sc.name || 'Máy quét') + '</b></div></td>' +
               '<td>' + (sc.online == null ? cmisStatusTag('empty', 'Chưa rõ') : (sc.online ? cmisStatusTag('ok', 'Đã kết nối') : cmisStatusTag('down', 'Không phản hồi'))) + '</td>' +
-              '<td class="panel-sub">' + (sc.online && sc.latencyMs ? ('Phản hồi ' + sc.latencyMs + ' ms') : '') + '</td><td></td></tr>';
+              '<td></td><td></td></tr>';
           }).join('');
           return mainRow + subRows;
         }).join('');
@@ -12997,7 +13304,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         $('cmisBranchDevTableCard').innerHTML =
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">Thiết bị đang lắp đặt tại ' + escHtml(b.name) + ' (' + devs.length + ' Box · ' + devs.reduce(function (a, x) { return a + (x.scanTotal || 0); }, 0) + ' máy quét)</h3><span class="panel-sub">Xem màn hình trực tiếp &amp; điều khiển tức thì</span></div>' +
           (devs.length
-            ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Thiết bị</th><th>MAC / IP LAN</th><th>Trạng thái</th><th>Máy quét</th><th style="text-align:right">Thao tác từ xa</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>')
+            ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Thiết bị</th><th>Trạng thái</th><th>Máy quét</th><th style="text-align:right">Thao tác từ xa</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>')
             : '<div class="panel-sub" style="padding:18px;text-align:center">Phân hiệu này chưa có TV Box nào. Hãy gán Box ở mục "Gán Box cho phân hiệu".</div>');
 
         $('cmisBranchDevTableCard').querySelectorAll('[data-br-fleet]').forEach(function (btn) {
@@ -13687,15 +13994,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '<input id="cmisAssignFilterInput" class="input" style="max-width:290px;min-height:36px" value="' + escHtml(S.q) + '" placeholder="Tìm mã ID (001), tên Box, tỉnh, xã, trường...">' +
               '</div>' +
               (list.length
-                ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Mã ID &amp; Tên Box</th><th>Phần mềm &amp; Loại máy</th><th>Tỉnh › Phường/Xã › Trường › Phân hiệu</th><th>Trạng thái</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>' +
+                ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Mã ID &amp; Tên Box</th><th>Phần mềm</th><th>Tỉnh › Phường/Xã › Trường › Phân hiệu</th><th>Trạng thái</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>' +
                    list.map(function (d) {
                      const hw = describeBoxHardware(d);
                      return '<tr>' +
-                       '<td><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <b class="mono">' + escHtml(d.name || d.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.location || '') + '</div></td>' +
-                       '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span> <span class="' + (hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill') + '">' + escHtml(hw.hwSummary) + '</span><div class="panel-sub mono" style="font-size:0.71rem;margin-top:2px">' + escHtml(d.mac) + (d.lanIp ? (' · ' + escHtml(d.lanIp)) : '') + '</div></td>' +
+                       '<td><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <b class="mono">' + escHtml(d.name || d.deviceName) + '</b></td>' +
+                       '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span></td>' +
                        '<td>' + escHtml(d.provinceName + ' › ' + d.wardName + ' › ') + '<b>' + escHtml(d.schoolName + ' › ' + d.branchName) + '</b></td>' +
                        '<td>' + cmisStatusTag(d.status) + '</td>' +
                        '<td style="text-align:right;white-space:nowrap">' +
+                         '<button type="button" class="btn btn-sm btn-outline" data-dev-detail="' + escHtml(d.deviceId) + '">Xem chi tiết</button> ' +
                          '<button type="button" class="btn btn-sm btn-secondary" data-asg-move="' + escHtml(d.key) + '">Đổi đơn vị</button> ' +
                          '<button type="button" class="btn btn-sm btn-danger" data-asg-un="' + escHtml(d.key) + '">Gỡ gán</button>' +
                        '</td></tr>';
@@ -13786,14 +14094,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
           const rightFormHtml = !activeDev
             ? '<div class="panel-sub" style="padding:32px 16px;text-align:center"><b style="display:block;color:var(--text);margin-bottom:4px">Chọn TV Box bên trái</b>để gán vào Tỉnh › Phường/Xã › Trường.</div>'
-            : ('<div style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px">' +
-                 '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">' +
-                   '<span class="id-pill">ID ' + escHtml(getDevShortId(activeDev)) + '</span>' +
-                   '<span class="' + describeBoxHardware(activeDev).swClass + '">' + escHtml(describeBoxHardware(activeDev).swLabel) + '</span>' +
-                   '<span class="' + (describeBoxHardware(activeDev).hwPills[0] ? describeBoxHardware(activeDev).hwPills[0].cls : 'hw-pill') + '">' + escHtml(describeBoxHardware(activeDev).hwSummary) + '</span>' +
+            : ('<div style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+                 '<div>' +
+                   '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">' +
+                     '<span class="id-pill">ID ' + escHtml(getDevShortId(activeDev)) + '</span>' +
+                     '<span class="' + describeBoxHardware(activeDev).swClass + '">' + escHtml(describeBoxHardware(activeDev).swLabel) + '</span>' +
+                   '</div>' +
+                   '<b style="font-size:0.98rem">' + escHtml(activeDev.deviceName) + '</b>' +
                  '</div>' +
-                 '<b class="mono" style="font-size:0.98rem">' + escHtml(activeDev.deviceName) + ' (' + escHtml(activeDev.mac) + ')</b>' +
-                 '<div class="panel-sub">v' + escHtml(activeDev.appVersion) + (activeDev.lanIp ? (' · LAN ' + escHtml(activeDev.lanIp)) : '') + '</div>' +
+                 '<button type="button" class="btn btn-sm btn-outline" data-dev-detail="' + escHtml(activeDev.deviceId) + '">Xem chi tiết</button>' +
                '</div>' +
                (dupDev ? ('<div style="padding:10px;border-radius:8px;background:var(--err-bg);color:var(--err-text);font-size:0.8rem;margin-bottom:10px"><b>Trùng MAC với ' + escHtml(dupDev.name) + '</b> (' + escHtml(dupDev.schoolName + ' › ' + dupDev.branchName) + '). <button type="button" class="dev-mini-btn" id="btnAsgReplaceOld" data-rep="' + escHtml(dupDev.key) + '">Thay thế Box cũ</button></div>') : '') +
 
@@ -13907,13 +14216,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '<div class="cmis-grid-3-1" style="grid-template-columns:minmax(0,1.25fr) minmax(380px,1.1fr);align-items:start">' +
               '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">Chờ gán (' + pending.length + ')</h3><span class="panel-sub">Chọn máy để gán</span></div>' +
                 (pending.length
-                  ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Thiết bị</th><th>Phần mềm &amp; Loại máy</th><th>IP / MAC</th></tr></thead><tbody>' +
+                  ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Thiết bị</th><th>Phần mềm</th><th style="text-align:right">Chi tiết</th></tr></thead><tbody>' +
                      pending.map(function (x) {
                        const hw = describeBoxHardware(x);
                        return '<tr class="is-clickable' + (x.key === S.selKey ? ' is-selected' : '') + '" data-pend-key="' + escHtml(x.key) + '">' +
-                         '<td><span class="id-pill">ID ' + escHtml(getDevShortId(x)) + '</span> <b>' + escHtml(x.deviceName) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(x.schoolGroup || '') + '</div></td>' +
-                         '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span> <span class="' + (hw.hwPills[0] ? hw.hwPills[0].cls : 'hw-pill') + '">' + escHtml(hw.hwSummary) + '</span></td>' +
-                         '<td class="mono">' + escHtml(x.lanIp || '—') + '<div class="panel-sub" style="font-size:0.71rem">' + escHtml(x.mac) + '</div></td></tr>';
+                         '<td><span class="id-pill">ID ' + escHtml(getDevShortId(x)) + '</span> <b>' + escHtml(x.deviceName) + '</b></td>' +
+                         '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span></td>' +
+                         '<td style="text-align:right"><button type="button" class="dev-mini-btn" data-dev-detail="' + escHtml(x.deviceId) + '">Xem chi tiết</button></td></tr>';
                      }).join('') + '</tbody></table></div>')
                   : '<div class="panel-sub" style="padding:24px;text-align:center">Tất cả TV Box đã được gán đơn vị.</div>') +
               '</div>' +
@@ -14822,6 +15131,35 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if ($('btnTopAlerts')) {
           $('btnTopAlerts').addEventListener('click', function () { switchMainTab('alerts'); });
         }
+        if ($('btnToggleDevDetails')) {
+          $('btnToggleDevDetails').addEventListener('click', function () {
+            state.showDevDetails = !state.showDevDetails;
+            renderSelectedDevice();
+          });
+        }
+        if ($('btnCopyRemoteLink')) {
+          $('btnCopyRemoteLink').addEventListener('click', function () {
+            const url = this._remoteUrl || '';
+            if (!url) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(url).then(function () {
+                toast('Đã sao chép link từ xa: ' + url);
+              }).catch(function () {
+                window.open(url, '_blank', 'noopener');
+              });
+            } else {
+              window.open(url, '_blank', 'noopener');
+            }
+          });
+        }
+        document.addEventListener('click', function (ev) {
+          const detBtn = ev.target && ev.target.closest ? ev.target.closest('[data-dev-detail]') : null;
+          if (detBtn) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            openDeviceDetailsModal(detBtn.getAttribute('data-dev-detail'));
+          }
+        });
         setupCmisGlobalSearch();
 
         $('loginForm').addEventListener('submit', async function (ev) {
@@ -17159,6 +17497,7 @@ server.listen(DEFAULT_PORT, BIND_HOST, () => {
       startCloudflareTunnel('QUICK');
     } else if (db.settings.cloudflareTunnelToken) {
       startCloudflareTunnel('TOKEN');
+      startDomainDnsWatchdogLoop();
     }
   }
 
@@ -17186,6 +17525,7 @@ process.on('uncaughtException', (err) => {
     saveDatabaseNow();
   }
   if (process.env.CR_WORKER === '1') {
+    stopBackupQuickTunnel();
     stopCloudflareTunnel(false);
     process.exit(hasBoundServerOnce ? 1 : 0);
   }
@@ -17199,11 +17539,13 @@ process.on('unhandledRejection', (reason) => {
 
 process.on('SIGINT', () => {
   saveDatabaseNow();
+  stopBackupQuickTunnel();
   stopCloudflareTunnel(true);
   process.exit(0);
 });
 process.on('SIGTERM', () => {
   saveDatabaseNow();
+  stopBackupQuickTunnel();
   stopCloudflareTunnel(true);
   process.exit(0);
 });

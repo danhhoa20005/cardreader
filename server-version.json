@@ -1,12 +1,12 @@
 {
-  "version": "3.0.4",
+  "version": "3.0.5",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "140e79ef0f3c73aa68df903ff114d47e5c02bbe0f43e2001de2ced1d0d8fc969",
-  "notes": "Web Tổng TV Box v3.0.4: Lưu ngầm mã định danh phần cứng bên trong để khóa máy, ngoài giao diện chỉ hiển thị gọn ID 001 gắn liền mã máy quét con 001-1, 001-2 và tự đẩy ID 001 xuống màn hình TV Box",
-  "releasedAt": "2026-12-22T13:38:08.179Z"
+  "sha256": "d4a8f407400d5516b9f1424956f4d3c9514ab86acd4b30ee61f2f2914e3635da",
+  "notes": "Web Tổng TV Box v3.0.5: Ẩn toàn bộ thông tin phụ mặc định và chỉ hiển thị khi bấm nút Xem chi tiết; tự động mở song song tên miền HTTPS dự phòng khi DNS .io.vn đang chờ kích hoạt",
+  "releasedAt": "2026-12-22T14:00:00.000Z"
 }
