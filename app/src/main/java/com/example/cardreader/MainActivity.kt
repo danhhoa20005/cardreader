@@ -469,30 +469,22 @@ class MainActivity : FragmentActivity() {
         val ipUrl = if (!primaryIp.isNullOrEmpty()) "http://$primaryIp:${AppStateHub.httpPort}" else ""
         val uniqueUrl = "http://${cfg.uniqueFqdn}:${AppStateHub.httpPort}"
 
-        val grpBadge = if (cfg.schoolGroup.isNotBlank()) " [${cfg.schoolGroup}]" else ""
+        val grpBadge = if (cfg.schoolGroup.isNotBlank()) " · ${cfg.schoolGroup}" else ""
         tvDeviceTitle.text = if (cfg.deviceName.isNotBlank() && cfg.deviceName != "TV Box Đón Trả") {
-            "${cfg.deviceName}$grpBadge"
+            "PM QUẸT THẺ · ${cfg.deviceName}$grpBadge"
         } else {
-            "TV Box Quẹt Thẻ — Đón Trả Học Sinh$grpBadge"
+            "PM QUẸT THẺ · ĐẦU ĐỌC USB$grpBadge"
         }
 
         tvLanDomainUrl.text = domainUrl
-        tvLanIpUrl.text = if (ipUrl.isNotEmpty()) {
-            "IP: $ipUrl\nRiêng: $uniqueUrl"
-        } else {
-            "Đang chờ mạng Wi-Fi / LAN..."
-        }
+        tvLanIpUrl.text = if (ipUrl.isNotEmpty()) ipUrl else "Đang chờ mạng..."
 
         if (net.httpRunning) {
-            val fleetNote = if (onlineCount > 1) " • $onlineCount TV Box trong LAN" else ""
-            tvLanStatusBadge.text = if (net.mdnsRunning) {
-                "● Đang hoạt động (Hub LAN + mDNS)$fleetNote"
-            } else {
-                "● Đang hoạt động (LAN)$fleetNote"
-            }
+            val fleetNote = if (onlineCount > 1) " · $onlineCount máy LAN" else ""
+            tvLanStatusBadge.text = "Đang bật$fleetNote"
             tvLanStatusBadge.setTextColor(0xFF34D399.toInt())
         } else {
-            tvLanStatusBadge.text = "● Đang khởi tạo..."
+            tvLanStatusBadge.text = "Đang khởi tạo..."
             tvLanStatusBadge.setTextColor(0xFFFBBF24.toInt())
         }
 
@@ -513,16 +505,12 @@ class MainActivity : FragmentActivity() {
 
         val central = AppStateHub.getCentralSnapshot()
         val pairingCode = central.pairingCode.ifEmpty { configStore.getOrCreateCentralPairingCode() }
-        tvCentralTitle.text = "Server Trung Tâm • Mã Box: $pairingCode"
+        tvCentralTitle.text = "Mã Box: $pairingCode"
         if (central.connected) {
-            tvCentralStatus.text = "● Đã kết nối (${central.activeServerUrl})"
+            tvCentralStatus.text = "Đã nối Web Tổng"
             tvCentralStatus.setTextColor(0xFF34D399.toInt())
-        } else if (cfg.centralServerUrl.isNotEmpty() || central.discoveredLanUrl.isNotEmpty()) {
-            val target = cfg.centralServerUrl.ifEmpty { central.discoveredLanUrl }
-            tvCentralStatus.text = "● Đang kết nối tới $target..."
-            tvCentralStatus.setTextColor(0xFFFBBF24.toInt())
         } else {
-            tvCentralStatus.text = "🌐 Tự nhận LAN (cmis.local) & Tự nối hệ sinh thái cmis.io.vn (0 cần cài đặt)"
+            tvCentralStatus.text = "Tự động kết nối"
             tvCentralStatus.setTextColor(0xFF93C5FD.toInt())
         }
         if (!etCentralServerUrl.hasFocus() && etCentralServerUrl.text.toString() != cfg.centralServerUrl) {
@@ -535,7 +523,7 @@ class MainActivity : FragmentActivity() {
         }
 
         val upd = AppStateHub.getUpdateSnapshot()
-        tvVersionLabel.text = "Cập nhật qua GitHub (v${upd.currentVersion})"
+        tvVersionLabel.text = "Phiên bản v${upd.currentVersion}"
         if (upd.message.isNotEmpty()) {
             tvUpdateStatus.text = upd.message
         }

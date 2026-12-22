@@ -6,6 +6,10 @@
   <meta id="metaThemeColor" name="theme-color" content="#0B1120">
   <title>Điều Khiển TV Box Từ Xa</title>
   <link rel="stylesheet" href="./styles.css">
+  <style>
+    .brand-icon, .nav-tab .icon, .btn .icon, .offline-banner .icon { display: none !important; }
+    .panel-sub { display: none; }
+  </style>
 </head>
 <body>
   <!-- Cảnh báo khi mất kết nối mạng LAN tới TV Box -->
@@ -31,16 +35,16 @@
         </div>
         <div class="brand-text">
           <div class="brand-row">
-            <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
-            <span id="headerVersion" class="badge-ver">v1.0.28</span>
+            <h1 id="headerDeviceName" class="brand-title">PM Quẹt thẻ · Đầu đọc USB</h1>
+            <span id="headerVersion" class="badge-ver">v1.0.34</span>
           </div>
           <p id="headerAddress" class="brand-sub">dontra.local:8686</p>
         </div>
       </div>
 
       <div class="topbar-right">
-        <button id="centralTopBadge" type="button" class="btn btn-sm btn-outline" title="Trạng thái kết nối với Web Tổng (Server Trung Tâm)">
-          <span id="centralTopText">🏠 Localhost LAN</span>
+        <button id="centralTopBadge" type="button" class="btn btn-sm btn-outline">
+          <span id="centralTopText">Mạng LAN</span>
         </button>
 
         <span id="netStatusBadge" class="status-pill is-online">
@@ -105,14 +109,14 @@
           <rect x="2" y="4" width="20" height="13" rx="2"></rect>
           <path d="M8 21h8M12 17v4"></path>
         </svg>
-        <span>Điều Khiển TV</span>
+        <span>Màn hình TV</span>
       </button>
       <button type="button" role="tab" class="nav-tab" data-tab="settings" aria-selected="false">
         <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
           <circle cx="12" cy="8" r="4"></circle>
           <path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"></path>
         </svg>
-        <span>Tài Khoản &amp; Cài Đặt</span>
+        <span>Tài khoản</span>
       </button>
       <button type="button" role="tab" class="nav-tab" data-tab="system" aria-selected="false">
         <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
@@ -121,7 +125,7 @@
           <line x1="6" y1="6" x2="6.01" y2="6"></line>
           <line x1="6" y1="18" x2="6.01" y2="18"></line>
         </svg>
-        <span>Cây Máy &amp; Phần Mềm LAN</span>
+        <span>Mạng LAN &amp; Sao lưu</span>
         <span id="tabPeerCount" class="tab-count">1</span>
         <span id="tabUpdateDot" class="dot-notify" hidden></span>
       </button>
@@ -296,30 +300,15 @@
             </div>
           </div>
 
-          <!-- Quẹt thẻ kiểm tra từ xa & Bàn phím điều hướng TV -->
+          <!-- Bàn phím điều hướng TV tối giản (ẩn quẹt thẻ thử) -->
           <div class="panel">
-            <div class="panel-head">
-              <div>
-                <h2 class="panel-title">Quẹt Thẻ Thử Từ Xa</h2>
-                <p class="panel-sub">Nhập mã thẻ để gửi thử lên TV Box mà không cần ra cổng quẹt thẻ vật lý</p>
-              </div>
-            </div>
-
-            <form id="cardScanForm" class="row-form" autocomplete="off">
-              <input
-                id="cardCodeInput"
-                type="text"
-                class="input"
-                placeholder="Nhập mã thẻ học sinh (VD: 0012345678)..."
-                aria-label="Mã thẻ học sinh"
-                spellcheck="false"
-              >
-              <button id="btnSendCard" type="submit" class="btn btn-primary">Gửi mã thẻ</button>
+            <form id="cardScanForm" class="row-form" autocomplete="off" hidden>
+              <input id="cardCodeInput" type="text" class="input">
+              <button id="btnSendCard" type="submit" class="btn btn-primary">Gửi</button>
             </form>
 
-            <!-- Điều khiển Remote TV & cỡ chữ thu gọn để giao diện luôn thoáng -->
-            <details class="fold mt-md">
-              <summary class="fold-title">Mở bàn phím điều hướng TV &amp; chỉnh cỡ chữ hiển thị</summary>
+            <details class="fold">
+              <summary class="fold-title">Phím điều hướng TV &amp; cỡ chữ</summary>
               <div class="fold-body">
                 <div class="remote-wrap">
                   <div class="dpad" role="group" aria-label="Phím điều hướng TV">
@@ -445,19 +434,13 @@
             </button>
           </div>
 
-          <!-- Tùy chọn kỹ thuật nâng cao thu gọn để không làm rối mắt giáo viên / bảo vệ -->
+          <!-- Tùy chọn nâng cao thu gọn, ẩn phần cài tên miền Server -->
           <details class="fold">
-            <summary class="fold-title">Kết nối Server Trung Tâm (điều khiển từ nhà), Mã PIN &amp; Tùy chọn nâng cao</summary>
+            <summary class="fold-title">Mã PIN &amp; Tùy chọn nâng cao</summary>
             <div class="fold-body form-stack">
-              <div class="field">
-                <label for="cfgCentralServerUrl" class="label">Địa chỉ Server Trung Tâm CMIS (điều khiển từ xa / Internet)</label>
-                <input id="cfgCentralServerUrl" type="text" class="input" placeholder="VD: https://cmis.io.vn hoặc cmis.local:9090 (trống = tự dò LAN)">
-                <div class="row-form" style="margin-top:6px;flex-wrap:wrap;gap:6px">
-                  <button type="button" class="btn btn-sm btn-outline" data-central-preset="https://cmis.io.vn">🌐 Điền nhanh: https://cmis.io.vn</button>
-                  <button type="button" class="btn btn-sm btn-outline" data-central-preset="http://cmis.local:9090">🏠 LAN: cmis.local:9090</button>
-                  <button type="button" class="btn btn-sm btn-outline" data-central-preset="">📡 Tự dò LAN tự động</button>
-                </div>
-                <p id="centralStatusHint" class="hint">Mã ghép nối Box: --- • Tự động nhận qua UDP &amp; mDNS cmis.local nếu cắm cùng mạng LAN.</p>
+              <div class="field" hidden>
+                <input id="cfgCentralServerUrl" type="text" class="input">
+                <p id="centralStatusHint" class="hint"></p>
               </div>
               <div class="form-grid-2">
                 <div class="field">
@@ -519,20 +502,20 @@
             <div class="tree-mode-row">
               <div class="segmented tree-mode-seg" role="group" aria-label="Kiểu hiển thị nhánh cây LAN">
                 <button type="button" class="seg-btn is-active" data-tree-mode="HOST_SOFTWARE">
-                  <span class="seg-name">🖥 Nhánh Máy (IP) ▸ Phần Mềm</span>
+                  <span class="seg-name">Theo máy (IP)</span>
                 </button>
                 <button type="button" class="seg-btn" data-tree-mode="SOFTWARE_HOST">
-                  <span class="seg-name">🧩 Nhánh Phần Mềm ▸ Các Máy</span>
+                  <span class="seg-name">Theo phần mềm</span>
                 </button>
               </div>
               <div class="tree-fold-btns">
-                <button id="btnTreeExpandAll" type="button" class="btn btn-sm btn-outline" title="Mở rộng toàn bộ nhánh cây">Mở hết</button>
-                <button id="btnTreeCollapseAll" type="button" class="btn btn-sm btn-outline" title="Thu gọn các nhánh con">Thu gọn</button>
+                <button id="btnTreeExpandAll" type="button" class="btn btn-sm btn-outline">Mở hết</button>
+                <button id="btnTreeCollapseAll" type="button" class="btn btn-sm btn-outline">Thu gọn</button>
               </div>
             </div>
 
             <div id="peerClassifyBar" class="peer-classify-bar">
-              <input id="peerSearchInput" type="search" class="input input-sm" placeholder="🔍 Tìm nhánh cây theo tên máy, phần mềm, nhóm, IP..." aria-label="Tìm theo tên máy hoặc phần mềm">
+              <input id="peerSearchInput" type="search" class="input input-sm" placeholder="Tìm tên máy, phần mềm, IP...">
               <div id="peerGroupChipRow" class="peer-group-chips" role="group" aria-label="Lọc theo nhóm hoặc phần mềm"></div>
             </div>
           </div>
@@ -644,28 +627,18 @@
             </div>
 
             <div class="btn-grid-2 mt-sm">
-              <button id="btnSyncOfflineNow" type="button" class="btn btn-primary btn-sm">
-                🔄 Đẩy bù thẻ Offline ngay
-              </button>
-              <button id="btnExportOfflineCsv" type="button" class="btn btn-secondary btn-sm">
-                📥 Tải CSV thẻ Offline
-              </button>
+              <button id="btnSyncOfflineNow" type="button" class="btn btn-primary btn-sm">Đẩy bù thẻ Offline</button>
+              <button id="btnExportOfflineCsv" type="button" class="btn btn-secondary btn-sm">Tải CSV thẻ Offline</button>
             </div>
 
             <div class="btn-grid-2 mt-sm">
-              <button id="btnClearRamSoft" type="button" class="btn btn-secondary btn-sm">
-                🧹 Dọn RAM mượt (giữ đăng nhập)
-              </button>
-              <button id="btnExportBoxBackup" type="button" class="btn btn-outline btn-sm">
-                💾 Xuất sao lưu Box (.json)
-              </button>
+              <button id="btnClearRamSoft" type="button" class="btn btn-secondary btn-sm">Dọn RAM</button>
+              <button id="btnExportBoxBackup" type="button" class="btn btn-outline btn-sm">Xuất sao lưu (.json)</button>
             </div>
 
             <div class="mt-sm">
               <input id="boxBackupFileInput" type="file" accept=".json,application/json" hidden>
-              <button id="btnImportBoxBackup" type="button" class="btn btn-outline btn-sm" style="width:100%">
-                📂 Khôi phục cấu hình từ tệp sao lưu (.json)
-              </button>
+              <button id="btnImportBoxBackup" type="button" class="btn btn-outline btn-sm" style="width:100%">Khôi phục từ sao lưu (.json)</button>
             </div>
           </div>
 

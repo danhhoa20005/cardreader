@@ -668,10 +668,10 @@
     }
     if ($('centralTopText') && $('centralTopBadge')) {
       if (central.connected) {
-        $('centralTopText').textContent = '🌐 Web Tổng: Đã nối' + (central.pairingCode ? (' • Mã ' + central.pairingCode) : '');
+        $('centralTopText').textContent = 'Web Tổng: Đã nối' + (central.pairingCode ? (' · Mã ' + central.pairingCode) : '');
         $('centralTopBadge').className = 'btn btn-sm btn-secondary';
       } else {
-        $('centralTopText').textContent = '🏠 Localhost LAN' + (central.pairingCode ? (' • Mã ' + central.pairingCode) : '');
+        $('centralTopText').textContent = 'Mạng LAN' + (central.pairingCode ? (' · Mã ' + central.pairingCode) : '');
         $('centralTopBadge').className = 'btn btn-sm btn-outline';
       }
     }
@@ -901,57 +901,46 @@
 
   function resolvePeerSoftwareMeta(peer) {
     if (isPaluzzPeer(peer)) {
-      const lbl = String(peer.softwareLabel || '').trim() || 'Paluzz Chấm Công • Cầu nối 24/7';
+      const lbl = String(peer.softwareLabel || '').trim() || 'PM Chấm công (Mặt & Vân tay)';
       return {
         key: String(peer.softwareKey || 'PALUZZ_ATTENDANCE'),
         family: 'PALUZZ',
-        icon: '🟩',
-        badgeText: 'Paluzz :' + (peer.port || 8080),
-        branchTitle: '🟩 ' + lbl + ' (cổng :' + (peer.port || 8080) + ')',
+        icon: '',
+        badgeText: 'PM Chấm công :' + (peer.port || 8080),
+        branchTitle: 'PM Chấm công (:' + (peer.port || 8080) + ')',
         leafTitle: lbl
       };
     }
     const target = String((peer && peer.targetUrl) || DEFAULT_DOMAIN);
     const preset = detectDomainPreset(target);
-    const prof = getActiveDomainProfile(target);
     const port = (peer && peer.port) || DEFAULT_PORT;
     if (preset === 'https://diemdanhhs.com') {
       return {
         key: 'CR_DIEMDANH',
         family: 'CARDREADER',
-        icon: '🟦',
-        badgeText: 'CardReader :' + port,
-        branchTitle: '🟦 Phần mềm Điểm Danh (CardReader • diemdanhhs.com)',
-        leafTitle: 'CardReader • Điểm Danh (diemdanhhs.com)'
+        icon: '',
+        badgeText: 'PM Quẹt thẻ :' + port,
+        branchTitle: 'PM Quẹt thẻ · Điểm Danh (:' + port + ')',
+        leafTitle: 'PM Quẹt thẻ · Điểm Danh'
       };
     }
     if (preset === 'https://paluzz.com') {
       return {
         key: 'CR_PALUZZ_WEB',
         family: 'CARDREADER',
-        icon: '🟦',
-        badgeText: 'CardReader :' + port,
-        branchTitle: '🟦 Phần mềm PALUZZ Web (CardReader • paluzz.com)',
-        leafTitle: 'CardReader • PALUZZ Web (paluzz.com)'
-      };
-    }
-    if (preset === 'custom') {
-      return {
-        key: 'CR_CUSTOM_' + target,
-        family: 'CARDREADER',
-        icon: '🟦',
-        badgeText: 'CardReader :' + port,
-        branchTitle: '🟦 Phần mềm Web Riêng (CardReader • ' + target + ')',
-        leafTitle: 'CardReader • Web (' + target + ')'
+        icon: '',
+        badgeText: 'PM Quẹt thẻ :' + port,
+        branchTitle: 'PM Quẹt thẻ · PALUZZ (:' + port + ')',
+        leafTitle: 'PM Quẹt thẻ · PALUZZ'
       };
     }
     return {
       key: 'CR_DONTRA',
       family: 'CARDREADER',
-      icon: '🟦',
-      badgeText: 'CardReader :' + port,
-      branchTitle: '🟦 Phần mềm Đón Trả (CardReader • ' + prof.hostLabel + ')',
-      leafTitle: 'CardReader • Đón Trả (' + prof.hostLabel + ')'
+      icon: '',
+      badgeText: 'PM Quẹt thẻ :' + port,
+      branchTitle: 'PM Quẹt thẻ · Đón Trả (:' + port + ')',
+      leafTitle: 'PM Quẹt thẻ · Đón Trả'
     };
   }
 
@@ -1170,7 +1159,7 @@
         const dot = document.createElement('span');
         dot.className = 'chip-dot';
         const txt = document.createElement('span');
-        txt.textContent = '🟦 ' + ($('headerDeviceName').textContent || 'TV Box') + ' • Máy này';
+        txt.textContent = ($('headerDeviceName').textContent || 'TV Box') + ' · Máy này';
         selfChip.appendChild(dot);
         selfChip.appendChild(txt);
         chipList.appendChild(selfChip);
@@ -1227,10 +1216,10 @@
           });
           groupChipRow.appendChild(c);
         };
-        makeChip('🌳 Tất cả nhánh (' + peers.length + ')', 'ALL');
+        makeChip('Tất cả (' + peers.length + ')', 'ALL');
         if (crFamilyCount > 0 && pzFamilyCount > 0) {
-          makeChip('🟦 CardReader (' + crFamilyCount + ')', '__APP_CR__');
-          makeChip('🟩 Paluzz Chấm Công (' + pzFamilyCount + ')', '__APP_PZ__');
+          makeChip('PM Quẹt thẻ (' + crFamilyCount + ')', '__APP_CR__');
+          makeChip('PM Chấm công (' + pzFamilyCount + ')', '__APP_PZ__');
         }
         distinctGroups.sort(function (a, b) {
           if (a === 'Chưa phân nhóm') return 1;
@@ -1238,7 +1227,7 @@
           return a.localeCompare(b, 'vi');
         }).forEach(function (gName) {
           if (distinctGroups.length > 1 || gName !== 'Chưa phân nhóm') {
-            makeChip('📁 ' + gName + ' (' + groupCounts[gName] + ')', gName);
+            makeChip(gName + ' (' + groupCounts[gName] + ')', gName);
           }
         });
       }
@@ -1319,8 +1308,8 @@
           subnet: subnet,
           groupName: grp,
           title: hasMultipleGroups && grp !== 'Chưa phân nhóm'
-            ? ('🌐 Mạng ' + subnet + ' • 📁 ' + grp)
-            : ('🌐 Mạng LAN ' + subnet),
+            ? ('Mạng ' + subnet + ' · ' + grp)
+            : ('Mạng LAN ' + subnet),
           peers: []
         };
       }

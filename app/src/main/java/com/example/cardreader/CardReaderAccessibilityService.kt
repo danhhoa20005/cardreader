@@ -32,7 +32,7 @@ class CardReaderAccessibilityService : AccessibilityService() {
             if (SystemClock.elapsedRealtime() >= otaArmedUntilElapsedMs) return
             tryAutoConfirmVerifiedSelfOta("")
             if (SystemClock.elapsedRealtime() < otaArmedUntilElapsedMs) {
-                otaPollHandler.postDelayed(this, 350L)
+                otaPollHandler.postDelayed(this, 240L)
             }
         }
     }
@@ -352,6 +352,16 @@ class CardReaderAccessibilityService : AccessibilityService() {
             }
             cur = cur.parent
             depth++
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val rect = android.graphics.Rect()
+            node.getBoundsInScreen(rect)
+            if (rect.width() > 4 && rect.height() > 4) {
+                val (w, h) = readDisplaySize()
+                if (w > 0 && h > 0 && performSystemTap(rect.exactCenterX() / w.toFloat(), rect.exactCenterY() / h.toFloat())) {
+                    return true
+                }
+            }
         }
         return false
     }
