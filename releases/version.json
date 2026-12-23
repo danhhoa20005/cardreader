@@ -1,7 +1,7 @@
 {
-  "versionCode": 30102,
-  "versionName": "3.1.2",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.1.2/CardReader_v3.1.2_LAN_8686.apk",
-  "sha256": "710e4d4ba53b15d5bd0b1fef305969975bab71f8d0a40bba12bdfcc20f06f180",
-  "notes": "PM Quẹt thẻ v3.1.2: Hiển thị trực tiếp trạng thái Đã Root / Chưa Root ngay trên màn hình chính TV Box (phân biệt rõ cả ROM test-keys Root ảo) + Tự động mở khóa 100% khi cài/mở App."
+  "versionCode": 30103,
+  "versionName": "3.1.3",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.1.3/CardReader_v3.1.3_LAN_8686.apk",
+  "sha256": "3f633add03a6033ee823c065df507ce8c7f78543054844f8802cecfc29824067",
+  "notes": "PM Quẹt thẻ v3.1.3: Hiển thị trực tiếp nhãn Đã Root / Device Owner / Chưa Root trên Web Localhost (:8686), làm gọn giao diện khi nhúng trong Web Tổng và tối ưu đồng bộ trạng thái."
 }

@@ -1630,10 +1630,17 @@ object AppStateHub {
             fallbackUniqueHost = selfPeer.uniqueHostname
         )
 
+        val rootSnap = SystemRebootAndBootBridge.currentRootStatus
+        val isDevOwner = rootSnap.shortLabel.contains("Device Owner", ignoreCase = true)
+
         return JSONObject().apply {
             put("ok", true)
             put("deviceId", selfPeer.deviceId)
             put("shortId", assignedSid)
+            put("isRooted", rootSnap.isRooted)
+            put("rootChecked", rootSnap.checked)
+            put("isDeviceOwner", isDevOwner)
+            put("rootStatusLabel", rootSnap.shortLabel)
             put("hostname", mdnsHostname)
             put("uniqueHostname", selfPeer.uniqueHostname)
             put("uniqueLocalHost", uniqueLocalHost)
@@ -1671,6 +1678,10 @@ object AppStateHub {
                     put("countdownPaused", countdownPaused)
                     put("uptimeSeconds", uptimeSec)
                     put("pinRequired", config.adminPin.isNotEmpty())
+                    put("isRooted", rootSnap.isRooted)
+                    put("rootChecked", rootSnap.checked)
+                    put("isDeviceOwner", isDevOwner)
+                    put("rootStatusLabel", rootSnap.shortLabel)
                     put("versionName", upd.currentVersion.ifEmpty { LanConstants.APP_VERSION_NAME })
                 }
             )

@@ -21,6 +21,8 @@
       font-size: 0.84rem; line-height: 1.45;
     }
     html.is-central-proxy #multiBoxBar { display: none !important; }
+    html.is-central-proxy #lanPeerTreePanel { display: none !important; }
+    html.is-central-proxy #tab-system .grid-2 { grid-template-columns: 1fr !important; }
   </style>
 </head>
 <body>
@@ -51,7 +53,8 @@
             <span class="sw-pill sw-card">PM Quẹt thẻ</span>
             <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
             <span id="headerLocalhostChip" class="lh-chip" title="Địa chỉ Localhost riêng của TV Box này (bấm để sao chép)">http://dontra.local:8686</span>
-            <span id="headerVersion" class="badge-ver" hidden>v3.0.5</span>
+            <span id="headerRootBadge" class="tag" hidden title="Trạng thái quyền hệ thống của TV Box">Chưa Root</span>
+            <span id="headerVersion" class="badge-ver" hidden>v3.1.3</span>
           </div>
           <p id="headerAddress" class="brand-sub" hidden>dontra.local:8686</p>
         </div>
@@ -513,7 +516,7 @@
     <section id="tab-system" class="tab-panel" hidden>
       <div class="grid-2">
         <!-- Cột trái: Cây phân cấp Mạng LAN -> Máy (IP) -> Phần mềm -->
-        <div class="panel">
+        <div id="lanPeerTreePanel" class="panel">
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Cây Thiết Bị &amp; Phần Mềm Trong Mạng LAN</h2>

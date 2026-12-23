@@ -308,7 +308,7 @@
   }
 
   function connectLocalWebSocket() {
-    if (typeof WebSocket === 'undefined') return;
+    if (typeof WebSocket === 'undefined' || window.__CENTRAL_PROXY_BOX__) return;
     if (state.ws) {
       try { state.ws.close(); } catch (_) {}
       state.ws = null;
@@ -568,6 +568,24 @@
         });
       }
     }
+    const rootEl = $('headerRootBadge');
+    const isRootedNow = !!(data.isRooted || app.isRooted || (window.__CENTRAL_BOX_IDENTITY__ && window.__CENTRAL_BOX_IDENTITY__.isRooted));
+    const isDevOwnerNow = !!(data.isDeviceOwner || app.isDeviceOwner || /device\s*owner/i.test(String(data.rootStatusLabel || app.rootStatusLabel || '')));
+    const rootCheckedNow = !!(data.rootChecked || app.rootChecked || isRootedNow || isDevOwnerNow);
+    if (rootEl) {
+      rootEl.hidden = !rootCheckedNow;
+      if (isRootedNow) {
+        rootEl.textContent = 'Đã Root';
+        rootEl.className = 'tag tag-ok';
+      } else if (isDevOwnerNow) {
+        rootEl.textContent = 'Device Owner';
+        rootEl.className = 'tag tag-info';
+      } else {
+        rootEl.textContent = 'Chưa Root';
+        rootEl.className = 'tag';
+      }
+      rootEl.title = data.rootStatusLabel || app.rootStatusLabel || rootEl.textContent;
+    }
     const ip = Array.isArray(data.lanIps) && data.lanIps.length > 0 ? data.lanIps[0] : '';
     const host = data.uniqueLocalHost || data.uniqueHostname || data.hostname || 'dontra.local';
     const localUrlStr = 'http://' + host + ':' + port;
@@ -627,6 +645,7 @@
           const rows = [
             ['Mã ID hiển thị', shortIdRaw ? ('ID ' + shortIdRaw) : 'ID ---'],
             ['Mã định danh cứng (lưu ngầm)', hwBoxId + (hwSrc ? (' · ' + hwSrc) : '')],
+            ['Quyền hệ thống TV Box', isRootedNow ? 'Đã Root (uid=0)' : (isDevOwnerNow ? 'Chưa Root · Device Owner' : 'Chưa Root')],
             ['Đầu đọc thẻ USB', scanCnt > 0 ? (scanCnt + ' máy' + (subIds.length ? (' (' + subIds.join(', ') + ')') : '')) : '0 máy'],
             ['Địa chỉ LAN & Tên nội bộ', (ip ? (ip + ':' + port + ' · ') : '') + host + ':' + port],
             ['Mã ghép nối 6 số', central.pairingCode || '---'],
@@ -669,7 +688,7 @@
     }
     syncLanTechDetailsUi();
 
-    $('btnPinUnlock').hidden = !app.pinRequired;
+    $('btnPinUnlock').hidden = !app.pinRequired || !!window.__CENTRAL_PROXY_BOX__;
 
     // Nhắc nhở thân thiện khi máy mới chưa cài tài khoản
     const hasCredentials = !!(cfg.username && cfg.hasPassword);
