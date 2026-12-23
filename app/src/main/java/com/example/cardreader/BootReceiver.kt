@@ -43,6 +43,7 @@ class BootReceiver : BroadcastReceiver() {
         val cfg = AppConfigStore(context).load()
         AppStateHub.log("INFO", "Sự kiện phần cứng ($action) -> khởi chạy dịch vụ Kiosk 24/7.")
         LanControlService.ensureStarted(context)
+        LanControlService.getUpdater(context).autoProvisionZeroTouchPermissions()
 
         // Khi thiết bị đã cấu hình sẵn tài khoản: trên Android 6–9, Device Owner, sau khi tự cập nhật gói hoặc đã có quyền Overlay -> vào thẳng màn hình Đón Trả (0 giây chờ!)
         val forcedAfterReboot = com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(context)

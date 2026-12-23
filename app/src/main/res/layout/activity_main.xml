@@ -363,6 +363,7 @@
                 android:id="@+id/btnUnlockBoxOneClick"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
+                android:visibility="gone"
                 android:nextFocusLeft="@+id/btnSaveAndConnect"
                 android:layout_marginBottom="8dp"
                 android:text="Mở khóa toàn quyền TV Box (1 chạm)"

@@ -785,6 +785,10 @@ class WebViewActivity : FragmentActivity() {
         super.onResume()
         AppStateHub.setActiveActivity(this, ScreenType.WEBVIEW)
         LanControlService.getUpdater(this).resumePendingInstallIfPermitted()
+        com.example.cardreader.lan.SystemRebootAndBootBridge.autoUnlockOnInstallOrForegroundAsync(
+            context = applicationContext,
+            isFirstInstallUnconfigured = false,
+        )
         syncOfflinePendingCountToHub()
         renderOfflineRecorderOverlay()
         webView.onResume()

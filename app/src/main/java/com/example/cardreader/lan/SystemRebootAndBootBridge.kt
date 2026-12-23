@@ -51,7 +51,13 @@ object SystemRebootAndBootBridge {
     private const val KEY_FORCE_DIRECT_OPEN = "force_direct_open_after_boot"
     private const val KEY_LOCK_SYSTEM_HOME = "lock_system_home_after_boot"
     private const val KEY_REQUESTED_AT_MS = "requested_at_epoch_ms"
+    private const val KEY_FIRST_INSTALL_A11Y_OPENED = "first_install_a11y_opened_once"
     const val TV_HOME_ALIAS_CLASS = "com.example.cardreader.TvHomeLauncherAlias"
+
+    private val unlockMutex = Any()
+
+    @Volatile
+    private var foregroundAutoUnlockDone: Boolean = false
 
     private const val ENRICHED_ROOT_PATH =
         "/sbin:/debug_ramdisk:/su/bin:/su/xbin:/data/adb/ksu/bin:/data/adb/ap/bin:/data/adb/magisk:/data/adb:/magisk/.core/bin:/system/xbin:/system/bin:/vendor/xbin:/vendor/bin:/product/bin:/product/xbin:/system_ext/bin:/system_ext/xbin:/odm/bin"
@@ -648,16 +654,54 @@ object SystemRebootAndBootBridge {
     }
 
     /**
-     * **Nút 1 chạm ngay trong App ("Mở khóa toàn quyền TV Box")**:
+     * Tự động kích hoạt mở khóa toàn quyền 100% ngay khi vừa cài đặt / cập nhật OTA / mở màn hình App:
+     * - Không cần bấm bất kỳ nút nào trên TV Box.
+     * - Chạy sau 650ms khi Activity đã lên Foreground để nếu Box dùng Magisk/SuperSU hoặc ADB có bảng hỏi quyền lần đầu,
+     *   hệ thống Android hiển thị bảng xác nhận ngay lập tức (chờ 18s).
+     * - Chỉ tự mở trang Trợ năng đúng 1 lần duy nhất lúc mới cài đặt (chưa lưu tài khoản trường) trên máy hoàn toàn chưa Root & tắt ADB.
+     */
+    fun autoUnlockOnInstallOrForegroundAsync(
+        context: Context,
+        isFirstInstallUnconfigured: Boolean,
+    ) {
+        val appCtx = context.applicationContext
+        if (isFullRemotePowerAndOtaUnlocked(appCtx) || foregroundAutoUnlockDone) return
+        Thread({
+            runCatching {
+                Thread.sleep(650L)
+                if (isFullRemotePowerAndOtaUnlocked(appCtx) || foregroundAutoUnlockDone) return@Thread
+                foregroundAutoUnlockDone = true
+
+                val prefs = protectedContext(appCtx).getSharedPreferences(DIRECT_BOOT_PREFS, Context.MODE_PRIVATE)
+                val alreadyOpenedA11yOnce = prefs.getBoolean(KEY_FIRST_INSTALL_A11Y_OPENED, false)
+                val shouldOpenA11yIfNoRootOrAdb = isFirstInstallUnconfigured && !alreadyOpenedA11yOnce
+
+                val res = unlockAllTvBoxPermissionsOneClick(
+                    context = appCtx,
+                    interactiveOnTv = true,
+                    openAccessibilityOnFail = shouldOpenA11yIfNoRootOrAdb,
+                )
+                if (!res.ok && shouldOpenA11yIfNoRootOrAdb) {
+                    prefs.edit().putBoolean(KEY_FIRST_INSTALL_A11Y_OPENED, true).apply()
+                }
+                if (res.ok) {
+                    AppStateHub.log("SUCCESS", res.message)
+                }
+            }
+        }, "CR-AutoForegroundUnlock").apply { isDaemon = true }.start()
+    }
+
+    /**
      * Thực thi trọn gói mọi quyền của file `Cai_Dat_TVBox_1_Lan_Vinh_Vien` ngay bên trong TV Box qua Root / SystemMix / ADB 5555 / SecureSettings.
      */
     fun unlockAllTvBoxPermissionsOneClick(
         context: Context,
         interactiveOnTv: Boolean = true,
-    ): CommandResult {
+        openAccessibilityOnFail: Boolean = interactiveOnTv,
+    ): CommandResult = synchronized(unlockMutex) {
         val appCtx = context.applicationContext
         val script = buildFullTvBoxUnlockShellScript(appCtx)
-        val waitRootSec = if (interactiveOnTv) 18L else 4L
+        val waitRootSec = if (interactiveOnTv) 18L else 5L
         val rootOk = runRootCommand(script, timeoutSec = waitRootSec) ||
             hasRootSu(allowInteractiveGrant = interactiveOnTv).also { if (it) runRootCommand(script, timeoutSec = 8L) } ||
             tryVendorRootShell(script)
@@ -666,9 +710,9 @@ object SystemRebootAndBootBridge {
 
         if (rootOk || isDeviceOwner(appCtx)) {
             val modeName = if (isDeviceOwner(appCtx)) "Device Owner + Root" else "Root Hệ thống"
-            return CommandResult(
+            return@synchronized CommandResult(
                 ok = true,
-                message = "Đã mở khóa vĩnh viễn toàn quyền TV Box ($modeName): Khởi động lại nguồn từ xa + Tự cập nhật ngầm 100% + Vào thẳng App 24/7!",
+                message = "Đã tự động mở khóa vĩnh viễn toàn quyền TV Box ($modeName): Khởi động lại nguồn từ xa + Tự cập nhật ngầm 100% + Vào thẳng App 24/7!",
             )
         }
 
@@ -680,30 +724,30 @@ object SystemRebootAndBootBridge {
         tryEnableSelfAccessibilityViaSecureSettings(appCtx)
 
         if (adbOk || LocalAdbRebootHelper.isPortOpen()) {
-            return CommandResult(
+            return@synchronized CommandResult(
                 ok = true,
-                message = "Đã mở khóa toàn quyền TV Box qua Cầu nối ADB nội bộ: Khởi động lại nguồn từ xa + Tự cập nhật ngầm + 24/7!",
+                message = "Đã tự động mở khóa toàn quyền TV Box qua Cầu nối ADB nội bộ: Khởi động lại nguồn từ xa + Tự cập nhật ngầm + 24/7!",
             )
         }
 
         if (CardReaderAccessibilityService.isEnabled(appCtx)) {
-            return CommandResult(
+            return@synchronized CommandResult(
                 ok = true,
                 message = "Đã bật quyền Trợ năng điều khiển nguồn & Tự cập nhật không chạm!",
             )
         }
 
-        if (interactiveOnTv) {
+        if (openAccessibilityOnFail) {
             runCatching {
                 appCtx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            return CommandResult(
+            return@synchronized CommandResult(
                 ok = false,
                 message = "Không phát hiện Root/ADB — đã mở thẳng trang Trợ năng: hãy chọn 'Quẹt Thẻ Đón Trả' rồi gạt Bật (ON)!",
             )
         }
 
-        return CommandResult(false, "Chưa mở được quyền hệ thống tự động trên Box này.")
+        return@synchronized CommandResult(false, "Chưa mở được quyền hệ thống tự động trên Box này.")
     }
 
     fun applyWakeAndDismissKeyguard(activity: Activity) {

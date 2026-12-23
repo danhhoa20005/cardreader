@@ -168,6 +168,10 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         AppStateHub.setActiveActivity(this, ScreenType.MAIN)
         LanControlService.getUpdater(this).resumePendingInstallIfPermitted()
+        com.example.cardreader.lan.SystemRebootAndBootBridge.autoUnlockOnInstallOrForegroundAsync(
+            context = applicationContext,
+            isFirstInstallUnconfigured = !configStore.load().hasCredentials,
+        )
         renderLanAndUpdatePanel()
     }
 
@@ -571,12 +575,13 @@ class MainActivity : FragmentActivity() {
         btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
         val powerUnlocked = com.example.cardreader.lan.SystemRebootAndBootBridge.isFullRemotePowerAndOtaUnlocked(this)
         if (btnUnlockBoxOneClick.isEnabled) {
-            if (!powerUnlocked) {
+            if (isTvDetailsVisible) {
                 btnUnlockBoxOneClick.visibility = View.VISIBLE
-                btnUnlockBoxOneClick.text = "Mở khóa toàn quyền TV Box (1 chạm)"
-            } else if (isTvDetailsVisible) {
-                btnUnlockBoxOneClick.visibility = View.VISIBLE
-                btnUnlockBoxOneClick.text = "✓ Đã mở khóa Nguồn & Tự cập nhật (Bấm nạp lại)"
+                btnUnlockBoxOneClick.text = if (powerUnlocked) {
+                    "✓ Đã tự mở khóa Nguồn & Tự cập nhật (Bấm nạp lại)"
+                } else {
+                    "Mở khóa quyền hệ thống thủ công"
+                }
             } else {
                 btnUnlockBoxOneClick.visibility = View.GONE
             }
