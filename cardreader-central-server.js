@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.12';
+const SERVER_VERSION = '3.2.0';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -503,17 +503,647 @@ function computeTotpCode(secretBase32, nowMs = Date.now()) {
   return computeTotpCodeAtStep(secretBuf, step);
 }
 
-function verifyTotpCode(secretBase32, rawCode, nowMs = Date.now()) {
+function verifyTotpCodeWithStep(secretBase32, rawCode, lastUsedStep = 0, nowMs = Date.now()) {
   const code = String(rawCode || '').replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(code)) return false;
+  if (!/^\d{6}$/.test(code)) return { ok: false, step: 0, replay: false };
   const secretBuf = decodeBase32ToBuffer(secretBase32);
-  if (!secretBuf.length) return false;
+  if (!secretBuf.length) return { ok: false, step: 0, replay: false };
   const curStep = Math.floor(nowMs / 30000);
   for (let delta = -1; delta <= 1; delta++) {
-    const expected = computeTotpCodeAtStep(secretBuf, curStep + delta);
-    if (expected && safeTimingEqual(code, expected)) return true;
+    const candidateStep = curStep + delta;
+    const expected = computeTotpCodeAtStep(secretBuf, candidateStep);
+    if (expected && safeTimingEqual(code, expected)) {
+      if (Number(lastUsedStep) > 0 && candidateStep <= Number(lastUsedStep)) {
+        return { ok: false, step: candidateStep, replay: true };
+      }
+      return { ok: true, step: candidateStep, replay: false };
+    }
+  }
+  return { ok: false, step: 0, replay: false };
+}
+
+function verifyTotpCode(secretBase32, rawCode, nowMs = Date.now()) {
+  return verifyTotpCodeWithStep(secretBase32, rawCode, 0, nowMs).ok;
+}
+
+// ============================================================================
+// 1B. BẢO MẬT NÂNG CAO: KHÓA CHỦ AES-256-GCM, MÃ KHÔI PHỤC 2FA, QR CODE SVG NỘI BỘ,
+//     TƯỜNG LỬA IP/CIDR, CHÍNH SÁCH MẬT KHẨU & CHUỖI BĂM AUDIT SHA-256
+// ============================================================================
+
+const MASTER_KEY_FILE = path.join(DATA_DIR, '.server-master.key');
+const AT_REST_ENC_PREFIX = 'enc:gcm1:';
+let _cachedMasterKeyBuf = null;
+
+function getOrInitServerMasterKey() {
+  if (_cachedMasterKeyBuf) return _cachedMasterKeyBuf;
+  const envKey = String(process.env.CMIS_MASTER_KEY || '').trim();
+  if (envKey.length >= 16) {
+    _cachedMasterKeyBuf = crypto.createHash('sha256').update(envKey, 'utf8').digest();
+    return _cachedMasterKeyBuf;
+  }
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (fs.existsSync(MASTER_KEY_FILE)) {
+      const hex = fs.readFileSync(MASTER_KEY_FILE, 'utf8').trim();
+      if (/^[0-9a-f]{64}$/i.test(hex)) {
+        _cachedMasterKeyBuf = Buffer.from(hex, 'hex');
+        return _cachedMasterKeyBuf;
+      }
+    }
+    const generated = crypto.randomBytes(32);
+    fs.writeFileSync(MASTER_KEY_FILE, generated.toString('hex') + '\n', { encoding: 'utf8', mode: 0o600 });
+    try { fs.chmodSync(MASTER_KEY_FILE, 0o600); } catch (_) {}
+    _cachedMasterKeyBuf = generated;
+    return _cachedMasterKeyBuf;
+  } catch (_) {
+    _cachedMasterKeyBuf = crypto.createHash('sha256').update(SCRIPT_ABS_PATH + '|cmis-fallback-k1', 'utf8').digest();
+    return _cachedMasterKeyBuf;
+  }
+}
+
+function encryptAtRestSecret(plainText) {
+  const s = String(plainText || '');
+  if (!s) return '';
+  if (s.startsWith(AT_REST_ENC_PREFIX)) return s;
+  try {
+    const key = getOrInitServerMasterKey();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const enc = Buffer.concat([cipher.update(s, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${AT_REST_ENC_PREFIX}${iv.toString('hex')}:${tag.toString('hex')}:${enc.toString('hex')}`;
+  } catch (_) {
+    return s;
+  }
+}
+
+function decryptAtRestSecret(rawVal) {
+  const s = String(rawVal || '');
+  if (!s || !s.startsWith(AT_REST_ENC_PREFIX)) return s;
+  const rest = s.slice(AT_REST_ENC_PREFIX.length);
+  const parts = rest.split(':');
+  if (parts.length !== 3) return '';
+  try {
+    const key = getOrInitServerMasterKey();
+    const iv = Buffer.from(parts[0], 'hex');
+    const tag = Buffer.from(parts[1], 'hex');
+    const data = Buffer.from(parts[2], 'hex');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+  } catch (_) {
+    return '';
+  }
+}
+
+function decryptSensitiveDbInPlace(dbObj) {
+  if (!dbObj || typeof dbObj !== 'object') return;
+  if (Array.isArray(dbObj.users)) {
+    for (const u of dbObj.users) {
+      if (!u || typeof u !== 'object') continue;
+      if (u.totpSecret) u.totpSecret = decryptAtRestSecret(u.totpSecret);
+      if (u.pendingTotpSecret) u.pendingTotpSecret = decryptAtRestSecret(u.pendingTotpSecret);
+    }
+  }
+  if (dbObj.settings && typeof dbObj.settings === 'object') {
+    if (dbObj.settings.cloudflareTunnelToken) {
+      dbObj.settings.cloudflareTunnelToken = decryptAtRestSecret(dbObj.settings.cloudflareTunnelToken);
+    }
+    if (dbObj.settings.alerts && typeof dbObj.settings.alerts === 'object') {
+      if (dbObj.settings.alerts.smtpPass) dbObj.settings.alerts.smtpPass = decryptAtRestSecret(dbObj.settings.alerts.smtpPass);
+      if (dbObj.settings.alerts.telegramBotToken) dbObj.settings.alerts.telegramBotToken = decryptAtRestSecret(dbObj.settings.alerts.telegramBotToken);
+    }
+    if (dbObj.settings.security && typeof dbObj.settings.security === 'object') {
+      if (dbObj.settings.security.webhookSecret) dbObj.settings.security.webhookSecret = decryptAtRestSecret(dbObj.settings.security.webhookSecret);
+    }
+  }
+  if (dbObj.devices && typeof dbObj.devices === 'object') {
+    for (const dev of Object.values(dbObj.devices)) {
+      if (!dev || typeof dev !== 'object') continue;
+      if (dev.cloneablePassword) dev.cloneablePassword = decryptAtRestSecret(dev.cloneablePassword);
+      if (dev.deviceToken) dev.deviceToken = decryptAtRestSecret(dev.deviceToken);
+      if (dev.desiredConfig && typeof dev.desiredConfig === 'object') {
+        if (dev.desiredConfig.password) dev.desiredConfig.password = decryptAtRestSecret(dev.desiredConfig.password);
+        if (dev.desiredConfig.githubToken) dev.desiredConfig.githubToken = decryptAtRestSecret(dev.desiredConfig.githubToken);
+        if (dev.desiredConfig.adminPin) dev.desiredConfig.adminPin = decryptAtRestSecret(dev.desiredConfig.adminPin);
+      }
+    }
+  }
+}
+
+function buildEncryptedDbForDisk(srcDb) {
+  if (!srcDb || typeof srcDb !== 'object') return srcDb;
+  const encUsers = Array.isArray(srcDb.users)
+    ? srcDb.users.map((u) => {
+        if (!u || typeof u !== 'object') return u;
+        if (!u.totpSecret && !u.pendingTotpSecret) return u;
+        return {
+          ...u,
+          totpSecret: u.totpSecret ? encryptAtRestSecret(u.totpSecret) : '',
+          pendingTotpSecret: u.pendingTotpSecret ? encryptAtRestSecret(u.pendingTotpSecret) : ''
+        };
+      })
+    : srcDb.users;
+  let encSettings = srcDb.settings;
+  if (srcDb.settings && typeof srcDb.settings === 'object') {
+    encSettings = { ...srcDb.settings };
+    if (encSettings.cloudflareTunnelToken) {
+      encSettings.cloudflareTunnelToken = encryptAtRestSecret(encSettings.cloudflareTunnelToken);
+    }
+    if (encSettings.alerts && typeof encSettings.alerts === 'object') {
+      encSettings.alerts = {
+        ...encSettings.alerts,
+        smtpPass: encSettings.alerts.smtpPass ? encryptAtRestSecret(encSettings.alerts.smtpPass) : '',
+        telegramBotToken: encSettings.alerts.telegramBotToken ? encryptAtRestSecret(encSettings.alerts.telegramBotToken) : ''
+      };
+    }
+    if (encSettings.security && typeof encSettings.security === 'object' && encSettings.security.webhookSecret) {
+      encSettings.security = {
+        ...encSettings.security,
+        webhookSecret: encryptAtRestSecret(encSettings.security.webhookSecret)
+      };
+    }
+  }
+  let encDevices = srcDb.devices;
+  if (srcDb.devices && typeof srcDb.devices === 'object') {
+    encDevices = {};
+    for (const [k, dev] of Object.entries(srcDb.devices)) {
+      if (!dev || typeof dev !== 'object') {
+        encDevices[k] = dev;
+        continue;
+      }
+      const hasCfgSecrets = Boolean(
+        dev.desiredConfig &&
+        (dev.desiredConfig.password || dev.desiredConfig.githubToken || dev.desiredConfig.adminPin)
+      );
+      if (dev.cloneablePassword || dev.deviceToken || hasCfgSecrets) {
+        const nextDev = { ...dev };
+        if (nextDev.cloneablePassword) nextDev.cloneablePassword = encryptAtRestSecret(nextDev.cloneablePassword);
+        if (nextDev.deviceToken) nextDev.deviceToken = encryptAtRestSecret(nextDev.deviceToken);
+        if (hasCfgSecrets) {
+          nextDev.desiredConfig = {
+            ...dev.desiredConfig,
+            ...(dev.desiredConfig.password ? { password: encryptAtRestSecret(dev.desiredConfig.password) } : {}),
+            ...(dev.desiredConfig.githubToken ? { githubToken: encryptAtRestSecret(dev.desiredConfig.githubToken) } : {}),
+            ...(dev.desiredConfig.adminPin ? { adminPin: encryptAtRestSecret(dev.desiredConfig.adminPin) } : {})
+          };
+        }
+        encDevices[k] = nextDev;
+      } else {
+        encDevices[k] = dev;
+      }
+    }
+  }
+  return {
+    ...srcDb,
+    users: encUsers,
+    settings: encSettings,
+    devices: encDevices
+  };
+}
+
+function encryptBackupWithPassphrase(snapshotObj, passphrase) {
+  const pw = String(passphrase || '');
+  if (pw.length < 6) throw new Error('Mật khẩu mã hóa bản sao lưu phải có ít nhất 6 ký tự.');
+  const salt = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(12);
+  const key = crypto.scryptSync(pw, salt, 32);
+  const plainBuf = Buffer.from(JSON.stringify(snapshotObj), 'utf8');
+  const compressed = zlib.gzipSync(plainBuf, { level: 6 });
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encBuf = Buffer.concat([cipher.update(compressed), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return {
+    app: 'CMIS-EncryptedBackup',
+    encrypted: true,
+    alg: 'AES-256-GCM-SCRYPT-GZIP',
+    kdf: 'scrypt-32',
+    serverVersion: SERVER_VERSION,
+    exportedAtMs: Date.now(),
+    deviceCount: Number(snapshotObj && snapshotObj.deviceCount) || 0,
+    salt: salt.toString('base64'),
+    iv: iv.toString('base64'),
+    tag: tag.toString('base64'),
+    ciphertext: encBuf.toString('base64')
+  };
+}
+
+function decryptBackupWithPassphrase(wrapperObj, passphrase) {
+  if (!wrapperObj || !wrapperObj.encrypted || !wrapperObj.ciphertext) {
+    throw new Error('Tệp sao lưu không phải định dạng mã hóa AES-256.');
+  }
+  const pw = String(passphrase || '');
+  if (!pw) throw new Error('Tệp sao lưu này được bảo vệ bằng mật khẩu AES-256. Vui lòng nhập mật khẩu giải mã.');
+  try {
+    const salt = Buffer.from(String(wrapperObj.salt || ''), 'base64');
+    const iv = Buffer.from(String(wrapperObj.iv || ''), 'base64');
+    const tag = Buffer.from(String(wrapperObj.tag || ''), 'base64');
+    const encBuf = Buffer.from(String(wrapperObj.ciphertext || ''), 'base64');
+    const key = crypto.scryptSync(pw, salt, 32);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const decBuf = Buffer.concat([decipher.update(encBuf), decipher.final()]);
+    const jsonBuf = String(wrapperObj.alg || '').includes('GZIP') ? zlib.gunzipSync(decBuf) : decBuf;
+    return JSON.parse(jsonBuf.toString('utf8'));
+  } catch (_) {
+    throw new Error('Sai mật khẩu giải mã hoặc tệp sao lưu đã bị chỉnh sửa (AES-GCM AuthTag mismatch).');
+  }
+}
+
+const RECOVERY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateRecoveryCodesPair(count = 8) {
+  const plainCodes = [];
+  const hashedCodes = [];
+  for (let i = 0; i < count; i++) {
+    const bytes = crypto.randomBytes(8);
+    let raw = '';
+    for (let j = 0; j < 8; j++) raw += RECOVERY_CODE_CHARS[bytes[j] % RECOVERY_CODE_CHARS.length];
+    const formatted = `${raw.slice(0, 4)}-${raw.slice(4)}`;
+    const salt = crypto.randomBytes(8).toString('hex');
+    const digest = crypto.createHash('sha256').update(`${salt}|${raw}`, 'utf8').digest('hex');
+    plainCodes.push(formatted);
+    hashedCodes.push(`${salt}:${digest}`);
+  }
+  return { plainCodes, hashedCodes };
+}
+
+function verifyAndConsumeRecoveryCode(userObj, rawInput) {
+  if (!userObj || !Array.isArray(userObj.recoveryCodeHashes) || !userObj.recoveryCodeHashes.length) return false;
+  const normalized = String(rawInput || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (normalized.length !== 8) return false;
+  for (let i = 0; i < userObj.recoveryCodeHashes.length; i++) {
+    const entry = String(userObj.recoveryCodeHashes[i] || '');
+    const [salt, expectedHex] = entry.split(':');
+    if (!salt || !expectedHex) continue;
+    const actualHex = crypto.createHash('sha256').update(`${salt}|${normalized}`, 'utf8').digest('hex');
+    if (safeTimingEqual(actualHex, expectedHex)) {
+      userObj.recoveryCodeHashes.splice(i, 1);
+      return true;
+    }
   }
   return false;
+}
+
+function verifyUser2faCode(userObj, rawInput, nowMs = Date.now()) {
+  if (!userObj || !userObj.totpEnabled || !userObj.totpSecret) return { ok: true, method: 'none' };
+  const cleanDigits = String(rawInput || '').replace(/\s+/g, '');
+  if (/^\d{6}$/.test(cleanDigits)) {
+    const totpRes = verifyTotpCodeWithStep(userObj.totpSecret, cleanDigits, userObj.lastTotpStep || 0, nowMs);
+    if (totpRes.ok) {
+      userObj.lastTotpStep = totpRes.step;
+      return { ok: true, method: 'totp' };
+    }
+    if (totpRes.replay) {
+      return { ok: false, replay: true, message: 'Mã OTP 6 số này vừa được sử dụng — vui lòng đợi mã 6 số tiếp theo trên điện thoại.' };
+    }
+  }
+  if (verifyAndConsumeRecoveryCode(userObj, rawInput)) {
+    return {
+      ok: true,
+      method: 'recovery_code',
+      remainingRecoveryCodes: Array.isArray(userObj.recoveryCodeHashes) ? userObj.recoveryCodeHashes.length : 0
+    };
+  }
+  return { ok: false, replay: false, message: 'Mã OTP 6 số (hoặc Mã khôi phục 8 ký tự) không đúng hoặc đã hết hạn.' };
+}
+
+// Bộ sinh QR Code SVG chuẩn ISO/IEC 18004 thuần JS (0 thư viện ngoài, 0 gửi secret ra Internet)
+const QR_CAP_L = [0, 17, 32, 53, 78, 106, 134, 154, 192, 230, 271];
+const QR_SPEC_L = [
+  null,
+  [19, 7, 1, 19, 0, 0], [34, 10, 1, 34, 0, 0], [55, 15, 1, 55, 0, 0],
+  [80, 20, 1, 80, 0, 0], [108, 26, 1, 108, 0, 0], [136, 18, 2, 68, 0, 0],
+  [156, 20, 2, 78, 0, 0], [194, 24, 2, 97, 0, 0], [232, 30, 2, 116, 0, 0],
+  [274, 18, 2, 68, 2, 69]
+];
+const QR_ALIGN_POS = [[], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+const QR_GF_EXP = new Uint8Array(512);
+const QR_GF_LOG = new Uint8Array(256);
+(function initQrGf256() {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    QR_GF_EXP[i] = x;
+    QR_GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+})();
+
+function qrGfMul(a, b) {
+  return (a === 0 || b === 0) ? 0 : QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+}
+
+function qrRsEncode(dataBytes, ecLen) {
+  let gen = [1];
+  for (let i = 0; i < ecLen; i++) {
+    const next = new Array(gen.length + 1).fill(0);
+    for (let j = 0; j < gen.length; j++) {
+      next[j] ^= gen[j];
+      next[j + 1] ^= qrGfMul(gen[j], QR_GF_EXP[i]);
+    }
+    gen = next;
+  }
+  const rem = new Uint8Array(ecLen);
+  for (let i = 0; i < dataBytes.length; i++) {
+    const factor = dataBytes[i] ^ rem[0];
+    rem.copyWithin(0, 1);
+    rem[ecLen - 1] = 0;
+    for (let j = 0; j < ecLen; j++) rem[j] ^= qrGfMul(gen[j + 1], factor);
+  }
+  return rem;
+}
+
+function generateQrCodeSvg(text, sizePx = 172) {
+  try {
+    const utf8 = Buffer.from(String(text || ''), 'utf8');
+    let ver = 1;
+    while (ver <= 10 && utf8.length > QR_CAP_L[ver]) ver++;
+    if (ver > 10) return '';
+    const [totalData, ecLen, g1Blocks, g1Data, g2Blocks, g2Data] = QR_SPEC_L[ver];
+    const bits = [];
+    const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    pushBits(0b0100, 4);
+    pushBits(utf8.length, ver >= 10 ? 16 : 8);
+    for (let i = 0; i < utf8.length; i++) pushBits(utf8[i], 8);
+    const maxBits = totalData * 8;
+    for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
+    while (bits.length % 8 !== 0) bits.push(0);
+    const dataCw = new Uint8Array(totalData);
+    for (let i = 0; i < bits.length / 8; i++) {
+      let b = 0;
+      for (let j = 0; j < 8; j++) b = (b << 1) | bits[i * 8 + j];
+      dataCw[i] = b;
+    }
+    let padIdx = 0;
+    for (let i = bits.length / 8; i < totalData; i++) dataCw[i] = (padIdx++ % 2 === 0) ? 0xec : 0x11;
+    const dataBlocks = [], ecBlocks = [];
+    let offset = 0;
+    for (let b = 0; b < g1Blocks + g2Blocks; b++) {
+      const len = b < g1Blocks ? g1Data : g2Data;
+      const slice = dataCw.subarray(offset, offset + len);
+      offset += len;
+      dataBlocks.push(slice);
+      ecBlocks.push(qrRsEncode(slice, ecLen));
+    }
+    const finalBytes = [];
+    const maxDataLen = Math.max(g1Data, g2Data);
+    for (let i = 0; i < maxDataLen; i++) for (const blk of dataBlocks) if (i < blk.length) finalBytes.push(blk[i]);
+    for (let i = 0; i < ecLen; i++) for (const blk of ecBlocks) finalBytes.push(blk[i]);
+
+    const dim = ver * 4 + 17;
+    const grid = Array.from({ length: dim }, () => new Int8Array(dim));
+    const reserved = Array.from({ length: dim }, () => new Uint8Array(dim));
+    const setMod = (r, c, dark) => {
+      if (r >= 0 && r < dim && c >= 0 && c < dim) {
+        grid[r][c] = dark ? 1 : 0;
+        reserved[r][c] = 1;
+      }
+    };
+    const drawFinder = (r0, c0) => {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+          const onBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+          const inCenter = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+          setMod(r0 + dr, c0 + dc, inOuter && (onBorder || inCenter));
+        }
+      }
+    };
+    drawFinder(0, 0);
+    drawFinder(0, dim - 7);
+    drawFinder(dim - 7, 0);
+    const aligns = QR_ALIGN_POS[ver];
+    for (let ai = 0; ai < aligns.length; ai++) {
+      for (let aj = 0; aj < aligns.length; aj++) {
+        if ((ai === 0 && aj === 0) || (ai === 0 && aj === aligns.length - 1) || (ai === aligns.length - 1 && aj === 0)) continue;
+        const ar = aligns[ai], ac = aligns[aj];
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            setMod(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+          }
+        }
+      }
+    }
+    for (let i = 8; i < dim - 8; i++) {
+      if (!reserved[6][i]) setMod(6, i, i % 2 === 0);
+      if (!reserved[i][6]) setMod(i, 6, i % 2 === 0);
+    }
+    for (let i = 0; i < 9; i++) if (i !== 6) { reserved[8][i] = 1; reserved[i][8] = 1; }
+    for (let i = 0; i < 8; i++) { reserved[8][dim - 1 - i] = 1; reserved[dim - 1 - i][8] = 1; }
+    setMod(dim - 8, 8, true);
+    if (ver >= 7) {
+      let rem = ver;
+      for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+      const vInfo = (ver << 12) | rem;
+      for (let i = 0; i < 18; i++) {
+        const bit = ((vInfo >>> i) & 1) === 1;
+        const a = dim - 11 + (i % 3), b = Math.floor(i / 3);
+        setMod(b, a, bit);
+        setMod(a, b, bit);
+      }
+    }
+    let bitIdx = 0;
+    const totalStreamBits = finalBytes.length * 8;
+    let upward = true;
+    for (let right = dim - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < dim; vert++) {
+        const r = upward ? (dim - 1 - vert) : vert;
+        for (let j = 0; j < 2; j++) {
+          const c = right - j;
+          if (reserved[r][c]) continue;
+          let dark = false;
+          if (bitIdx < totalStreamBits) {
+            dark = ((finalBytes[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1) === 1;
+            bitIdx++;
+          }
+          if ((r + c) % 2 === 0) dark = !dark;
+          grid[r][c] = dark ? 1 : 0;
+        }
+      }
+      upward = !upward;
+    }
+    const fmt = 0x77c4;
+    const tlPos = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    for (let k = 0; k < 15; k++) {
+      const bit = ((fmt >>> (14 - k)) & 1) === 1;
+      grid[tlPos[k][0]][tlPos[k][1]] = bit ? 1 : 0;
+      if (k < 7) grid[dim - 1 - k][8] = bit ? 1 : 0;
+      else grid[8][dim - 15 + k] = bit ? 1 : 0;
+    }
+    const margin = 2;
+    const vb = dim + margin * 2;
+    let pathD = '';
+    for (let r = 0; r < dim; r++) {
+      for (let c = 0; c < dim; c++) {
+        if (grid[r][c]) pathD += `M${c + margin},${r + margin}h1v1h-1z`;
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vb} ${vb}" width="${sizePx}" height="${sizePx}" shape-rendering="crispEdges" style="background:#ffffff;border-radius:10px;border:1px solid #cbd5e1;display:block"><path fill="#0f172a" d="${pathD}"/></svg>`;
+  } catch (_) {
+    return '';
+  }
+}
+
+const WEAK_COMMON_PASSWORDS = new Set([
+  '123456', '1234567', '12345678', '123456789', '1234567890',
+  'admin', 'admin123', 'admin1234', 'password', 'password123',
+  'qwerty', 'qwerty123', '111111', '11111111', '00000000', 'cmis123', 'cmis1234'
+]);
+
+function validatePasswordPolicy(plainPw, username = '') {
+  const pw = String(plainPw || '');
+  const sec = (db && db.settings && db.settings.security) || {};
+  const strong = sec.enforceStrongPasswords !== false;
+  const minLen = strong ? 8 : 6;
+  if (pw.length < minLen) {
+    return { ok: false, message: `Mật khẩu mới phải có ít nhất ${minLen} ký tự.` };
+  }
+  if (strong) {
+    const lower = pw.toLowerCase();
+    if (WEAK_COMMON_PASSWORDS.has(lower) || (username && lower === String(username).toLowerCase())) {
+      return { ok: false, message: 'Mật khẩu này quá phổ biến hoặc trùng tên tài khoản — vui lòng đặt mật khẩu an toàn hơn.' };
+    }
+    if (!/[a-zA-Z]/.test(pw) || !/[0-9]/.test(pw)) {
+      return { ok: false, message: 'Chính sách mật khẩu mạnh yêu cầu có cả chữ cái và chữ số (>= 8 ký tự).' };
+    }
+  }
+  return { ok: true };
+}
+
+function ipv4ToUint32(ipStr) {
+  const parts = String(ipStr || '').trim().split('.');
+  if (parts.length !== 4) return null;
+  let num = 0;
+  for (let i = 0; i < 4; i++) {
+    if (!/^\d{1,3}$/.test(parts[i])) return null;
+    const n = Number(parts[i]);
+    if (n < 0 || n > 255) return null;
+    num = ((num << 8) | n) >>> 0;
+  }
+  return num;
+}
+
+function isLoopbackIp(ipStr) {
+  const clean = String(ipStr || '').trim().replace(/^::ffff:/i, '');
+  return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost';
+}
+
+function normalizeIpRuleList(rawInput) {
+  const arr = Array.isArray(rawInput)
+    ? rawInput
+    : String(rawInput || '').split(/[\r\n,;]+/);
+  const seen = new Set();
+  const out = [];
+  for (const item of arr) {
+    const s = String(item || '').trim().replace(/^::ffff:/i, '');
+    if (!s || s.startsWith('#') || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s.slice(0, 64));
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+function ipMatchesSingleRule(clientIp, rule) {
+  const ip = String(clientIp || '').trim().replace(/^::ffff:/i, '');
+  const r = String(rule || '').trim().replace(/^::ffff:/i, '');
+  if (!ip || !r) return false;
+  if (ip === r) return true;
+  if (r.includes('*')) {
+    const regexStr = '^' + r.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
+    try { return new RegExp(regexStr).test(ip); } catch (_) { return false; }
+  }
+  if (r.includes('/')) {
+    const [netStr, bitsStr] = r.split('/');
+    const bits = Number(bitsStr);
+    const ipNum = ipv4ToUint32(ip);
+    const netNum = ipv4ToUint32(netStr);
+    if (ipNum !== null && netNum !== null && Number.isInteger(bits) && bits >= 0 && bits <= 32) {
+      const mask = bits === 0 ? 0 : ((~0 << (32 - bits)) >>> 0);
+      return (ipNum & mask) === (netNum & mask);
+    }
+  }
+  return false;
+}
+
+function isClientIpBlockedByFirewall(clientIp) {
+  if (isLoopbackIp(clientIp)) return false;
+  const sec = (db && db.settings && db.settings.security) || {};
+  const blocklist = normalizeIpRuleList(sec.ipBlocklist);
+  return blocklist.some((rule) => ipMatchesSingleRule(clientIp, rule));
+}
+
+function isClientIpAllowedForAdmin(clientIp) {
+  if (isLoopbackIp(clientIp)) return true;
+  const sec = (db && db.settings && db.settings.security) || {};
+  const allowlist = normalizeIpRuleList(sec.ipAllowlist);
+  if (!allowlist.length) return true;
+  return allowlist.some((rule) => ipMatchesSingleRule(clientIp, rule));
+}
+
+function summarizeUserAgentShort(uaRaw) {
+  const ua = String(uaRaw || '').trim();
+  if (!ua) return 'API / Trình duyệt không rõ';
+  let browser = 'Trình duyệt';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/Chrome\//i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+  else if (/curl\//i.test(ua)) browser = 'CLI curl';
+  else if (/Node|undici/i.test(ua)) browser = 'Node HTTP';
+  let osName = '';
+  if (/Windows/i.test(ua)) osName = 'Windows';
+  else if (/iPhone|iPad|iOS/i.test(ua)) osName = 'iOS';
+  else if (/Android/i.test(ua)) osName = 'Android';
+  else if (/Mac OS X|Macintosh/i.test(ua)) osName = 'macOS';
+  else if (/Linux/i.test(ua)) osName = 'Linux';
+  return osName ? `${browser} · ${osName}` : browser;
+}
+
+function computeAuditEntryHash(prevHash, entry) {
+  const payload = [
+    String(prevHash || 'GENESIS'),
+    String(Number(entry.t) || 0),
+    String(entry.user || ''),
+    String(entry.ip || ''),
+    String(entry.action || ''),
+    String(entry.target || ''),
+    String(entry.detail || '')
+  ].join('|');
+  return crypto.createHash('sha256').update(payload, 'utf8').digest('hex');
+}
+
+function verifyAuditHashChain() {
+  const list = Array.isArray(db && db.audit) ? db.audit : [];
+  let chainedCount = 0;
+  let expectedPrev = '';
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (!item || !item.hash) {
+      expectedPrev = '';
+      continue;
+    }
+    if (expectedPrev && item.prevHash && item.prevHash !== expectedPrev) {
+      return { ok: false, totalEntries: list.length, chainedEntries: chainedCount, tamperedIndex: i };
+    }
+    const recomputed = computeAuditEntryHash(item.prevHash || 'GENESIS', item);
+    if (recomputed !== item.hash) {
+      return { ok: false, totalEntries: list.length, chainedEntries: chainedCount, tamperedIndex: i };
+    }
+    expectedPrev = item.hash;
+    chainedCount++;
+  }
+  return {
+    ok: true,
+    totalEntries: list.length,
+    chainedEntries: chainedCount,
+    headHash: expectedPrev ? expectedPrev.slice(0, 16) : 'GENESIS'
+  };
 }
 
 function normalizePairingCode(raw) {
@@ -736,6 +1366,8 @@ function ensureCmisAndUsersStructure() {
         totpEnabled: Boolean(u.totpEnabled && u.totpSecret),
         totpSecret: u.totpSecret ? String(u.totpSecret) : '',
         pendingTotpSecret: u.pendingTotpSecret ? String(u.pendingTotpSecret) : '',
+        lastTotpStep: Number(u.lastTotpStep) || 0,
+        recoveryCodeHashes: Array.isArray(u.recoveryCodeHashes) ? u.recoveryCodeHashes.map(String) : [],
         active: u.active !== false,
         createdMs: Number(u.createdMs) || Date.now(),
         lastLoginMs: Number(u.lastLoginMs) || 0
@@ -921,17 +1553,29 @@ function loadDatabase() {
         serverErrors: Array.isArray(parsed.serverErrors) ? parsed.serverErrors.slice(0, 160) : [],
         devices: loadedDevices
       };
+      decryptSensitiveDbInPlace(db);
       ensureCmisAndUsersStructure();
-      // Phục hồi phiên đăng nhập Admin/User còn hạn để không bị văng đăng nhập khi Web Tổng tự cập nhật nóng (Hot-OTA 0.25s) hoặc mất điện bật lại
+      // Phục hồi phiên đăng nhập Admin/User còn hạn (tự nâng cấp khóa phiên thô sang SHA-256 hash chống lộ token trên đĩa)
       adminSessions.clear();
       const nowLoad = Date.now();
+      let migratedRawToken = false;
       for (const [tok, sess] of Object.entries(db.sessions || {})) {
         const exp = Number((sess && (sess.expiresAtMs || sess.expiresMs)) || 0);
         if (tok && sess && typeof sess === 'object' && exp > nowLoad) {
           const matchedU = db.users.find((u) => (sess.userId && u.id === sess.userId) || (sess.username && u.username === String(sess.username).toLowerCase()));
-          adminSessions.set(tok, {
+          const isHashedKey = sess.hashed === true;
+          const storeKey = isHashedKey ? tok : crypto.createHash('sha256').update(tok).digest('hex');
+          if (!isHashedKey) migratedRawToken = true;
+          adminSessions.set(storeKey, {
+            hashed: true,
+            sid: String(sess.sid || storeKey.slice(0, 16)),
             userId: matchedU ? matchedU.id : String(sess.userId || ''),
             username: matchedU ? matchedU.username : String(sess.username || db.admin.username),
+            role: matchedU ? matchedU.role : String(sess.role || 'admin'),
+            ip: String(sess.ip || ''),
+            ua: String(sess.ua || ''),
+            createdAtMs: Number(sess.createdAtMs) || nowLoad,
+            lastActiveAtMs: Number(sess.lastActiveAtMs) || nowLoad,
             expiresAtMs: exp
           });
         }
@@ -939,7 +1583,7 @@ function loadDatabase() {
       const purgedDemo = purgeLegacyDemoRecordsFromDb();
       const assignedIds = ensureSequentialShortIdsInDb();
       syncPersistedSessionsToDb();
-      if (recoveredFromBackup || purgedDemo || assignedIds) {
+      if (recoveredFromBackup || purgedDemo || assignedIds || migratedRawToken) {
         saveDatabaseNow();
       }
     } else {
@@ -990,7 +1634,8 @@ async function saveDatabaseAsync() {
   try {
     await fs.promises.mkdir(DATA_DIR, { recursive: true });
     const devCount = getFastDeviceCount();
-    const serialized = devCount >= 180 ? JSON.stringify(db) : JSON.stringify(db, null, 2);
+    const diskSnapshot = buildEncryptedDbForDisk(db);
+    const serialized = devCount >= 180 ? JSON.stringify(diskSnapshot) : JSON.stringify(diskSnapshot, null, 2);
     const tmpFile = `${DB_FILE}.tmp.${process.pid}.async`;
     await fs.promises.writeFile(tmpFile, serialized, 'utf8');
     const nowMs = Date.now();
@@ -1026,7 +1671,8 @@ function saveDatabaseNow() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const devCount = getFastDeviceCount();
-    const serialized = devCount >= 180 ? JSON.stringify(db) : JSON.stringify(db, null, 2);
+    const diskSnapshot = buildEncryptedDbForDisk(db);
+    const serialized = devCount >= 180 ? JSON.stringify(diskSnapshot) : JSON.stringify(diskSnapshot, null, 2);
     const tmpFile = `${DB_FILE}.tmp.${process.pid}`;
     const fd = fs.openSync(tmpFile, 'w');
     try {
@@ -1119,8 +1765,9 @@ function scheduleSaveDatabase(urgent = false, softHeartbeatOnly = false) {
 // 2. BỘ LƯU PHIÊN ĐĂNG NHẬP ADMIN, KẾT NỐI WEBSOCKET & SCREENSHOT RAM CACHE
 // ============================================================================
 
-const adminSessions = new Map(); // token -> { username, expiresAtMs }
-const loginRateLimit = new Map(); // ip -> { count, resetAtMs }
+const adminSessions = new Map(); // sha256(token) -> { hashed, sid, userId, username, role, ip, ua, createdAtMs, lastActiveAtMs, expiresAtMs }
+const loginRateLimit = new Map(); // ip -> { count, resetAtMs, alerted, lastUser }
+const accountRateLimit = new Map(); // username -> { count, resetAtMs }
 const deviceSockets = new Map(); // deviceId -> wsConn
 const adminSockets = new Set(); // Set<wsConn>
 const screenshotCache = new Map(); // deviceId -> { jpegBuffer, capturedAtMs }
@@ -1146,12 +1793,74 @@ function publicUserView(u) {
     active: u.active !== false,
     mustChangePassword: Boolean(u.mustChangePassword),
     totpEnabled: Boolean(u.totpEnabled && u.totpSecret),
+    recoveryCodesRemaining: Array.isArray(u.recoveryCodeHashes) ? u.recoveryCodeHashes.length : 0,
     lastLoginMs: Number(u.lastLoginMs) || 0
   };
 }
 
-function getSanitizedSecurityConfig(currentUser = null) {
+function buildActiveSessionsView(currentSessionKey = '', filterUserId = '') {
+  const now = Date.now();
+  const list = [];
+  for (const [key, s] of adminSessions.entries()) {
+    if (!s || s.expiresAtMs <= now) continue;
+    if (filterUserId && s.userId !== filterUserId) continue;
+    list.push({
+      sid: s.sid || key.slice(0, 16),
+      username: s.username || 'admin',
+      role: s.role || 'admin',
+      ip: s.ip || '—',
+      ua: s.ua || 'Trình duyệt',
+      createdAtMs: s.createdAtMs || now,
+      lastActiveAtMs: s.lastActiveAtMs || s.createdAtMs || now,
+      expiresAtMs: s.expiresAtMs,
+      isCurrent: Boolean(currentSessionKey && key === currentSessionKey)
+    });
+  }
+  list.sort((a, b) => (b.isCurrent - a.isCurrent) || (b.lastActiveAtMs - a.lastActiveAtMs));
+  return list;
+}
+
+function computeSecurityScoreAndChecklist(currentUser = null) {
   const sec = (db.settings && db.settings.security) || {};
+  const rootAdmin = (db.users || []).find((u) => u.role === 'admin') || currentUser;
+  const changedDefaultPw = !(rootAdmin && rootAdmin.mustChangePassword) && !(db.admin && db.admin.mustChangeDefaultPassword);
+  const anyAdmin2fa = (db.users || []).some((u) => u.role === 'admin' && u.totpEnabled && u.totpSecret);
+  const currentHasRecovery = Boolean(currentUser && Array.isArray(currentUser.recoveryCodeHashes) && currentUser.recoveryCodeHashes.length > 0);
+  const strongPwOn = sec.enforceStrongPasswords !== false;
+  const lockoutOn = sec.alertOnLoginLockout !== false;
+  const boxGateOn = Boolean(db.settings.autoApproveAllBoxes === false || sec.requireAgentKeyForNewBoxes);
+  const auditVerify = verifyAuditHashChain();
+
+  let score = 20; // Nền tảng: Scrypt + AES-256-GCM Master Key + Session SHA-256 + CSWSH/CSRF
+  if (changedDefaultPw) score += 20;
+  if (anyAdmin2fa) score += 22;
+  if (currentHasRecovery || !anyAdmin2fa) score += (currentHasRecovery ? 8 : 0);
+  if (strongPwOn) score += 10;
+  if (lockoutOn) score += 10;
+  if (boxGateOn) score += 10;
+  if (!auditVerify.ok) score = Math.max(0, score - 25);
+
+  return {
+    score: Math.min(100, score),
+    atRestEncryption: 'AES-256-GCM',
+    sessionHashing: 'SHA-256',
+    auditIntegrity: auditVerify,
+    checks: [
+      { id: 'pw_default', ok: changedDefaultPw, label: 'Đã đổi mật khẩu mặc định của Quản trị viên' },
+      { id: 'admin_2fa', ok: anyAdmin2fa, label: 'Bật xác thực 2 lớp (2FA OTP 6 số) cho Quản trị viên' },
+      { id: 'recovery_codes', ok: currentHasRecovery, label: 'Có mã khôi phục 2FA dự phòng chống mất điện thoại' },
+      { id: 'strong_pw', ok: strongPwOn, label: 'Chính sách mật khẩu mạnh (>= 8 ký tự, chữ & số) + băm Scrypt' },
+      { id: 'lockout', ok: lockoutOn, label: 'Khóa tự động chống dò mật khẩu kép (IP + Tài khoản) & bắn cảnh báo' },
+      { id: 'box_gate', ok: boxGateOn, label: 'Kiểm soát gia nhập TV Box (Duyệt Box lạ hoặc bắt buộc Agent Key)' },
+      { id: 'at_rest', ok: true, label: 'Mã hóa AES-256-GCM mật khẩu trường/SMTP/2FA trên đĩa & băm phiên SHA-256' },
+      { id: 'audit_chain', ok: auditVerify.ok, label: 'Chuỗi băm Nhật ký Audit SHA-256 toàn vẹn chống sửa xóa' }
+    ]
+  };
+}
+
+function getSanitizedSecurityConfig(currentUser = null, currentSessionKey = '') {
+  const sec = (db.settings && db.settings.security) || {};
+  const now = Date.now();
   const pendingBoxes = Object.values(db.devices || {})
     .filter((d) => d && !d.archived && d.approved === false && !d.blocked)
     .map((d) => ({
@@ -1163,29 +1872,74 @@ function getSanitizedSecurityConfig(currentUser = null) {
       pairingCode: d.pairingCode || '',
       lanIp: (d.reportedStatus && d.reportedStatus.lanIp) || '',
       publicIp: d.publicIp || '',
-      firstSeenText: formatVnDateTime(d.firstSeenMs || Date.now())
+      firstSeenText: formatVnDateTime(d.firstSeenMs || now)
     }));
+  const blockedBoxes = Object.values(db.devices || {})
+    .filter((d) => d && !d.archived && d.blocked === true)
+    .map((d) => ({
+      deviceId: d.deviceId,
+      shortId: d.shortId || '---',
+      deviceName: d.deviceName || d.deviceId,
+      publicIp: d.publicIp || ''
+    }));
+  const maxFailed = Math.max(3, Math.min(20, Number(sec.maxFailedLogins) || 5));
+  const lockedIps = [];
+  for (const [ip, rl] of loginRateLimit.entries()) {
+    if (rl && rl.resetAtMs > now && rl.count >= maxFailed) {
+      lockedIps.push({
+        ip,
+        attempts: rl.count,
+        lastUser: rl.lastUser || '',
+        unlockInMinutes: Math.max(1, Math.ceil((rl.resetAtMs - now) / 60000))
+      });
+    }
+  }
+  const posture = computeSecurityScoreAndChecklist(currentUser);
+  const activeSessions = buildActiveSessionsView(currentSessionKey);
   return {
+    score: posture.score,
+    atRestEncryption: posture.atRestEncryption,
+    sessionHashing: posture.sessionHashing,
+    auditIntegrity: posture.auditIntegrity,
+    checks: posture.checks,
     requireBoxApproval: db.settings.autoApproveAllBoxes === false,
+    requireAgentKeyForNewBoxes: Boolean(sec.requireAgentKeyForNewBoxes),
+    enforceStrongPasswords: sec.enforceStrongPasswords !== false,
+    requireAdmin2fa: Boolean(sec.requireAdmin2fa),
     alertOnLoginLockout: sec.alertOnLoginLockout !== false,
-    maxFailedLogins: Math.max(3, Math.min(20, Number(sec.maxFailedLogins) || 5)),
+    maxFailedLogins: maxFailed,
     lockoutMinutes: Math.max(1, Math.min(120, Number(sec.lockoutMinutes) || 15)),
-    activeSessionsCount: adminSessions.size,
+    sessionIdleTimeoutMinutes: Math.max(0, Math.min(1440, Number(sec.sessionIdleTimeoutMinutes !== undefined ? sec.sessionIdleTimeoutMinutes : 180))),
+    ipAllowlist: normalizeIpRuleList(sec.ipAllowlist),
+    ipBlocklist: normalizeIpRuleList(sec.ipBlocklist),
+    lockedIps,
+    requireWebhookSignature: Boolean(sec.requireWebhookSignature),
+    hasWebhookSecret: Boolean(sec.webhookSecret),
+    activeSessionsCount: activeSessions.length,
+    activeSessions,
     totpEnabled: Boolean(currentUser && currentUser.totpEnabled && currentUser.totpSecret),
+    recoveryCodesRemaining: (currentUser && Array.isArray(currentUser.recoveryCodeHashes)) ? currentUser.recoveryCodeHashes.length : 0,
     pendingApprovalCount: pendingBoxes.length,
-    pendingApprovalBoxes: pendingBoxes
+    pendingApprovalBoxes: pendingBoxes,
+    blockedBoxes
   };
 }
 
-function recordAuditLog(user, action, target = '', detail = '') {
+function recordAuditLog(user, action, target = '', detail = '', ip = '') {
   if (!Array.isArray(db.audit)) db.audit = [];
-  db.audit.push({
+  const lastEntry = db.audit.length > 0 ? db.audit[db.audit.length - 1] : null;
+  const prevHash = (lastEntry && lastEntry.hash) ? lastEntry.hash : 'GENESIS';
+  const entry = {
     t: Date.now(),
     user: user ? (user.username || user.name || 'admin') : 'hệ thống',
+    ip: String(ip || '').slice(0, 64),
     action: String(action || '').slice(0, 140),
     target: String(target || '').slice(0, 160),
-    detail: String(detail || '').slice(0, 260)
-  });
+    detail: String(detail || '').slice(0, 260),
+    prevHash
+  };
+  entry.hash = computeAuditEntryHash(prevHash, entry);
+  db.audit.push(entry);
   if (db.audit.length > 2500) {
     db.audit = db.audit.slice(-2500);
   }
@@ -1195,12 +1949,50 @@ function recordAuditLog(user, action, target = '', detail = '') {
 function syncPersistedSessionsToDb() {
   const out = {};
   const now = Date.now();
-  for (const [tok, sess] of adminSessions.entries()) {
+  for (const [tokKey, sess] of adminSessions.entries()) {
     if (sess && sess.expiresAtMs > now) {
-      out[tok] = { userId: sess.userId || '', username: sess.username, expiresAtMs: sess.expiresAtMs };
+      out[tokKey] = {
+        hashed: true,
+        sid: sess.sid || tokKey.slice(0, 16),
+        userId: sess.userId || '',
+        username: sess.username,
+        role: sess.role || 'admin',
+        ip: sess.ip || '',
+        ua: sess.ua || '',
+        createdAtMs: sess.createdAtMs || now,
+        lastActiveAtMs: sess.lastActiveAtMs || now,
+        expiresAtMs: sess.expiresAtMs
+      };
     }
   }
   db.sessions = out;
+}
+
+function revokeSessionsMatching(predicateFn) {
+  let count = 0;
+  const revokedTokens = new Set();
+  for (const [tokKey, sess] of Array.from(adminSessions.entries())) {
+    if (predicateFn(tokKey, sess)) {
+      adminSessions.delete(tokKey);
+      revokedTokens.add(tokKey);
+      count++;
+    }
+  }
+  if (revokedTokens.size > 0) {
+    for (const ws of Array.from(adminSockets)) {
+      if (ws && ws.sessionToken && revokedTokens.has(ws.sessionToken)) {
+        try { ws.close(); } catch (_) {}
+      }
+    }
+    for (const set of remoteConsoleWsClients.values()) {
+      for (const ws of Array.from(set)) {
+        if (ws && ws.sessionToken && revokedTokens.has(ws.sessionToken)) {
+          try { ws.close(); } catch (_) {}
+        }
+      }
+    }
+  }
+  return count;
 }
 
 function cleanExpiredSessions() {
@@ -1218,6 +2010,9 @@ function cleanExpiredSessions() {
   }
   for (const [ip, rl] of loginRateLimit.entries()) {
     if (rl.resetAtMs <= now) loginRateLimit.delete(ip);
+  }
+  for (const [un, arl] of accountRateLimit.entries()) {
+    if (arl.resetAtMs <= now) accountRateLimit.delete(un);
   }
   for (const [devId, until] of watchScreenUntil.entries()) {
     if (until <= now) watchScreenUntil.delete(devId);
@@ -1247,6 +2042,10 @@ function parseCookies(cookieHeader) {
 }
 
 function extractAdminSession(req) {
+  const clientIp = getClientIp(req);
+  if (isClientIpBlockedByFirewall(clientIp) || !isClientIpAllowedForAdmin(clientIp)) {
+    return null;
+  }
   const authHeader = String(req.headers['authorization'] || '');
   let token = '';
   if (authHeader.toLowerCase().startsWith('bearer ')) {
@@ -1263,19 +2062,25 @@ function extractAdminSession(req) {
     } catch (_) {}
   }
   if (!token) return null;
-  let sess = adminSessions.get(token);
-  let resolvedKey = token;
-  if (!sess) {
-    // Tương thích với phiên băm SHA-256 của cmis-web
-    const shaKey = crypto.createHash('sha256').update(token).digest('hex');
-    if (adminSessions.has(shaKey)) {
-      sess = adminSessions.get(shaKey);
-      resolvedKey = shaKey;
-    }
+  const shaKey = crypto.createHash('sha256').update(token).digest('hex');
+  let sess = adminSessions.get(shaKey);
+  let resolvedKey = shaKey;
+  if (!sess && adminSessions.has(token)) {
+    sess = adminSessions.get(token);
+    resolvedKey = token;
   }
   if (!sess) return null;
-  if (sess.expiresAtMs <= Date.now()) {
+  const now = Date.now();
+  if (sess.expiresAtMs <= now) {
     adminSessions.delete(resolvedKey);
+    return null;
+  }
+  const secCfg = (db.settings && db.settings.security) || {};
+  const idleMin = Number(secCfg.sessionIdleTimeoutMinutes !== undefined ? secCfg.sessionIdleTimeoutMinutes : 180);
+  if (idleMin > 0 && sess.lastActiveAtMs && (now - sess.lastActiveAtMs) > idleMin * 60000) {
+    adminSessions.delete(resolvedKey);
+    syncPersistedSessionsToDb();
+    scheduleSaveDatabase();
     return null;
   }
   ensureCmisAndUsersStructure();
@@ -1284,7 +2089,11 @@ function extractAdminSession(req) {
     adminSessions.delete(resolvedKey);
     return null;
   }
-  return { token: resolvedKey, username: userObj.username, role: userObj.role, user: userObj };
+  if ((now - (sess.lastActiveAtMs || 0)) > 15000) {
+    sess.lastActiveAtMs = now;
+    if (clientIp) sess.ip = clientIp;
+  }
+  return { token: resolvedKey, sid: sess.sid || resolvedKey.slice(0, 16), username: userObj.username, role: userObj.role, user: userObj };
 }
 
 // ============================================================================
@@ -4397,6 +5206,17 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
 
   if (!dev) {
     const enrollMatches = Boolean(suppliedEnrollKey && isAgentOrEnrollmentKeyValid(suppliedEnrollKey));
+    const secPolicy = (db.settings && db.settings.security) || {};
+    if (secPolicy.requireAgentKeyForNewBoxes && !enrollMatches) {
+      return {
+        status: 403,
+        json: {
+          ok: false,
+          error: 'ENROLLMENT_KEY_REQUIRED',
+          message: 'Máy chủ đang bật chế độ Zero-Trust: yêu cầu Mã kết nối (Agent Key) hợp lệ để tiếp nhận TV Box mới.'
+        }
+      };
+    }
     const issuedToken = suppliedToken.length >= 16 ? suppliedToken : randomToken(24);
     const pairingCode = ensureUniquePairingCode(body.pairingCode, rawId);
     const rep = body.status || {};
@@ -4461,17 +5281,28 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
     }
     // Xác thực deviceToken (hoặc tự đồng bộ êm nếu khôi phục DB .bak cũ / cài mới Server khi bật tự tiếp nhận và thiết bị đang ngoại tuyến)
     if (dev.deviceToken && !dev.allowTokenRebind) {
+      const secPolicy = (db.settings && db.settings.security) || {};
       const enrollMatches = Boolean(suppliedEnrollKey && isAgentOrEnrollmentKeyValid(suppliedEnrollKey));
+      const hwStrictlyMatched = Boolean(
+        dev.hwFingerprint &&
+        incomingHwIdent &&
+        incomingHwIdent.hwFingerprint &&
+        dev.hwFingerprint === incomingHwIdent.hwFingerprint
+      );
       const pairingMatchesAutoApprove =
+        !secPolicy.requireAgentKeyForNewBoxes &&
         db.settings.autoApproveAllBoxes !== false &&
         Boolean(dev.pairingCode) &&
         normalizePairingCode(body.pairingCode) === dev.pairingCode &&
-        suppliedToken.length >= 16;
+        suppliedToken.length >= 16 &&
+        (!dev.hwFingerprint || hwStrictlyMatched);
       const offlineAutoApproveRebind =
+        !secPolicy.requireAgentKeyForNewBoxes &&
         db.settings.autoApproveAllBoxes !== false &&
         suppliedToken.length >= 16 &&
         !wsConnectedFor(rawId) &&
-        (now - (dev.lastSeenMs || 0) > 45000);
+        (now - (dev.lastSeenMs || 0) > 45000) &&
+        hwStrictlyMatched;
       if (!safeTimingEqual(suppliedToken, dev.deviceToken) && !enrollMatches && !pairingMatchesAutoApprove && !offlineAutoApproveRebind) {
         return {
           status: 401,
@@ -4920,7 +5751,7 @@ function pushPublicUrlToConnectedDevices() {
   }
 }
 
-function buildAdminOverviewPayload(currentUser = null) {
+function buildAdminOverviewPayload(currentUser = null, currentSessionKey = '') {
   const effectiveUser = currentUser || { id: 'u_root_admin', username: db.admin.username, name: 'Quản trị tổng', role: 'admin', provinceIds: [], active: true };
   const isAdmin = canUserRole(effectiveUser, 'admin');
   const lanList = getLocalLanIpv4List();
@@ -4983,7 +5814,13 @@ function buildAdminOverviewPayload(currentUser = null) {
     autoStart: getAutoStartStatus(),
     serverOta: getServerOtaPublicSnapshot(),
     alerts: getSanitizedAlertsConfig(),
-    security: isAdmin ? getSanitizedSecurityConfig(effectiveUser) : { totpEnabled: Boolean(effectiveUser && effectiveUser.totpEnabled) },
+    security: isAdmin
+      ? getSanitizedSecurityConfig(effectiveUser, currentSessionKey)
+      : {
+          totpEnabled: Boolean(effectiveUser && effectiveUser.totpEnabled && effectiveUser.totpSecret),
+          recoveryCodesRemaining: (effectiveUser && Array.isArray(effectiveUser.recoveryCodeHashes)) ? effectiveUser.recoveryCodeHashes.length : 0,
+          enforceStrongPasswords: !db.settings.security || db.settings.security.enforceStrongPasswords !== false
+        },
     schedules: getSanitizedSchedulesConfig(),
     localBackups: isAdmin ? listLocalBackups() : [],
     cmisUnits,
@@ -5089,8 +5926,8 @@ function flushAdminOverviewBroadcastNow() {
     const u = ws.adminUser || null;
     const hasScopedProvinces = Boolean(u && Array.isArray(u.provinceIds) && u.provinceIds.length > 0);
     const isNonAdmin = Boolean(u && !canUserRole(u, 'admin'));
-    if (hasScopedProvinces || isNonAdmin) {
-      ws.sendJson({ type: 'overview', data: buildAdminOverviewPayload(u) });
+    if (hasScopedProvinces || isNonAdmin || adminSockets.size <= 12) {
+      ws.sendJson({ type: 'overview', data: buildAdminOverviewPayload(u, ws.sessionToken || '') });
     } else {
       if (!cachedGlobalFrame) {
         cachedGlobalFrame = RawWebSocketConnection.buildTextFrameBuffer({ type: 'overview', data: cachedGlobalPayload });
@@ -5616,8 +6453,25 @@ const BASE_SECURITY_HEADERS = {
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups'
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+  'X-Permitted-Cross-Domain-Policies': 'none',
+  'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
 };
+
+function isSameOriginHeaderMatch(req) {
+  if (!req || !req.headers) return true;
+  const rawOrigin = String(req.headers.origin || '').trim();
+  if (!rawOrigin || rawOrigin === 'null') return true;
+  let originHost = '';
+  try {
+    originHost = new URL(rawOrigin).host.toLowerCase();
+  } catch (_) {
+    return false;
+  }
+  const reqHost = String(req.headers.host || '').trim().toLowerCase();
+  const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+  return Boolean(originHost && (originHost === reqHost || (fwdHost && originHost === fwdHost)));
+}
 
 function isCrossOriginCsrfBlocked(req) {
   if (!req || !req.headers) return false;
@@ -5625,18 +6479,7 @@ function isCrossOriginCsrfBlocked(req) {
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return false;
   const rawOrigin = String(req.headers.origin || '').trim();
   if (!rawOrigin || rawOrigin === 'null') return false;
-  let originHost = '';
-  try {
-    originHost = new URL(rawOrigin).host.toLowerCase();
-  } catch (_) {
-    return true;
-  }
-  const reqHost = String(req.headers.host || '').trim().toLowerCase();
-  const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
-  if (originHost && (originHost === reqHost || (fwdHost && originHost === fwdHost))) {
-    return false;
-  }
-  return true;
+  return !isSameOriginHeaderMatch(req);
 }
 
 let cachedPortalUtf8 = null;
@@ -5682,6 +6525,9 @@ function sendJson(res, statusCode, obj, extraHeaders = {}, reqForGzip = null) {
   if (useGzip) {
     headers['Content-Encoding'] = 'gzip';
     headers['Vary'] = 'Accept-Encoding';
+  }
+  if (reqForGzip && isHttpsRequest(reqForGzip)) {
+    headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
   }
   res.writeHead(statusCode, headers);
   res.end(outBody);
@@ -6912,6 +7758,7 @@ async function handleHttpRequest(req, res) {
       'Vary': 'Accept-Encoding'
     };
     if (useGzip) hdrs['Content-Encoding'] = 'gzip';
+    if (isHttpsRequest(req)) hdrs['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
     res.writeHead(200, hdrs);
     res.end(outBuf);
     return;
@@ -6942,9 +7789,27 @@ async function handleHttpRequest(req, res) {
     return;
   }
 
-  // 1A. Webhook / GitHub Actions Ping kích hoạt tự cập nhật tức thì ngay khi đẩy bản mới lên GitHub
+  // 1A. Webhook / GitHub Actions Ping kích hoạt tự cập nhật tức thì ngay khi đẩy bản mới lên GitHub (hỗ trợ khóa chữ ký HMAC-SHA256)
   if ((method === 'POST' || method === 'GET') && (pathname === '/api/ota/github-ping' || pathname === '/api/github/webhook')) {
-    req.resume();
+    const secWebhook = (db.settings && db.settings.security) || {};
+    let rawWebhookBuf = Buffer.alloc(0);
+    if (method === 'POST') {
+      try { rawWebhookBuf = await readRawBody(req, 512 * 1024); } catch (_) {}
+    } else {
+      req.resume();
+    }
+    if (secWebhook.requireWebhookSignature && secWebhook.webhookSecret) {
+      const secretStr = String(secWebhook.webhookSecret);
+      const ghSig = String(req.headers['x-hub-signature-256'] || '').trim();
+      const customSec = String(req.headers['x-webhook-secret'] || parsedUrl.searchParams.get('secret') || '').trim();
+      const expectedGhSig = 'sha256=' + crypto.createHmac('sha256', secretStr).update(rawWebhookBuf).digest('hex');
+      const sigOk = (ghSig && safeTimingEqual(ghSig, expectedGhSig)) || (customSec && safeTimingEqual(customSec, secretStr));
+      if (!sigOk) {
+        recordAuditLog(null, 'Từ chối Webhook cập nhật không có chữ ký HMAC hợp lệ', pathname, '', clientIp);
+        sendJson(res, 401, { ok: false, error: 'INVALID_WEBHOOK_SIGNATURE', message: 'Thiếu hoặc sai chữ ký bảo mật Webhook (HMAC-SHA256).' });
+        return;
+      }
+    }
     if (db.settings.autoUpdateServerFromGithub === false) {
       sendJson(res, 200, {
         ok: true,
@@ -7006,26 +7871,47 @@ async function handleHttpRequest(req, res) {
     return;
   }
 
+  // Tường lửa IP (Blocklist / Allowlist) cho toàn bộ giao diện & API quản trị
+  const isProtectedManagementPath = (
+    pathname.startsWith('/api/admin') ||
+    pathname.startsWith('/api/auth/') ||
+    pathname.startsWith('/api/users') ||
+    pathname.startsWith('/api/units') ||
+    pathname.startsWith('/api/settings') ||
+    pathname.startsWith('/api/devices') ||
+    pathname.startsWith('/api/alerts') ||
+    pathname.startsWith('/api/commands') ||
+    pathname.startsWith('/api/audit') ||
+    pathname.startsWith('/api/summary') ||
+    pathname.startsWith('/box/') ||
+    pathname.startsWith('/remote-console/')
+  );
+  if (isProtectedManagementPath) {
+    if (isClientIpBlockedByFirewall(clientIp)) {
+      sendJson(res, 403, { ok: false, error: 'IP_BLOCKED', message: 'Địa chỉ IP này đã bị chặn bởi Tường lửa bảo mật hệ thống.' });
+      return;
+    }
+    if (!isClientIpAllowedForAdmin(clientIp)) {
+      sendJson(res, 403, { ok: false, error: 'IP_NOT_IN_ALLOWLIST', message: 'Địa chỉ IP hiện tại không nằm trong Danh sách IP Quản trị được phép truy cập.' });
+      return;
+    }
+  }
+
   // Chống giả mạo yêu cầu chéo trang (CSRF Origin Check) cho các API quản trị & xác thực
   if (
-    (pathname.startsWith('/api/admin') ||
-      pathname.startsWith('/api/auth/') ||
-      pathname.startsWith('/api/users') ||
-      pathname.startsWith('/api/units') ||
-      pathname.startsWith('/api/settings') ||
-      pathname.startsWith('/api/devices')) &&
+    isProtectedManagementPath &&
     isCrossOriginCsrfBlocked(req)
   ) {
     sendJson(res, 403, { ok: false, error: 'CSRF_ORIGIN_BLOCKED', message: 'Từ chối yêu cầu chéo miền không hợp lệ (CSRF Protection).' });
     return;
   }
 
-  // 2. API Xác thực Đa Tài Khoản Phân Quyền RBAC + Bảo vệ Chống Dò Mật Khẩu + 2FA TOTP 6 Số
+  // 2. API Xác thực Đa Tài Khoản Phân Quyền RBAC + Bảo vệ Kép (IP + Tài khoản) + 2FA TOTP Chống Replay & Mã Khôi Phục
   if (method === 'POST' && pathname === '/api/auth/login') {
     const secCfg = (db.settings && db.settings.security) || {};
     const maxFailed = Math.max(3, Math.min(20, Number(secCfg.maxFailedLogins) || 5));
     const lockoutMs = Math.max(1, Math.min(120, Number(secCfg.lockoutMinutes) || 15)) * 60000;
-    const rl = loginRateLimit.get(clientIp) || { count: 0, resetAtMs: Date.now() + lockoutMs, alerted: false };
+    const rl = loginRateLimit.get(clientIp) || { count: 0, resetAtMs: Date.now() + lockoutMs, alerted: false, lastUser: '' };
     if (Date.now() > rl.resetAtMs) {
       rl.count = 0;
       rl.resetAtMs = Date.now() + lockoutMs;
@@ -7042,7 +7928,20 @@ async function handleHttpRequest(req, res) {
     ensureCmisAndUsersStructure();
     const uname = String(body.username || '').trim().toLowerCase();
     const pass = String(body.password || '');
-    const otpCode = String(body.otpCode || '').trim();
+    const otpCode = String(body.otpCode || body.totpCode || body.code || '').trim();
+    rl.lastUser = uname;
+
+    const accRl = uname ? (accountRateLimit.get(uname) || { count: 0, resetAtMs: Date.now() + lockoutMs }) : null;
+    if (accRl && Date.now() > accRl.resetAtMs) {
+      accRl.count = 0;
+      accRl.resetAtMs = Date.now() + lockoutMs;
+    }
+    if (accRl && accRl.count >= maxFailed * 2) {
+      const waitAccMin = Math.max(1, Math.ceil((accRl.resetAtMs - Date.now()) / 60000));
+      sendJson(res, 429, { ok: false, message: `Tài khoản "${uname}" đang bị thử sai từ nhiều nguồn và tạm bảo vệ trong ${waitAccMin} phút.` });
+      return;
+    }
+
     const matchedUser = db.users.find((u) => u.username === uname && u.active !== false);
 
     if (matchedUser && verifyPasswordScrypt(pass, matchedUser.passwordHash)) {
@@ -7051,17 +7950,19 @@ async function handleHttpRequest(req, res) {
           sendJson(res, 200, {
             ok: false,
             requires2fa: true,
-            message: 'Tài khoản đang bật bảo mật 2 lớp — vui lòng nhập mã OTP 6 số.'
+            message: 'Tài khoản đang bật bảo mật 2 lớp — nhập mã OTP 6 số hoặc Mã khôi phục 8 ký tự.'
           });
           return;
         }
-        if (!verifyTotpCode(matchedUser.totpSecret, otpCode)) {
+        const twoFaRes = verifyUser2faCode(matchedUser, otpCode);
+        if (!twoFaRes.ok) {
           rl.count += 1;
           loginRateLimit.set(clientIp, rl);
+          if (accRl) { accRl.count += 1; accountRateLimit.set(uname, accRl); }
           if (rl.count >= maxFailed && !rl.alerted) {
             rl.alerted = true;
             const secMsg = `IP ${clientIp} đã nhập sai mã OTP 2FA ${rl.count} lần liên tiếp cho tài khoản "${uname}" -> hệ thống đã tự động khóa IP ${Math.round(lockoutMs / 60000)} phút.`;
-            recordAuditLog(null, 'Khóa IP nhập sai OTP 2FA nhiều lần', clientIp, uname);
+            recordAuditLog(null, 'Khóa IP nhập sai OTP 2FA nhiều lần', clientIp, uname, clientIp);
             appendFleetEvent('ERROR', 'Cảnh báo bảo mật: Nhập sai OTP 2FA nhiều lần', secMsg);
             if (secCfg.alertOnLoginLockout !== false) {
               dispatchExternalAlertNotification({
@@ -7071,23 +7972,36 @@ async function handleHttpRequest(req, res) {
               }).catch(() => {});
             }
           }
-          sendJson(res, 401, { ok: false, requires2fa: true, message: 'Mã OTP 6 số không đúng hoặc đã hết hạn.' });
+          sendJson(res, 401, { ok: false, requires2fa: true, message: twoFaRes.message || 'Mã OTP 6 số không đúng hoặc đã hết hạn.' });
           return;
+        }
+        if (twoFaRes.method === 'recovery_code') {
+          recordAuditLog(matchedUser, 'Đăng nhập bằng Mã khôi phục 2FA dự phòng', clientIp, `Còn lại ${twoFaRes.remainingRecoveryCodes} mã`, clientIp);
         }
       }
 
       loginRateLimit.delete(clientIp);
+      if (uname) accountRateLimit.delete(uname);
       const sessionToken = randomToken(32);
+      const sessionHashKey = crypto.createHash('sha256').update(sessionToken).digest('hex');
+      const nowLogin = Date.now();
       const ttlMs = body.remember ? REMEMBER_SESSION_TTL_MS : SESSION_TTL_MS;
-      adminSessions.set(sessionToken, {
+      const uaShort = summarizeUserAgentShort(req.headers['user-agent']);
+      adminSessions.set(sessionHashKey, {
+        hashed: true,
+        sid: randomToken(8),
         userId: matchedUser.id,
         username: matchedUser.username,
+        role: matchedUser.role,
         ip: clientIp,
-        expiresAtMs: Date.now() + ttlMs
+        ua: uaShort,
+        createdAtMs: nowLogin,
+        lastActiveAtMs: nowLogin,
+        expiresAtMs: nowLogin + ttlMs
       });
-      matchedUser.lastLoginMs = Date.now();
+      matchedUser.lastLoginMs = nowLogin;
       syncPersistedSessionsToDb();
-      recordAuditLog(matchedUser, 'Đăng nhập hệ thống', clientIp);
+      recordAuditLog(matchedUser, 'Đăng nhập hệ thống', clientIp, uaShort, clientIp);
       saveDatabaseNow();
       sendJson(
         res,
@@ -7097,6 +8011,7 @@ async function handleHttpRequest(req, res) {
           token: sessionToken,
           username: matchedUser.username,
           user: publicUserView(matchedUser),
+          mustRequire2faSetup: Boolean(secCfg.requireAdmin2fa && matchedUser.role === 'admin' && !(matchedUser.totpEnabled && matchedUser.totpSecret)),
           mustChangeDefaultPassword: Boolean(matchedUser.mustChangePassword)
         },
         { 'Set-Cookie': buildSessionSetCookies(req, sessionToken, ttlMs) }
@@ -7104,6 +8019,7 @@ async function handleHttpRequest(req, res) {
     } else {
       rl.count += 1;
       loginRateLimit.set(clientIp, rl);
+      if (accRl) { accRl.count += 1; accountRateLimit.set(uname, accRl); }
       if (rl.count >= maxFailed && !rl.alerted) {
         rl.alerted = true;
         const lockDetail = `Phát hiện IP ${clientIp} đăng nhập sai ${rl.count} lần liên tiếp (tài khoản thử: "${uname || '—'}") -> đã tự động khóa IP ${Math.round(lockoutMs / 60000)} phút.`;
@@ -7170,8 +8086,9 @@ async function handleHttpRequest(req, res) {
       sendJson(res, 400, { ok: false, message: 'Mật khẩu hiện tại không đúng.' });
       return;
     }
-    if (nextPw.length < 6) {
-      sendJson(res, 400, { ok: false, message: 'Mật khẩu mới cần ít nhất 6 ký tự.' });
+    const pwCheck = validatePasswordPolicy(nextPw, sess.user.username);
+    if (!pwCheck.ok) {
+      sendJson(res, 400, { ok: false, message: pwCheck.message });
       return;
     }
     const newHash = hashPasswordScrypt(nextPw);
@@ -7182,9 +8099,143 @@ async function handleHttpRequest(req, res) {
       db.admin.mustChangeDefaultPassword = false;
       db.admin.updatedAtMs = Date.now();
     }
-    recordAuditLog(sess.user, 'Đổi mật khẩu tài khoản');
+    const revokedOthers = revokeSessionsMatching((tokKey, s) => tokKey !== sess.token && (s.userId === sess.user.id || s.username === sess.user.username));
+    syncPersistedSessionsToDb();
+    recordAuditLog(sess.user, 'Đổi mật khẩu tài khoản', '', revokedOthers ? `Đã thu hồi ${revokedOthers} phiên cũ` : '', clientIp);
     saveDatabaseNow();
-    sendJson(res, 200, { ok: true, user: publicUserView(sess.user), message: 'Đã cập nhật mật khẩu thành công.' });
+    sendJson(res, 200, { ok: true, user: publicUserView(sess.user), message: 'Đã cập nhật mật khẩu an toàn và đăng xuất các phiên cũ trên thiết bị khác.' });
+    return;
+  }
+
+  // 2B. API Bảo mật Cá nhân & 2FA cho MỌI Tài khoản đã đăng nhập (Admin, Operator, Viewer)
+  if ((method === 'GET' || method === 'POST') && pathname === '/api/auth/security-self') {
+    const sess = extractAdminSession(req);
+    if (!sess) {
+      sendJson(res, 401, { ok: false, message: 'Chưa đăng nhập' });
+      return;
+    }
+    const me = sess.user;
+    if (method === 'GET') {
+      sendJson(res, 200, {
+        ok: true,
+        totpEnabled: Boolean(me.totpEnabled && me.totpSecret),
+        recoveryCodesRemaining: Array.isArray(me.recoveryCodeHashes) ? me.recoveryCodeHashes.length : 0,
+        requireAdmin2fa: Boolean(db.settings.security && db.settings.security.requireAdmin2fa),
+        mySessions: buildActiveSessionsView(sess.token, me.id)
+      });
+      return;
+    }
+    const body = await readJsonBody(req, res);
+    if (!body) return;
+    const act = String(body.action || '').toLowerCase();
+    if (act === 'setup_2fa') {
+      const secret = generateTotpSecretBase32(20);
+      me.pendingTotpSecret = secret;
+      const issuerName = 'CMIS-WebTong';
+      const label = encodeURIComponent(`${issuerName}:${me.username}`);
+      const otpauthUrl = `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuerName)}&algorithm=SHA1&digits=6&period=30`;
+      const qrSvg = generateQrCodeSvg(otpauthUrl, 172);
+      saveDatabaseNow();
+      sendJson(res, 200, {
+        ok: true,
+        secret,
+        otpauthUrl,
+        qrSvg,
+        message: 'Quét mã QR bằng Google Authenticator / Authy rồi nhập 6 số OTP để kích hoạt.'
+      });
+      return;
+    }
+    if (act === 'enable_2fa') {
+      const pending = String(me.pendingTotpSecret || '').trim();
+      const code = String(body.code || '').trim();
+      if (!pending) {
+        sendJson(res, 400, { ok: false, message: 'Chưa khởi tạo mã khóa 2FA. Hãy bấm Bật 2FA trước.' });
+        return;
+      }
+      const checkRes = verifyTotpCodeWithStep(pending, code, 0);
+      if (!checkRes.ok) {
+        sendJson(res, 400, { ok: false, message: 'Mã OTP 6 số chưa khớp. Kiểm tra đồng hồ điện thoại và thử lại.' });
+        return;
+      }
+      const rec = generateRecoveryCodesPair(8);
+      me.totpSecret = pending;
+      me.totpEnabled = true;
+      me.lastTotpStep = checkRes.step;
+      me.recoveryCodeHashes = rec.hashedCodes;
+      delete me.pendingTotpSecret;
+      recordAuditLog(me, 'Bật xác thực 2 lớp (2FA TOTP)', me.username, 'Kèm 8 mã khôi phục dự phòng', clientIp);
+      saveDatabaseNow();
+      broadcastAdminOverview();
+      sendJson(res, 200, {
+        ok: true,
+        recoveryCodes: rec.plainCodes,
+        user: publicUserView(me),
+        message: 'Đã bật bảo mật 2 lớp (2FA) thành công! Hãy lưu lại 8 Mã khôi phục dự phòng bên dưới.'
+      });
+      return;
+    }
+    if (act === 'regenerate_recovery_codes') {
+      if (!me.totpEnabled || !me.totpSecret) {
+        sendJson(res, 400, { ok: false, message: 'Tài khoản chưa bật xác thực 2 lớp (2FA).' });
+        return;
+      }
+      const curPass = String(body.currentPassword || '');
+      if (!verifyPasswordScrypt(curPass, me.passwordHash)) {
+        sendJson(res, 400, { ok: false, message: 'Mật khẩu xác nhận không đúng.' });
+        return;
+      }
+      const rec = generateRecoveryCodesPair(8);
+      me.recoveryCodeHashes = rec.hashedCodes;
+      recordAuditLog(me, 'Cấp lại 8 Mã khôi phục 2FA dự phòng', me.username, '', clientIp);
+      saveDatabaseNow();
+      broadcastAdminOverview();
+      sendJson(res, 200, {
+        ok: true,
+        recoveryCodes: rec.plainCodes,
+        recoveryCodesRemaining: 8,
+        message: 'Đã tạo mới 8 Mã khôi phục dự phòng (các mã cũ đã bị vô hiệu hóa).'
+      });
+      return;
+    }
+    if (act === 'disable_2fa') {
+      if (me.role === 'admin' && db.settings.security && db.settings.security.requireAdmin2fa) {
+        sendJson(res, 400, { ok: false, message: 'Hệ thống đang bật chính sách Bắt buộc 2FA cho Quản trị viên. Hãy tắt chính sách này trước nếu muốn gỡ 2FA.' });
+        return;
+      }
+      const curPass = String(body.currentPassword || '');
+      if (!verifyPasswordScrypt(curPass, me.passwordHash)) {
+        sendJson(res, 400, { ok: false, message: 'Mật khẩu xác nhận không đúng.' });
+        return;
+      }
+      me.totpEnabled = false;
+      me.totpSecret = '';
+      me.lastTotpStep = 0;
+      me.recoveryCodeHashes = [];
+      delete me.pendingTotpSecret;
+      recordAuditLog(me, 'Tắt xác thực 2 lớp (2FA TOTP)', me.username, '', clientIp);
+      saveDatabaseNow();
+      broadcastAdminOverview();
+      sendJson(res, 200, { ok: true, user: publicUserView(me), message: 'Đã tắt xác thực 2 lớp cho tài khoản này.' });
+      return;
+    }
+    if (act === 'revoke_my_session') {
+      const targetSid = String(body.sid || '').trim();
+      const revoked = revokeSessionsMatching((tokKey, s) => {
+        if (s.userId !== me.id && s.username !== me.username) return false;
+        if (tokKey === sess.token) return false;
+        return targetSid ? ((s.sid || tokKey.slice(0, 16)) === targetSid) : true;
+      });
+      syncPersistedSessionsToDb();
+      saveDatabaseNow();
+      sendJson(res, 200, {
+        ok: true,
+        revokedCount: revoked,
+        mySessions: buildActiveSessionsView(sess.token, me.id),
+        message: revoked > 0 ? `Đã đăng xuất ${revoked} phiên trên thiết bị khác!` : 'Không có phiên nào khác để thu hồi.'
+      });
+      return;
+    }
+    sendJson(res, 400, { ok: false, message: 'Thao tác không hợp lệ.' });
     return;
   }
 
@@ -7985,8 +9036,9 @@ async function handleHttpRequest(req, res) {
           return;
         }
         const pw = String(b.password || '');
-        if (pw.length < 6) {
-          sendJson(res, 400, { ok: false, message: 'Mật khẩu tạm cần ít nhất 6 ký tự.' });
+        const pwCheck = validatePasswordPolicy(pw, username);
+        if (!pwCheck.ok) {
+          sendJson(res, 400, { ok: false, message: pwCheck.message });
           return;
         }
         const normalizeUserProvIds = (arr) => {
@@ -8063,9 +9115,18 @@ async function handleHttpRequest(req, res) {
               syncPersistedSessionsToDb();
             }
           }
+          if (b.reset2fa === true) {
+            targetUser.totpEnabled = false;
+            targetUser.totpSecret = '';
+            targetUser.lastTotpStep = 0;
+            targetUser.recoveryCodeHashes = [];
+            delete targetUser.pendingTotpSecret;
+            recordAuditLog(curUser, 'Gỡ khóa 2FA cho nhân sự', targetUser.username, '', clientIp);
+          }
           if (b.password) {
-            if (String(b.password).length < 6) {
-              sendJson(res, 400, { ok: false, message: 'Mật khẩu mới cần ít nhất 6 ký tự.' });
+            const pwCheck = validatePasswordPolicy(String(b.password), targetUser.username);
+            if (!pwCheck.ok) {
+              sendJson(res, 400, { ok: false, message: pwCheck.message });
               return;
             }
             targetUser.passwordHash = hashPasswordScrypt(String(b.password));
@@ -8074,6 +9135,8 @@ async function handleHttpRequest(req, res) {
               db.admin.passwordHash = targetUser.passwordHash;
               db.admin.mustChangeDefaultPassword = targetUser.mustChangePassword;
             }
+            revokeSessionsMatching((tokKey, s) => tokKey !== cmisSess.token && (s.userId === targetUser.id || s.username === targetUser.username));
+            syncPersistedSessionsToDb();
           }
           recordAuditLog(curUser, 'Cập nhật tài khoản', targetUser.username);
           saveDatabaseNow();
@@ -8182,8 +9245,9 @@ async function handleHttpRequest(req, res) {
         sendJson(res, 400, { ok: false, message: 'Mật khẩu hiện tại không đúng.' });
         return;
       }
-      if (newPassword.length < 6) {
-        sendJson(res, 400, { ok: false, message: 'Mật khẩu mới phải có ít nhất 6 ký tự.' });
+      const pwCheck = validatePasswordPolicy(newPassword, newUsername);
+      if (!pwCheck.ok) {
+        sendJson(res, 400, { ok: false, message: pwCheck.message });
         return;
       }
       const nextHash = hashPasswordScrypt(newPassword);
@@ -8198,9 +9262,11 @@ async function handleHttpRequest(req, res) {
         db.admin.mustChangeDefaultPassword = false;
         db.admin.updatedAtMs = Date.now();
       }
-      recordAuditLog(adminSess.user, 'Đổi mật khẩu tài khoản');
+      const revokedOthers = revokeSessionsMatching((tokKey, s) => tokKey !== adminSess.token && (s.userId === adminSess.user.id || s.username === adminSess.user.username));
+      syncPersistedSessionsToDb();
+      recordAuditLog(adminSess.user, 'Đổi mật khẩu tài khoản', '', revokedOthers ? `Đã thu hồi ${revokedOthers} phiên cũ` : '', clientIp);
       saveDatabaseNow();
-      sendJson(res, 200, { ok: true, user: publicUserView(adminSess.user), message: 'Đã cập nhật mật khẩu thành công.' });
+      sendJson(res, 200, { ok: true, user: publicUserView(adminSess.user), message: 'Đã cập nhật mật khẩu an toàn và đăng xuất các phiên cũ trên thiết bị khác.' });
       return;
     }
 
@@ -8230,7 +9296,7 @@ async function handleHttpRequest(req, res) {
     }
 
     if (method === 'GET' && pathname === '/api/admin/overview') {
-      sendJson(res, 200, buildAdminOverviewPayload(adminSess.user), {}, req);
+      sendJson(res, 200, buildAdminOverviewPayload(adminSess.user, adminSess.token), {}, req);
       return;
     }
 
@@ -8307,9 +9373,34 @@ async function handleHttpRequest(req, res) {
       return;
     }
 
+    if (method === 'POST' && pathname === '/api/admin/backup/export-encrypted') {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const passphrase = String(body.passphrase || '');
+      if (passphrase.length < 6) {
+        sendJson(res, 400, { ok: false, message: 'Mật khẩu bảo vệ tệp sao lưu AES-256 phải có ít nhất 6 ký tự.' });
+        return;
+      }
+      const stamp = getVnDateAndHm().dateKey.replace(/-/g, '');
+      const snapshot = buildBackupSnapshotObject('encrypted-export');
+      const encryptedWrapper = encryptBackupWithPassphrase(snapshot, passphrase);
+      recordAuditLog(adminSess.user, 'Xuất bản sao lưu mã hóa AES-256-GCM', `${snapshot.deviceCount} thiết bị`, '', clientIp);
+      const buf = Buffer.from(JSON.stringify(encryptedWrapper, null, 2), 'utf8');
+      res.writeHead(200, {
+        ...BASE_SECURITY_HEADERS,
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store',
+        'Content-Disposition': `attachment; filename="cmis_backup_encrypted_${stamp}.enc.json"`
+      });
+      res.end(buf);
+      return;
+    }
+
     if (method === 'GET' && pathname === '/api/admin/backup/export') {
       const stamp = getVnDateAndHm().dateKey.replace(/-/g, '');
       const snapshot = buildBackupSnapshotObject('manual-export');
+      recordAuditLog(adminSess.user, 'Xuất bản sao lưu JSON', `${snapshot.deviceCount} thiết bị`, '', clientIp);
       const buf = Buffer.from(JSON.stringify(snapshot, null, 2), 'utf8');
       res.writeHead(200, {
         ...BASE_SECURITY_HEADERS,
@@ -8325,7 +9416,21 @@ async function handleHttpRequest(req, res) {
     if (method === 'POST' && pathname === '/api/admin/backup/import') {
       const body = await readJsonBody(req, res);
       if (!body) return;
-      const incoming = (body.backup && typeof body.backup === 'object') ? body.backup : body;
+      let incoming = (body.backup && typeof body.backup === 'object') ? body.backup : body;
+      if (incoming && incoming.encrypted === true) {
+        if (!body.passphrase) {
+          sendJson(res, 400, { ok: false, requiresPassphrase: true, message: 'Tệp sao lưu được mã hóa AES-256-GCM — vui lòng nhập mật khẩu bảo vệ tệp.' });
+          return;
+        }
+        try {
+          incoming = decryptBackupWithPassphrase(incoming, body.passphrase);
+        } catch (decErr) {
+          recordAuditLog(adminSess.user, 'Giải mã tệp sao lưu AES-256 thất bại', '', decErr.message, clientIp);
+          sendJson(res, 400, { ok: false, requiresPassphrase: true, message: decErr.message });
+          return;
+        }
+      }
+      decryptSensitiveDbInPlace(incoming);
       writeLocalAutoBackup('pre-restore', true);
       const mode = String(body.mode || 'merge').toLowerCase();
       const restoreOutcome = applyBackupSnapshotToDatabase(incoming, mode, body.restoreSettings !== false);
@@ -9079,6 +10184,15 @@ async function handleHttpRequest(req, res) {
         if (typeof body.requireBoxApproval === 'boolean') {
           db.settings.autoApproveAllBoxes = !body.requireBoxApproval;
         }
+        if (typeof body.requireAgentKeyForNewBoxes === 'boolean') {
+          sec.requireAgentKeyForNewBoxes = body.requireAgentKeyForNewBoxes;
+        }
+        if (typeof body.enforceStrongPasswords === 'boolean') {
+          sec.enforceStrongPasswords = body.enforceStrongPasswords;
+        }
+        if (typeof body.requireAdmin2fa === 'boolean') {
+          sec.requireAdmin2fa = body.requireAdmin2fa;
+        }
         if (typeof body.alertOnLoginLockout === 'boolean') {
           sec.alertOnLoginLockout = body.alertOnLoginLockout;
         }
@@ -9088,37 +10202,84 @@ async function handleHttpRequest(req, res) {
         if (body.lockoutMinutes !== undefined) {
           sec.lockoutMinutes = Math.max(1, Math.min(120, Number(body.lockoutMinutes) || 15));
         }
+        if (body.sessionIdleTimeoutMinutes !== undefined) {
+          sec.sessionIdleTimeoutMinutes = Math.max(0, Math.min(1440, Number(body.sessionIdleTimeoutMinutes) || 0));
+        }
+        if (body.ipAllowlist !== undefined) {
+          const nextAllow = normalizeIpRuleList(body.ipAllowlist);
+          if (nextAllow.length > 0 && !isLoopbackIp(clientIp) && !nextAllow.some((rule) => ipMatchesSingleRule(clientIp, rule))) {
+            nextAllow.unshift(clientIp);
+          }
+          sec.ipAllowlist = nextAllow;
+        }
+        if (body.ipBlocklist !== undefined) {
+          sec.ipBlocklist = normalizeIpRuleList(body.ipBlocklist).filter((rule) => !isLoopbackIp(rule) && !ipMatchesSingleRule(clientIp, rule));
+        }
+        if (typeof body.requireWebhookSignature === 'boolean') {
+          sec.requireWebhookSignature = body.requireWebhookSignature;
+        }
+        if (typeof body.webhookSecret === 'string' && body.webhookSecret.trim()) {
+          sec.webhookSecret = body.webhookSecret.trim();
+        } else if (body.clearWebhookSecret === true) {
+          sec.webhookSecret = '';
+          sec.requireWebhookSignature = false;
+        }
         recordAuditLog(
           adminSess.user,
-          'Cập nhật chính sách bảo mật',
-          db.settings.autoApproveAllBoxes === false ? 'Bật duyệt Box lạ' : 'Tự động nhận Box'
+          'Cập nhật chính sách bảo mật nâng cao',
+          [
+            db.settings.autoApproveAllBoxes === false ? 'Duyệt Box lạ' : 'Tự nhận Box',
+            sec.requireAgentKeyForNewBoxes ? 'Zero-Trust Agent Key' : '',
+            sec.enforceStrongPasswords !== false ? 'MK mạnh' : '',
+            sec.ipAllowlist && sec.ipAllowlist.length ? `Allowlist(${sec.ipAllowlist.length})` : ''
+          ].filter(Boolean).join(' · '),
+          '',
+          clientIp
         );
         saveDatabaseNow();
         broadcastAdminOverview();
         sendJson(res, 200, {
           ok: true,
-          message: 'Đã lưu chính sách bảo mật hệ thống!',
-          security: getSanitizedSecurityConfig(adminSess.user)
+          message: 'Đã lưu toàn bộ chính sách Bảo mật nâng cao!',
+          security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
+        });
+        return;
+      }
+
+      if (act === 'verify_audit_chain') {
+        const auditRes = verifyAuditHashChain();
+        sendJson(res, 200, {
+          ok: true,
+          auditIntegrity: auditRes,
+          message: auditRes.ok
+            ? `Chuỗi băm Nhật ký Audit SHA-256 TOÀN VẸN 100% (${auditRes.chainedEntries}/${auditRes.totalEntries} bản ghi hợp lệ · Mã đỉnh ${auditRes.headHash}).`
+            : `CẢNH BÁO: Phát hiện sai lệch chữ ký băm tại bản ghi #${auditRes.tamperedIndex}!`
+        });
+        return;
+      }
+
+      if (act === 'revoke_session') {
+        const targetSid = String(body.sid || '').trim();
+        const revoked = revokeSessionsMatching((tokKey, s) => tokKey !== adminSess.token && (s.sid || tokKey.slice(0, 16)) === targetSid);
+        syncPersistedSessionsToDb();
+        recordAuditLog(adminSess.user, 'Thu hồi phiên đăng nhập từ xa', targetSid, `${revoked} phiên`, clientIp);
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          revokedCount: revoked,
+          message: revoked > 0 ? 'Đã thu hồi & ngắt kết nối phiên đăng nhập đó ngay lập tức!' : 'Phiên đã kết thúc hoặc là phiên hiện tại.',
+          security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
         });
         return;
       }
 
       if (act === 'revoke_other_sessions') {
-        let revoked = 0;
-        for (const tok of Array.from(adminSessions.keys())) {
-          if (tok !== adminSess.token) {
-            adminSessions.delete(tok);
-            revoked++;
-          }
-        }
-        for (const ws of Array.from(adminSockets)) {
-          if (ws && ws.sessionToken && ws.sessionToken !== adminSess.token) {
-            try { ws.close(); } catch (_) {}
-          }
-        }
+        const revoked = revokeSessionsMatching((tokKey) => tokKey !== adminSess.token);
         loginRateLimit.clear();
+        accountRateLimit.clear();
         syncPersistedSessionsToDb();
-        recordAuditLog(adminSess.user, 'Thu hồi toàn bộ phiên đăng nhập trên thiết bị khác', `${revoked} phiên`);
+        recordAuditLog(adminSess.user, 'Thu hồi toàn bộ phiên đăng nhập trên thiết bị khác', `${revoked} phiên`, '', clientIp);
         saveDatabaseNow();
         broadcastAdminOverview();
         sendJson(res, 200, {
@@ -9127,7 +10288,50 @@ async function handleHttpRequest(req, res) {
           message: revoked > 0
             ? `Đã đăng xuất ${revoked} phiên đăng nhập trên các thiết bị khác!`
             : 'Hiện chỉ có duy nhất phiên đăng nhập trên trình duyệt này.',
-          security: getSanitizedSecurityConfig(adminSess.user)
+          security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
+        });
+        return;
+      }
+
+      if (act === 'unlock_ip') {
+        const targetIp = String(body.ip || '').trim();
+        if (targetIp) loginRateLimit.delete(targetIp);
+        else { loginRateLimit.clear(); accountRateLimit.clear(); }
+        recordAuditLog(adminSess.user, 'Mở khóa IP bị khóa tạm thời', targetIp || 'Tất cả IP', '', clientIp);
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: targetIp ? `Đã mở khóa cho IP ${targetIp}.` : 'Đã mở khóa toàn bộ IP bị tạm khóa.',
+          security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
+        });
+        return;
+      }
+
+      if (act === 'block_ip' || act === 'unblock_ip') {
+        const targetIp = String(body.ip || '').trim().replace(/^::ffff:/i, '');
+        if (!targetIp || isLoopbackIp(targetIp) || targetIp === clientIp) {
+          sendJson(res, 400, { ok: false, message: 'Không thể chặn IP localhost hoặc chính IP đang quản trị của bạn.' });
+          return;
+        }
+        const curList = normalizeIpRuleList(sec.ipBlocklist);
+        if (act === 'block_ip') {
+          if (!curList.includes(targetIp)) curList.push(targetIp);
+          loginRateLimit.delete(targetIp);
+          revokeSessionsMatching((_, s) => s.ip === targetIp);
+          syncPersistedSessionsToDb();
+          recordAuditLog(adminSess.user, 'Chặn vĩnh viễn IP xấu trên Tường lửa', targetIp, '', clientIp);
+        } else {
+          const idx = curList.indexOf(targetIp);
+          if (idx >= 0) curList.splice(idx, 1);
+          recordAuditLog(adminSess.user, 'Gỡ chặn IP khỏi Tường lửa', targetIp, '', clientIp);
+        }
+        sec.ipBlocklist = curList;
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: act === 'block_ip' ? `Đã chặn IP ${targetIp} trên Tường lửa!` : `Đã gỡ chặn IP ${targetIp}.`,
+          security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
         });
         return;
       }
@@ -9135,15 +10339,17 @@ async function handleHttpRequest(req, res) {
       if (act === 'setup_2fa') {
         const secret = generateTotpSecretBase32(20);
         adminSess.user.pendingTotpSecret = secret;
-        const issuer = encodeURIComponent('WebTongTVBox');
-        const label = encodeURIComponent(`WebTongTVBox:${adminSess.user.username}`);
-        const otpauthUrl = `otpauth://totp/${label}?secret=${secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+        const issuerName = 'CMIS-WebTong';
+        const label = encodeURIComponent(`${issuerName}:${adminSess.user.username}`);
+        const otpauthUrl = `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuerName)}&algorithm=SHA1&digits=6&period=30`;
+        const qrSvg = generateQrCodeSvg(otpauthUrl, 172);
         saveDatabaseNow();
         sendJson(res, 200, {
           ok: true,
           secret,
           otpauthUrl,
-          message: 'Nhập mã khóa vào Google Authenticator / Authy rồi điền 6 số OTP để kích hoạt.'
+          qrSvg,
+          message: 'Quét mã QR bằng Google Authenticator / Authy rồi điền 6 số OTP để kích hoạt.'
         });
         return;
       }
@@ -9155,25 +10361,58 @@ async function handleHttpRequest(req, res) {
           sendJson(res, 400, { ok: false, message: 'Chưa khởi tạo mã khóa 2FA. Vui lòng bấm Bật xác thực 2 lớp trước.' });
           return;
         }
-        if (!verifyTotpCode(pending, code)) {
+        const checkRes = verifyTotpCodeWithStep(pending, code, 0);
+        if (!checkRes.ok) {
           sendJson(res, 400, { ok: false, message: 'Mã OTP 6 số chưa khớp. Kiểm tra đồng hồ điện thoại và thử lại.' });
           return;
         }
+        const rec = generateRecoveryCodesPair(8);
         adminSess.user.totpSecret = pending;
         adminSess.user.totpEnabled = true;
+        adminSess.user.lastTotpStep = checkRes.step;
+        adminSess.user.recoveryCodeHashes = rec.hashedCodes;
         delete adminSess.user.pendingTotpSecret;
-        recordAuditLog(adminSess.user, 'Bật xác thực 2 lớp (2FA TOTP)');
+        recordAuditLog(adminSess.user, 'Bật xác thực 2 lớp (2FA TOTP)', adminSess.user.username, 'Kèm 8 mã khôi phục dự phòng', clientIp);
         saveDatabaseNow();
         broadcastAdminOverview();
         sendJson(res, 200, {
           ok: true,
-          message: 'Đã bật bảo mật xác thực 2 lớp (2FA OTP 6 số) thành công!',
-          security: getSanitizedSecurityConfig(adminSess.user)
+          recoveryCodes: rec.plainCodes,
+          message: 'Đã bật bảo mật xác thực 2 lớp (2FA OTP 6 số) thành công! Hãy lưu lại 8 Mã khôi phục dự phòng.',
+          security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
+        });
+        return;
+      }
+
+      if (act === 'regenerate_recovery_codes') {
+        if (!adminSess.user.totpEnabled || !adminSess.user.totpSecret) {
+          sendJson(res, 400, { ok: false, message: 'Tài khoản chưa bật 2FA.' });
+          return;
+        }
+        const curPass = String(body.currentPassword || '');
+        if (!verifyPasswordScrypt(curPass, adminSess.user.passwordHash)) {
+          sendJson(res, 400, { ok: false, message: 'Mật khẩu xác nhận không đúng.' });
+          return;
+        }
+        const rec = generateRecoveryCodesPair(8);
+        adminSess.user.recoveryCodeHashes = rec.hashedCodes;
+        recordAuditLog(adminSess.user, 'Cấp lại 8 Mã khôi phục 2FA dự phòng', adminSess.user.username, '', clientIp);
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          recoveryCodes: rec.plainCodes,
+          message: 'Đã cấp mới 8 Mã khôi phục 2FA dự phòng!',
+          security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
         });
         return;
       }
 
       if (act === 'disable_2fa') {
+        if (sec.requireAdmin2fa && adminSess.user.role === 'admin') {
+          sendJson(res, 400, { ok: false, message: 'Đang bật chính sách Bắt buộc 2FA cho Quản trị viên — hãy bỏ tích chính sách này trước.' });
+          return;
+        }
         const curPass = String(body.currentPassword || '');
         if (!verifyPasswordScrypt(curPass, adminSess.user.passwordHash)) {
           sendJson(res, 400, { ok: false, message: 'Mật khẩu xác nhận không đúng.' });
@@ -9181,29 +10420,48 @@ async function handleHttpRequest(req, res) {
         }
         adminSess.user.totpEnabled = false;
         adminSess.user.totpSecret = '';
+        adminSess.user.lastTotpStep = 0;
+        adminSess.user.recoveryCodeHashes = [];
         delete adminSess.user.pendingTotpSecret;
-        recordAuditLog(adminSess.user, 'Tắt xác thực 2 lớp (2FA TOTP)');
+        recordAuditLog(adminSess.user, 'Tắt xác thực 2 lớp (2FA TOTP)', adminSess.user.username, '', clientIp);
         saveDatabaseNow();
         broadcastAdminOverview();
         sendJson(res, 200, {
           ok: true,
           message: 'Đã tắt xác thực 2 lớp cho tài khoản này.',
-          security: getSanitizedSecurityConfig(adminSess.user)
+          security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
         });
         return;
       }
 
-      if (act === 'approve_box' || act === 'block_box') {
+      if (act === 'approve_box' || act === 'block_box' || act === 'unblock_box' || act === 'rotate_device_token') {
         const dev = findDeviceByIdOrKey(body.deviceId);
         if (!dev) {
           sendJson(res, 404, { ok: false, message: 'Không tìm thấy thiết bị TV Box.' });
           return;
         }
-        if (act === 'approve_box') {
+        if (act === 'rotate_device_token') {
+          dev.deviceToken = randomToken(24);
+          dev.allowTokenRebind = true;
+          const sock = deviceSockets.get(dev.deviceId);
+          if (sock && !sock.closed) {
+            try { sock.close(); } catch (_) {}
+          }
+          recordAuditLog(adminSess.user, 'Xoay vòng khóa xác thực TV Box (deviceToken)', `ID ${dev.shortId || ''} · ${dev.deviceName}`, '', clientIp);
+          saveDatabaseNow();
+          broadcastAdminOverview();
+          sendJson(res, 200, {
+            ok: true,
+            message: `Đã xoay vòng khóa xác thực mới cho [ID ${dev.shortId || '---'}] — Box sẽ tự bắt tay lại an toàn!`,
+            security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
+          });
+          return;
+        }
+        if (act === 'approve_box' || act === 'unblock_box') {
           dev.approved = true;
           dev.blocked = false;
           pushDesiredConfigToDeviceNow(dev);
-          recordAuditLog(adminSess.user, 'Duyệt cho phép TV Box mới', `ID ${dev.shortId || ''} · ${dev.deviceName}`);
+          recordAuditLog(adminSess.user, 'Duyệt / Mở chặn cho phép TV Box', `ID ${dev.shortId || ''} · ${dev.deviceName}`, '', clientIp);
           appendFleetEvent('SUCCESS', 'Đã duyệt TV Box kết nối', `Admin đã cho phép [ID ${dev.shortId || '---'}] ${dev.deviceName} hoạt động.`, dev.deviceId);
         } else {
           dev.approved = false;
@@ -9212,17 +10470,17 @@ async function handleHttpRequest(req, res) {
           if (sock && !sock.closed) {
             try { sock.close(); } catch (_) {}
           }
-          recordAuditLog(adminSess.user, 'Chặn kết nối TV Box lạ', `ID ${dev.shortId || ''} · ${dev.deviceName}`);
+          recordAuditLog(adminSess.user, 'Chặn kết nối TV Box lạ', `ID ${dev.shortId || ''} · ${dev.deviceName}`, '', clientIp);
           appendFleetEvent('WARN', 'Đã chặn TV Box lạ', `Admin đã chặn thiết bị [ID ${dev.shortId || '---'}] ${dev.deviceName}.`, dev.deviceId);
         }
         saveDatabaseNow();
         broadcastAdminOverview();
         sendJson(res, 200, {
           ok: true,
-          message: act === 'approve_box'
+          message: (act === 'approve_box' || act === 'unblock_box')
             ? `Đã cho phép TV Box [ID ${dev.shortId || '---'}] kết nối & điều khiển!`
             : `Đã chặn thiết bị [ID ${dev.shortId || '---'}]!`,
-          security: getSanitizedSecurityConfig(adminSess.user)
+          security: getSanitizedSecurityConfig(adminSess.user, adminSess.token)
         });
         return;
       }
@@ -9590,6 +10848,22 @@ async function handleHttpRequest(req, res) {
       return;
     }
     const dev = resolveBoxSlugOrKeyToDevice(rawBoxSegment, false);
+    if (dev && !isDeviceVisibleToUser(sanitizeDeviceForAdmin(dev), adminSess.user, true)) {
+      recordAuditLog(adminSess.user, 'Chặn truy cập trái phép Localhost Box ngoài phạm vi tỉnh', `ID ${dev.shortId || ''} · ${dev.deviceName}`, '', clientIp);
+      sendJson(res, 403, { ok: false, error: 'FORBIDDEN_SCOPE', message: 'Tài khoản không được phân quyền truy cập TV Box thuộc địa bàn Tỉnh/Thành này.' });
+      return;
+    }
+    const subLower = subPath.toLowerCase();
+    const isSensitiveProxyRead = (
+      subLower.startsWith('/api/rfid/') ||
+      subLower.includes('/backup/') ||
+      subLower.includes('/export') ||
+      subLower.includes('/offline-cards')
+    );
+    if (!canUserRole(adminSess.user, 'operator') && ((method !== 'GET' && method !== 'HEAD') || isSensitiveProxyRead)) {
+      sendJson(res, 403, { ok: false, error: 'VIEWER_READ_ONLY', message: 'Tài khoản Chỉ xem (Viewer) không được phép điều khiển hoặc xuất dữ liệu nhạy cảm trên TV Box.' });
+      return;
+    }
     const canonicalDevId = dev ? dev.deviceId : rawBoxSegment;
     const ws = deviceSockets.get(canonicalDevId) || deviceSockets.get(rawBoxSegment);
     if (!dev || !ws || ws.closed) {
@@ -9775,6 +11049,7 @@ async function handleHttpRequest(req, res) {
     }
 
     const respHeaders = {
+      ...BASE_SECURITY_HEADERS,
       'Content-Type': contentType,
       'Content-Length': outBuf.length,
       'Cache-Control': 'no-store'
@@ -9805,6 +11080,11 @@ function handleWebSocketUpgrade(req, socket) {
   const clientIp = getClientIp(req);
 
   if (pathname === '/ws/admin') {
+    if (!isSameOriginHeaderMatch(req)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     const sess = extractAdminSession(req);
     if (!sess) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
@@ -9814,8 +11094,10 @@ function handleWebSocketUpgrade(req, socket) {
     const ws = acceptWebSocketUpgrade(req, socket, 'admin');
     if (!ws) return;
     ws.adminUser = sess.user;
+    ws.sessionToken = sess.token;
+    ws.sessionId = sess.sid;
     adminSockets.add(ws);
-    ws.sendJson({ type: 'overview', data: buildAdminOverviewPayload(ws.adminUser) });
+    ws.sendJson({ type: 'overview', data: buildAdminOverviewPayload(ws.adminUser, ws.sessionToken) });
 
     ws.onMessage = async (raw) => {
       if (typeof raw !== 'string') return;
@@ -9897,6 +11179,11 @@ function handleWebSocketUpgrade(req, socket) {
   // Cầu nối WebSocket trực tiếp xuyên Internet khi mở Giao Diện Localhost Từ Xa (/box/:slug/ws & /remote-console/:deviceId/ws)
   const remoteWsMatch = pathname.match(/^\/(?:remote-console|box)\/([^/]+)\/ws$/i);
   if (remoteWsMatch) {
+    if (!isSameOriginHeaderMatch(req)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     const sess = extractAdminSession(req);
     if (!sess) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
@@ -9905,6 +11192,11 @@ function handleWebSocketUpgrade(req, socket) {
     }
     const rawWsDevId = decodeURIComponent(remoteWsMatch[1]);
     const dev = resolveBoxSlugOrKeyToDevice(rawWsDevId, false);
+    if (dev && !isDeviceVisibleToUser(sanitizeDeviceForAdmin(dev), sess.user, true)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     const deviceId = dev ? dev.deviceId : rawWsDevId;
     if (!dev || !wsConnectedFor(deviceId)) {
       socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
@@ -9913,6 +11205,9 @@ function handleWebSocketUpgrade(req, socket) {
     }
     const ws = acceptWebSocketUpgrade(req, socket, 'remote_console');
     if (!ws) return;
+    ws.adminUser = sess.user;
+    ws.sessionToken = sess.token;
+    ws.sessionId = sess.sid;
     if (!remoteConsoleWsClients.has(deviceId)) remoteConsoleWsClients.set(deviceId, new Set());
     remoteConsoleWsClients.get(deviceId).add(ws);
 
@@ -9929,6 +11224,15 @@ function handleWebSocketUpgrade(req, socket) {
           await pushLiveUpdateToRemoteConsoleSockets(deviceId);
         } else if (msg.type === 'api_req' && msg.reqId && msg.path) {
           const method = String(msg.method || 'POST').toUpperCase();
+          if (!canUserRole(ws.adminUser, 'operator') && method !== 'GET') {
+            ws.sendJson({
+              type: 'api_res',
+              reqId: msg.reqId,
+              statusCode: 403,
+              data: { ok: false, message: 'Tài khoản Chỉ xem (Viewer) không được phép gửi lệnh điều khiển.' }
+            });
+            return;
+          }
           const bodyObj = msg.payload !== undefined ? msg.payload : (msg.body !== undefined ? msg.body : {});
           const extraHdrs = msg.pin ? { 'x-admin-pin': String(msg.pin) } : {};
           const rawRpcPath = String(msg.path);
@@ -12467,8 +13771,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             </div>
           </div>
           <div id="loginOtpWrap" class="field" hidden>
-            <label class="label" for="loginOtpInput">Mã xác thực 2 lớp (6 số OTP)</label>
-            <input id="loginOtpInput" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="Nhập 6 số trên ứng dụng OTP..." autocomplete="one-time-code">
+            <label class="label" for="loginOtpInput">Mã xác thực 2 lớp (6 số OTP hoặc Mã khôi phục 8 ký tự)</label>
+            <input id="loginOtpInput" class="input mono" type="text" maxlength="12" placeholder="VD: 123456 hoặc A9K4-7M2P" autocomplete="one-time-code">
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 16px;flex-wrap:wrap">
             <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:7px;cursor:pointer">
@@ -12492,7 +13796,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div class="cmis-logo" style="width:40px;height:40px;font-size:0.95rem">CM</div>
           <div style="min-width:0">
             <b>CMIS</b>
-            <span id="sideDomainText">Giám sát thiết bị điểm danh · v3.1.12</span>
+            <span id="sideDomainText">Giám sát thiết bị điểm danh · v3.2.0</span>
           </div>
         </div>
 
@@ -12528,6 +13832,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <span>Cảnh báo</span>
             <span id="navBadgeAlerts" class="cmis-badge" hidden>0</span>
           </button>
+          <button type="button" class="cmis-nav-btn" data-main-tab="security" data-min-role="admin">
+            <span class="cmis-nav-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span>Bảo mật nâng cao</span>
+          </button>
 
           <div class="cmis-nav-sec" data-nav-extra="1">MỞ RỘNG &amp; HỆ THỐNG</div>
           <button type="button" class="cmis-nav-btn" data-main-tab="wall" data-nav-extra="1">
@@ -12553,7 +13861,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.12</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.2.0</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -12595,6 +13903,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   <b id="cmisDropUsernameTxt" class="mono" style="font-size:0.8rem">admin</b>
                   <div id="cmisDropRoleTxt" class="panel-sub" style="font-size:0.72rem">Quản trị viên</div>
                 </div>
+                <button id="btnMenuSelfSecurity" type="button">Bảo mật cá nhân &amp; 2FA</button>
                 <button id="btnMenuChangePass" type="button">Đổi mật khẩu</button>
                 <button id="btnLogoutAdmin" type="button" style="color:var(--err-text)">Đăng xuất</button>
               </div>
@@ -12622,6 +13931,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <section id="main-tab-overview"></section>
           <section id="main-tab-map" hidden></section>
           <section id="main-tab-alerts" hidden></section>
+          <section id="main-tab-security" hidden></section>
 
           <!-- MỤC THIẾT BỊ & ĐIỀU KHIỂN LOCALHOST 1:1 (KẾT HỢP BẢNG PHÂN TRANG 5.000 BOX CỦA CMIS + BÀN ĐIỀU KHIỂN LOCALHOST) -->
           <section id="main-tab-fleet" hidden>
@@ -13456,9 +14766,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <!-- CỘT 2: CƠ CHẾ BẢO MẬT HỆ THỐNG, DUYỆT BOX LẠ & XÁC THỰC 2 LỚP (2FA OTP) -->
           <div class="stack">
             <div class="panel">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
                 <h2 class="panel-title">Cơ chế Bảo mật</h2>
-                <span id="secActiveSessionsBadge" class="tag tag-info">1 phiên đang mở</span>
+                <div style="display:flex;gap:6px;align-items:center">
+                  <span id="secActiveSessionsBadge" class="tag tag-info">1 phiên đang mở</span>
+                  <button type="button" class="btn btn-sm btn-accent" onclick="document.querySelector('[data-main-tab=security]').click()">Mở Trung tâm Bảo mật nâng cao</button>
+                </div>
               </div>
 
               <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;font-size:0.81rem">
@@ -13490,7 +14803,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   </div>
                 </div>
                 <div id="secTotpSetupBox" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)" hidden>
-                  <div style="font-size:0.78rem;margin-bottom:6px">Nhập mã khóa dưới đây vào ứng dụng <b>Google Authenticator</b> (chọn <i>Nhập khóa thiết lập</i>):</div>
+                  <div id="secTotpQrMount" style="display:flex;justify-content:center;margin-bottom:8px"></div>
+                  <div style="font-size:0.78rem;margin-bottom:6px">Quét mã QR ở trên hoặc nhập mã khóa vào <b>Google Authenticator / Authy</b>:</div>
                   <div id="secTotpSecretDisplay" class="mono" style="padding:8px 10px;border-radius:7px;background:var(--surface);border:1px solid var(--border-strong);font-weight:800;font-size:0.88rem;letter-spacing:0.06em;margin-bottom:8px;word-break:break-all"></div>
                   <div style="display:flex;gap:6px">
                     <input id="secTotpVerifyInput" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="Nhập 6 số OTP để kích hoạt...">
@@ -13529,7 +14843,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.11</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.2.0</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -13876,7 +15190,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           el.hidden = !canUserMinRole(reqRole);
         });
         syncCompactSidebarUi();
-        if ((state.mainTab === 'users' || state.mainTab === 'remote') && !canUserMinRole('admin')) {
+        if ((state.mainTab === 'users' || state.mainTab === 'remote' || state.mainTab === 'security') && !canUserMinRole('admin')) {
           switchMainTab('fleet');
         } else if ((state.mainTab === 'units' || state.mainTab === 'assign' || state.mainTab === 'batch') && !canUserMinRole('operator')) {
           switchMainTab('fleet');
@@ -24140,12 +25454,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             users.map(function (u) {
               return '<tr>' +
                 '<td><b>' + escHtml(u.name) + '</b><div class="mono panel-sub" style="font-size:0.74rem">' + escHtml(u.username) + '</div></td>' +
-                '<td><b>' + escHtml(CMIS_ROLE_LABEL[u.role] || u.role) + '</b></td>' +
+                '<td><b>' + escHtml(CMIS_ROLE_LABEL[u.role] || u.role) + '</b> ' + (u.totpEnabled ? '<span class="tag tag-ok" style="font-size:0.68rem;padding:1px 6px">2FA OTP</span>' : '<span class="tag" style="font-size:0.68rem;padding:1px 6px">Chưa 2FA</span>') + '</td>' +
                 '<td>' + escHtml(provNames(u.provinceIds)) + '</td>' +
                 '<td style="white-space:nowrap">' + (u.lastLoginMs ? cmisAgo(u.lastLoginMs) : 'Chưa đăng nhập') + '</td>' +
                 '<td>' + (u.active ? (u.mustChangePassword ? cmisStatusTag('warn', 'Chờ đổi MK') : cmisStatusTag('ok', 'Hoạt động')) : cmisStatusTag('maint', 'Đã khóa')) + '</td>' +
                 '<td style="text-align:right;white-space:nowrap">' +
                   '<button type="button" class="btn btn-sm btn-secondary" data-usr-edit="' + escHtml(u.id) + '">Sửa</button>' +
+                  (u.totpEnabled && u.id !== curMe.id ? (' <button type="button" class="btn btn-sm btn-outline" data-usr-reset2fa="' + escHtml(u.id) + '" title="Gỡ khóa 2FA khi nhân sự mất điện thoại">Gỡ 2FA</button>') : '') +
                   (u.id !== curMe.id ? (' <button type="button" class="btn btn-sm btn-danger" data-usr-del="' + escHtml(u.id) + '">Xóa</button>') : '') +
                 '</td></tr>';
             }).join('') +
@@ -24182,6 +25497,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           btn.onclick = function () {
             const target = users.find(function (x) { return x.id === btn.getAttribute('data-usr-edit'); });
             if (target) openCmisUserModal(target);
+          };
+        });
+        el.querySelectorAll('[data-usr-reset2fa]').forEach(function (btn) {
+          btn.onclick = async function () {
+            const target = users.find(function (x) { return x.id === btn.getAttribute('data-usr-reset2fa'); });
+            if (!target) return;
+            if (!window.confirm('Gỡ khóa xác thực 2 lớp (2FA) cho tài khoản "' + target.username + '" để nhân sự đăng nhập lại?')) return;
+            const res = await api('PUT', '/api/users/' + encodeURIComponent(target.id), { reset2fa: true });
+            if (res) { toast('Đã gỡ khóa 2FA cho ' + target.username); refreshOverview(); renderCmisUsersTab(true); }
           };
         });
         el.querySelectorAll('[data-usr-del]').forEach(function (btn) {
@@ -24283,6 +25607,553 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             if (res) { toast('Đã lưu phân quyền cho ' + userObj.username + '!'); closeCmisModal(); renderCmisUsersTab(true); }
           }
         };
+      }
+
+      function showRecoveryCodesDialog(codes, usernameLabel) {
+        if (!Array.isArray(codes) || !codes.length) return;
+        const txtBlock = codes.join('\\n');
+        openCmisModal(
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
+            '<h2 class="panel-title">8 Mã khôi phục 2FA dự phòng · ' + escHtml(usernameLabel || 'Tài khoản') + '</h2>' +
+            '<span class="tag tag-warn">Chỉ hiện 1 lần</span>' +
+          '</div>' +
+          '<p class="panel-sub" style="margin-bottom:10px">Lưu 8 mã dưới đây ở nơi an toàn. Nếu mất điện thoại hoặc cài lại Google Authenticator, bạn nhập 1 trong 8 mã này vào ô OTP để đăng nhập (mỗi mã dùng được 1 lần).</p>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px;border-radius:10px;background:var(--surface-2);border:1.5px solid var(--border-strong);margin-bottom:12px">' +
+            codes.map(function (c, i) {
+              return '<div class="mono" style="font-weight:800;font-size:0.92rem;padding:5px 8px;border-radius:6px;background:var(--surface);border:1px solid var(--border)">' + (i + 1) + '. ' + escHtml(c) + '</div>';
+            }).join('') +
+          '</div>' +
+          '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+            '<div style="display:flex;gap:6px">' +
+              '<button type="button" class="btn btn-sm btn-secondary" id="btnCopyRecCodesModal">Sao chép 8 mã</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnDownloadRecCodesModal">Tải file .txt</button>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sm btn-primary" id="btnDoneRecCodesModal">Đã lưu an toàn</button>' +
+          '</div>',
+          490
+        );
+        if ($('btnCopyRecCodesModal')) {
+          $('btnCopyRecCodesModal').onclick = function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(txtBlock).then(function () { toast('Đã sao chép 8 mã khôi phục 2FA!'); });
+            }
+          };
+        }
+        if ($('btnDownloadRecCodesModal')) {
+          $('btnDownloadRecCodesModal').onclick = function () {
+            const blob = new Blob([
+              'CMIS WEB TỔNG — MÃ KHÔI PHỤC 2FA DỰ PHÒNG\\nTài khoản: ' + (usernameLabel || 'admin') + '\\nNgày cấp: ' + new Date().toLocaleString('vi-VN') + '\\n\\n' + txtBlock + '\\n'
+            ], { type: 'text/plain;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'cmis_2fa_recovery_codes_' + String(usernameLabel || 'user') + '.txt';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          };
+        }
+        if ($('btnDoneRecCodesModal')) $('btnDoneRecCodesModal').onclick = closeCmisModal;
+      }
+
+      async function openPersonalSecurityModal() {
+        const info = await api('GET', '/api/auth/security-self');
+        if (!info) return;
+        const me = state.currentUser || { username: 'user', name: 'Tài khoản' };
+        const sessions = Array.isArray(info.mySessions) ? info.mySessions : [];
+        openCmisModal(
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">' +
+            '<div><h2 class="panel-title">Bảo mật cá nhân &amp; Xác thực 2 lớp (2FA)</h2>' +
+            '<div class="panel-sub">Tài khoản: <b class="mono">@' + escHtml(me.username) + '</b> · Mật khẩu mạnh Scrypt + TOTP 6 số</div></div>' +
+            '<button type="button" class="btn btn-sm btn-outline" id="btnCloseSelfSecModal">Đóng</button>' +
+          '</div>' +
+
+          '<div class="panel" style="padding:11px 13px;background:var(--surface-2);margin-bottom:12px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<div>' +
+                '<b style="font-size:0.86rem">Xác thực 2 lớp (Google Authenticator / Authy)</b>' +
+                '<div class="panel-sub" style="font-size:0.75rem">' +
+                  (info.totpEnabled
+                    ? ('Đang bật bảo vệ 2 lớp · Còn <b>' + (info.recoveryCodesRemaining || 0) + '/8</b> mã khôi phục dự phòng')
+                    : 'Quét mã QR bằng điện thoại để chống đăng nhập trái phép ngay cả khi lộ mật khẩu') +
+                '</div>' +
+              '</div>' +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                '<span class="tag ' + (info.totpEnabled ? 'tag-ok' : 'tag-warn') + '">' + (info.totpEnabled ? 'Đang bật 2FA' : 'Chưa bật 2FA') + '</span>' +
+                (!info.totpEnabled ? '<button type="button" class="btn btn-sm btn-primary" id="btnSelfStart2fa">Bật 2FA (Quét QR)</button>' : '') +
+                (info.totpEnabled ? '<button type="button" class="btn btn-sm btn-secondary" id="btnSelfRegenRec">Cấp lại 8 mã dự phòng</button>' : '') +
+                (info.totpEnabled ? '<button type="button" class="btn btn-sm btn-danger" id="btnSelfDisable2fa">Tắt 2FA</button>' : '') +
+              '</div>' +
+            '</div>' +
+            '<div id="selfSecQrSetupBox" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)" hidden>' +
+              '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">' +
+                '<div id="selfSecQrSvgWrap"></div>' +
+                '<div style="flex:1;min-width:210px">' +
+                  '<div style="font-size:0.77rem;margin-bottom:5px">1. Mở <b>Google Authenticator</b> chọn <b>Quét mã QR</b> (hoặc nhập mã khóa dưới đây):</div>' +
+                  '<div id="selfSecSecretTxt" class="mono" style="padding:6px 9px;border-radius:7px;background:var(--surface);border:1px solid var(--border);font-weight:800;font-size:0.82rem;word-break:break-all;margin-bottom:8px"></div>' +
+                  '<div style="display:flex;gap:6px">' +
+                    '<input id="selfSecOtpInp" class="input mono" maxlength="8" placeholder="2. Nhập 6 số OTP...">' +
+                    '<button type="button" class="btn btn-sm btn-primary" id="btnSelfConfirm2fa">Kích hoạt</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="panel" style="padding:11px 13px;margin-bottom:12px">' +
+            '<b style="font-size:0.86rem;display:block;margin-bottom:8px">Đổi mật khẩu (Chính sách mật khẩu mạnh: >= 8 ký tự, gồm cả chữ &amp; số)</b>' +
+            '<form id="selfSecPwForm" class="form-grid-2" style="align-items:end;margin:0">' +
+              '<div class="field" style="margin:0"><label class="label">Mật khẩu hiện tại</label><input name="cur" type="password" class="input" required></div>' +
+              '<div class="field" style="margin:0"><label class="label">Mật khẩu mới (>= 8 ký tự, chữ + số)</label><div style="display:flex;gap:6px"><input name="nxt" type="password" minlength="8" class="input" required><button type="submit" class="btn btn-sm btn-primary">Lưu</button></div></div>' +
+            '</form>' +
+          '</div>' +
+
+          '<div class="panel" style="padding:11px 13px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
+              '<b style="font-size:0.86rem">Thiết bị đang đăng nhập tài khoản của bạn (' + sessions.length + ')</b>' +
+              (sessions.length > 1 ? '<button type="button" class="btn btn-sm btn-outline" id="btnSelfRevokeAllOther">Đăng xuất thiết bị khác</button>' : '') +
+            '</div>' +
+            '<div style="max-height:170px;overflow-y:auto">' +
+              sessions.map(function (s) {
+                return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:0.79rem">' +
+                  '<div><b>' + escHtml(s.ua) + '</b> · <span class="mono">' + escHtml(s.ip) + '</span> <span class="panel-sub">(' + cmisAgo(s.lastActiveAtMs) + ')</span></div>' +
+                  (s.isCurrent ? '<span class="tag tag-ok">Thiết bị này</span>' : ('<button type="button" class="dev-mini-btn" data-self-revoke="' + escHtml(s.sid) + '">Thu hồi</button>')) +
+                '</div>';
+              }).join('') +
+            '</div>' +
+          '</div>',
+          620
+        );
+        if ($('btnCloseSelfSecModal')) $('btnCloseSelfSecModal').onclick = closeCmisModal;
+        if ($('btnSelfStart2fa')) {
+          $('btnSelfStart2fa').onclick = async function () {
+            const r = await api('POST', '/api/auth/security-self', { action: 'setup_2fa' });
+            if (r && r.secret) {
+              if ($('selfSecQrSvgWrap')) $('selfSecQrSvgWrap').innerHTML = r.qrSvg || '';
+              if ($('selfSecSecretTxt')) $('selfSecSecretTxt').textContent = r.secret;
+              if ($('selfSecQrSetupBox')) $('selfSecQrSetupBox').hidden = false;
+              if ($('selfSecOtpInp')) $('selfSecOtpInp').focus();
+            }
+          };
+        }
+        if ($('btnSelfConfirm2fa')) {
+          $('btnSelfConfirm2fa').onclick = async function () {
+            const code = $('selfSecOtpInp') ? $('selfSecOtpInp').value.trim() : '';
+            if (!code) { toast('Nhập 6 số OTP từ điện thoại.', true); return; }
+            const r = await api('POST', '/api/auth/security-self', { action: 'enable_2fa', code: code });
+            if (r) {
+              toast(r.message);
+              refreshOverview();
+              if (Array.isArray(r.recoveryCodes) && r.recoveryCodes.length) {
+                showRecoveryCodesDialog(r.recoveryCodes, me.username);
+              } else {
+                openPersonalSecurityModal();
+              }
+            }
+          };
+        }
+        if ($('btnSelfRegenRec')) {
+          $('btnSelfRegenRec').onclick = async function () {
+            const pw = window.prompt('Nhập mật khẩu hiện tại để cấp mới 8 Mã khôi phục 2FA (mã cũ sẽ bị hủy):', '');
+            if (!pw) return;
+            const r = await api('POST', '/api/auth/security-self', { action: 'regenerate_recovery_codes', currentPassword: pw });
+            if (r && Array.isArray(r.recoveryCodes)) {
+              toast(r.message);
+              refreshOverview();
+              showRecoveryCodesDialog(r.recoveryCodes, me.username);
+            }
+          };
+        }
+        if ($('btnSelfDisable2fa')) {
+          $('btnSelfDisable2fa').onclick = async function () {
+            const pw = window.prompt('Nhập mật khẩu hiện tại để tắt bảo mật 2 lớp (2FA):', '');
+            if (!pw) return;
+            const r = await api('POST', '/api/auth/security-self', { action: 'disable_2fa', currentPassword: pw });
+            if (r) { toast(r.message); refreshOverview(); openPersonalSecurityModal(); }
+          };
+        }
+        if ($('selfSecPwForm')) {
+          $('selfSecPwForm').onsubmit = async function (e) {
+            e.preventDefault();
+            const r = await api('POST', '/api/auth/password', { current: e.target.cur.value, next: e.target.nxt.value });
+            if (r) { toast(r.message || 'Đã đổi mật khẩu!'); e.target.reset(); refreshOverview(); }
+          };
+        }
+        if ($('btnSelfRevokeAllOther')) {
+          $('btnSelfRevokeAllOther').onclick = async function () {
+            const r = await api('POST', '/api/auth/security-self', { action: 'revoke_my_session' });
+            if (r) { toast(r.message); openPersonalSecurityModal(); }
+          };
+        }
+        document.querySelectorAll('[data-self-revoke]').forEach(function (b) {
+          b.onclick = async function () {
+            const r = await api('POST', '/api/auth/security-self', { action: 'revoke_my_session', sid: b.getAttribute('data-self-revoke') });
+            if (r) { toast(r.message); openPersonalSecurityModal(); }
+          };
+        });
+      }
+
+      function renderCmisSecurityCenterTab(forceRender) {
+        const el = $('main-tab-security');
+        const ov = state.overview;
+        if (!el || !ov || !canUserMinRole('admin')) return;
+        if (!forceRender && document.activeElement && el.contains(document.activeElement) &&
+            ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+          return;
+        }
+        const sec = ov.security || {};
+        const score = Number(sec.score) || 80;
+        const scoreTone = score >= 85 ? 'var(--ok-text)' : (score >= 65 ? 'var(--info-text)' : 'var(--warn-text)');
+        const checks = Array.isArray(sec.checks) ? sec.checks : [];
+        const sessions = Array.isArray(sec.activeSessions) ? sec.activeSessions : [];
+        const lockedIps = Array.isArray(sec.lockedIps) ? sec.lockedIps : [];
+        const pendBoxes = Array.isArray(sec.pendingApprovalBoxes) ? sec.pendingApprovalBoxes : [];
+        const blockedBoxes = Array.isArray(sec.blockedBoxes) ? sec.blockedBoxes : [];
+        const auditInfo = sec.auditIntegrity || { ok: true, chainedEntries: 0, totalEntries: 0, headHash: 'GENESIS' };
+
+        el.innerHTML =
+          '<div class="cmis-page-head">' +
+            '<div>' +
+              '<h1>Trung tâm Bảo mật Nâng cao (Zero-Trust · AES-256-GCM · 2FA TOTP · Audit SHA-256)</h1>' +
+              '<p>Quản trị tập trung xác thực 2 lớp (QR + Mã khôi phục), phiên đăng nhập băm SHA-256, tường lửa IP/CIDR, kiểm soát gia nhập TV Box và sao lưu mã hóa AES-256</p>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-sm btn-secondary" id="btnSecVerifyAuditNow">Kiểm định Chuỗi Audit SHA-256</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnSecOpenUsersTab">Phân quyền Người dùng</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="panel" style="margin-bottom:14px;padding:14px 16px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px">' +
+              '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">' +
+                '<div style="padding:10px 16px;border-radius:12px;background:var(--surface-2);border:1.5px solid var(--border-strong);text-align:center">' +
+                  '<div class="panel-sub" style="font-size:0.71rem;font-weight:700">ĐIỂM AN TOÀN</div>' +
+                  '<strong class="mono" style="font-size:1.55rem;color:' + scoreTone + '">' + score + '/100</strong>' +
+                '</div>' +
+                '<div>' +
+                  '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:5px">' +
+                    '<span class="tag tag-ok">Lưu trữ: AES-256-GCM</span>' +
+                    '<span class="tag tag-ok">Mật khẩu: Scrypt 64-byte</span>' +
+                    '<span class="tag tag-ok">Phiên: SHA-256 HttpOnly</span>' +
+                    '<span class="tag ' + (auditInfo.ok ? 'tag-ok' : 'tag-err') + '">Audit Chain: ' + (auditInfo.ok ? ('Toàn vẹn (' + (auditInfo.headHash || 'OK') + ')') : 'Cảnh báo lệch băm!') + '</span>' +
+                  '</div>' +
+                  '<div class="panel-sub" style="font-size:0.79rem">Mật khẩu trường, SMTP, Telegram và khóa 2FA được mã hóa tự động bằng khóa chủ <span class="mono">.server-master.key</span> riêng biệt trên máy chủ.</div>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px">' +
+              checks.map(function (c) {
+                return '<div style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);font-size:0.79rem">' +
+                  '<span class="tag ' + (c.ok ? 'tag-ok' : 'tag-warn') + '" style="padding:1px 6px;font-size:0.7rem">' + (c.ok ? 'ĐẠT' : 'GỢI Ý') + '</span>' +
+                  '<span>' + escHtml(c.label) + '</span>' +
+                '</div>';
+              }).join('') +
+            '</div>' +
+          '</div>' +
+
+          '<div class="cmis-grid-2" style="margin-bottom:14px">' +
+            '<div class="panel">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+                '<div><h2 class="panel-title">1. Xác thực 2 lớp (2FA QR + 8 Mã khôi phục)</h2>' +
+                '<div class="panel-sub">Bảo vệ tài khoản <b class="mono">@' + escHtml((state.currentUser && state.currentUser.username) || 'admin') + '</b></div></div>' +
+                '<span class="tag ' + (sec.totpEnabled ? 'tag-ok' : 'tag-warn') + '">' + (sec.totpEnabled ? ('Đang bật · Còn ' + (sec.recoveryCodesRemaining || 0) + '/8 mã dự phòng') : 'Chưa bật 2FA') + '</span>' +
+              '</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+                (!sec.totpEnabled ? '<button type="button" class="btn btn-sm btn-primary" id="btnSecTabStart2fa">Bật 2FA &amp; Hiện Mã QR</button>' : '') +
+                (sec.totpEnabled ? '<button type="button" class="btn btn-sm btn-secondary" id="btnSecTabRegenCodes">Cấp lại 8 Mã khôi phục dự phòng</button>' : '') +
+                (sec.totpEnabled ? '<button type="button" class="btn btn-sm btn-danger" id="btnSecTabDisable2fa">Tắt 2FA</button>' : '') +
+                '<button type="button" class="btn btn-sm btn-outline" id="btnSecTabPersonalModal">Đổi mật khẩu tài khoản</button>' +
+              '</div>' +
+              '<div id="secTabQrBox" style="padding:12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)" hidden>' +
+                '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">' +
+                  '<div id="secTabQrSvg"></div>' +
+                  '<div style="flex:1;min-width:210px">' +
+                    '<div style="font-size:0.78rem;margin-bottom:5px">Quét mã QR bằng <b>Google Authenticator / Authy / 1Password</b> hoặc nhập khóa:</div>' +
+                    '<div id="secTabSecretTxt" class="mono" style="padding:7px 9px;border-radius:7px;background:var(--surface);border:1px solid var(--border-strong);font-weight:800;font-size:0.84rem;word-break:break-all;margin-bottom:8px"></div>' +
+                    '<div style="display:flex;gap:6px">' +
+                      '<input id="secTabOtpCodeInp" class="input mono" maxlength="8" placeholder="Nhập 6 số OTP trên điện thoại...">' +
+                      '<button type="button" class="btn btn-sm btn-primary" id="btnSecTabConfirm2fa">Kích hoạt</button>' +
+                    '</div>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+
+              '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">' +
+                '<h3 class="panel-title" style="font-size:0.9rem;margin-bottom:8px">2. Sao lưu &amp; Khôi phục Mã hóa AES-256-GCM (.enc.json)</h3>' +
+                '<div class="panel-sub" style="margin-bottom:8px">Mã hóa toàn bộ danh sách trường, phân hiệu, cấu hình và mật khẩu bằng thuật toán quân sự AES-256-GCM + Scrypt KDF.</div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
+                  '<input id="secEncBackupPassInp" type="password" class="input" style="flex:1;min-width:190px;min-height:35px" placeholder="Đặt mật khẩu bảo vệ file sao lưu (>= 6 ký tự)...">' +
+                  '<button type="button" class="btn btn-sm btn-primary" id="btnSecExportEncBackup">Tải Sao lưu Mã hóa (.enc.json)</button>' +
+                '</div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                  '<button type="button" class="btn btn-sm btn-secondary" id="btnSecImportAnyBackup">Khôi phục Sao lưu (.enc.json / .json)</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnSecExportPlainBackup">Tải Sao lưu JSON chuẩn</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+
+            '<div class="panel">' +
+              '<h2 class="panel-title" style="margin-bottom:10px">3. Chính sách Truy cập, Zero-Trust TV Box &amp; Webhook</h2>' +
+              '<form id="secCenterPolicyForm">' +
+                '<div style="display:flex;flex-direction:column;gap:8px;font-size:0.81rem;margin-bottom:12px">' +
+                  '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600"><input type="checkbox" id="scPolApproveBox"' + (sec.requireBoxApproval ? ' checked' : '') + '> Chặn TV Box lạ — yêu cầu Admin bấm Duyệt trước khi cho phép điều khiển</label>' +
+                  '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600"><input type="checkbox" id="scPolZeroTrustKey"' + (sec.requireAgentKeyForNewBoxes ? ' checked' : '') + '> Chế độ Zero-Trust: Bắt buộc có Mã kết nối (Agent Key) hợp lệ mới tiếp nhận TV Box mới</label>' +
+                  '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600"><input type="checkbox" id="scPolStrongPw"' + (sec.enforceStrongPasswords !== false ? ' checked' : '') + '> Bắt buộc mật khẩu mạnh (>= 8 ký tự, có cả chữ &amp; số, chặn mật khẩu phổ biến)</label>' +
+                  '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600"><input type="checkbox" id="scPolReqAdmin2fa"' + (sec.requireAdmin2fa ? ' checked' : '') + '> Yêu cầu mọi tài khoản Quản trị viên (Admin) bật xác thực 2 lớp (2FA)</label>' +
+                  '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600"><input type="checkbox" id="scPolAlertLockout"' + (sec.alertOnLoginLockout !== false ? ' checked' : '') + '> Tự động khóa IP/Tài khoản &amp; bắn cảnh báo Email/Telegram khi phát hiện dò mật khẩu</label>' +
+                '</div>' +
+                '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">' +
+                  '<div class="field" style="margin:0"><label class="label">Số lần sai tối đa</label><input id="scPolMaxFail" type="number" min="3" max="20" class="input mono" value="' + (sec.maxFailedLogins || 5) + '"></div>' +
+                  '<div class="field" style="margin:0"><label class="label">Khóa IP (phút)</label><input id="scPolLockMin" type="number" min="1" max="120" class="input mono" value="' + (sec.lockoutMinutes || 15) + '"></div>' +
+                  '<div class="field" style="margin:0"><label class="label">Khóa phiên treo (phút)</label><input id="scPolIdleMin" type="number" min="0" max="1440" class="input mono" value="' + (sec.sessionIdleTimeoutMinutes !== undefined ? sec.sessionIdleTimeoutMinutes : 180) + '"></div>' +
+                '</div>' +
+                '<div style="padding:9px 11px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:12px">' +
+                  '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.8rem;font-weight:600;margin-bottom:6px"><input type="checkbox" id="scPolWebhookSig"' + (sec.requireWebhookSignature ? ' checked' : '') + '> Yêu cầu chữ ký HMAC-SHA256 cho Webhook cập nhật GitHub (/api/github/webhook)</label>' +
+                  '<input id="scPolWebhookSecret" type="password" class="input mono" style="min-height:33px;font-size:0.78rem" placeholder="' + (sec.hasWebhookSecret ? 'Đã lưu khóa bí mật HMAC (bỏ trống để giữ nguyên)' : 'Nhập Webhook Secret (tùy chọn)...') + '">' +
+                '</div>' +
+                '<button type="submit" class="btn btn-primary btn-sm" style="width:100%">Lưu chính sách Bảo mật nâng cao</button>' +
+              '</form>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="cmis-grid-2" style="margin-bottom:14px">' +
+            '<div class="panel">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+                '<h2 class="panel-title">4. Phiên đăng nhập đang mở (' + sessions.length + ' phiên)</h2>' +
+                (sessions.length > 1 ? '<button type="button" class="btn btn-sm btn-danger" id="btnSecRevokeAllOthers">Thu hồi mọi phiên khác</button>' : '') +
+              '</div>' +
+              '<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Tài khoản</th><th>IP &amp; Thiết bị</th><th>Hoạt động</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>' +
+                (sessions.length
+                  ? sessions.map(function (s) {
+                      return '<tr>' +
+                        '<td><b class="mono">@' + escHtml(s.username) + '</b><div class="panel-sub" style="font-size:0.71rem">' + escHtml(CMIS_ROLE_LABEL[s.role] || s.role) + '</div></td>' +
+                        '<td><span class="mono">' + escHtml(s.ip) + '</span><div class="panel-sub" style="font-size:0.72rem">' + escHtml(s.ua) + '</div></td>' +
+                        '<td style="white-space:nowrap;font-size:0.76rem">' + cmisAgo(s.lastActiveAtMs) + '</td>' +
+                        '<td style="text-align:right">' +
+                          (s.isCurrent
+                            ? '<span class="tag tag-ok">Phiên này</span>'
+                            : ('<button type="button" class="btn btn-sm btn-danger" data-sec-revoke-sid="' + escHtml(s.sid) + '">Thu hồi</button>')) +
+                        '</td></tr>';
+                    }).join('')
+                  : '<tr><td colspan="4" class="panel-sub" style="text-align:center;padding:16px">Chỉ có phiên hiện tại.</td></tr>') +
+              '</tbody></table></div>' +
+            '</div>' +
+
+            '<div class="panel">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+                '<h2 class="panel-title">5. Tường lửa IP (Khóa dò mật khẩu · Blocklist · Allowlist)</h2>' +
+                (lockedIps.length ? '<button type="button" class="btn btn-sm btn-outline" id="btnSecUnlockAllIps">Mở khóa tất cả (' + lockedIps.length + ')</button>' : '<span class="tag tag-ok">0 IP bị khóa</span>') +
+              '</div>' +
+              (lockedIps.length
+                ? ('<div style="margin-bottom:10px">' +
+                    lockedIps.map(function (li) {
+                      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:var(--err-bg);margin-bottom:6px;font-size:0.79rem">' +
+                        '<div><b class="mono">' + escHtml(li.ip) + '</b> · Sai ' + li.attempts + ' lần' + (li.lastUser ? (' (TK: ' + escHtml(li.lastUser) + ')') : '') + ' · Còn ' + li.unlockInMinutes + 'p</div>' +
+                        '<div style="display:flex;gap:5px"><button type="button" class="dev-mini-btn" data-sec-unlock-ip="' + escHtml(li.ip) + '">Mở khóa</button><button type="button" class="dev-mini-btn" style="color:var(--err-text)" data-sec-ban-ip="' + escHtml(li.ip) + '">Chặn luôn</button></div>' +
+                      '</div>';
+                    }).join('') +
+                  '</div>')
+                : '') +
+              '<div class="form-grid-2" style="margin-bottom:8px">' +
+                '<div class="field" style="margin:0">' +
+                  '<label class="label">Danh sách Chặn IP (mỗi dòng 1 IP / CIDR)</label>' +
+                  '<textarea id="scFirewallBlockInp" class="input mono" rows="3" style="font-size:0.77rem" placeholder="VD: 203.0.113.45&#10;198.51.100.0/24">' + escHtml((sec.ipBlocklist || []).join('\\n')) + '</textarea>' +
+                '</div>' +
+                '<div class="field" style="margin:0">' +
+                  '<label class="label">Giới hạn IP Quản trị (trống = Mọi IP)</label>' +
+                  '<textarea id="scFirewallAllowInp" class="input mono" rows="3" style="font-size:0.77rem" placeholder="Trống = cho phép đăng nhập từ mọi nơi.&#10;VD: 192.168.0.0/16">' + escHtml((sec.ipAllowlist || []).join('\\n')) + '</textarea>' +
+                '</div>' +
+              '</div>' +
+              '<div class="panel-sub" style="font-size:0.72rem;margin-bottom:8px">Bảo vệ an toàn: Hệ thống luôn tự động giữ IP hiện tại của bạn và <span class="mono">127.0.0.1</span> để không bao giờ tự khóa nhầm quản trị viên.</div>' +
+              '<button type="button" class="btn btn-sm btn-secondary" id="btnSecSaveFirewall" style="width:100%">Lưu cấu hình Tường lửa IP</button>' +
+            '</div>' +
+          '</div>' +
+
+          ((pendBoxes.length || blockedBoxes.length)
+            ? ('<div class="panel">' +
+                '<h2 class="panel-title" style="margin-bottom:10px">6. Kiểm soát TV Box chờ duyệt (' + pendBoxes.length + ') &amp; Đã chặn (' + blockedBoxes.length + ')</h2>' +
+                pendBoxes.map(function (pb) {
+                  return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:6px">' +
+                    '<div><span class="id-pill">ID ' + escHtml(pb.shortId) + '</span> <b>' + escHtml(pb.deviceName) + '</b> <span class="mono panel-sub">(Mã ghép: ' + escHtml(pb.pairingCode || '---') + (pb.lanIp ? ' · LAN ' + escHtml(pb.lanIp) : '') + (pb.publicIp ? ' · WAN ' + escHtml(pb.publicIp) : '') + ')</span></div>' +
+                    '<div style="display:flex;gap:6px"><button type="button" class="btn btn-sm btn-primary" data-sec-approve="' + escHtml(pb.deviceId) + '">Cho phép</button><button type="button" class="btn btn-sm btn-danger" data-sec-block="' + escHtml(pb.deviceId) + '">Chặn</button></div>' +
+                  '</div>';
+                }).join('') +
+                blockedBoxes.map(function (bb) {
+                  return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:var(--err-bg);margin-bottom:6px">' +
+                    '<div><span class="tag tag-err">ĐÃ CHẶN</span> <b>ID ' + escHtml(bb.shortId) + ' · ' + escHtml(bb.deviceName) + '</b> <span class="mono panel-sub">' + escHtml(bb.publicIp || '') + '</span></div>' +
+                    '<button type="button" class="btn btn-sm btn-secondary" data-sec-unblock-box="' + escHtml(bb.deviceId) + '">Bỏ chặn</button>' +
+                  '</div>';
+                }).join('') +
+              '</div>')
+            : '');
+
+        if ($('btnSecOpenUsersTab')) $('btnSecOpenUsersTab').onclick = function () { switchMainTab('users'); };
+        if ($('btnSecTabPersonalModal')) $('btnSecTabPersonalModal').onclick = openPersonalSecurityModal;
+        if ($('btnSecVerifyAuditNow')) {
+          $('btnSecVerifyAuditNow').onclick = async function () {
+            const r = await api('POST', '/api/admin/security', { action: 'verify_audit_chain' });
+            if (r) { toast(r.message, !(r.auditIntegrity && r.auditIntegrity.ok)); refreshOverview(); }
+          };
+        }
+        if ($('btnSecTabStart2fa')) {
+          $('btnSecTabStart2fa').onclick = async function () {
+            const r = await api('POST', '/api/admin/security', { action: 'setup_2fa' });
+            if (r && r.secret) {
+              if ($('secTabQrSvg')) $('secTabQrSvg').innerHTML = r.qrSvg || '';
+              if ($('secTabSecretTxt')) $('secTabSecretTxt').textContent = r.secret;
+              if ($('secTabQrBox')) $('secTabQrBox').hidden = false;
+              if ($('secTabOtpCodeInp')) $('secTabOtpCodeInp').focus();
+              toast(r.message);
+            }
+          };
+        }
+        if ($('btnSecTabConfirm2fa')) {
+          $('btnSecTabConfirm2fa').onclick = async function () {
+            const code = $('secTabOtpCodeInp') ? $('secTabOtpCodeInp').value.trim() : '';
+            if (!code) { toast('Nhập 6 số OTP từ ứng dụng điện thoại.', true); return; }
+            const r = await api('POST', '/api/admin/security', { action: 'enable_2fa', code: code });
+            if (r) {
+              toast(r.message);
+              await refreshOverview();
+              renderCmisSecurityCenterTab(true);
+              if (Array.isArray(r.recoveryCodes) && r.recoveryCodes.length) {
+                showRecoveryCodesDialog(r.recoveryCodes, (state.currentUser && state.currentUser.username) || 'admin');
+              }
+            }
+          };
+        }
+        if ($('btnSecTabRegenCodes')) {
+          $('btnSecTabRegenCodes').onclick = async function () {
+            const pw = window.prompt('Nhập mật khẩu hiện tại để tạo mới 8 Mã khôi phục 2FA dự phòng:', '');
+            if (!pw) return;
+            const r = await api('POST', '/api/admin/security', { action: 'regenerate_recovery_codes', currentPassword: pw });
+            if (r && Array.isArray(r.recoveryCodes)) {
+              toast(r.message);
+              await refreshOverview();
+              renderCmisSecurityCenterTab(true);
+              showRecoveryCodesDialog(r.recoveryCodes, (state.currentUser && state.currentUser.username) || 'admin');
+            }
+          };
+        }
+        if ($('btnSecTabDisable2fa')) {
+          $('btnSecTabDisable2fa').onclick = async function () {
+            const pw = window.prompt('Nhập mật khẩu hiện tại để tắt bảo mật 2 lớp (2FA):', '');
+            if (!pw) return;
+            const r = await api('POST', '/api/admin/security', { action: 'disable_2fa', currentPassword: pw });
+            if (r) { toast(r.message); await refreshOverview(); renderCmisSecurityCenterTab(true); }
+          };
+        }
+        if ($('secCenterPolicyForm')) {
+          $('secCenterPolicyForm').onsubmit = async function (e) {
+            e.preventDefault();
+            const payload = {
+              action: 'save_policy',
+              requireBoxApproval: $('scPolApproveBox').checked,
+              requireAgentKeyForNewBoxes: $('scPolZeroTrustKey').checked,
+              enforceStrongPasswords: $('scPolStrongPw').checked,
+              requireAdmin2fa: $('scPolReqAdmin2fa').checked,
+              alertOnLoginLockout: $('scPolAlertLockout').checked,
+              maxFailedLogins: Number($('scPolMaxFail').value) || 5,
+              lockoutMinutes: Number($('scPolLockMin').value) || 15,
+              sessionIdleTimeoutMinutes: Number($('scPolIdleMin').value) || 0,
+              requireWebhookSignature: $('scPolWebhookSig').checked
+            };
+            if ($('scPolWebhookSecret').value.trim()) payload.webhookSecret = $('scPolWebhookSecret').value.trim();
+            const r = await api('POST', '/api/admin/security', payload);
+            if (r) { toast(r.message); await refreshOverview(); renderCmisSecurityCenterTab(true); }
+          };
+        }
+        if ($('btnSecSaveFirewall')) {
+          $('btnSecSaveFirewall').onclick = async function () {
+            const r = await api('POST', '/api/admin/security', {
+              action: 'save_policy',
+              ipBlocklist: $('scFirewallBlockInp') ? $('scFirewallBlockInp').value : '',
+              ipAllowlist: $('scFirewallAllowInp') ? $('scFirewallAllowInp').value : ''
+            });
+            if (r) { toast('Đã lưu cấu hình Tường lửa IP!'); await refreshOverview(); renderCmisSecurityCenterTab(true); }
+          };
+        }
+        if ($('btnSecRevokeAllOthers')) {
+          $('btnSecRevokeAllOthers').onclick = async function () {
+            const r = await api('POST', '/api/admin/security', { action: 'revoke_other_sessions' });
+            if (r) { toast(r.message); await refreshOverview(); renderCmisSecurityCenterTab(true); }
+          };
+        }
+        if ($('btnSecUnlockAllIps')) {
+          $('btnSecUnlockAllIps').onclick = async function () {
+            const r = await api('POST', '/api/admin/security', { action: 'unlock_ip', ip: '' });
+            if (r) { toast(r.message); await refreshOverview(); renderCmisSecurityCenterTab(true); }
+          };
+        }
+        el.querySelectorAll('[data-sec-revoke-sid]').forEach(function (b) {
+          b.onclick = async function () {
+            const r = await api('POST', '/api/admin/security', { action: 'revoke_session', sid: b.getAttribute('data-sec-revoke-sid') });
+            if (r) { toast(r.message); await refreshOverview(); renderCmisSecurityCenterTab(true); }
+          };
+        });
+        el.querySelectorAll('[data-sec-unlock-ip]').forEach(function (b) {
+          b.onclick = async function () {
+            const r = await api('POST', '/api/admin/security', { action: 'unlock_ip', ip: b.getAttribute('data-sec-unlock-ip') });
+            if (r) { toast(r.message); await refreshOverview(); renderCmisSecurityCenterTab(true); }
+          };
+        });
+        el.querySelectorAll('[data-sec-ban-ip]').forEach(function (b) {
+          b.onclick = async function () {
+            const ip = b.getAttribute('data-sec-ban-ip');
+            if (!window.confirm('Chặn vĩnh viễn IP ' + ip + ' trên Tường lửa?')) return;
+            const r = await api('POST', '/api/admin/security', { action: 'block_ip', ip: ip });
+            if (r) { toast(r.message); await refreshOverview(); renderCmisSecurityCenterTab(true); }
+          };
+        });
+        el.querySelectorAll('[data-sec-unblock-box]').forEach(function (b) {
+          b.onclick = async function () {
+            const r = await api('POST', '/api/admin/security', { action: 'unblock_box', deviceId: b.getAttribute('data-sec-unblock-box') });
+            if (r) { toast(r.message); await refreshOverview(); renderCmisSecurityCenterTab(true); }
+          };
+        });
+        if ($('btnSecExportEncBackup')) {
+          $('btnSecExportEncBackup').onclick = async function () {
+            const pw = $('secEncBackupPassInp') ? $('secEncBackupPassInp').value : '';
+            if (!pw || pw.length < 6) {
+              toast('Nhập mật khẩu bảo vệ bản sao lưu AES-256 (ít nhất 6 ký tự).', true);
+              if ($('secEncBackupPassInp')) $('secEncBackupPassInp').focus();
+              return;
+            }
+            try {
+              const resp = await fetch('/api/admin/backup/export-encrypted', {
+                method: 'POST',
+                headers: authHeaders(true),
+                body: JSON.stringify({ passphrase: pw })
+              });
+              if (!resp.ok) {
+                const errJ = await resp.json().catch(function () { return {}; });
+                toast(errJ.message || 'Xuất sao lưu mã hóa thất bại.', true);
+                return;
+              }
+              const blob = await resp.blob();
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(blob);
+              a.download = 'cmis_backup_aes256_' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '.enc.json';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              if ($('secEncBackupPassInp')) $('secEncBackupPassInp').value = '';
+              toast('Đã xuất tệp Sao lưu Mã hóa AES-256-GCM thành công!');
+            } catch (_) {
+              toast('Lỗi tải tệp sao lưu mã hóa.', true);
+            }
+          };
+        }
+        if ($('btnSecExportPlainBackup')) {
+          $('btnSecExportPlainBackup').onclick = function () {
+            downloadAdminFile('/api/admin/backup/export', 'chamcongbox_webtong_backup.json');
+          };
+        }
+        if ($('btnSecImportAnyBackup') && $('centralBackupFileInput')) {
+          $('btnSecImportAnyBackup').onclick = function () {
+            $('centralBackupFileInput').value = '';
+            $('centralBackupFileInput').click();
+          };
+        }
       }
 
       function renderCmisSettingsTopPanel(ov) {
@@ -24590,7 +26461,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       }
 
       function switchMainTab(tab) {
-        if ((tab === 'users' || tab === 'remote') && !canUserMinRole('admin')) {
+        if ((tab === 'users' || tab === 'remote' || tab === 'security') && !canUserMinRole('admin')) {
           toast('Chỉ Quản trị viên (Admin) được mở mục này.', true);
           return;
         }
@@ -24604,7 +26475,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         document.querySelectorAll('[data-main-tab]').forEach(function (b) {
           b.classList.toggle('is-active', b.getAttribute('data-main-tab') === tab);
         });
-        const allTabs = ['overview', 'map', 'wall', 'alerts', 'fleet', 'batch', 'assign', 'commands', 'units', 'users', 'remote'];
+        const allTabs = ['overview', 'map', 'wall', 'alerts', 'security', 'fleet', 'batch', 'assign', 'commands', 'units', 'users', 'remote'];
         allTabs.forEach(function (tName) {
           const sec = $('main-tab-' + tName);
           if (sec) sec.hidden = tName !== tab;
@@ -24621,6 +26492,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           setTimeout(function () { if (state.cmisMap.leaflet) state.cmisMap.leaflet.invalidateSize(); }, 90);
         } else if (tab === 'alerts') {
           renderCmisAlertsTab(true);
+        } else if (tab === 'security') {
+          renderCmisSecurityCenterTab(true);
         } else if (tab === 'assign') {
           renderCmisAssignTab();
         } else if (tab === 'commands') {
@@ -24700,10 +26573,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             $('detMoreActionsDropdown').hidden = true;
           });
         }
+        if ($('btnMenuSelfSecurity')) {
+          $('btnMenuSelfSecurity').addEventListener('click', function () {
+            if ($('cmisUserDropdown')) $('cmisUserDropdown').hidden = true;
+            openPersonalSecurityModal();
+          });
+        }
         if ($('btnMenuChangePass')) {
           $('btnMenuChangePass').addEventListener('click', function () {
             if ($('cmisUserDropdown')) $('cmisUserDropdown').hidden = true;
-            if ($('btnJumpSecurity')) $('btnJumpSecurity').click();
+            openPersonalSecurityModal();
           });
         }
         if ($('btnToggleCompactNav')) {
@@ -26006,8 +27885,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 toast('Tệp sao lưu JSON không hợp lệ.', true);
                 return;
               }
+              let passphrase = '';
+              if (parsed && parsed.encrypted === true) {
+                passphrase = window.prompt('Tệp sao lưu này được mã hóa AES-256-GCM. Vui lòng nhập mật khẩu giải mã:', '') || '';
+                if (!passphrase) return;
+              }
               const res = await api('POST', '/api/admin/backup/import', {
                 backup: parsed,
+                passphrase: passphrase,
                 mode: pendingBackupImportMode
               });
               if (res) {
@@ -26154,6 +28039,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('btnSetup2fa').addEventListener('click', async function () {
             const res = await api('POST', '/api/admin/security', { action: 'setup_2fa' });
             if (res && res.secret) {
+              if ($('secTotpQrMount')) $('secTotpQrMount').innerHTML = res.qrSvg || '';
               if ($('secTotpSecretDisplay')) $('secTotpSecretDisplay').textContent = res.secret;
               if ($('secTotpSetupBox')) $('secTotpSetupBox').hidden = false;
               if ($('secTotpVerifyInput')) $('secTotpVerifyInput').focus();
@@ -26175,6 +28061,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               if ($('secTotpSetupBox')) $('secTotpSetupBox').hidden = true;
               toast(res.message);
               refreshOverview();
+              if (Array.isArray(res.recoveryCodes) && res.recoveryCodes.length) {
+                showRecoveryCodesDialog(res.recoveryCodes, (state.currentUser && state.currentUser.username) || 'admin');
+              }
             }
           });
         }

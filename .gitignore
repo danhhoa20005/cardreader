@@ -1,5 +1,7 @@
 # Dữ liệu vận hành thực tế, bản sao lưu & biến môi trường cục bộ (KHÔNG đẩy lên Git)
 .env
+.server-master.key
+*.key
 db.json
 db.json.tmp
 cardreader-central-db.json

@@ -1,12 +1,12 @@
 {
-  "version": "3.1.12",
+  "version": "3.2.0",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "e692c33b6e33ed72a67bd77adf7ec8364e93cc3811214375aa0f4bd8d259e748",
-  "notes": "CMIS Web + Web Tổng v3.1.12: Tối giản menu (Menu gọn), thanh liên thông 3 bước Đơn vị ⇄ Gán Box ⇄ Thiết bị, tìm nhanh Trường toàn tỉnh, chọn nhanh Box chờ trong Setup, bấm nhãn trường để gán ngay, hiển thị Đã Root / Device Owner + nút Cập nhật APK ngay trên đầu máy và sửa phân quyền Operator vào mục Đơn vị.",
-  "releasedAt": "2026-12-23T08:58:09.321Z"
+  "sha256": "bea6e34789c9af11447fdaa8099b8e2c7e7a3bbacff11d120ad6faece5078d3b",
+  "notes": "CMIS Web + Web Tổng v3.2.0 (Bảo mật nâng cao toàn diện): Mã hóa AES-256-GCM trên đĩa (.server-master.key 0600), Sao lưu mã hóa AES-256-GCM + Scrypt + Gzip, 2FA TOTP kèm Mã QR SVG offline + Chống Replay + 8 Mã khôi phục dự phòng cho mọi vai trò, Phiên đăng nhập băm SHA-256 & thu hồi tức thì, Khóa phân quyền Tỉnh & Viewer Read-Only trên đường hầm /box/:slug/, Chống CSWSH/CSRF, Tường lửa IP/CIDR, Zero-Trust Agent Key và Chuỗi băm Nhật ký Kiểm toán SHA-256.",
+  "releasedAt": "2026-12-23T09:27:00.000Z"
 }
