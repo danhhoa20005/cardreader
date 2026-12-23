@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.4';
+const SERVER_VERSION = '3.1.5';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -3075,8 +3075,10 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null, unitMaps = nul
     approved: dev.approved !== false,
     branchId: chain.branch ? chain.branch.id : null,
     branchName: chain.branch ? chain.branch.name : '',
+    unitSchoolId: chain.school ? chain.school.id : null,
     schoolName: chain.school ? chain.school.name : String(reported.orgName || reported.schoolName || ''),
     reportedOrgName: String(reported.orgName || reported.schoolName || ''),
+    wardId: chain.ward ? chain.ward.id : null,
     wardName: chain.ward ? chain.ward.name : '',
     provinceName: chain.province ? chain.province.name : '',
     provinceId: chain.province ? chain.province.id : null,
@@ -6064,6 +6066,83 @@ function ensureVnCatalogWardInDb(wardId, fallbackProvId = '') {
   return created;
 }
 
+function parseMultiBranchNamesInput(raw) {
+  const list = Array.isArray(raw)
+    ? raw
+    : (typeof raw === 'string' ? raw.split(/[\r\n;|]+/) : []);
+  const out = [];
+  const seen = new Set();
+  for (const entry of list) {
+    const t = cleanStr(entry, 120);
+    if (!t) continue;
+    const norm = stripViAccentsServer(t);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(t);
+  }
+  return out;
+}
+
+function buildAutoBranchCodeForSchool(targetProv, targetSchool, branchTitle, existingBranchesOfSchool) {
+  const pCode = (targetProv && targetProv.code) || 'VN';
+  const sCode = (targetSchool && targetSchool.code) || guessSchoolShortCode(targetSchool ? targetSchool.name : '') || 'TR';
+  const norm = stripViAccentsServer(branchTitle);
+  const usedCodes = new Set((existingBranchesOfSchool || []).map((x) => String(x.code || '').toUpperCase()));
+  let suffix = '';
+  const numMatch = norm.match(/(\d+)\s*$/);
+  if (norm.includes('chinh') || norm.includes('trung tam')) {
+    suffix = 'CS1';
+  } else if (numMatch) {
+    const prefix = norm.includes('diem') ? 'DL' : (norm.includes('khu') ? 'K' : 'PH');
+    suffix = prefix + numMatch[1];
+  } else {
+    const words = norm.toUpperCase().split(/[^A-Z0-9]+/).filter((w) => w && !['PHAN', 'HIEU', 'DIEM', 'TRUONG', 'CO', 'SO', 'THON', 'KHU'].includes(w));
+    suffix = (words.map((w) => (w.length <= 3 ? w : w.slice(0, 3))).join('').slice(0, 5)) || ('PH' + ((existingBranchesOfSchool ? existingBranchesOfSchool.length : 0) + 1));
+  }
+  let candidate = `${pCode}-${sCode}-${suffix}`.toUpperCase();
+  let seq = 2;
+  while (usedCodes.has(candidate)) {
+    candidate = `${pCode}-${sCode}-${suffix}${seq}`.toUpperCase();
+    seq++;
+  }
+  return candidate;
+}
+
+function ensureBranchesForSchoolInDb(targetSchool, rawBranchNames, defaults = {}) {
+  const names = parseMultiBranchNamesInput(rawBranchNames);
+  const targetWard = db.wards.find((w) => w.id === targetSchool.wardId) || null;
+  const targetProv = targetWard ? (db.provinces.find((p) => p.id === targetWard.provinceId) || null) : null;
+  const cat = getVnAdminCatalog();
+  const catProv = targetProv
+    ? (cat.provById.get(targetProv.id) || cat.provByNormName.get(stripViAccentsServer(targetProv.name)))
+    : null;
+  const createdBranches = [];
+  for (const bTitle of names) {
+    const normB = stripViAccentsServer(bTitle);
+    const existing = db.branches.find(
+      (br) => br.schoolId === targetSchool.id && stripViAccentsServer(br.name) === normB
+    );
+    if (existing) continue;
+    const schoolBrs = db.branches.filter((br) => br.schoolId === targetSchool.id);
+    const code = buildAutoBranchCodeForSchool(targetProv, targetSchool, bTitle, schoolBrs);
+    const defaultAddr = `${targetSchool.name} (${bTitle})${targetWard ? ', ' + targetWard.name : ''}${targetProv ? ', ' + targetProv.name : ''}`;
+    const brItem = {
+      id: newEntityId('br'),
+      schoolId: targetSchool.id,
+      name: bTitle,
+      code,
+      address: cleanStr(defaults.address, 200) || defaultAddr,
+      contact: cleanStr(defaults.contact, 200) || cleanStr(targetSchool.contact, 200) || '',
+      lat: defaults.lat !== undefined && defaults.lat !== null ? defaults.lat : (catProv ? catProv.lat : null),
+      lng: defaults.lng !== undefined && defaults.lng !== null ? defaults.lng : (catProv ? catProv.lng : null)
+    };
+    db.branches.push(brItem);
+    createdBranches.push(brItem);
+  }
+  const allSchoolBranches = db.branches.filter((br) => br.schoolId === targetSchool.id);
+  return { createdBranches, allSchoolBranches };
+}
+
 function guessSchoolShortCode(schoolTitle) {
   const words = stripViAccentsServer(schoolTitle).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
   const filtered = words.filter((w) => !['TRUONG', 'CO', 'SO', 'CONG', 'TY'].includes(w));
@@ -6972,14 +7051,105 @@ async function handleHttpRequest(req, res) {
       return;
     }
 
-    const unitMatch = pathname.match(/^\/api\/units\/(provinces|wards|schools|branches)(?:\/([\w-]+))?$/);
-    if (unitMatch) {
-      if (!canUserRole(curUser, 'admin')) {
-        sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên được thêm/sửa/xóa đơn vị.' });
+    if (pathname === '/api/units/branches/bulk' && method === 'POST') {
+      const b = await readJsonBody(req, res);
+      if (!b) return;
+      let targetSchool = (b.schoolId && b.schoolId !== '__NEW__') ? db.schools.find((x) => x.id === b.schoolId) : null;
+      let targetWard = targetSchool ? db.wards.find((x) => x.id === targetSchool.wardId) : null;
+      if (!targetWard && b.wardId) {
+        targetWard = ensureVnCatalogWardInDb(cleanStr(b.wardId, 48), cleanStr(b.provinceId, 48));
+      }
+      if (!targetWard) {
+        sendJson(res, 400, { ok: false, message: 'Vui lòng chọn Tỉnh / Thành phố và Phường / Xã hợp lệ.' });
         return;
       }
+      const targetProv = db.provinces.find((x) => x.id === targetWard.provinceId);
+      if ((curUser.provinceIds || []).length && (!targetProv || !curUser.provinceIds.includes(targetProv.id))) {
+        sendJson(res, 403, { ok: false, message: 'Xã / Phường nằm ngoài phạm vi Tỉnh/Thành được phân quyền.' });
+        return;
+      }
+      let createdSchool = false;
+      if (!targetSchool) {
+        const newSchoolTitle = cleanStr(b.newSchoolName || b.schoolName, 160);
+        if (!newSchoolTitle) {
+          sendJson(res, 400, { ok: false, message: 'Vui lòng chọn Trường hoặc nhập Tên Trường mới.' });
+          return;
+        }
+        targetSchool = db.schools.find(
+          (s) => s.wardId === targetWard.id && stripViAccentsServer(s.name) === stripViAccentsServer(newSchoolTitle)
+        );
+        if (!targetSchool) {
+          targetSchool = {
+            id: newEntityId('sc'),
+            wardId: targetWard.id,
+            name: newSchoolTitle,
+            code: cleanStr(b.schoolCode, 40) || guessSchoolShortCode(newSchoolTitle),
+            contact: cleanStr(b.contact, 200)
+          };
+          db.schools.push(targetSchool);
+          createdSchool = true;
+        }
+      }
+      const branchNames = parseMultiBranchNamesInput(b.branchNames);
+      if (!branchNames.length) {
+        sendJson(res, 400, { ok: false, message: 'Vui lòng nhập ít nhất 1 tên Phân hiệu.' });
+        return;
+      }
+      const { createdBranches, allSchoolBranches } = ensureBranchesForSchoolInDb(targetSchool, branchNames, {
+        contact: b.contact,
+        address: b.address,
+        lat: cleanOptNum(b.lat),
+        lng: cleanOptNum(b.lng)
+      });
+      recordAuditLog(
+        curUser,
+        createdSchool ? 'Tạo Trường kèm nhiều Phân hiệu' : 'Thêm nhiều Phân hiệu cho Trường',
+        `${targetWard.name} › ${targetSchool.name}`,
+        createdBranches.map((x) => x.name).join(', ') || 'Đã tồn tại'
+      );
+      saveDatabaseNow();
+      broadcastAdminOverview();
+      sendJson(res, 200, {
+        ok: true,
+        createdSchool,
+        school: targetSchool,
+        ward: targetWard,
+        province: targetProv || null,
+        createdBranches,
+        branches: allSchoolBranches,
+        message: createdSchool
+          ? `Đã tạo "${targetSchool.name}" tại ${targetWard.name} kèm ${createdBranches.length} phân hiệu!`
+          : `Đã thêm ${createdBranches.length} phân hiệu mới cho "${targetSchool.name}" (tổng ${allSchoolBranches.length} phân hiệu)!`
+      });
+      return;
+    }
+
+    const unitMatch = pathname.match(/^\/api\/units\/(provinces|wards|schools|branches)(?:\/([\w-]+))?$/);
+    if (unitMatch) {
       const kind = unitMatch[1];
       const id = unitMatch[2];
+      const isProvOrWardKind = (kind === 'provinces' || kind === 'wards');
+      if (isProvOrWardKind && !canUserRole(curUser, 'admin')) {
+        sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên được thêm/sửa/xóa Tỉnh hoặc Phường/Xã tùy chỉnh.' });
+        return;
+      }
+      const resolveProvIdForUnitCheck = (uKind, objOrParentId) => {
+        if (uKind === 'provinces') return objOrParentId;
+        if (uKind === 'wards') {
+          const w = db.wards.find((x) => x.id === objOrParentId);
+          return w ? w.provinceId : objOrParentId;
+        }
+        if (uKind === 'schools') {
+          const w = db.wards.find((x) => x.id === objOrParentId);
+          return w ? w.provinceId : '';
+        }
+        if (uKind === 'branches') {
+          const sc = db.schools.find((x) => x.id === objOrParentId);
+          const w = sc ? db.wards.find((x) => x.id === sc.wardId) : null;
+          return w ? w.provinceId : '';
+        }
+        return '';
+      };
       const def = CMIS_UNIT_DEFS[kind];
       if (method === 'POST' && !id) {
         const b = await readJsonBody(req, res);
@@ -6999,6 +7169,13 @@ async function handleHttpRequest(req, res) {
             sendJson(res, 400, { ok: false, message: 'Đơn vị cấp trên không tồn tại.' });
             return;
           }
+          if ((curUser.provinceIds || []).length) {
+            const targetPid = resolveProvIdForUnitCheck(kind, parentId);
+            if (!targetPid || !curUser.provinceIds.includes(targetPid)) {
+              sendJson(res, 403, { ok: false, message: 'Đơn vị nằm ngoài phạm vi Tỉnh/Thành được phân quyền.' });
+              return;
+            }
+          }
         }
         for (const f of def.fields) {
           item[f] = (f === 'lat' || f === 'lng') ? cleanOptNum(b[f]) : cleanStr(b[f], 200);
@@ -7007,17 +7184,38 @@ async function handleHttpRequest(req, res) {
           sendJson(res, 400, { ok: false, message: 'Cần nhập tên đơn vị.' });
           return;
         }
+        if (kind === 'schools' && !item.code) {
+          item.code = guessSchoolShortCode(item.name);
+        } else if (kind === 'branches' && !item.code) {
+          const parentSc = db.schools.find((x) => x.id === item.schoolId);
+          const parentWd = parentSc ? db.wards.find((x) => x.id === parentSc.wardId) : null;
+          const parentPv = parentWd ? db.provinces.find((x) => x.id === parentWd.provinceId) : null;
+          const curBrs = db.branches.filter((x) => x.schoolId === item.schoolId);
+          item.code = buildAutoBranchCodeForSchool(parentPv, parentSc, item.name, curBrs);
+        }
         db[kind].push(item);
-        recordAuditLog(curUser, 'Thêm đơn vị', item.name);
+        let createdBranches = [];
+        if (kind === 'schools' && b.branchNames !== undefined) {
+          const brOut = ensureBranchesForSchoolInDb(item, b.branchNames, { contact: item.contact });
+          createdBranches = brOut.createdBranches;
+        }
+        recordAuditLog(curUser, 'Thêm đơn vị', item.name, createdBranches.length ? (`Kèm ${createdBranches.length} phân hiệu: ` + createdBranches.map((x) => x.name).join(', ')) : '');
         saveDatabaseNow();
         broadcastAdminOverview();
-        sendJson(res, 200, { ok: true, item });
+        sendJson(res, 200, { ok: true, item, createdBranches });
         return;
       }
       const item = db[kind].find((x) => x.id === id);
       if (!item) {
         sendJson(res, 404, { ok: false, message: 'Không tìm thấy đơn vị.' });
         return;
+      }
+      if ((curUser.provinceIds || []).length && def.parent) {
+        const checkPid = resolveProvIdForUnitCheck(kind, item[def.parent[0]]);
+        if (!checkPid || !curUser.provinceIds.includes(checkPid)) {
+          sendJson(res, 403, { ok: false, message: 'Đơn vị nằm ngoài phạm vi Tỉnh/Thành được phân quyền.' });
+          return;
+        }
       }
       if (method === 'PUT') {
         const b = await readJsonBody(req, res);
@@ -11414,6 +11612,78 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       gap: 13px;
       align-items: start;
     }
+    .cmis-units-wsb-grid {
+      display: grid;
+      grid-template-columns: minmax(225px, 0.9fr) minmax(250px, 1fr) minmax(340px, 1.48fr);
+      gap: 13px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .cmis-units-wsb-grid { grid-template-columns: 1fr; }
+    }
+    .cmis-branch-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      margin-bottom: 9px;
+    }
+    .cmis-branch-card:last-child { margin-bottom: 0; }
+    .cmis-branch-card:hover { border-color: var(--border-strong); }
+    .wsb-school-node {
+      border-left: 2px solid var(--primary);
+      margin: 4px 0 6px 8px;
+      padding-left: 8px;
+    }
+    .wsb-school-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+    }
+    .wsb-school-head:hover { background: var(--surface-hover); }
+    .wsb-branch-node {
+      border-left: 1.5px dashed var(--border-strong);
+      margin: 4px 0 6px 10px;
+      padding-left: 8px;
+    }
+    .wsb-branch-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 7px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .wsb-branch-head:hover { background: var(--surface-hover); color: var(--text); }
+    .topo-ward-cluster {
+      border: 1.5px solid var(--border-strong);
+      border-radius: 13px;
+      background: var(--surface);
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .topo-school-cluster {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 11px;
+      background: var(--surface-2);
+      padding: 10px 12px;
+      margin-top: 10px;
+    }
     .cmis-crumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 0.8rem; margin-top: 4px; }
     .cmis-crumbs button { border: none; background: transparent; color: var(--primary); font-weight: 600; cursor: pointer; padding: 2px 5px; border-radius: 5px; }
     .cmis-crumbs button:hover { background: var(--primary-soft); }
@@ -12002,7 +12272,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div class="cmis-logo" style="width:40px;height:40px;font-size:0.95rem">CM</div>
           <div style="min-width:0">
             <b>CMIS</b>
-            <span id="sideDomainText">Giám sát thiết bị điểm danh · v3.1.4</span>
+            <span id="sideDomainText">Giám sát thiết bị điểm danh · v3.1.5</span>
           </div>
         </div>
 
@@ -12045,8 +12315,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <span>Nhật ký lệnh</span>
           </button>
 
-          <div class="cmis-nav-sec" data-min-role="admin">QUẢN TRỊ</div>
-          <button type="button" class="cmis-nav-btn" data-main-tab="units" data-min-role="admin">
+          <div class="cmis-nav-sec" data-min-role="operator">QUẢN TRỊ</div>
+          <button type="button" class="cmis-nav-btn" data-main-tab="units" data-min-role="operator">
             <span class="cmis-nav-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>
             <span>Đơn vị &amp; phân hiệu</span>
           </button>
@@ -12061,7 +12331,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.4</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.5</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -12179,7 +12449,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             </div>
 
             <details id="fleetAdvFilterFold" class="adv-fold" style="padding:7px 10px;margin-bottom:7px">
-              <summary style="font-size:0.77rem">Lọc nâng cao (Tỉnh · Trường · Gom nhóm)</summary>
+              <summary style="font-size:0.77rem">Lọc địa bàn (Xã/Phường · Trường · Phân hiệu)</summary>
               <div style="display:flex;flex-direction:column;gap:6px">
                 <div id="hwTypeFilterBar" class="chip-strip" style="margin:0">
                   <button type="button" class="filter-chip is-active" data-hw-filter="ALL">Mọi máy</button>
@@ -12188,19 +12458,26 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   <button type="button" class="filter-chip" data-hw-filter="FP">Vân tay</button>
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px" id="fleetGeoQuickFilterRow">
-                  <select id="fleetProvinceSelect" class="input" style="min-height:32px;font-size:0.76rem;padding:3px 7px" aria-label="Lọc theo Tỉnh/Thành phố">
+                  <select id="fleetProvinceSelect" class="input" style="min-height:32px;font-size:0.75rem;padding:3px 7px" aria-label="Lọc theo Tỉnh/Thành phố">
                     <option value="">Tất cả Tỉnh/Thành</option>
                   </select>
-                  <select id="schoolFilterSelect" class="input" style="min-height:32px;font-size:0.76rem;padding:3px 7px" aria-label="Lọc theo Trường/Phân hiệu">
+                  <select id="fleetWardSelect" class="input" style="min-height:32px;font-size:0.75rem;padding:3px 7px" aria-label="Lọc theo Xã/Phường">
+                    <option value="">Tất cả Xã/Phường</option>
+                  </select>
+                  <select id="schoolFilterSelect" class="input" style="min-height:32px;font-size:0.75rem;padding:3px 7px" aria-label="Lọc theo Trường">
                     <option value="">Tất cả Trường</option>
+                  </select>
+                  <select id="fleetBranchSelect" class="input" style="min-height:32px;font-size:0.75rem;padding:3px 7px" aria-label="Lọc theo Phân hiệu">
+                    <option value="">Tất cả Phân hiệu</option>
                   </select>
                 </div>
                 <div id="groupChipsBar" class="chip-strip" style="margin:0"></div>
                 <div id="tagChipsBar" hidden></div>
                 <div style="display:flex;gap:6px;align-items:center">
                   <select id="groupByModeSelect" class="input" style="min-height:32px;font-size:0.77rem;padding:4px 8px;flex:1" aria-label="Cách gom nhóm danh sách máy">
+                    <option value="WARD_SCHOOL_BRANCH" selected>Cây: Xã/Phường › Trường › Phân hiệu</option>
                     <option value="PROVINCE_GROUP">Gom: Tỉnh/Thành › Trường</option>
-                    <option value="GROUP" selected>Gom: Theo trường / phân hiệu</option>
+                    <option value="GROUP">Gom: Theo trường / phân hiệu</option>
                     <option value="SEQ_ID">Thứ tự: Mã ID (001 → 5000)</option>
                     <option value="TREE_HOST_SW">Gom: Cây LAN › Box › PM</option>
                     <option value="CATEGORY">Gom: Theo phần mềm</option>
@@ -12673,9 +12950,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             </div>
           </div>
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-bottom:8px">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin-bottom:8px">
             <select id="batchProvFilterSelect" class="input" style="min-height:36px;font-size:0.8rem">
               <option value="">Tất cả Tỉnh / Thành phố</option>
+            </select>
+            <select id="batchWardFilterSelect" class="input" style="min-height:36px;font-size:0.8rem">
+              <option value="">Tất cả Xã / Phường</option>
             </select>
             <select id="batchSchoolFilterSelect" class="input" style="min-height:36px;font-size:0.8rem">
               <option value="">Tất cả Trường / Phân hiệu</option>
@@ -13016,7 +13296,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.4</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.5</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -13135,7 +13415,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.1.4';
+      const PORTAL_UI_VERSION = '3.1.5';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY) === 'dark' ? 'dark' : 'light';
@@ -13185,7 +13465,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         fleetPage: 1,
         fleetPerPage: 50,
         fleetProvinceFilter: '',
-        cmisDevicesTable: { status: '', prov: '', cat: 'ALL', q: '', page: 1, perPage: 50 },
+        fleetWardFilter: '',
+        fleetBranchFilter: '',
+        cmisDevicesTable: { status: '', prov: '', ward: '', school: '', branch: '', cat: 'ALL', q: '', page: 1, perPage: 50 },
         drawerDeviceKey: '',
         drawerCommands: [],
         drawerPollTimer: null,
@@ -13193,13 +13475,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         healthFilter: 'ALL',
         schoolFilter: '',
         tagFilter: '',
-        groupByMode: 'GROUP',
+        groupByMode: 'WARD_SCHOOL_BRANCH',
         collapsedGroups: {},
         expandedLargeBuckets: {},
         batchSelectedIds: new Set(),
         batchSelectionInitialized: false,
         batchSearchQuery: '',
         batchProvFilter: '',
+        batchWardFilter: '',
         batchSchoolFilter: '',
         batchStateFilter: 'ALL',
         batchTvPage: 1,
@@ -13231,7 +13514,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         renderThrottleTimer: null,
         lastRenderAtMs: 0,
         fetchingFullDetailId: '',
-        cmisMap: { viewMode: 'geo', macroByProv: true, provFilter: '', page: 1, perPage: 25, graphPage: 1, q: '', sw: 'ALL', hw: 'ALL', health: 'ALL', collapsedSites: {}, expandedSites: {}, p: '', w: '', s: '', b: '', issues: false, hot: '', leaflet: null, leafletBranchId: '' },
+        cmisMap: { viewMode: 'geo', macroByProv: true, provFilter: '', wardFilter: '', schoolFilter: '', page: 1, perPage: 25, graphPage: 1, q: '', sw: 'ALL', hw: 'ALL', health: 'ALL', collapsedSites: {}, expandedSites: {}, p: '', w: '', s: '', b: '', issues: false, hot: '', leaflet: null, leafletBranchId: '' },
         cmisAlerts: { q: '', source: '', level: '', provinceId: '', category: '', showAck: false, page: 1, perPage: 40, list: [], counts: null, checkedAtMs: 0, loading: false },
         cmisAssign: { tab: 'pending', selKey: '', multiKeys: new Set(), pendQ: '', pendCat: 'ALL', pendPage: 1, asgProv: '', asgCat: 'ALL', asgPage: 1, perPage: 50, q: '', wardQ: '', globalQ: '', moving: null, form: null },
         cmisCommands: { q: '', page: 1, perPage: 50, list: [] },
@@ -14619,6 +14902,39 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         return null;
       }
 
+      const BRANCH_QUICK_SUGGESTIONS = [
+        'Cơ sở chính',
+        'Phân hiệu 1',
+        'Phân hiệu 2',
+        'Phân hiệu 3',
+        'Điểm trường 1',
+        'Điểm trường 2',
+        'Khu A',
+        'Khu B'
+      ];
+
+      function suggestNextBranchTitle(existingBranchesOfSchool) {
+        const list = Array.isArray(existingBranchesOfSchool) ? existingBranchesOfSchool : [];
+        if (!list.length) return 'Cơ sở chính';
+        const usedNorms = new Set(list.map(function (b) { return stripViAccents(b && b.name ? b.name : ''); }));
+        const candidates = [
+          'Cơ sở chính',
+          'Phân hiệu 1',
+          'Phân hiệu 2',
+          'Phân hiệu 3',
+          'Phân hiệu 4',
+          'Phân hiệu 5',
+          'Điểm trường 1',
+          'Điểm trường 2',
+          'Khu A',
+          'Khu B'
+        ];
+        for (let i = 0; i < candidates.length; i++) {
+          if (!usedNorms.has(stripViAccents(candidates[i]))) return candidates[i];
+        }
+        return 'Phân hiệu ' + (list.length + 1);
+      }
+
       function openQuickSetupModal(opts) {
         const options = opts || {};
         if (!canUserMinRole('operator')) {
@@ -14653,8 +14969,28 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const isMulti = targetDevs.length > 1;
         const primaryDev = targetDevs[0] || null;
 
-        let initP = '', initW = '', initS = '', initB = '';
-        if (primaryDev && primaryDev.branchId) {
+        let initP = options.prefillProvId || '', initW = options.prefillWardId || '', initS = options.prefillSchoolId || '', initB = options.prefillBranchId || '';
+        if (initB && initB !== '__NEW__') {
+          const preBr = (U.branches || []).find(function (x) { return x.id === initB; });
+          const preSc = preBr ? (U.schools || []).find(function (x) { return x.id === preBr.schoolId; }) : null;
+          const preWd = preSc ? (U.wards || []).find(function (x) { return x.id === preSc.wardId; }) : null;
+          if (preBr && preSc && preWd) {
+            initS = preSc.id;
+            initW = preWd.id;
+            initP = preWd.provinceId;
+          }
+        } else if (initS && initS !== '__NEW__') {
+          const preSc = (U.schools || []).find(function (x) { return x.id === initS; });
+          const preWd = preSc ? (U.wards || []).find(function (x) { return x.id === preSc.wardId; }) : null;
+          if (preSc && preWd) {
+            initW = preWd.id;
+            initP = preWd.provinceId;
+          }
+        } else if (initW) {
+          const preWd = (U.wards || []).find(function (x) { return x.id === initW; });
+          if (preWd) initP = preWd.provinceId;
+        }
+        if (!initB && primaryDev && primaryDev.branchId) {
           const br = (U.branches || []).find(function (x) { return x.id === primaryDev.branchId; });
           const sc = br ? (U.schools || []).find(function (x) { return x.id === br.schoolId; }) : null;
           const wd = sc ? (U.wards || []).find(function (x) { return x.id === sc.wardId; }) : null;
@@ -14701,12 +15037,24 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const wardsOfP = qState.p ? (U.wards || []).filter(function (x) { return x.provinceId === qState.p; }) : [];
         const curWard = wardsOfP.find(function (x) { return x.id === qState.w; }) || null;
         const schoolsOfW = qState.w ? (U.schools || []).filter(function (x) { return x.wardId === qState.w; }) : [];
+        if (qState.w && schoolsOfW.length === 1 && !qState.s) {
+          qState.s = schoolsOfW[0].id;
+        }
         const isNewSchool = Boolean(qState.w && (!schoolsOfW.length || qState.s === '__NEW__'));
         if (qState.w && !schoolsOfW.length) qState.s = '__NEW__';
         const curSchool = (!isNewSchool && qState.s) ? schoolsOfW.find(function (x) { return x.id === qState.s; }) : null;
         const branchesOfS = curSchool ? (U.branches || []).filter(function (x) { return x.schoolId === curSchool.id; }) : [];
+        if (curSchool && branchesOfS.length > 0 && qState.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === qState.b; })) {
+          qState.b = branchesOfS[0].id;
+        }
         const isNewBranch = Boolean(isNewSchool || (curSchool && (!branchesOfS.length || qState.b === '__NEW__')));
         if (curSchool && !branchesOfS.length) qState.b = '__NEW__';
+        if (isNewBranch && curSchool && branchesOfS.length > 0) {
+          const curNbNorm = stripViAccents(qState.newBranchName || '');
+          if (!curNbNorm || branchesOfS.some(function (x) { return stripViAccents(x.name) === curNbNorm; })) {
+            qState.newBranchName = suggestNextBranchTitle(branchesOfS);
+          }
+        }
         const curBranch = (!isNewBranch && qState.b) ? branchesOfS.find(function (x) { return x.id === qState.b; }) : null;
 
         if (qState.w && (!qState.name || qState.autoName)) {
@@ -14817,8 +15165,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
             '<div class="panel" style="padding:11px 13px;margin-bottom:10px">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px">' +
-                '<b style="font-size:0.86rem">Bước 1 · Đơn vị &amp; Phân hiệu lắp đặt (34 Tỉnh · 3.321 Phường/Xã)</b>' +
-                (primaryDev && primaryDev.branchId ? ('<span class="tag tag-ok" style="font-size:0.7rem">Đang ở: ' + escHtml(primaryDev.schoolName + ' › ' + primaryDev.branchName) + '</span>') : '') +
+                '<b style="font-size:0.86rem">Bước 1 · Chọn Xã/Phường ➔ Trường ➔ Phân hiệu lắp đặt</b>' +
+                (primaryDev && primaryDev.branchId ? ('<span class="tag tag-ok" style="font-size:0.7rem">Đang ở: ' + escHtml((primaryDev.wardName ? primaryDev.wardName + ' › ' : '') + primaryDev.schoolName + ' › ' + primaryDev.branchName) + '</span>') : '') +
               '</div>' +
 
               (branchChips.length
@@ -14865,40 +15213,61 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
               '<div class="form-grid-2">' +
                 '<div class="field">' +
-                  '<label class="label">Trường / Cơ quan</label>' +
+                  '<label class="label">Trường thuộc ' + (curWard ? escHtml(curWard.name) : 'Xã/Phường') + (schoolsOfW.length ? (' (' + schoolsOfW.length + ' trường)') : '') + '</label>' +
                   (schoolsOfW.length
                     ? ('<select id="qsuSchoolSel" class="input">' +
-                        '<option value="">Chọn trường...</option>' +
+                        '<option value="">Chọn trường trong xã...</option>' +
                         schoolsOfW.map(function (x) {
-                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.s ? ' selected' : '') + '>' + escHtml(x.name) + '</option>';
+                          const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === x.id; }).length;
+                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.s ? ' selected' : '') + '>' + escHtml(x.name + ' (' + phCnt + ' phân hiệu)') + '</option>';
                         }).join('') +
-                        '<option value="__NEW__"' + (qState.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường mới...</option>' +
-                      '</select>')
+                        '<option value="__NEW__"' + (qState.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường mới trong xã này...</option>' +
+                      '</select>' +
+                      '<div class="chip-strip" style="margin-top:5px">' +
+                        schoolsOfW.slice(0, 6).map(function (x) {
+                          const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === x.id; }).length;
+                          return '<button type="button" class="filter-chip' + (qState.s === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-picksch="' + escHtml(x.id) + '">' + escHtml(x.name) + ' <span class="mono">(' + phCnt + ' PH)</span></button>';
+                        }).join('') +
+                        '<button type="button" class="filter-chip' + (qState.s === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-picksch="__NEW__">+ Trường mới</button>' +
+                      '</div>')
                     : '') +
                   (isNewSchool
-                    ? ('<input id="qsuNewSchoolInp" class="input" style="' + (schoolsOfW.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newSchoolName) + '" placeholder="Nhập tên Trường (hoặc bấm gợi ý)...">' +
+                    ? ('<input id="qsuNewSchoolInp" class="input" style="' + (schoolsOfW.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newSchoolName) + '" placeholder="Nhập tên Trường mới tại ' + escHtml(curWard ? curWard.name : 'xã') + '...">' +
                         (schoolSugs.length
                           ? ('<div class="chip-strip" style="margin-top:5px">' +
                               schoolSugs.map(function (sg) {
-                                return '<button type="button" class="filter-chip" data-qsu-sugsch="' + escHtml(sg) + '">+ ' + escHtml(sg) + '</button>';
+                                return '<button type="button" class="filter-chip" style="padding:2px 8px;font-size:0.71rem" data-qsu-sugsch="' + escHtml(sg) + '">+ ' + escHtml(sg) + '</button>';
                               }).join('') +
                             '</div>')
                           : ''))
-                    : (!qState.w ? '<input class="input" disabled placeholder="Chọn Tỉnh &amp; Phường/Xã trước...">' : '')) +
+                    : (!qState.w ? '<input class="input" disabled placeholder="Chọn Xã / Phường trước...">' : '')) +
                 '</div>' +
                 '<div class="field">' +
-                  '<label class="label">Phân hiệu / Cơ sở</label>' +
+                  '<label class="label">Phân hiệu của Trường' + (branchesOfS.length ? (' (' + branchesOfS.length + ' phân hiệu)') : '') + '</label>' +
                   (!isNewSchool && branchesOfS.length
                     ? ('<select id="qsuBranchSel" class="input">' +
                         branchesOfS.map(function (x) {
-                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.b ? ' selected' : '') + '>' + escHtml(x.name) + '</option>';
+                          const bCnt = (x.stats && x.stats.boxTotal) || 0;
+                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.b ? ' selected' : '') + '>' + escHtml(x.name + ' (' + bCnt + ' Box)') + '</option>';
                         }).join('') +
-                        '<option value="__NEW__"' + (qState.b === '__NEW__' ? ' selected' : '') + '>+ Thêm Phân hiệu mới...</option>' +
-                      '</select>')
+                        '<option value="__NEW__"' + (qState.b === '__NEW__' ? ' selected' : '') + '>+ Thêm Phân hiệu mới cho trường này...</option>' +
+                      '</select>' +
+                      '<div class="chip-strip" style="margin-top:5px">' +
+                        branchesOfS.map(function (x) {
+                          const bCnt = (x.stats && x.stats.boxTotal) || 0;
+                          return '<button type="button" class="filter-chip' + (qState.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name) + ' <span class="mono">(' + bCnt + ')</span></button>';
+                        }).join('') +
+                        '<button type="button" class="filter-chip' + (qState.b === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-qsu-pickbr="__NEW__">+ Thêm phân hiệu</button>' +
+                      '</div>')
                     : '') +
-                  (isNewBranch && qState.w
-                    ? '<input id="qsuNewBranchInp" class="input" style="' + (!isNewSchool && branchesOfS.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newBranchName) + '" placeholder="Cơ sở chính">'
-                    : (!qState.w ? '<input class="input" disabled value="Cơ sở chính">' : '')) +
+                  (isNewBranch && qState.w && (isNewSchool || curSchool)
+                    ? ('<input id="qsuNewBranchInp" class="input" style="' + (!isNewSchool && branchesOfS.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newBranchName) + '" placeholder="Nhập tên Phân hiệu (VD: Cơ sở chính / Phân hiệu 2)...">' +
+                        '<div class="chip-strip" style="margin-top:5px">' +
+                          BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
+                            return '<button type="button" class="filter-chip" style="padding:2px 8px;font-size:0.71rem" data-qsu-sugbr="' + escHtml(bn) + '">' + escHtml(bn) + '</button>';
+                          }).join('') +
+                        '</div>')
+                    : ((!qState.w || (!isNewSchool && !curSchool)) ? '<input class="input" disabled placeholder="' + (!qState.w ? 'Cơ sở chính' : 'Chọn Trường bên trái trước...') + '">' : '')) +
                 '</div>' +
               '</div>' +
 
@@ -15139,6 +15508,35 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             rerenderQsu();
           };
         }
+        card.querySelectorAll('[data-qsu-picksch]').forEach(function (chip) {
+          chip.onclick = function () {
+            syncFormFieldsIntoQState();
+            qState.s = chip.getAttribute('data-qsu-picksch') || '';
+            qState.b = '';
+            if (qState.s === '__NEW__') qState.newBranchName = 'Cơ sở chính';
+            qState.autoName = true;
+            rerenderQsu(qState.s === '__NEW__' ? 'qsuNewSchoolInp' : '');
+          };
+        });
+        card.querySelectorAll('[data-qsu-pickbr]').forEach(function (chip) {
+          chip.onclick = function () {
+            syncFormFieldsIntoQState();
+            qState.b = chip.getAttribute('data-qsu-pickbr') || '';
+            if (qState.b === '__NEW__') {
+              qState.newBranchName = suggestNextBranchTitle(branchesOfS);
+            }
+            qState.autoName = true;
+            rerenderQsu(qState.b === '__NEW__' ? 'qsuNewBranchInp' : '');
+          };
+        });
+        card.querySelectorAll('[data-qsu-sugbr]').forEach(function (chip) {
+          chip.onclick = function () {
+            syncFormFieldsIntoQState();
+            qState.newBranchName = chip.getAttribute('data-qsu-sugbr') || 'Cơ sở chính';
+            qState.autoName = true;
+            rerenderQsu();
+          };
+        });
         card.querySelectorAll('[data-qsu-sugsch]').forEach(function (chip) {
           chip.onclick = function () {
             syncFormFieldsIntoQState();
@@ -15719,6 +16117,97 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
       }
 
+      function syncWardSelectElement(selEl, allDevs, provFilter, currentVal, allLabel) {
+        if (!selEl) return;
+        const U = (state.overview && state.overview.cmisUnits) || { wards: [] };
+        const wardMap = new Map();
+        (U.wards || []).forEach(function (w) {
+          if (provFilter && w.provinceId !== provFilter) return;
+          wardMap.set(w.id, { id: w.id, name: w.name, total: 0, online: 0, schools: (w.stats && w.stats.schools) || 0 });
+        });
+        (allDevs || []).forEach(function (d) {
+          if (!d.wardId) return;
+          if (provFilter && d.provinceId !== provFilter) return;
+          if (!wardMap.has(d.wardId)) {
+            wardMap.set(d.wardId, { id: d.wardId, name: d.wardName || d.wardId, total: 0, online: 0, schools: 0 });
+          }
+          const st = wardMap.get(d.wardId);
+          st.total += 1;
+          if (d.online) st.online += 1;
+        });
+        const list = Array.from(wardMap.values())
+          .filter(function (w) { return w.total > 0 || w.schools > 0; })
+          .sort(function (a, b) { return a.name.localeCompare(b.name, 'vi'); });
+        const sig = JSON.stringify([provFilter, allLabel, list]);
+        if (selEl._lastWardSig !== sig) {
+          selEl._lastWardSig = sig;
+          selEl.innerHTML = '<option value="">' + escHtml(allLabel || 'Tất cả Xã/Phường') + (list.length ? (' (' + list.length + ')') : '') + '</option>' +
+            list.map(function (w) {
+              return '<option value="' + escHtml(w.id) + '">' + escHtml(w.name) + ' (' + w.online + '/' + w.total + ' Box)</option>';
+            }).join('');
+        }
+        selEl.value = (currentVal && list.some(function (w) { return w.id === currentVal; })) ? currentVal : '';
+      }
+
+      function syncUnitSchoolSelectElement(selEl, allDevs, provFilter, wardFilter, currentVal, allLabel) {
+        if (!selEl) return;
+        const U = (state.overview && state.overview.cmisUnits) || { schools: [], wards: [], branches: [] };
+        const wardProvMap = new Map((U.wards || []).map(function (w) { return [w.id, w.provinceId]; }));
+        const schMap = new Map();
+        (U.schools || []).forEach(function (s) {
+          const pid = wardProvMap.get(s.wardId) || '';
+          if (provFilter && pid !== provFilter) return;
+          if (wardFilter && s.wardId !== wardFilter) return;
+          const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === s.id; }).length;
+          schMap.set(s.id, { id: s.id, name: s.name, phCnt: phCnt, total: 0 });
+        });
+        (allDevs || []).forEach(function (d) {
+          if (!d.unitSchoolId) return;
+          if (provFilter && d.provinceId !== provFilter) return;
+          if (wardFilter && d.wardId !== wardFilter) return;
+          if (!schMap.has(d.unitSchoolId)) {
+            schMap.set(d.unitSchoolId, { id: d.unitSchoolId, name: d.schoolName || d.unitSchoolId, phCnt: 1, total: 0 });
+          }
+          schMap.get(d.unitSchoolId).total += 1;
+        });
+        const list = Array.from(schMap.values()).sort(function (a, b) { return a.name.localeCompare(b.name, 'vi'); });
+        const sig = JSON.stringify([provFilter, wardFilter, allLabel, list]);
+        if (selEl._lastSchSig !== sig) {
+          selEl._lastSchSig = sig;
+          selEl.innerHTML = '<option value="">' + escHtml(allLabel || 'Tất cả Trường') + (list.length ? (' (' + list.length + ')') : '') + '</option>' +
+            list.map(function (s) {
+              return '<option value="' + escHtml(s.id) + '">' + escHtml(s.name) + ' (' + s.phCnt + ' PH · ' + s.total + ' Box)</option>';
+            }).join('');
+        }
+        selEl.value = (currentVal && list.some(function (s) { return s.id === currentVal; })) ? currentVal : '';
+      }
+
+      function syncBranchSelectElement(selEl, allDevs, provFilter, wardFilter, schoolIdOrGroupFilter, currentVal, allLabel) {
+        if (!selEl) return;
+        const U = (state.overview && state.overview.cmisUnits) || { branches: [], schools: [], wards: [] };
+        const scById = new Map((U.schools || []).map(function (s) { return [s.id, s]; }));
+        const wdById = new Map((U.wards || []).map(function (w) { return [w.id, w]; }));
+        const brMap = new Map();
+        (U.branches || []).forEach(function (b) {
+          const sc = scById.get(b.schoolId);
+          const wd = sc ? wdById.get(sc.wardId) : null;
+          if (provFilter && (!wd || wd.provinceId !== provFilter)) return;
+          if (wardFilter && (!wd || wd.id !== wardFilter)) return;
+          if (schoolIdOrGroupFilter && sc && sc.id !== schoolIdOrGroupFilter && sc.name !== schoolIdOrGroupFilter) return;
+          brMap.set(b.id, { id: b.id, label: (schoolIdOrGroupFilter ? b.name : ((sc ? sc.name + ' › ' : '') + b.name)), total: (b.stats && b.stats.boxTotal) || 0 });
+        });
+        const list = Array.from(brMap.values()).sort(function (a, b) { return a.label.localeCompare(b.label, 'vi'); });
+        const sig = JSON.stringify([provFilter, wardFilter, schoolIdOrGroupFilter, allLabel, list]);
+        if (selEl._lastBrSig !== sig) {
+          selEl._lastBrSig = sig;
+          selEl.innerHTML = '<option value="">' + escHtml(allLabel || 'Tất cả Phân hiệu') + (list.length ? (' (' + list.length + ')') : '') + '</option>' +
+            list.map(function (b) {
+              return '<option value="' + escHtml(b.id) + '">' + escHtml(b.label) + ' (' + b.total + ' Box)</option>';
+            }).join('');
+        }
+        selEl.value = (currentVal && list.some(function (b) { return b.id === currentVal; })) ? currentVal : '';
+      }
+
       function renderCmisDevicesTableMode(allDevs) {
         const wrap = $('cmisDevicesTableModeWrap');
         if (!wrap || state.fleetSubMode !== 'TABLE') return;
@@ -15733,6 +16222,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const filtered = allDevs.filter(function (d) {
           if (T.status && d.status !== T.status) return false;
           if (T.prov && d.provinceId !== T.prov) return false;
+          if (T.ward && d.wardId !== T.ward) return false;
+          if (T.school && d.unitSchoolId !== T.school) return false;
+          if (T.branch && d.branchId !== T.branch) return false;
           const cat = isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';
           if (T.cat && T.cat !== 'ALL' && cat !== T.cat) return false;
           if (T.q && !matchesShortIdOrText(d, T.q, '')) return false;
@@ -15753,27 +16245,38 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if (!wrap.querySelector('#cmisDevTblShell')) {
           wrap.innerHTML =
             '<div id="cmisDevTblShell" class="panel" style="padding:0;overflow:hidden">' +
-              '<div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
-                '<div id="cmisDevTblChips" class="chip-strip" style="margin:0"></div>' +
-                '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-                  '<select id="cmisDevTblProvSel" class="input" style="width:auto;min-height:34px;padding:4px 10px;font-size:0.79rem"><option value="">Tất cả Tỉnh/Thành</option></select>' +
-                  '<select id="cmisDevTblCatSel" class="input" style="width:auto;min-height:34px;padding:4px 10px;font-size:0.79rem">' +
+              '<div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:9px">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
+                  '<div id="cmisDevTblChips" class="chip-strip" style="margin:0"></div>' +
+                  '<input id="cmisDevTblQ" class="input" style="width:260px;min-height:34px;font-size:0.8rem" placeholder="Tìm ID (1..500), tên Box, xã, trường, phân hiệu, IP...">' +
+                '</div>' +
+                '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">' +
+                  '<select id="cmisDevTblProvSel" class="input" style="width:auto;min-height:33px;padding:3px 9px;font-size:0.78rem"><option value="">Tất cả Tỉnh/Thành</option></select>' +
+                  '<select id="cmisDevTblWardSel" class="input" style="width:auto;min-height:33px;padding:3px 9px;font-size:0.78rem"><option value="">Tất cả Xã/Phường</option></select>' +
+                  '<select id="cmisDevTblSchoolSel" class="input" style="width:auto;min-height:33px;padding:3px 9px;font-size:0.78rem"><option value="">Tất cả Trường</option></select>' +
+                  '<select id="cmisDevTblBranchSel" class="input" style="width:auto;min-height:33px;padding:3px 9px;font-size:0.78rem"><option value="">Tất cả Phân hiệu</option></select>' +
+                  '<select id="cmisDevTblCatSel" class="input" style="width:auto;min-height:33px;padding:3px 9px;font-size:0.78rem">' +
                     '<option value="ALL">Mọi phần mềm</option>' +
                     '<option value="TV_BOX">PM Quẹt thẻ</option>' +
                     '<option value="PALUZZ_BOX">PM Chấm công</option>' +
                   '</select>' +
-                  '<input id="cmisDevTblQ" class="input" style="width:240px;min-height:34px;font-size:0.8rem" placeholder="Tìm ID (1..500), tên Box, MAC, trường, IP...">' +
                 '</div>' +
               '</div>' +
               '<div id="cmisDevTblMount" style="overflow-x:auto"></div>' +
               '<div id="cmisDevTblPager"></div>' +
             '</div>';
-          $('cmisDevTblProvSel').onchange = function (e) { T.prov = e.target.value; T.page = 1; renderCmisDevicesTableMode((state.overview && state.overview.devices) || []); };
+          $('cmisDevTblProvSel').onchange = function (e) { Object.assign(T, { prov: e.target.value, ward: '', school: '', branch: '', page: 1 }); renderCmisDevicesTableMode((state.overview && state.overview.devices) || []); };
+          $('cmisDevTblWardSel').onchange = function (e) { Object.assign(T, { ward: e.target.value, school: '', branch: '', page: 1 }); renderCmisDevicesTableMode((state.overview && state.overview.devices) || []); };
+          $('cmisDevTblSchoolSel').onchange = function (e) { Object.assign(T, { school: e.target.value, branch: '', page: 1 }); renderCmisDevicesTableMode((state.overview && state.overview.devices) || []); };
+          $('cmisDevTblBranchSel').onchange = function (e) { Object.assign(T, { branch: e.target.value, page: 1 }); renderCmisDevicesTableMode((state.overview && state.overview.devices) || []); };
           $('cmisDevTblCatSel').onchange = function (e) { T.cat = e.target.value; T.page = 1; renderCmisDevicesTableMode((state.overview && state.overview.devices) || []); };
           $('cmisDevTblQ').oninput = function (e) { T.q = e.target.value; T.page = 1; renderCmisDevicesTableMode((state.overview && state.overview.devices) || []); };
         }
 
         syncProvinceSelectElement($('cmisDevTblProvSel'), allDevs, T.prov, 'Tất cả Tỉnh/Thành');
+        syncWardSelectElement($('cmisDevTblWardSel'), allDevs, T.prov, T.ward, 'Tất cả Xã/Phường');
+        syncUnitSchoolSelectElement($('cmisDevTblSchoolSel'), allDevs, T.prov, T.ward, T.school, 'Tất cả Trường');
+        syncBranchSelectElement($('cmisDevTblBranchSel'), allDevs, T.prov, T.ward, T.school, T.branch, 'Tất cả Phân hiệu');
         if ($('cmisDevTblCatSel')) $('cmisDevTblCatSel').value = T.cat || 'ALL';
         if ($('cmisDevTblQ') && document.activeElement !== $('cmisDevTblQ')) $('cmisDevTblQ').value = T.q || '';
 
@@ -16515,7 +17018,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if ($('healthUnsetupCountTxt')) {
           $('healthUnsetupCountTxt').textContent = '(' + fmtNumVi(unsetupCount) + ')';
         }
-        if ($('fleetAdvFilterFold') && (state.hwTypeFilter !== 'ALL' || state.fleetProvinceFilter || state.schoolFilter)) {
+        if ($('fleetAdvFilterFold') && (state.hwTypeFilter !== 'ALL' || state.fleetProvinceFilter || state.fleetWardFilter || state.schoolFilter || state.fleetBranchFilter)) {
           $('fleetAdvFilterFold').open = true;
         }
         document.querySelectorAll('[data-health-filter]').forEach(function (b) {
@@ -16534,6 +17037,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
           provSel.value = state.fleetProvinceFilter || '';
         }
+        syncWardSelectElement($('fleetWardSelect'), devices, state.fleetProvinceFilter, state.fleetWardFilter, 'Tất cả Xã/Phường');
+        syncBranchSelectElement($('fleetBranchSelect'), devices, state.fleetProvinceFilter, state.fleetWardFilter, state.schoolFilter, state.fleetBranchFilter, 'Tất cả Phân hiệu');
 
         const q = state.searchQuery.trim().toLowerCase();
         const filtered = devices.filter(function (d) {
@@ -16545,7 +17050,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           if (state.healthFilter === 'UNSETUP' && !isDeviceNeedsSetup(d)) return false;
           if (state.healthFilter === 'ALERT' && getDeviceHealthAlerts(d).length === 0) return false;
           if (state.fleetProvinceFilter && d.provinceId !== state.fleetProvinceFilter) return false;
-          if (state.schoolFilter && d.schoolGroup !== state.schoolFilter) return false;
+          if (state.fleetWardFilter && d.wardId !== state.fleetWardFilter) return false;
+          if (state.schoolFilter && d.schoolGroup !== state.schoolFilter && d.schoolName !== state.schoolFilter && d.unitSchoolId !== state.schoolFilter) return false;
+          if (state.fleetBranchFilter && d.branchId !== state.fleetBranchFilter) return false;
           if (state.tagFilter && (d.customTag || '') !== state.tagFilter) return false;
           if (!q) return true;
           const hw = describeBoxHardware(d);
@@ -16565,17 +17072,22 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }).join('|');
         const collapseSig = Object.keys(state.collapsedGroups).map(function (k) { return k + '=' + (state.collapsedGroups[k] ? 1 : 0); }).join(',');
         const expandSig = Object.keys(state.expandedLargeBuckets).filter(function (k) { return state.expandedLargeBuckets[k]; }).join(',');
+        const UTree = (state.overview && state.overview.cmisUnits) || { wards: [], schools: [], branches: [] };
         const listSig = [
           state.selectedDeviceId,
           state.groupByMode,
           state.hwTypeFilter,
           state.fleetProvinceFilter,
+          state.fleetWardFilter,
+          state.schoolFilter,
+          state.fleetBranchFilter,
           state.fleetPage,
           state.fleetPerPage,
           filtered.length,
           onFiltered,
           pendFiltered,
           scanFiltered,
+          (UTree.schools ? UTree.schools.length : 0) + ':' + (UTree.branches ? UTree.branches.length : 0),
           collapseSig,
           expandSig,
           sampleEdge
@@ -16653,6 +17165,308 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
           return true;
         };
+
+        // Chế độ Cây chuẩn CMIS: Xã / Phường ➔ Trường (nhiều trường) ➔ Các Phân hiệu (nhiều phân hiệu) ➔ TV Box
+        if (state.groupByMode === 'WARD_SCHOOL_BRANCH') {
+          const U = (state.overview && state.overview.cmisUnits) || { provinces: [], wards: [], schools: [], branches: [] };
+          const showEmptyDeclaredBranches = !q && state.healthFilter === 'ALL' && state.categoryFilter === 'ALL' && state.hwTypeFilter === 'ALL';
+          const wardNodesMap = new Map();
+
+          const ensureWardBucket = function (wId, wTitle, pName, isUnassigned) {
+            if (!wardNodesMap.has(wId)) {
+              wardNodesMap.set(wId, {
+                wardId: wId,
+                wardName: wTitle,
+                provName: pName || '',
+                isUnassigned: Boolean(isUnassigned),
+                schoolsMap: new Map(),
+                allDevs: []
+              });
+            }
+            return wardNodesMap.get(wId);
+          };
+
+          const ensureSchoolBucket = function (wBucket, sId, sTitle) {
+            if (!wBucket.schoolsMap.has(sId)) {
+              wBucket.schoolsMap.set(sId, {
+                schoolId: sId,
+                schoolName: sTitle,
+                branchesMap: new Map(),
+                allDevs: []
+              });
+            }
+            return wBucket.schoolsMap.get(sId);
+          };
+
+          const ensureBranchBucket = function (sBucket, bId, bTitle) {
+            if (!sBucket.branchesMap.has(bId)) {
+              sBucket.branchesMap.set(bId, {
+                branchId: bId,
+                branchName: bTitle,
+                devs: []
+              });
+            }
+            return sBucket.branchesMap.get(bId);
+          };
+
+          filtered.forEach(function (d) {
+            if (d.branchId && d.wardId && d.unitSchoolId) {
+              const wB = ensureWardBucket(d.wardId, d.wardName || 'Xã/Phường', d.provinceName || '', false);
+              wB.allDevs.push(d);
+              const sB = ensureSchoolBucket(wB, d.unitSchoolId, d.schoolName || 'Trường');
+              sB.allDevs.push(d);
+              const bB = ensureBranchBucket(sB, d.branchId, d.branchName || 'Cơ sở chính');
+              bB.devs.push(d);
+            } else {
+              const rawGrp = (d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại' && d.schoolGroup !== 'Chưa phân nhóm trường')
+                ? d.schoolGroup
+                : '';
+              const wB = ensureWardBucket('__UNASSIGNED_WARD__', 'Chưa gán Xã / Phường', '', true);
+              wB.allDevs.push(d);
+              const sB = ensureSchoolBucket(wB, rawGrp ? ('grp:' + rawGrp) : '__UNASSIGNED_SCH__', rawGrp || 'Box mới chờ gán Trường');
+              sB.allDevs.push(d);
+              const bB = ensureBranchBucket(sB, '__UNASSIGNED_BR__', 'Chờ gán phân hiệu');
+              bB.devs.push(d);
+            }
+          });
+
+          // Bổ sung các Phân hiệu đã khai báo nhưng chưa gắn Box của các Trường đang hiện diện để thấy đủ toàn bộ phân hiệu của trường
+          if (showEmptyDeclaredBranches && Array.isArray(U.branches)) {
+            wardNodesMap.forEach(function (wB) {
+              if (wB.isUnassigned) return;
+              wB.schoolsMap.forEach(function (sB) {
+                (U.branches || []).forEach(function (br) {
+                  if (br.schoolId !== sB.schoolId) return;
+                  if (state.fleetBranchFilter && br.id !== state.fleetBranchFilter) return;
+                  ensureBranchBucket(sB, br.id, br.name || 'Phân hiệu');
+                });
+              });
+            });
+          }
+
+          const allWardsList = Array.from(wardNodesMap.values()).sort(function (a, b) {
+            if (a.isUnassigned !== b.isUnassigned) return a.isUnassigned ? 1 : -1;
+            return a.wardName.localeCompare(b.wardName, 'vi');
+          });
+
+          const wardPerPg = 25;
+          const totWardPgs = Math.max(1, Math.ceil(allWardsList.length / wardPerPg));
+          if (state.fleetPage > totWardPgs) state.fleetPage = totWardPgs;
+          if (state.fleetPage < 1) state.fleetPage = 1;
+          const wardSlice = allWardsList.slice((state.fleetPage - 1) * wardPerPg, state.fleetPage * wardPerPg);
+
+          wardSlice.forEach(function (wB) {
+            const wKey = 'wsb_w:' + wB.wardId;
+            const wCollapsed = isBucketCollapsed(wKey, wB.allDevs);
+            const wOn = wB.allDevs.filter(function (x) { return x.online; }).length;
+            const schoolsArr = Array.from(wB.schoolsMap.values()).sort(function (a, b) {
+              return a.schoolName.localeCompare(b.schoolName, 'vi');
+            });
+            let totalPhInWard = 0;
+            schoolsArr.forEach(function (s) { totalPhInWard += s.branchesMap.size; });
+
+            const sec = document.createElement('div');
+            sec.className = 'group-section';
+
+            const head = document.createElement('div');
+            head.className = 'group-header';
+
+            const headTitle = document.createElement('div');
+            headTitle.className = 'group-header-title';
+            const caret = document.createElement('span');
+            caret.textContent = wCollapsed ? '▸' : '▾';
+            const titleTxt = document.createElement('span');
+            titleTxt.style.overflow = 'hidden';
+            titleTxt.style.textOverflow = 'ellipsis';
+            titleTxt.style.whiteSpace = 'nowrap';
+            titleTxt.textContent = wB.wardName +
+              (wB.provName ? (' · ' + wB.provName) : '') +
+              (wB.isUnassigned
+                ? (' (' + wOn + '/' + wB.allDevs.length + ' Box)')
+                : (' (' + schoolsArr.length + ' trường · ' + totalPhInWard + ' PH · ' + wOn + '/' + wB.allDevs.length + ' Box)'));
+            headTitle.appendChild(caret);
+            headTitle.appendChild(titleTxt);
+            headTitle.addEventListener('click', function () {
+              state.collapsedGroups[wKey] = !wCollapsed;
+              renderDeviceList(devices);
+            });
+
+            const pickWardBtn = document.createElement('button');
+            pickWardBtn.type = 'button';
+            pickWardBtn.className = 'dev-mini-btn';
+            pickWardBtn.textContent = wB.isUnassigned ? 'Chọn' : 'Chọn xã';
+            pickWardBtn.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              state.batchSelectedIds.clear();
+              wB.allDevs.forEach(function (x) { state.batchSelectedIds.add(x.deviceId); });
+              switchMainTab('batch');
+              renderAll();
+              toast('Đã chọn ' + wB.allDevs.length + ' TV Box thuộc "' + wB.wardName + '".');
+            });
+            head.appendChild(headTitle);
+            head.appendChild(pickWardBtn);
+            sec.appendChild(head);
+
+            if (!wCollapsed) {
+              const wardBody = document.createElement('div');
+              wardBody.style.padding = '4px 4px 6px';
+
+              schoolsArr.forEach(function (sB) {
+                const sKey = wKey + '|s:' + sB.schoolId;
+                const sCollapsed = Boolean(state.collapsedGroups[sKey]);
+                const sOn = sB.allDevs.filter(function (x) { return x.online; }).length;
+                const brArr = Array.from(sB.branchesMap.values()).sort(function (a, b) {
+                  return a.branchName.localeCompare(b.branchName, 'vi');
+                });
+
+                const sWrap = document.createElement('div');
+                sWrap.className = 'wsb-school-node';
+
+                const sHead = document.createElement('div');
+                sHead.className = 'wsb-school-head';
+
+                const sLeft = document.createElement('div');
+                sLeft.style.display = 'flex';
+                sLeft.style.alignItems = 'center';
+                sLeft.style.gap = '6px';
+                sLeft.style.minWidth = '0';
+                sLeft.style.flex = '1';
+                const sCaret = document.createElement('span');
+                sCaret.textContent = sCollapsed ? '▸' : '▾';
+                const sTxt = document.createElement('span');
+                sTxt.style.overflow = 'hidden';
+                sTxt.style.textOverflow = 'ellipsis';
+                sTxt.style.whiteSpace = 'nowrap';
+                sTxt.textContent = sB.schoolName + (wB.isUnassigned ? (' (' + sOn + '/' + sB.allDevs.length + ')') : (' (' + brArr.length + ' PH · ' + sOn + '/' + sB.allDevs.length + ')'));
+                sLeft.appendChild(sCaret);
+                sLeft.appendChild(sTxt);
+
+                const sRight = document.createElement('div');
+                sRight.style.display = 'flex';
+                sRight.style.gap = '4px';
+                sRight.style.flexShrink = '0';
+                if (!wB.isUnassigned && canUserMinRole('operator')) {
+                  const addPhBtn = document.createElement('button');
+                  addPhBtn.type = 'button';
+                  addPhBtn.className = 'dev-mini-btn';
+                  addPhBtn.style.color = 'var(--primary)';
+                  addPhBtn.textContent = '+ PH';
+                  addPhBtn.title = 'Thêm nhanh các Phân hiệu mới cho ' + sB.schoolName;
+                  addPhBtn.addEventListener('click', function (ev) {
+                    ev.stopPropagation();
+                    openCmisBulkBranchesModal(sB.schoolId);
+                  });
+                  sRight.appendChild(addPhBtn);
+                }
+                const pickSchBtn = document.createElement('button');
+                pickSchBtn.type = 'button';
+                pickSchBtn.className = 'dev-mini-btn';
+                pickSchBtn.textContent = 'Chọn';
+                pickSchBtn.addEventListener('click', function (ev) {
+                  ev.stopPropagation();
+                  state.batchSelectedIds.clear();
+                  sB.allDevs.forEach(function (x) { state.batchSelectedIds.add(x.deviceId); });
+                  switchMainTab('batch');
+                  renderAll();
+                  toast('Đã chọn ' + sB.allDevs.length + ' TV Box thuộc "' + sB.schoolName + '".');
+                });
+                sRight.appendChild(pickSchBtn);
+
+                sHead.appendChild(sLeft);
+                sHead.appendChild(sRight);
+                sHead.addEventListener('click', function () {
+                  state.collapsedGroups[sKey] = !sCollapsed;
+                  renderDeviceList(devices);
+                });
+                sWrap.appendChild(sHead);
+
+                if (!sCollapsed) {
+                  if (wB.isUnassigned) {
+                    const rawListWrap = document.createElement('div');
+                    rawListWrap.className = 'group-items';
+                    rawListWrap.style.marginTop = '5px';
+                    sB.allDevs.slice().sort(function (a, b) {
+                      if (a.online !== b.online) return a.online ? -1 : 1;
+                      return (Number(a.seqNum) || 999999) - (Number(b.seqNum) || 999999);
+                    }).forEach(function (d) {
+                      rawListWrap.appendChild(buildSingleDeviceCardElement(d));
+                    });
+                    sWrap.appendChild(rawListWrap);
+                  } else {
+                    brArr.forEach(function (bB) {
+                      const bKey = sKey + '|b:' + bB.branchId;
+                      const bCollapsed = Boolean(state.collapsedGroups[bKey]);
+                      const bDevs = bB.devs.slice().sort(function (a, b) {
+                        if (a.online !== b.online) return a.online ? -1 : 1;
+                        return (Number(a.seqNum) || 999999) - (Number(b.seqNum) || 999999);
+                      });
+                      const bOn = bDevs.filter(function (x) { return x.online; }).length;
+
+                      const bWrap = document.createElement('div');
+                      bWrap.className = 'wsb-branch-node';
+
+                      const bHead = document.createElement('div');
+                      bHead.className = 'wsb-branch-head';
+                      const bLeft = document.createElement('span');
+                      bLeft.style.overflow = 'hidden';
+                      bLeft.style.textOverflow = 'ellipsis';
+                      bLeft.style.whiteSpace = 'nowrap';
+                      bLeft.textContent = (bCollapsed ? '▸ ' : '▾ ') + bB.branchName + ' (' + bOn + '/' + bDevs.length + ' Box)';
+                      bHead.appendChild(bLeft);
+
+                      if (canUserMinRole('operator')) {
+                        const addBoxBrBtn = document.createElement('button');
+                        addBoxBrBtn.type = 'button';
+                        addBoxBrBtn.className = 'dev-mini-btn';
+                        addBoxBrBtn.style.padding = '1px 6px';
+                        addBoxBrBtn.style.fontSize = '0.68rem';
+                        addBoxBrBtn.textContent = '+ Box';
+                        addBoxBrBtn.title = 'Setup / Gán TV Box vào ' + sB.schoolName + ' › ' + bB.branchName;
+                        addBoxBrBtn.addEventListener('click', function (ev) {
+                          ev.stopPropagation();
+                          openQuickSetupModal({ addNew: true, prefillBranchId: bB.branchId });
+                        });
+                        bHead.appendChild(addBoxBrBtn);
+                      }
+
+                      bHead.addEventListener('click', function () {
+                        state.collapsedGroups[bKey] = !bCollapsed;
+                        renderDeviceList(devices);
+                      });
+                      bWrap.appendChild(bHead);
+
+                      if (!bCollapsed) {
+                        const bItems = document.createElement('div');
+                        bItems.className = 'group-items';
+                        if (bDevs.length) {
+                          bDevs.forEach(function (d) {
+                            bItems.appendChild(buildSingleDeviceCardElement(d));
+                          });
+                        } else {
+                          const emptyBr = document.createElement('div');
+                          emptyBr.className = 'panel-sub';
+                          emptyBr.style.fontSize = '0.72rem';
+                          emptyBr.style.padding = '4px 6px';
+                          emptyBr.textContent = 'Phân hiệu chưa lắp TV Box.';
+                          bItems.appendChild(emptyBr);
+                        }
+                        bWrap.appendChild(bItems);
+                      }
+                      sWrap.appendChild(bWrap);
+                    });
+                  }
+                }
+                wardBody.appendChild(sWrap);
+              });
+              sec.appendChild(wardBody);
+            }
+            box.appendChild(sec);
+          });
+
+          renderSidebarPager(state.fleetPage, totWardPgs, allWardsList.length, 'xã/phường');
+          box.scrollTop = prevScroll;
+          return;
+        }
 
         // Chế độ Nhánh Cây 3 Tầng: Mạng LAN -> Máy (IP) -> Phần mềm HOẶC Mạng LAN -> Phần mềm -> Máy (IP)
         if (state.groupByMode === 'TREE_HOST_SW' || state.groupByMode === 'TREE_SW_HOST') {
@@ -16961,6 +17775,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
           bProvSel.value = state.batchProvFilter || '';
         }
+        syncWardSelectElement($('batchWardFilterSelect'), devices, state.batchProvFilter, state.batchWardFilter, 'Tất cả Xã / Phường');
 
         const bSchoolSel = $('batchSchoolFilterSelect');
         if (bSchoolSel) {
@@ -16981,7 +17796,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const bq = (state.batchSearchQuery || '').trim().toLowerCase();
         const filterFn = function (d) {
           if (state.batchProvFilter && d.provinceId !== state.batchProvFilter) return false;
-          if (state.batchSchoolFilter && (d.schoolGroup || 'Chưa đặt nhóm phân loại') !== state.batchSchoolFilter) return false;
+          if (state.batchWardFilter && d.wardId !== state.batchWardFilter) return false;
+          if (state.batchSchoolFilter && (d.schoolGroup || 'Chưa đặt nhóm phân loại') !== state.batchSchoolFilter && d.schoolName !== state.batchSchoolFilter) return false;
           if (state.batchStateFilter === 'ONLINE' && !d.online) return false;
           if (state.batchStateFilter === 'OFFLINE' && d.online) return false;
           if (state.batchStateFilter === 'ISSUE' && d.online && getDeviceHealthAlerts(d).length === 0) return false;
@@ -17007,6 +17823,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const batchSig = [
           state.batchSearchQuery,
           state.batchProvFilter,
+          state.batchWardFilter,
           state.batchSchoolFilter,
           state.batchStateFilter,
           state.batchTvPage,
@@ -17079,7 +17896,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         } else {
           const bySchool = new Map();
           visibleDevs.forEach(function (d) {
-            const gName = (d.provinceName ? (d.provinceName + ' › ') : '') + (d.schoolGroup || d.schoolName || 'Chưa đặt tên trường');
+            const gName = d.branchId
+              ? ([d.wardName, d.schoolName].filter(Boolean).join(' › ') || d.schoolGroup || 'Chưa đặt tên trường')
+              : ((d.provinceName ? (d.provinceName + ' › ') : '') + (d.schoolGroup || d.schoolName || 'Chưa đặt tên trường'));
             if (!bySchool.has(gName)) bySchool.set(gName, []);
             bySchool.get(gName).push(d);
           });
@@ -17176,7 +17995,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
                 const line2 = document.createElement('div');
                 line2.className = 'dev-meta';
-                line2.textContent = hw.swLabel + (d.lanIp ? (' · ' + d.lanIp) : '');
+                line2.textContent = (d.branchName ? (d.branchName + ' · ') : '') + hw.swLabel + (d.lanIp ? (' · ' + d.lanIp) : '');
 
                 const detailBtn = document.createElement('button');
                 detailBtn.type = 'button';
@@ -17325,9 +18144,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const cleanGrp = (dev.schoolGroup && dev.schoolGroup !== 'Chưa đặt nhóm phân loại' && dev.schoolGroup !== 'Chưa phân nhóm trường')
           ? dev.schoolGroup
           : (dev.schoolName || '');
+        const fullHierarchyLabel = dev.branchId
+          ? [dev.wardName, dev.schoolName, dev.branchName].filter(Boolean).join(' › ')
+          : cleanGrp;
         if ($('detSchoolInlineTag')) {
-          $('detSchoolInlineTag').textContent = cleanGrp || 'Chưa gán trường';
-          $('detSchoolInlineTag').className = 'tag ' + (cleanGrp ? 'tag-info' : '');
+          $('detSchoolInlineTag').textContent = fullHierarchyLabel || 'Chưa gán Xã › Trường › Phân hiệu';
+          $('detSchoolInlineTag').className = 'tag ' + (fullHierarchyLabel ? 'tag-info' : '');
         }
         $('detSchoolTag').textContent = cleanGrp || 'Chưa gán trường';
         $('detSchoolTag').hidden = true;
@@ -18984,7 +19806,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           el.innerHTML =
             '<div id="topoFullShell">' +
               '<div class="cmis-page-head">' +
-                '<div><h1>Sơ đồ hệ thống 5 tầng</h1><p class="panel-sub">Toàn cảnh Web Tổng › Điểm trường &amp; Switch LAN › TV Box › Phần mềm › Máy quét (chịu tải 5.000+ Box)</p></div>' +
+                '<div><h1>Sơ đồ hệ thống theo Xã/Phường ➔ Trường ➔ Các Phân hiệu</h1><p class="panel-sub">Toàn cảnh Web Tổng › Xã/Phường › Trường › Từng Phân hiệu &amp; Switch LAN › TV Box › Máy quét</p></div>' +
                 '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
                   '<button type="button" class="btn btn-sm btn-outline" id="btnTopoModeGeo">Sơ đồ 4 cấp &amp; Bản đồ</button>' +
                   '<button type="button" class="btn btn-sm btn-primary" id="btnTopoModeFull">Sơ đồ LAN toàn bộ máy</button>' +
@@ -18992,8 +19814,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '</div>' +
               '<div class="panel" style="margin-bottom:14px;padding:12px 14px;display:flex;flex-direction:column;gap:9px">' +
                 '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
-                  '<select id="topoProvSelect" class="input" style="min-height:34px;max-width:230px"></select>' +
-                  '<input id="topoSearchInput" class="input" style="min-height:34px;flex:1;min-width:210px" type="text" placeholder="Tìm mã ID (001, 1..200), trường, tên Box, IP LAN, máy quét...">' +
+                  '<select id="topoProvSelect" class="input" style="min-height:34px;max-width:190px"></select>' +
+                  '<select id="topoWardSelect" class="input" style="min-height:34px;max-width:195px"></select>' +
+                  '<select id="topoSchoolSelect" class="input" style="min-height:34px;max-width:225px"></select>' +
+                  '<input id="topoSearchInput" class="input" style="min-height:34px;flex:1;min-width:190px" type="text" placeholder="Tìm mã ID (001..5000), xã, trường, phân hiệu, IP LAN...">' +
                   '<button type="button" class="btn btn-sm btn-outline" id="btnTopoExpandAll" style="min-height:34px">Mở trang này</button>' +
                   '<button type="button" class="btn btn-sm btn-outline" id="btnTopoCollapseAll" style="min-height:34px">Thu gọn hết</button>' +
                 '</div>' +
@@ -19022,6 +19846,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('btnTopoModeGeo').onclick = function () { S.viewMode = 'geo'; el.innerHTML = ''; renderCmisMapTab(); };
           $('topoProvSelect').onchange = function (e) {
             S.provFilter = e.target.value || '';
+            S.wardFilter = '';
+            S.schoolFilter = '';
+            S.page = 1;
+            renderCmisFullMachinesDiagram(el, state.overview || ov, (state.overview && state.overview.cmisUnits) || U);
+          };
+          $('topoWardSelect').onchange = function (e) {
+            S.wardFilter = e.target.value || '';
+            S.schoolFilter = '';
+            S.page = 1;
+            renderCmisFullMachinesDiagram(el, state.overview || ov, (state.overview && state.overview.cmisUnits) || U);
+          };
+          $('topoSchoolSelect').onchange = function (e) {
+            S.schoolFilter = e.target.value || '';
             S.page = 1;
             renderCmisFullMachinesDiagram(el, state.overview || ov, (state.overview && state.overview.cmisUnits) || U);
           };
@@ -19064,6 +19901,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             }).join('') +
             '<option value="__UNASSIGNED__"' + (S.provFilter === '__UNASSIGNED__' ? ' selected' : '') + '>Chưa gán Tỉnh/Thành</option>';
         }
+        syncWardSelectElement($('topoWardSelect'), allDevs, (S.provFilter && S.provFilter !== '__UNASSIGNED__') ? S.provFilter : '', S.wardFilter, 'Tất cả Xã/Phường');
+        syncUnitSchoolSelectElement($('topoSchoolSelect'), allDevs, (S.provFilter && S.provFilter !== '__UNASSIGNED__') ? S.provFilter : '', S.wardFilter, S.schoolFilter, 'Tất cả Trường');
 
         el.querySelectorAll('[data-topo-sw]').forEach(function (b) { b.classList.toggle('is-active', (S.sw || 'ALL') === b.getAttribute('data-topo-sw')); });
         el.querySelectorAll('[data-topo-hw]').forEach(function (b) { b.classList.toggle('is-active', (S.hw || 'ALL') === b.getAttribute('data-topo-hw')); });
@@ -19073,6 +19912,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const filtered = allDevs.filter(function (d) {
           if (S.provFilter === '__UNASSIGNED__' && d.provinceId) return false;
           if (S.provFilter && S.provFilter !== '__UNASSIGNED__' && d.provinceId !== S.provFilter) return false;
+          if (S.wardFilter && d.wardId !== S.wardFilter) return false;
+          if (S.schoolFilter && d.unitSchoolId !== S.schoolFilter) return false;
           const isPz = isPaluzzBox(d);
           if (S.sw === 'CARD' && isPz) return false;
           if (S.sw === 'BIO' && !isPz) return false;
@@ -19106,7 +19947,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '</div>';
           if ($('btnTopoClearFilter')) {
             $('btnTopoClearFilter').onclick = function () {
-              Object.assign(S, { q: '', provFilter: '', page: 1, sw: 'ALL', hw: 'ALL', health: 'ALL' });
+              Object.assign(S, { q: '', provFilter: '', wardFilter: '', schoolFilter: '', page: 1, sw: 'ALL', hw: 'ALL', health: 'ALL' });
               if ($('topoSearchInput')) $('topoSearchInput').value = '';
               renderCmisFullMachinesDiagram(el, ov, U);
             };
@@ -19133,6 +19974,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             siteMap.set(siteKey, {
               siteKey: siteKey,
               branchId: d.branchId || '',
+              branchName: d.branchName || (isAssigned ? 'Phân hiệu' : title),
+              unitSchoolId: d.unitSchoolId || '',
+              schoolName: d.schoolName || (isAssigned ? 'Trường' : (d.schoolGroup || 'Chưa gán Trường')),
+              wardId: d.wardId || '',
+              wardName: d.wardName || (isAssigned ? 'Xã/Phường' : 'Chưa gán Xã / Phường'),
               provinceId: d.provinceId || '',
               provinceName: d.provinceName || 'Chưa gán Tỉnh',
               isAssigned: isAssigned,
@@ -19207,7 +20053,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '</div></div>';
         }
 
-        const sitesHtml = pageSites.map(function (site) {
+        const buildSingleSiteHtml = function (site, insideSchoolCluster) {
           const explicitCol = S.collapsedSites && Object.prototype.hasOwnProperty.call(S.collapsedSites, site.siteKey)
             ? Boolean(S.collapsedSites[site.siteKey])
             : null;
@@ -19216,19 +20062,20 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const subnetLabel = Array.from(site.subnets).join(', ') || 'LAN nội bộ';
           const dotColor = site.health === 'down' ? '#DC2626' : (site.health === 'warn' ? '#D97706' : '#16A34A');
           const firstUnassignedKey = !site.isAssigned && site.devs[0] ? site.devs[0].key : '';
+          const displayHeading = insideSchoolCluster ? ('Phân hiệu: ' + site.branchName) : site.title;
 
-          return '<div class="topo-site st-' + site.health + '" data-site-key="' + escHtml(site.siteKey) + '">' +
+          return '<div class="topo-site st-' + site.health + '" data-site-key="' + escHtml(site.siteKey) + '" style="' + (insideSchoolCluster ? 'margin-top:8px;margin-bottom:0' : '') + '">' +
             '<div class="topo-site-head" data-toggle-site="' + escHtml(site.siteKey) + '">' +
               '<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">' +
                 '<span style="font-size:0.78rem;color:var(--text-muted);width:12px">' + (collapsed ? '▸' : '▾') + '</span>' +
                 '<span class="dot" style="background:' + dotColor + ';box-shadow:none;flex-shrink:0"></span>' +
                 '<div style="min-width:0">' +
                   '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
-                    '<b style="font-size:0.93rem">' + escHtml(site.title) + '</b>' +
+                    '<b style="font-size:0.9rem">' + escHtml(displayHeading) + '</b>' +
                     '<span class="tag mono" style="font-size:0.7rem">' + escHtml(subnetLabel) + '</span>' +
                     (!site.isAssigned ? '<span class="tag tag-warn" style="font-size:0.68rem">Chưa gán đơn vị</span>' : '') +
                   '</div>' +
-                  '<div class="panel-sub" style="font-size:0.74rem;margin-top:2px">' + escHtml(site.areaPath) + '</div>' +
+                  (!insideSchoolCluster ? ('<div class="panel-sub" style="font-size:0.74rem;margin-top:2px">' + escHtml(site.areaPath) + '</div>') : '') +
                 '</div>' +
               '</div>' +
               '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
@@ -19236,11 +20083,86 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 (site.cardCount > 0 ? ('<span class="sw-pill sw-card">PM Quẹt thẻ: ' + site.cardCount + '</span>') : '') +
                 (site.bioCount > 0 ? ('<span class="sw-pill sw-bio">PM Chấm công: ' + site.bioCount + '</span>') : '') +
                 '<span class="hw-pill">Máy quét: ' + site.scanOk + '/' + site.scanTotal + '</span>' +
+                (site.branchId && canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" style="color:var(--primary);font-weight:700" data-topo-setup-br="' + escHtml(site.branchId) + '">+ Box</button>') : '') +
                 (site.branchId ? ('<button type="button" class="dev-mini-btn" data-topo-branch="' + escHtml(site.branchId) + '">Bản đồ</button>') : '') +
                 (!site.isAssigned && canUserMinRole('operator') && firstUnassignedKey ? ('<button type="button" class="dev-mini-btn" data-topo-assign="' + escHtml(firstUnassignedKey) + '">Gán đơn vị</button>') : '') +
               '</div>' +
             '</div>' +
             (collapsed ? '' : ('<div class="topo-site-body">' + buildSiteLanDiagramHtml(site.devs, subnetLabel) + '</div>')) +
+          '</div>';
+        };
+
+        // Gom các Phân hiệu trên trang hiện tại theo đúng cấu trúc: Cụm Xã / Phường ➔ Khối Trường ➔ Danh sách các Phân hiệu của Trường
+        const wardClustersMap = new Map();
+        pageSites.forEach(function (site) {
+          const wKey = site.isAssigned ? ('w:' + (site.wardId || site.wardName)) : '__UNASSIGNED__';
+          if (!wardClustersMap.has(wKey)) {
+            wardClustersMap.set(wKey, {
+              wKey: wKey,
+              isAssigned: site.isAssigned,
+              wardName: site.wardName,
+              provinceName: site.provinceName,
+              schoolsMap: new Map(),
+              unassignedSites: []
+            });
+          }
+          const wCluster = wardClustersMap.get(wKey);
+          if (!site.isAssigned) {
+            wCluster.unassignedSites.push(site);
+            return;
+          }
+          const sKey = 's:' + (site.unitSchoolId || site.schoolName);
+          if (!wCluster.schoolsMap.has(sKey)) {
+            wCluster.schoolsMap.set(sKey, {
+              schoolId: site.unitSchoolId,
+              schoolName: site.schoolName,
+              sites: []
+            });
+          }
+          wCluster.schoolsMap.get(sKey).sites.push(site);
+        });
+
+        const sitesHtml = Array.from(wardClustersMap.values()).map(function (wc) {
+          if (!wc.isAssigned) {
+            return '<div class="topo-ward-cluster">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+                '<div><b style="font-size:0.94rem">Thiết bị chưa gán Xã / Trường / Phân hiệu</b><div class="panel-sub" style="font-size:0.74rem">Các điểm mạng LAN tự báo về đang chờ gán vào Xã › Trường › Phân hiệu</div></div>' +
+                '<span class="tag tag-warn">' + wc.unassignedSites.length + ' điểm mạng LAN</span>' +
+              '</div>' +
+              wc.unassignedSites.map(function (st) { return buildSingleSiteHtml(st, false); }).join('') +
+            '</div>';
+          }
+          const schList = Array.from(wc.schoolsMap.values());
+          let totPhInWc = 0, totBoxOnWc = 0, totBoxWc = 0;
+          schList.forEach(function (sc) {
+            totPhInWc += sc.sites.length;
+            sc.sites.forEach(function (st) { totBoxOnWc += st.physOnline; totBoxWc += st.physCount; });
+          });
+          return '<div class="topo-ward-cluster">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                '<span class="tag tag-info" style="font-weight:800">Xã / Phường</span>' +
+                '<b style="font-size:0.98rem">' + escHtml(wc.wardName) + '</b>' +
+                '<span class="panel-sub" style="font-size:0.78rem">· ' + escHtml(wc.provinceName) + '</span>' +
+              '</div>' +
+              '<span class="tag">' + schList.length + ' Trường · ' + totPhInWc + ' Phân hiệu · ' + totBoxOnWc + '/' + totBoxWc + ' Box</span>' +
+            '</div>' +
+            schList.map(function (sc) {
+              let scBoxOn = 0, scBoxTot = 0;
+              sc.sites.forEach(function (st) { scBoxOn += st.physOnline; scBoxTot += st.physCount; });
+              return '<div class="topo-school-cluster">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+                  '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                    '<b style="font-size:0.91rem">' + escHtml(sc.schoolName) + '</b>' +
+                    '<span class="tag tag-info" style="font-size:0.7rem">' + sc.sites.length + ' phân hiệu · ' + scBoxOn + '/' + scBoxTot + ' Box</span>' +
+                  '</div>' +
+                  (sc.schoolId && canUserMinRole('operator')
+                    ? ('<button type="button" class="dev-mini-btn" style="color:var(--primary);font-weight:700" data-topo-addph="' + escHtml(sc.schoolId) + '">+ Thêm phân hiệu</button>')
+                    : '') +
+                '</div>' +
+                sc.sites.map(function (st) { return buildSingleSiteHtml(st, true); }).join('') +
+              '</div>';
+            }).join('') +
           '</div>';
         }).join('');
 
@@ -19268,6 +20190,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             S.provFilter = card.getAttribute('data-macro-prov') || '';
             S.page = 1;
             renderCmisFullMachinesDiagram(el, ov, U);
+          };
+        });
+        mount.querySelectorAll('[data-topo-addph]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            openCmisBulkBranchesModal(btn.getAttribute('data-topo-addph'));
+          };
+        });
+        mount.querySelectorAll('[data-topo-setup-br]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            openQuickSetupModal({ addNew: true, prefillBranchId: btn.getAttribute('data-topo-setup-br') });
           };
         });
         mount.querySelectorAll('[data-toggle-site]').forEach(function (headEl) {
@@ -19487,11 +20421,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         };
         U.provinces.filter(keepUnit).forEach(function (p) {
           const onP = p.id === S.p;
-          pushTreeRow(p, 0, onP, onP && !S.w, (p.stats.branches || 0) + ' PH');
+          pushTreeRow(p, 0, onP, onP && !S.w, (p.stats.schools || 0) + ' TR · ' + (p.stats.branches || 0) + ' PH');
           if (!onP) return;
           U.wards.filter(function (w) { return w.provinceId === p.id && keepUnit(w); }).forEach(function (w) {
             const onW = w.id === S.w;
-            pushTreeRow(w, 1, onW, onW && !S.s, (w.stats.branches || 0) + ' PH');
+            pushTreeRow(w, 1, onW, onW && !S.s, (w.stats.schools || 0) + ' TR · ' + (w.stats.branches || 0) + ' PH');
             if (!onW) return;
             U.schools.filter(function (s) { return s.wardId === w.id && keepUnit(s); }).forEach(function (s) {
               const onS = s.id === S.s;
@@ -19806,7 +20740,17 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             renderCmisMapTab();
           };
         }
-        if ($('btnBranchAssignMore')) $('btnBranchAssignMore').onclick = function () { switchMainTab('assign'); };
+        if ($('btnBranchAssignMore')) {
+          $('btnBranchAssignMore').onclick = function () {
+            if (isUnassignedView) {
+              switchMainTab('assign');
+            } else {
+              const firstPend = (state.overview && state.overview.devices ? state.overview.devices : []).find(function (x) { return !x.branchId; });
+              if (firstPend) openQuickSetupModal({ dev: firstPend, prefillBranchId: b.id });
+              else openQuickSetupModal({ addNew: true, prefillBranchId: b.id });
+            }
+          };
+        }
         if ($('btnBranchEditCoords')) {
           $('btnBranchEditCoords').onclick = function () {
             state.cmisUnits.sel = [S.p, S.w, S.s];
@@ -20661,15 +21605,27 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const curWard = allWardsOfP.find(function (x) { return x.id === f.w; }) || null;
 
           const schoolsOfW = f.w ? U.schools.filter(function (x) { return x.wardId === f.w; }) : [];
+          if (f.w && schoolsOfW.length === 1 && !f.s) {
+            f.s = schoolsOfW[0].id;
+          }
           const isCreatingNewSchool = Boolean(f.w && (!schoolsOfW.length || f.s === '__NEW__'));
           if (f.w && !schoolsOfW.length && f.s !== '__NEW__') {
             f.s = '__NEW__';
           }
           const curSchool = (!isCreatingNewSchool && f.s) ? schoolsOfW.find(function (x) { return x.id === f.s; }) : null;
           const branchesOfS = curSchool ? U.branches.filter(function (x) { return x.schoolId === curSchool.id; }) : [];
+          if (curSchool && branchesOfS.length > 0 && f.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === f.b; })) {
+            f.b = branchesOfS[0].id;
+          }
           const isCreatingNewBranch = Boolean(isCreatingNewSchool || (curSchool && (!branchesOfS.length || f.b === '__NEW__')));
           if (curSchool && !branchesOfS.length && f.b !== '__NEW__') {
             f.b = '__NEW__';
+          }
+          if (isCreatingNewBranch && curSchool && branchesOfS.length > 0) {
+            const curNbNorm = stripViAccents(f.newBranchName || '');
+            if (!curNbNorm || branchesOfS.some(function (x) { return stripViAccents(x.name) === curNbNorm; })) {
+              f.newBranchName = suggestNextBranchTitle(branchesOfS);
+            }
           }
           const curBranch = (!isCreatingNewBranch && f.b) ? branchesOfS.find(function (x) { return x.id === f.b; }) : null;
 
@@ -20792,14 +21748,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                  '</div>' +
 
                  '<div class="form-grid-2">' +
-                   '<div class="field"><label class="label">3. Trường / Cơ quan</label>' +
+                   '<div class="field"><label class="label">3. Trường thuộc Xã' + (schoolsOfW.length ? (' (' + schoolsOfW.length + ' trường)') : '') + '</label>' +
                      (schoolsOfW.length > 0
                        ? ('<select name="s" class="input"' + (f.w ? '' : ' disabled') + '>' +
-                            '<option value="">Chọn trường...</option>' +
+                            '<option value="">Chọn trường trong xã...</option>' +
                             schoolsOfW.map(function (x) {
-                              return '<option value="' + escHtml(x.id) + '"' + (x.id === f.s ? ' selected' : '') + '>' + escHtml(x.name) + '</option>';
+                              const phCnt = U.branches.filter(function (b) { return b.schoolId === x.id; }).length;
+                              return '<option value="' + escHtml(x.id) + '"' + (x.id === f.s ? ' selected' : '') + '>' + escHtml(x.name + ' (' + phCnt + ' phân hiệu)') + '</option>';
                             }).join('') +
-                            '<option value="__NEW__"' + (f.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường / Cơ quan mới tại đây...</option>' +
+                            '<option value="__NEW__"' + (f.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường mới trong xã này...</option>' +
                           '</select>')
                        : '') +
                      (isCreatingNewSchool
@@ -20814,24 +21771,30 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                        : (!f.w ? '<input class="input" disabled placeholder="Chọn Tỉnh &amp; Phường/Xã ở trên trước...">' : '')) +
                    '</div>' +
 
-                   '<div class="field"><label class="label">4. Phân hiệu / Cơ sở</label>' +
+                   '<div class="field"><label class="label">4. Phân hiệu của Trường' + (branchesOfS.length ? (' (' + branchesOfS.length + ' phân hiệu)') : '') + '</label>' +
                      (!isCreatingNewSchool && branchesOfS.length > 0
                        ? ('<select name="b" class="input">' +
-                            '<option value="">Chọn phân hiệu...</option>' +
                             branchesOfS.map(function (x) {
-                              return '<option value="' + escHtml(x.id) + '"' + (x.id === f.b ? ' selected' : '') + '>' + escHtml(x.name) + '</option>';
+                              const bCnt = (x.stats && x.stats.boxTotal) || 0;
+                              return '<option value="' + escHtml(x.id) + '"' + (x.id === f.b ? ' selected' : '') + '>' + escHtml(x.name + ' (' + bCnt + ' Box)') + '</option>';
                             }).join('') +
-                            '<option value="__NEW__"' + (f.b === '__NEW__' ? ' selected' : '') + '>+ Thêm Phân hiệu / Cơ sở mới...</option>' +
-                          '</select>')
+                            '<option value="__NEW__"' + (f.b === '__NEW__' ? ' selected' : '') + '>+ Thêm Phân hiệu mới cho trường này...</option>' +
+                          '</select>' +
+                          '<div class="chip-strip" style="margin-top:5px">' +
+                            branchesOfS.map(function (x) {
+                              return '<button type="button" class="filter-chip' + (f.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-asg-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name) + '</button>';
+                            }).join('') +
+                            '<button type="button" class="filter-chip' + (f.b === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-asg-pickbr="__NEW__">+ Thêm phân hiệu</button>' +
+                          '</div>')
                        : '') +
-                     (isCreatingNewBranch && f.w
+                     (isCreatingNewBranch && f.w && (isCreatingNewSchool || curSchool)
                        ? ('<input name="newBranchName" class="input" style="' + (!isCreatingNewSchool && branchesOfS.length ? 'margin-top:6px' : '') + '" value="' + escHtml(f.newBranchName || 'Cơ sở chính') + '" placeholder="VD: Cơ sở chính / Phân hiệu 1" required>' +
                           '<div class="chip-strip" style="margin-top:6px">' +
-                            ['Cơ sở chính', 'Phân hiệu 1', 'Phân hiệu 2', 'Khu A', 'Khu B'].map(function (bn) {
+                            BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
                               return '<button type="button" class="filter-chip" data-suggest-branch="' + escHtml(bn) + '">' + escHtml(bn) + '</button>';
                             }).join('') +
                           '</div>')
-                       : (!f.w ? '<input class="input" disabled placeholder="Cơ sở chính">' : '')) +
+                       : ((!f.w || (!isCreatingNewSchool && !curSchool)) ? '<input class="input" disabled placeholder="' + (!f.w ? 'Cơ sở chính' : 'Chọn Trường bên trái trước...') + '">' : '')) +
                    '</div>' +
                  '</div>' +
 
@@ -21213,6 +22176,17 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               renderCmisAssignTab(true);
             };
           });
+          el.querySelectorAll('[data-asg-pickbr]').forEach(function (chip) {
+            chip.onclick = function () {
+              f.b = chip.getAttribute('data-asg-pickbr') || '';
+              if (f.b === '__NEW__') {
+                const curBrs = U.branches.filter(function (x) { return x.schoolId === f.s; });
+                f.newBranchName = suggestNextBranchTitle(curBrs);
+              }
+              f.autoName = true;
+              renderCmisAssignTab(true);
+            };
+          });
           el.querySelectorAll('[data-suggest-branch]').forEach(function (chip) {
             chip.onclick = function () {
               f.newBranchName = chip.getAttribute('data-suggest-branch') || 'Cơ sở chính';
@@ -21428,89 +22402,291 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const el = $('main-tab-units');
         const ov = state.overview;
         if (!el || !ov) return;
-        if (!state.vnCatalog && !state.vnCatalogLoading) loadVnAdminCatalogOnce();
+        if (!state.vnCatalog && !state.vnCatalogLoading) {
+          loadVnAdminCatalogOnce().then(function () {
+            if (state.mainTab === 'units') renderCmisUnitsTab(false);
+          });
+        }
         if (!fromUserAction && document.activeElement && el.contains(document.activeElement) &&
             ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
           return;
         }
         const U = getMergedUnitsWithVnCatalog(ov.cmisUnits);
+        const allDevs = ov.devices || [];
         const sel = state.cmisUnits.sel;
-        const colQ = state.cmisUnits.q || ['', ''];
-        if (!sel[0] && U.provinces.length) sel[0] = U.provinces[0].id;
-        if (sel[0] && !U.provinces.some(function (x) { return x.id === sel[0]; })) sel[0] = '';
+        if (!Array.isArray(state.cmisUnits.q)) state.cmisUnits.q = ['', ''];
+        const colQ = state.cmisUnits.q;
+        const globalWardQ = state.cmisUnits.globalWardQ || '';
+
+        // Ưu tiên chọn Tỉnh đang có Trường / Phân hiệu nếu mở lần đầu
+        if (!sel[0] && U.provinces.length) {
+          const activeProv = U.provinces.find(function (p) { return p.stats && (p.stats.schools > 0 || p.stats.branches > 0 || p.stats.boxTotal > 0); });
+          sel[0] = (activeProv || U.provinces[0]).id;
+        }
+        if (sel[0] && !U.provinces.some(function (x) { return x.id === sel[0]; })) sel[0] = U.provinces[0] ? U.provinces[0].id : '';
         if (sel[1] && !U.wards.some(function (x) { return x.id === sel[1] && x.provinceId === sel[0]; })) sel[1] = '';
+
+        const wardsOfSelectedProv = U.wards.filter(function (x) { return x.provinceId === sel[0]; }).slice().sort(function (a, b) {
+          const aHas = (a.stats && ((a.stats.schools || 0) + (a.stats.branches || 0) + (a.stats.boxTotal || 0))) > 0 ? 1 : 0;
+          const bHas = (b.stats && ((b.stats.schools || 0) + (b.stats.branches || 0) + (b.stats.boxTotal || 0))) > 0 ? 1 : 0;
+          if (aHas !== bHas) return bHas - aHas;
+          return String(a.name || '').localeCompare(String(b.name || ''), 'vi');
+        });
+
+        if (!sel[1] && wardsOfSelectedProv.length) {
+          sel[1] = wardsOfSelectedProv[0].id;
+        }
         if (sel[2] && !U.schools.some(function (x) { return x.id === sel[2] && x.wardId === sel[1]; })) sel[2] = '';
+        const schoolsOfSelectedWard = sel[1] ? U.schools.filter(function (x) { return x.wardId === sel[1]; }) : [];
+        if (!sel[2] && schoolsOfSelectedWard.length) {
+          sel[2] = schoolsOfSelectedWard[0].id;
+        }
 
-        const listOfCol = function (colIdx) {
-          if (colIdx === 0) {
-            const nq = stripViAccents(colQ[0] || '');
-            return nq ? U.provinces.filter(function (x) { return stripViAccents(x.displayLabel || x.name).includes(nq) || x.id === sel[0]; }) : U.provinces;
-          }
-          if (colIdx === 1) {
-            const base = U.wards.filter(function (x) { return x.provinceId === sel[0]; });
-            const nq = stripViAccents(colQ[1] || '');
-            return nq ? base.filter(function (x) { return stripViAccents(x.name).includes(nq) || x.id === sel[1]; }) : base;
-          }
-          if (colIdx === 2) return U.schools.filter(function (x) { return x.wardId === sel[1]; });
-          return U.branches.filter(function (x) { return x.schoolId === sel[2]; });
-        };
+        const curProv = U.provinces.find(function (x) { return x.id === sel[0]; }) || null;
+        const curWard = U.wards.find(function (x) { return x.id === sel[1]; }) || null;
+        const curSchool = schoolsOfSelectedWard.find(function (x) { return x.id === sel[2]; }) || null;
+        const branchesOfSelectedSchool = curSchool ? U.branches.filter(function (x) { return x.schoolId === curSchool.id; }) : [];
 
-        const colsHtml = CMIS_UNIT_KINDS.map(function (K, i) {
-          const enabled = i === 0 || Boolean(sel[i - 1]);
-          const list = enabled ? listOfCol(i) : [];
-          const hasSearch = (i === 0 || i === 1) && enabled;
-          return '<div class="panel" style="padding:12px">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:8px">' +
-              '<b style="font-size:0.86rem">' + K.title + ' <span class="panel-sub">(' + (enabled ? list.length : 0) + ')</span></b>' +
-              '<button type="button" class="btn btn-sm btn-primary" style="min-height:30px;padding:3px 9px" data-unit-add="' + i + '"' + (enabled ? '' : ' disabled') + '>+ Thêm</button>' +
+        const wFilterNorm = stripViAccents(colQ[1] || '');
+        const visibleWards = wFilterNorm
+          ? wardsOfSelectedProv.filter(function (x) { return stripViAccents(x.name).includes(wFilterNorm) || x.id === sel[1]; })
+          : wardsOfSelectedProv;
+
+        const gwNorm = stripViAccents(globalWardQ);
+        const globalWardHits = [];
+        if (gwNorm.length >= 2) {
+          for (let pi = 0; pi < U.provinces.length && globalWardHits.length < 12; pi++) {
+            const pv = U.provinces[pi];
+            const pWards = U.wards.filter(function (w) { return w.provinceId === pv.id; });
+            for (let wi = 0; wi < pWards.length && globalWardHits.length < 12; wi++) {
+              if (stripViAccents(pWards[wi].name).includes(gwNorm)) {
+                globalWardHits.push({ p: pv, w: pWards[wi] });
+              }
+            }
+          }
+        }
+
+        const sortedProvs = U.provinces.slice().sort(function (a, b) {
+          const aAct = (a.stats && ((a.stats.schools || 0) + (a.stats.boxTotal || 0))) > 0 ? 1 : 0;
+          const bAct = (b.stats && ((b.stats.schools || 0) + (b.stats.boxTotal || 0))) > 0 ? 1 : 0;
+          if (aAct !== bAct) return bAct - aAct;
+          return String(a.name || '').localeCompare(String(b.name || ''), 'vi');
+        });
+
+        // Cột 1: Xã / Phường
+        const colWardsHtml =
+          '<div class="panel" style="padding:12px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:8px;gap:6px">' +
+              '<b style="font-size:0.86rem">1. Xã / Phường <span class="panel-sub">(' + fmtNumVi(visibleWards.length) + ')</span></b>' +
+              (canUserMinRole('admin') ? ('<button type="button" class="btn btn-sm btn-outline" style="min-height:28px;padding:2px 8px;font-size:0.74rem" data-unit-add="1"' + (sel[0] ? '' : ' disabled') + '>+ Xã khác</button>') : '') +
             '</div>' +
-            (hasSearch
-              ? ('<input id="cmisUnitColSearch_' + i + '" class="input" style="min-height:32px;padding:4px 8px;margin-bottom:8px;font-size:0.78rem" value="' + escHtml(colQ[i] || '') + '" placeholder="Tìm ' + K.one + '...">')
-              : '') +
+            '<input id="cmisUnitColSearch_1" class="input" style="min-height:33px;padding:4px 9px;margin-bottom:8px;font-size:0.79rem" value="' + escHtml(colQ[1] || '') + '" placeholder="Lọc nhanh tên xã/phường trong ' + escHtml(curProv ? curProv.name : 'tỉnh') + '...">' +
             '<div style="max-height:60vh;overflow-y:auto">' +
-              (!enabled
-                ? ('<div class="panel-sub" style="padding:20px 8px;text-align:center">Chọn ' + CMIS_UNIT_KINDS[i - 1].one + ' ở cột bên trái trước.</div>')
-                : (list.length
-                    ? list.map(function (x) {
-                        const stKey = (x.stats && x.stats.status) || 'empty';
-                        const isSelected = sel[i] === x.id;
-                        const isBuiltIn = String(x.id || '').startsWith('pr_vn_') || String(x.id || '').startsWith('wa_vn_');
-                        const hasActivePh = x.stats && (x.stats.branches > 0 || x.stats.boxTotal > 0);
-                        return '<div class="cmis-tree-row' + (isSelected ? ' is-cur' : '') + '" data-unit-col="' + i + '" data-unit-id="' + escHtml(x.id) + '" style="justify-content:space-between">' +
-                          '<div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1">' +
-                            '<span class="dot" style="background:' + (CMIS_ST_COLOR[stKey] || '#94A3B8') + ';box-shadow:none"></span>' +
-                            '<div style="min-width:0;overflow:hidden"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(x.name) + '</span>' +
-                            (i === 0 && x.hint ? ('<span class="panel-sub" style="font-size:0.68rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(x.hint) + '</span>') : '') +
+              (visibleWards.length
+                ? visibleWards.map(function (w) {
+                    const st = w.stats || {};
+                    const stKey = st.status || 'empty';
+                    const isSelected = sel[1] === w.id;
+                    const isBuiltIn = String(w.id || '').startsWith('wa_vn_');
+                    const schCnt = U.schools.filter(function (s) { return s.wardId === w.id; }).length;
+                    const phCnt = st.branches || 0;
+                    return '<div class="cmis-tree-row' + (isSelected ? ' is-cur' : '') + '" data-unit-col="1" data-unit-id="' + escHtml(w.id) + '" style="justify-content:space-between">' +
+                      '<div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1">' +
+                        '<span class="dot" style="background:' + (CMIS_ST_COLOR[stKey] || '#94A3B8') + ';box-shadow:none"></span>' +
+                        '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:' + (schCnt > 0 ? '700' : '500') + '">' + escHtml(w.name) + '</span>' +
+                      '</div>' +
+                      '<div style="display:flex;align-items:center;gap:5px;flex-shrink:0">' +
+                        (schCnt > 0 ? ('<span class="tag tag-info" style="font-size:0.66rem;padding:1px 6px">' + schCnt + ' trường · ' + phCnt + ' PH</span>') : '') +
+                        (!isBuiltIn && canUserMinRole('admin') ? ('<button type="button" class="dev-mini-btn" data-unit-edit="1:' + escHtml(w.id) + '">Sửa</button>') : '') +
+                      '</div></div>';
+                  }).join('')
+                : '<div class="panel-sub" style="padding:22px 8px;text-align:center">Không tìm thấy xã/phường phù hợp.</div>') +
+            '</div>' +
+          '</div>';
+
+        // Cột 2: Trường thuộc Xã (1 Xã có nhiều Trường)
+        const colSchoolsHtml =
+          '<div class="panel" style="padding:12px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:8px;gap:6px">' +
+              '<div style="min-width:0">' +
+                '<b style="font-size:0.86rem;display:block">2. Trường thuộc Xã <span class="panel-sub">(' + schoolsOfSelectedWard.length + ')</span></b>' +
+                '<span class="panel-sub" style="font-size:0.71rem">' + escHtml(curWard ? curWard.name : 'Chọn Xã bên trái') + '</span>' +
+              '</div>' +
+              (canUserMinRole('operator') ? ('<button type="button" class="btn btn-sm btn-primary" style="min-height:30px;padding:3px 10px" data-unit-add="2"' + (sel[1] ? '' : ' disabled') + '>+ Thêm Trường</button>') : '') +
+            '</div>' +
+            '<div style="max-height:63vh;overflow-y:auto">' +
+              (!sel[1]
+                ? '<div class="panel-sub" style="padding:24px 8px;text-align:center">Chọn Xã / Phường ở Cột 1 trước.</div>'
+                : (schoolsOfSelectedWard.length
+                    ? schoolsOfSelectedWard.map(function (sc) {
+                        const st = sc.stats || {};
+                        const stKey = st.status || 'empty';
+                        const isSelected = sel[2] === sc.id;
+                        const phCount = U.branches.filter(function (b) { return b.schoolId === sc.id; }).length;
+                        const boxCount = st.boxTotal || 0;
+                        return '<div class="cmis-tree-row' + (isSelected ? ' is-cur' : '') + '" data-unit-col="2" data-unit-id="' + escHtml(sc.id) + '" style="justify-content:space-between;padding:8px 9px">' +
+                          '<div style="display:flex;align-items:flex-start;gap:7px;min-width:0;flex:1">' +
+                            '<span class="dot" style="margin-top:5px;background:' + (CMIS_ST_COLOR[stKey] || '#94A3B8') + ';box-shadow:none"></span>' +
+                            '<div style="min-width:0;flex:1">' +
+                              '<b style="display:block;font-size:0.83rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(sc.name) + '</b>' +
+                              '<span class="panel-sub" style="font-size:0.71rem">' + phCount + ' phân hiệu · ' + (st.boxOn || 0) + '/' + boxCount + ' TV Box</span>' +
                             '</div>' +
-                            (i === 3 && x.lat == null ? '<span class="tag tag-warn" style="font-size:0.65rem;padding:1px 5px">Thiếu GPS</span>' : '') +
                           '</div>' +
-                          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0">' +
-                            ((i >= 2 || hasActivePh) ? ('<span class="panel-sub" style="font-size:0.7rem">' + (i === 3 ? ((x.stats.boxTotal || 0) + ' Box') : ((x.stats.branches || 0) + ' PH')) + '</span>') : '') +
-                            (!isBuiltIn ? ('<button type="button" class="dev-mini-btn" data-unit-edit="' + i + ':' + escHtml(x.id) + '">Sửa</button>') : '') +
+                          '<div style="display:flex;align-items:center;gap:4px;flex-shrink:0">' +
+                            (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" data-unit-edit="2:' + escHtml(sc.id) + '">Sửa</button>') : '') +
                           '</div></div>';
                       }).join('')
-                    : ('<div class="panel-sub" style="padding:20px 8px;text-align:center">Chưa có ' + K.one + ' nào.</div>'))) +
-            '</div></div>';
-        }).join('');
+                    : ('<div style="padding:24px 12px;text-align:center">' +
+                        '<b style="display:block;font-size:0.85rem;margin-bottom:4px">' + escHtml(curWard ? curWard.name : 'Xã này') + ' chưa khai báo Trường nào</b>' +
+                        '<div class="panel-sub" style="font-size:0.76rem;margin-bottom:10px">Mỗi xã có thể thêm nhiều trường (Mầm non, Tiểu học, THCS...) và mỗi trường có nhiều phân hiệu.</div>' +
+                        (canUserMinRole('operator') ? '<button type="button" class="btn btn-sm btn-primary" data-unit-add="2">+ Tạo Trường &amp; các Phân hiệu</button>' : '') +
+                      '</div>'))) +
+            '</div>' +
+          '</div>';
+
+        // Cột 3: Các Phân hiệu của Trường đang chọn (Mỗi Trường có nhiều Phân hiệu + danh sách TV Box trong từng Phân hiệu)
+        const colBranchesHtml =
+          '<div class="panel" style="padding:12px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:10px;gap:8px;flex-wrap:wrap">' +
+              '<div style="min-width:0">' +
+                '<b style="font-size:0.88rem;display:block">3. Các Phân hiệu của Trường <span class="panel-sub">(' + branchesOfSelectedSchool.length + ' phân hiệu)</span></b>' +
+                '<span class="panel-sub" style="font-size:0.72rem">' + (curSchool ? escHtml((curWard ? curWard.name + ' › ' : '') + curSchool.name) : 'Chọn một Trường ở Cột 2 để quản lý các phân hiệu') + '</span>' +
+              '</div>' +
+              (curSchool && canUserMinRole('operator')
+                ? ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                    '<button type="button" class="btn btn-sm btn-secondary" style="min-height:30px;padding:3px 9px" id="btnUnitsBulkAddBranches">+ Thêm nhiều PH</button>' +
+                    '<button type="button" class="btn btn-sm btn-primary" style="min-height:30px;padding:3px 10px" data-unit-add="3">+ Thêm 1 PH</button>' +
+                  '</div>')
+                : '') +
+            '</div>' +
+            '<div style="max-height:63vh;overflow-y:auto">' +
+              (!curSchool
+                ? '<div class="panel-sub" style="padding:28px 12px;text-align:center">Hãy chọn hoặc tạo một <b>Trường</b> ở Cột 2 để xem và thêm các Phân hiệu của trường đó.</div>'
+                : (branchesOfSelectedSchool.length
+                    ? branchesOfSelectedSchool.map(function (br, idx) {
+                        const st = br.stats || {};
+                        const stKey = st.status || 'empty';
+                        const brDevs = allDevs.filter(function (d) { return d.branchId === br.id; });
+                        return '<div class="cmis-branch-card">' +
+                          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">' +
+                            '<div style="min-width:0;flex:1">' +
+                              '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                                '<span class="dot" style="background:' + (CMIS_ST_COLOR[stKey] || '#94A3B8') + ';box-shadow:none"></span>' +
+                                '<b style="font-size:0.88rem">' + escHtml(br.name) + '</b>' +
+                                (br.code ? ('<span class="tag mono" style="font-size:0.68rem;padding:1px 6px">' + escHtml(br.code) + '</span>') : '') +
+                                '<span class="tag ' + (brDevs.length ? 'tag-info' : '') + '" style="font-size:0.68rem;padding:1px 6px">' + (st.boxOn || 0) + '/' + brDevs.length + ' TV Box</span>' +
+                                (br.lat == null ? '<span class="tag tag-warn" style="font-size:0.65rem;padding:1px 5px">Chưa ghim GPS</span>' : '') +
+                              '</div>' +
+                              (br.address ? ('<div class="panel-sub" style="font-size:0.73rem;margin-top:2px">' + escHtml(br.address) + (br.contact ? (' · LH: ' + escHtml(br.contact)) : '') + '</div>') : '') +
+                            '</div>' +
+                            '<div style="display:flex;gap:5px;flex-wrap:wrap;flex-shrink:0">' +
+                              (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" style="color:var(--primary);font-weight:700" data-unit-setup-br="' + escHtml(br.id) + '">+ Setup Box</button>') : '') +
+                              '<button type="button" class="dev-mini-btn" data-unit-map-br="' + escHtml(br.id) + '">Sơ đồ</button>' +
+                              (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" data-unit-edit="3:' + escHtml(br.id) + '">Sửa / GPS</button>') : '') +
+                            '</div>' +
+                          '</div>' +
+                          (brDevs.length
+                            ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:7px;border-top:1px dashed var(--border)">' +
+                                brDevs.map(function (d) {
+                                  const isPz = isPaluzzBox(d);
+                                  return '<button type="button" class="filter-chip" style="padding:3px 8px;font-size:0.73rem;display:inline-flex;align-items:center;gap:5px" data-unit-jump-dev="' + escHtml(d.deviceId) + '" title="Mở điều khiển Localhost 1:1 của ' + escHtml(d.name || d.deviceName) + '">' +
+                                    '<span class="dot' + (d.online ? '' : ' is-off') + '" style="width:7px;height:7px"></span>' +
+                                    '<span class="mono" style="font-weight:800">ID ' + escHtml(getDevShortId(d)) + '</span>' +
+                                    '<span>' + escHtml(d.name || d.deviceName) + '</span>' +
+                                    '<span class="panel-sub">(' + (isPz ? 'Chấm công' : 'Quẹt thẻ') + (d.location ? (' · ' + escHtml(d.location)) : '') + ')</span>' +
+                                  '</button>';
+                                }).join('') +
+                              '</div>')
+                            : '<div class="panel-sub" style="font-size:0.73rem;margin-top:6px">Chưa gắn TV Box tại phân hiệu này — bấm <b>+ Setup Box</b> để gán máy đang chờ hoặc tạo sẵn theo MAC.</div>') +
+                        '</div>';
+                      }).join('')
+                    : ('<div style="padding:24px 12px;text-align:center">' +
+                        '<b style="display:block;font-size:0.86rem;margin-bottom:4px">Trường "' + escHtml(curSchool.name) + '" chưa có Phân hiệu nào</b>' +
+                        '<div class="panel-sub" style="font-size:0.76rem;margin-bottom:10px">Khai báo Cơ sở chính và các Phân hiệu lẻ (Thôn/Khu) của trường để quản lý riêng từng điểm lắp TV Box.</div>' +
+                        (canUserMinRole('operator') ? '<button type="button" class="btn btn-sm btn-primary" id="btnUnitsEmptyBulkBr">+ Thêm các Phân hiệu cho Trường này</button>' : '') +
+                      '</div>'))) +
+            '</div>' +
+          '</div>';
 
         el.innerHTML =
           '<div class="cmis-page-head">' +
-            '<div><h1>Danh mục Tỉnh / Xã / Trường</h1></div>' +
-            '<button type="button" class="btn btn-sm btn-accent" id="btnUnitsAutoFromGroups">Tự tạo từ Nhóm TV Box</button>' +
+            '<div>' +
+              '<h1>Đơn vị &amp; Phân hiệu (Xã/Phường ➔ Trường ➔ Nhiều Phân hiệu)</h1>' +
+              '<p>Chọn <b>Xã / Phường</b> để xem các <b>Trường</b> trong xã, và quản lý đầy đủ <b>nhiều Phân hiệu</b> trực thuộc từng trường</p>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              (canUserMinRole('admin') ? '<button type="button" class="btn btn-sm btn-outline" data-unit-add="0">+ Tỉnh tùy chỉnh</button>' : '') +
+              (canUserMinRole('admin') ? '<button type="button" class="btn btn-sm btn-accent" id="btnUnitsAutoFromGroups">Tự tạo từ Nhóm TV Box</button>' : '') +
+            '</div>' +
           '</div>' +
-          '<div class="cmis-units-grid">' + colsHtml + '</div>';
 
-        [0, 1].forEach(function (ci) {
-          const sInp = $('cmisUnitColSearch_' + ci);
-          if (sInp) {
-            sInp.oninput = function (e) {
-              state.cmisUnits.q[ci] = e.target.value;
-              renderCmisUnitsTab(true);
-              const again = $('cmisUnitColSearch_' + ci);
-              if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
-            };
-          }
+          '<div class="panel" style="padding:11px 14px;margin-bottom:13px">' +
+            '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+              '<div style="display:flex;align-items:center;gap:7px;min-width:250px">' +
+                '<span class="label" style="margin:0;white-space:nowrap">Tỉnh / Thành:</span>' +
+                '<select id="cmisUnitProvSelect" class="input" style="min-height:35px;font-weight:700">' +
+                  sortedProvs.map(function (p) {
+                    const st = p.stats || {};
+                    const extra = (st.schools || st.boxTotal) ? (' — ' + (st.schools || 0) + ' trường · ' + (st.branches || 0) + ' PH · ' + (st.boxTotal || 0) + ' Box') : '';
+                    return '<option value="' + escHtml(p.id) + '"' + (p.id === sel[0] ? ' selected' : '') + '>' + escHtml((p.displayLabel || p.name) + extra) + '</option>';
+                  }).join('') +
+                '</select>' +
+                (curProv && !String(curProv.id).startsWith('pr_vn_') && canUserMinRole('admin')
+                  ? ('<button type="button" class="dev-mini-btn" data-unit-edit="0:' + escHtml(curProv.id) + '">Sửa tỉnh</button>')
+                  : '') +
+              '</div>' +
+              '<div style="flex:1;min-width:240px">' +
+                '<input id="cmisUnitGlobalWardSearch" class="input" style="min-height:35px" value="' + escHtml(globalWardQ) + '" placeholder="Tìm nhanh bất kỳ Xã / Phường toàn quốc (3.321 xã/phường — VD: Thần Khê, Cầu Giấy...)">' +
+              '</div>' +
+            '</div>' +
+            (globalWardHits.length
+              ? ('<div class="chip-strip" style="margin:8px 0 0">' +
+                  globalWardHits.map(function (m) {
+                    return '<button type="button" class="filter-chip" data-unit-pickpw="' + escHtml(m.p.id + '::' + m.w.id) + '"><b>' + escHtml(m.w.name) + '</b> · ' + escHtml(m.p.displayLabel || m.p.name) + '</button>';
+                  }).join('') +
+                '</div>')
+              : '') +
+          '</div>' +
+
+          '<div class="cmis-units-wsb-grid">' + colWardsHtml + colSchoolsHtml + colBranchesHtml + '</div>';
+
+        if ($('cmisUnitProvSelect')) {
+          $('cmisUnitProvSelect').onchange = function (e) {
+            sel[0] = e.target.value;
+            sel[1] = '';
+            sel[2] = '';
+            state.cmisUnits.q[1] = '';
+            renderCmisUnitsTab(true);
+          };
+        }
+        if ($('cmisUnitGlobalWardSearch')) {
+          $('cmisUnitGlobalWardSearch').oninput = function (e) {
+            state.cmisUnits.globalWardQ = e.target.value;
+            renderCmisUnitsTab(true);
+            const inp = $('cmisUnitGlobalWardSearch');
+            if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+          };
+        }
+        el.querySelectorAll('[data-unit-pickpw]').forEach(function (chip) {
+          chip.onclick = function () {
+            const parts = chip.getAttribute('data-unit-pickpw').split('::');
+            sel[0] = parts[0] || '';
+            sel[1] = parts[1] || '';
+            sel[2] = '';
+            state.cmisUnits.globalWardQ = '';
+            state.cmisUnits.q[1] = '';
+            renderCmisUnitsTab(true);
+          };
         });
+        const sInp1 = $('cmisUnitColSearch_1');
+        if (sInp1) {
+          sInp1.oninput = function (e) {
+            state.cmisUnits.q[1] = e.target.value;
+            renderCmisUnitsTab(true);
+            const again = $('cmisUnitColSearch_1');
+            if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+          };
+        }
 
         if ($('btnUnitsAutoFromGroups')) {
           $('btnUnitsAutoFromGroups').onclick = async function () {
@@ -21518,29 +22694,126 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             if (res) { toast(res.message); refreshOverview(); }
           };
         }
+        if ($('btnUnitsBulkAddBranches') && curSchool) {
+          $('btnUnitsBulkAddBranches').onclick = function () { openCmisBulkBranchesModal(curSchool); };
+        }
+        if ($('btnUnitsEmptyBulkBr') && curSchool) {
+          $('btnUnitsEmptyBulkBr').onclick = function () { openCmisBulkBranchesModal(curSchool); };
+        }
         el.querySelectorAll('[data-unit-add]').forEach(function (btn) {
           btn.onclick = function () { openCmisUnitEditModal(Number(btn.getAttribute('data-unit-add')), null); };
         });
+        el.querySelectorAll('[data-unit-edit]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            const parts = btn.getAttribute('data-unit-edit').split(':');
+            openCmisUnitEditModal(Number(parts[0]), parts[1]);
+          };
+        });
+        el.querySelectorAll('[data-unit-setup-br]').forEach(function (btn) {
+          btn.onclick = function () {
+            const brId = btn.getAttribute('data-unit-setup-br');
+            const firstPending = allDevs.find(function (d) { return !d.branchId; });
+            if (firstPending) {
+              openQuickSetupModal({ dev: firstPending, prefillBranchId: brId });
+            } else {
+              openQuickSetupModal({ addNew: true, prefillBranchId: brId });
+            }
+          };
+        });
+        el.querySelectorAll('[data-unit-map-br]').forEach(function (btn) {
+          btn.onclick = function () {
+            state.cmisMap.viewMode = 'geo';
+            state.cmisMap.b = btn.getAttribute('data-unit-map-br') || '';
+            if ($('main-tab-map')) $('main-tab-map').innerHTML = '';
+            switchMainTab('map');
+          };
+        });
+        el.querySelectorAll('[data-unit-jump-dev]').forEach(function (btn) {
+          btn.onclick = function () {
+            jumpToFleetDevice(btn.getAttribute('data-unit-jump-dev'));
+          };
+        });
         el.querySelectorAll('[data-unit-col]').forEach(function (row) {
           row.onclick = function (ev) {
-            const editBtn = ev.target.closest('[data-unit-edit]');
-            if (editBtn) {
-              const parts = editBtn.getAttribute('data-unit-edit').split(':');
-              openCmisUnitEditModal(Number(parts[0]), parts[1]);
-              return;
-            }
+            if (ev.target && ev.target.closest && ev.target.closest('[data-unit-edit]')) return;
             const col = Number(row.getAttribute('data-unit-col'));
             const id = row.getAttribute('data-unit-id');
-            if (col === 3) {
-              openCmisUnitEditModal(3, id);
-              return;
-            }
             sel[col] = id;
-            if (col === 0) state.cmisUnits.q[1] = '';
-            for (let j = col + 1; j < 3; j++) sel[j] = '';
+            if (col === 1) sel[2] = '';
             renderCmisUnitsTab(true);
           };
         });
+      }
+
+      function openCmisBulkBranchesModal(schoolOrOpts) {
+        const ov = state.overview;
+        if (!ov || !schoolOrOpts) return;
+        const U = getMergedUnitsWithVnCatalog(ov.cmisUnits);
+        const scId = typeof schoolOrOpts === 'string' ? schoolOrOpts : schoolOrOpts.id;
+        const school = (U.schools || []).find(function (x) { return x.id === scId; }) || (typeof schoolOrOpts === 'object' ? schoolOrOpts : null);
+        if (!school) return;
+        const ward = (U.wards || []).find(function (x) { return x.id === school.wardId; }) || null;
+        const existingBrs = (U.branches || []).filter(function (x) { return x.schoolId === school.id; });
+        const sug1 = suggestNextBranchTitle(existingBrs);
+        const sug2 = suggestNextBranchTitle(existingBrs.concat([{ name: sug1 }]));
+
+        const card = openCmisModal(
+          '<h2 class="panel-title" style="margin-bottom:4px">Thêm nhanh nhiều Phân hiệu cho Trường</h2>' +
+          '<div class="panel-sub" style="margin-bottom:12px">' + escHtml((ward ? ward.name + ' › ' : '') + school.name) + ' · Đang có <b>' + existingBrs.length + '</b> phân hiệu</div>' +
+          (existingBrs.length
+            ? ('<div style="margin-bottom:10px"><span class="label">Phân hiệu đã có:</span><div class="chip-strip" style="margin:4px 0 0">' +
+                existingBrs.map(function (b) { return '<span class="tag tag-info">' + escHtml(b.name) + '</span>'; }).join('') +
+              '</div></div>')
+            : '') +
+          '<form id="cmisBulkBranchesForm">' +
+            '<div class="field">' +
+              '<label class="label">Danh sách Phân hiệu muốn thêm (mỗi dòng 1 phân hiệu)</label>' +
+              '<textarea id="bulkBrNamesInput" class="input" rows="5" required placeholder="VD:\\nCơ sở chính\\nPhân hiệu Thôn Đông\\nPhân hiệu Thôn Đoài">' + escHtml(sug1 + '\\n' + sug2) + '</textarea>' +
+              '<div class="chip-strip" style="margin-top:6px">' +
+                BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
+                  return '<button type="button" class="filter-chip" data-add-brline="' + escHtml(bn) + '">+ ' + escHtml(bn) + '</button>';
+                }).join('') +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">' +
+              '<button type="button" class="btn btn-outline" id="btnCloseBulkBrModal">Hủy</button>' +
+              '<button type="submit" class="btn btn-primary">Lưu tất cả Phân hiệu</button>' +
+            '</div>' +
+          '</form>',
+          520
+        );
+        if (!card) return;
+        $('btnCloseBulkBrModal').onclick = closeCmisModal;
+        card.querySelectorAll('[data-add-brline]').forEach(function (chip) {
+          chip.onclick = function () {
+            const ta = $('bulkBrNamesInput');
+            if (!ta) return;
+            const addTxt = chip.getAttribute('data-add-brline') || '';
+            const lines = ta.value.split(/\\r?\\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+            if (!lines.some(function (l) { return stripViAccents(l) === stripViAccents(addTxt); })) {
+              lines.push(addTxt);
+            }
+            ta.value = lines.join('\\n');
+          };
+        });
+        $('cmisBulkBranchesForm').onsubmit = async function (ev) {
+          ev.preventDefault();
+          const lines = ($('bulkBrNamesInput').value || '').split(/\\r?\\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+          if (!lines.length) return;
+          const res = await api('POST', '/api/units/branches/bulk', {
+            schoolId: school.id,
+            wardId: school.wardId,
+            branchNames: lines
+          });
+          if (res) {
+            toast(res.message || 'Đã thêm các phân hiệu thành công!');
+            closeCmisModal();
+            await refreshOverview();
+            if (state.mainTab === 'units') renderCmisUnitsTab(true);
+            else if (state.mainTab === 'map') renderCmisMapTab();
+          }
+        };
       }
 
       function openCmisUnitEditModal(colIdx, itemId) {
@@ -21551,30 +22824,56 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const existing = itemId ? (U[K.k] || []).find(function (x) { return x.id === itemId; }) : null;
         const item = existing || {};
         const isBranch = K.k === 'branches';
+        const isNewSchoolModal = !itemId && K.k === 'schools';
         const selProv = U.provinces.find(function (x) { return x.id === state.cmisUnits.sel[0]; });
         const selWard = U.wards.find(function (x) { return x.id === state.cmisUnits.sel[1]; });
+        const selSchool = U.schools.find(function (x) { return x.id === state.cmisUnits.sel[2]; });
+        const existingSchoolBrs = selSchool ? U.branches.filter(function (x) { return x.schoolId === selSchool.id; }) : [];
         const wardCore = selWard ? selWard.name.replace(/^(?:Phường|Xã|Đặc khu)\s+/i, '').trim() : '';
-        const defaultBranchName = (!itemId && isBranch && !item.name) ? 'Cơ sở chính' : (item.name || '');
+        const defaultNameVal = (!itemId && isBranch && !item.name)
+          ? suggestNextBranchTitle(existingSchoolBrs)
+          : (item.name || '');
 
         const card = openCmisModal(
-          '<h2 class="panel-title" style="margin-bottom:12px">' + (itemId ? ('Sửa ' + K.one) : ('Thêm ' + K.one + ' mới')) + '</h2>' +
+          '<h2 class="panel-title" style="margin-bottom:4px">' + (itemId ? ('Sửa ' + K.one) : (isNewSchoolModal ? 'Thêm Trường mới (&amp; các Phân hiệu)' : ('Thêm ' + K.one + ' mới'))) + '</h2>' +
+          ((!itemId && (K.k === 'schools' || isBranch))
+            ? ('<div class="panel-sub" style="margin-bottom:10px">' + escHtml([selProv && selProv.name, selWard && selWard.name, isBranch && selSchool ? selSchool.name : ''].filter(Boolean).join(' › ')) + '</div>')
+            : '') +
           '<form id="cmisUnitModalForm">' +
             '<div class="form-grid-2">' +
-              '<div class="field"><label class="label">Tên ' + K.one + '</label><input name="name" class="input" required value="' + escHtml(defaultBranchName) + '" placeholder="VD: ' + escHtml(K.ph) + '"></div>' +
-              '<div class="field"><label class="label">Mã viết tắt</label><input name="code" class="input mono" value="' + escHtml(item.code || '') + '" placeholder="VD: ' + escHtml(K.codePh) + '"></div>' +
+              '<div class="field"><label class="label">Tên ' + K.one + '</label><input name="name" class="input" required value="' + escHtml(defaultNameVal) + '" placeholder="VD: ' + escHtml(K.ph) + '"></div>' +
+              '<div class="field"><label class="label">Mã viết tắt (trống = tự sinh)</label><input name="code" class="input mono" value="' + escHtml(item.code || '') + '" placeholder="VD: ' + escHtml(K.codePh) + '"></div>' +
             '</div>' +
-            (!itemId && K.k === 'schools' && wardCore
+            (isNewSchoolModal && wardCore
               ? ('<div class="chip-strip" style="margin:-4px 0 10px">' +
                  ['Trường Mầm non ' + wardCore, 'Trường Tiểu học ' + wardCore, 'Trường THCS ' + wardCore, 'Trường THPT ' + wardCore].map(function (sg) {
                    return '<button type="button" class="filter-chip" data-modal-sug="' + escHtml(sg) + '">+ ' + escHtml(sg) + '</button>';
                  }).join('') +
                  '</div>')
               : '') +
+            ((!itemId && isBranch)
+              ? ('<div class="chip-strip" style="margin:-4px 0 10px">' +
+                 BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
+                   return '<button type="button" class="filter-chip" data-modal-sug="' + escHtml(bn) + '">' + escHtml(bn) + '</button>';
+                 }).join('') +
+                 '</div>')
+              : '') +
+            (isNewSchoolModal
+              ? ('<div class="field">' +
+                  '<label class="label">Các Phân hiệu của Trường này (mỗi dòng 1 phân hiệu — có thể tạo nhiều phân hiệu ngay)</label>' +
+                  '<textarea id="unitModalInitBranches" class="input" rows="4" placeholder="Mỗi dòng 1 phân hiệu...">Cơ sở chính</textarea>' +
+                  '<div class="chip-strip" style="margin-top:6px">' +
+                    BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
+                      return '<button type="button" class="filter-chip" data-modal-addbr="' + escHtml(bn) + '">+ ' + escHtml(bn) + '</button>';
+                    }).join('') +
+                  '</div>' +
+                '</div>')
+              : '') +
             ((isBranch || K.k === 'schools')
               ? ('<div class="field"><label class="label">Người phụ trách / Điện thoại liên hệ</label><input name="contact" class="input" value="' + escHtml(item.contact || '') + '" placeholder="VD: Thầy Nam · 09xx xxx xxx"></div>')
               : '') +
             (isBranch
-              ? ('<div class="field"><label class="label">Địa chỉ phân hiệu</label><input name="address" class="input" value="' + escHtml(item.address || ((selWard && selProv) ? (selWard.name + ', ' + selProv.name) : '')) + '" placeholder="Số nhà, đường, phường/xã, tỉnh/thành"></div>' +
+              ? ('<div class="field"><label class="label">Địa chỉ phân hiệu</label><input name="address" class="input" value="' + escHtml(item.address || ((selWard && selProv) ? ((selSchool ? selSchool.name + ', ' : '') + selWard.name + ', ' + selProv.name) : '')) + '" placeholder="Số nhà, đường, phường/xã, tỉnh/thành"></div>' +
                  '<div class="form-grid-2">' +
                    '<div class="field"><label class="label">Vĩ độ (lat)</label><input name="lat" class="input mono" value="' + (item.lat != null ? item.lat : (selProv && selProv.lat != null ? selProv.lat : '')) + '" placeholder="21.028500"></div>' +
                    '<div class="field"><label class="label">Kinh độ (lng)</label><input name="lng" class="input mono" value="' + (item.lng != null ? item.lng : (selProv && selProv.lng != null ? selProv.lng : '')) + '" placeholder="105.854200"></div>' +
@@ -21584,10 +22883,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               : '') +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px">' +
               (itemId ? '<button type="button" class="btn btn-sm btn-danger" id="btnUnitModalDelete">Xóa ' + K.one + '</button>' : '<span></span>') +
-              '<div style="display:flex;gap:8px"><button type="button" class="btn btn-outline" id="btnUnitModalClose">Đóng</button><button type="submit" class="btn btn-primary">' + (itemId ? 'Lưu thay đổi' : 'Thêm mới') + '</button></div>' +
+              '<div style="display:flex;gap:8px"><button type="button" class="btn btn-outline" id="btnUnitModalClose">Đóng</button><button type="submit" class="btn btn-primary">' + (itemId ? 'Lưu thay đổi' : (isNewSchoolModal ? 'Tạo Trường &amp; Phân hiệu' : 'Thêm mới')) + '</button></div>' +
             '</div>' +
           '</form>',
-          isBranch ? 640 : 480
+          isBranch ? 640 : 540
         );
         if (!card) return;
 
@@ -21595,6 +22894,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           chip.onclick = function () {
             const fm = $('cmisUnitModalForm');
             if (fm && fm.name) fm.name.value = chip.getAttribute('data-modal-sug') || '';
+          };
+        });
+        card.querySelectorAll('[data-modal-addbr]').forEach(function (chip) {
+          chip.onclick = function () {
+            const ta = $('unitModalInitBranches');
+            if (!ta) return;
+            const addTxt = chip.getAttribute('data-modal-addbr') || '';
+            const lines = ta.value.split(/\\r?\\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+            if (!lines.some(function (l) { return stripViAccents(l) === stripViAccents(addTxt); })) {
+              lines.push(addTxt);
+            }
+            ta.value = lines.join('\\n');
           };
         });
 
@@ -21636,7 +22947,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               if (state.cmisUnits.sel[colIdx] === itemId) state.cmisUnits.sel[colIdx] = '';
               cleanupModal();
               await refreshOverview();
-              renderCmisUnitsTab();
+              renderCmisUnitsTab(true);
             }
           };
         }
@@ -21646,26 +22957,31 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const fm = ev.target;
           const payload = { name: fm.name.value.trim(), code: fm.code.value.trim() };
           if (fm.contact) payload.contact = fm.contact.value.trim();
+          if (isNewSchoolModal && $('unitModalInitBranches')) {
+            const brLines = ($('unitModalInitBranches').value || '').split(/\\r?\\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+            if (brLines.length) payload.branchNames = brLines;
+          }
           if (isBranch) {
             payload.address = fm.address.value.trim();
             payload.lat = fm.lat.value.trim();
             payload.lng = fm.lng.value.trim();
           }
-            if (!itemId && K.parent) {
-              payload[K.parent] = state.cmisUnits.sel[colIdx - 1];
-              if (colIdx === 2 && state.cmisUnits.sel[0]) payload.provinceId = state.cmisUnits.sel[0];
-            }
+          if (!itemId && K.parent) {
+            payload[K.parent] = state.cmisUnits.sel[colIdx - 1];
+            if (colIdx === 2 && state.cmisUnits.sel[0]) payload.provinceId = state.cmisUnits.sel[0];
+          }
           const res = itemId
             ? await api('PUT', '/api/units/' + K.k + '/' + encodeURIComponent(itemId), payload)
             : await api('POST', '/api/units/' + K.k, payload);
           if (res) {
-            toast(itemId ? 'Đã cập nhật thông tin đơn vị.' : ('Đã thêm ' + payload.name + '!'));
+            const brCreatedCnt = Array.isArray(res.createdBranches) ? res.createdBranches.length : 0;
+            toast(itemId ? 'Đã cập nhật thông tin đơn vị.' : ('Đã thêm ' + payload.name + (brCreatedCnt ? (' kèm ' + brCreatedCnt + ' phân hiệu!') : '!')));
             if (!itemId && res.item && colIdx < 3) {
               state.cmisUnits.sel[colIdx] = res.item.id;
             }
             cleanupModal();
             await refreshOverview();
-            renderCmisUnitsTab();
+            renderCmisUnitsTab(true);
           }
         };
       }
@@ -22153,11 +23469,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       }
 
       function switchMainTab(tab) {
-        if ((tab === 'units' || tab === 'users' || tab === 'remote') && !canUserMinRole('admin')) {
+        if ((tab === 'users' || tab === 'remote') && !canUserMinRole('admin')) {
           toast('Chỉ Quản trị viên (Admin) được mở mục này.', true);
           return;
         }
-        if ((tab === 'assign' || tab === 'batch') && !canUserMinRole('operator')) {
+        if ((tab === 'assign' || tab === 'batch' || tab === 'units') && !canUserMinRole('operator')) {
           toast('Tài khoản Chỉ xem (Viewer) không có quyền thao tác mục này.', true);
           return;
         }
@@ -22288,6 +23604,27 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if ($('fleetProvinceSelect')) {
           $('fleetProvinceSelect').addEventListener('change', function () {
             state.fleetProvinceFilter = this.value || '';
+            state.fleetWardFilter = '';
+            state.schoolFilter = '';
+            state.fleetBranchFilter = '';
+            state.fleetPage = 1;
+            state.renderSigs['deviceList'] = '';
+            renderAll();
+          });
+        }
+        if ($('fleetWardSelect')) {
+          $('fleetWardSelect').addEventListener('change', function () {
+            state.fleetWardFilter = this.value || '';
+            state.schoolFilter = '';
+            state.fleetBranchFilter = '';
+            state.fleetPage = 1;
+            state.renderSigs['deviceList'] = '';
+            renderAll();
+          });
+        }
+        if ($('fleetBranchSelect')) {
+          $('fleetBranchSelect').addEventListener('change', function () {
+            state.fleetBranchFilter = this.value || '';
             state.fleetPage = 1;
             state.renderSigs['deviceList'] = '';
             renderAll();
@@ -22563,12 +23900,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         $('schoolFilterSelect').addEventListener('change', function () {
           state.schoolFilter = this.value;
+          state.fleetBranchFilter = '';
           state.fleetPage = 1;
+          state.renderSigs['deviceList'] = '';
           renderAll();
         });
 
         $('groupByModeSelect').addEventListener('change', function () {
-          state.groupByMode = this.value || 'GROUP';
+          state.groupByMode = this.value || 'WARD_SCHOOL_BRANCH';
           state.fleetPage = 1;
           localStorage.setItem('cr_group_by_mode', state.groupByMode);
           if (state.overview) renderDeviceList(state.overview.devices || []);
@@ -22941,6 +24280,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if ($('batchProvFilterSelect')) {
           $('batchProvFilterSelect').addEventListener('change', function () {
             state.batchProvFilter = this.value || '';
+            state.batchWardFilter = '';
+            state.batchTvPage = 1;
+            state.batchPzPage = 1;
+            state.renderSigs['batchTab'] = '';
+            renderAll();
+          });
+        }
+        if ($('batchWardFilterSelect')) {
+          $('batchWardFilterSelect').addEventListener('change', function () {
+            state.batchWardFilter = this.value || '';
             state.batchTvPage = 1;
             state.batchPzPage = 1;
             state.renderSigs['batchTab'] = '';

@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "3.1.4",
+  "version": "3.1.5",
   "private": true,
-  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.4 (Tinh chinh toan dien UX/UI 11 phan he + RBAC 34 Tinh chuan + Setup 1-Cham + Nhap/Xuat Excel/CSV + 5.000+ TV Box)",
+  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.5 (Cay Xa/Phuong -> Nhieu Truong -> Moi Truong Nhieu Phan Hieu + Setup 1-Cham + Nhap/Xuat Excel/CSV + 5.000+ TV Box)",
   "main": "cardreader-central-server.js",
   "engines": {
     "node": ">=18"

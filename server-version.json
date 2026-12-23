@@ -1,12 +1,12 @@
 {
-  "version": "3.1.4",
+  "version": "3.1.5",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "b91d60d3d4eb493066258ab05465bd50164bf079a5feb851cb9720c2e59a492f",
-  "notes": "CMIS Web + Web Tổng v3.1.4: Tinh chỉnh toàn diện UX/UI & luồng vận hành 11 phân hệ (Sửa triệt để tra cứu O(1) findDeviceFast cho Thiết bị & Localhost, Chuẩn hóa phân quyền RBAC trực tiếp trên danh mục 34 Tỉnh/Thành chuẩn kèm tìm nhanh tỉnh, Gom gọn thanh công cụ Thiết bị vào menu Thao tác, Tích hợp Live Reset Tracker trên màn chi tiết Box, Nâng cấp Setup 1-Chạm chọn Trang mở mặc định trên TV & gợi ý vị trí, Bổ sung Điền sẵn / Xuất CSV từ danh sách Box hiện có trên Server, Chuẩn hóa CSS thanh 4 bước Gán Box & 4 thẻ KPI tương tác).",
-  "releasedAt": "2026-12-23T09:40:00.000Z"
+  "sha256": "adc90b1fa0f79a9cdd768f0579fd4b8fdebf0f89d97d834dda2bf34df40fa826",
+  "notes": "CMIS Web + Web Tổng v3.1.5: Chuẩn hóa mô hình Xã/Phường ➔ Nhiều Trường ➔ Mỗi Trường Nhiều Phân hiệu xuyên suốt toàn hệ thống (Mục Đơn vị & phân hiệu thiết kế 3 cột Xã/Phường -> Trường thuộc Xã -> Các Phân hiệu của Trường kèm tạo Trường với nhiều Phân hiệu 1 bước & Thêm hàng loạt Phân hiệu; Cây danh sách Thiết bị & Localhost mặc định gom 3 tầng Xã › Trường › Các Phân hiệu; Sơ đồ LAN toàn bộ máy gom Cụm Xã › Khối Trường › Sơ đồ LAN từng Phân hiệu; Bộ lọc liên hoàn Tỉnh -> Xã -> Trường -> Phân hiệu).",
+  "releasedAt": "2026-12-23T09:58:00.000Z"
 }
