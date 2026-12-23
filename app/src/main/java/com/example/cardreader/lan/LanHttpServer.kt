@@ -13,6 +13,7 @@ import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.util.Locale
@@ -72,6 +73,8 @@ class LanHttpServer(
         private const val WS_IDLE_TIMEOUT_MS = 45_000
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         private const val BATCH_CONCURRENCY = 24
+        private const val MAX_FAILED_PIN_ATTEMPTS = 8
+        private const val PIN_LOCKOUT_DURATION_MS = 5 * 60_000L
 
         private val PROXYABLE_API_PATHS = setOf(
             "/api/status",
@@ -169,7 +172,8 @@ class LanHttpServer(
         val httpVersion: String,
         val headers: Map<String, String>,
         val bodyBytes: ByteArray,
-        val bodyText: String
+        val bodyText: String,
+        val remoteIp: String = ""
     )
 
     private class HttpParseException(
@@ -368,14 +372,72 @@ class LanHttpServer(
         }
     }
 
+    private data class PinFailWindow(val count: Int, val resetAtMs: Long)
+    private val pinFailByIp = ConcurrentHashMap<String, PinFailWindow>()
+
+    private fun checkPinLockoutRemainingSec(remoteIp: String): Long {
+        if (remoteIp.isBlank()) return 0L
+        val win = pinFailByIp[remoteIp] ?: return 0L
+        val now = System.currentTimeMillis()
+        if (now >= win.resetAtMs) {
+            pinFailByIp.remove(remoteIp)
+            return 0L
+        }
+        return if (win.count >= MAX_FAILED_PIN_ATTEMPTS) ((win.resetAtMs - now + 999L) / 1000L).coerceAtLeast(1L) else 0L
+    }
+
+    private fun recordPinAttempt(remoteIp: String, success: Boolean) {
+        if (remoteIp.isBlank()) return
+        if (success) {
+            pinFailByIp.remove(remoteIp)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val prev = pinFailByIp[remoteIp]
+        val nextCount = if (prev == null || now >= prev.resetAtMs) 1 else (prev.count + 1)
+        val nextReset = if (prev == null || now >= prev.resetAtMs) (now + PIN_LOCKOUT_DURATION_MS) else prev.resetAtMs
+        if (pinFailByIp.size > 256) pinFailByIp.entries.removeAll { it.value.resetAtMs <= now }
+        pinFailByIp[remoteIp] = PinFailWindow(nextCount, nextReset)
+    }
+
+    private fun isTrustedEcosystemOrigin(rawOrigin: String): Boolean {
+        val h = try { URI(rawOrigin).host?.lowercase(Locale.ROOT).orEmpty() } catch (_: Throwable) { "" }
+        return h == "dontrahs.com" || h.endsWith(".dontrahs.com") ||
+            h == "diemdanhhs.com" || h.endsWith(".diemdanhhs.com") ||
+            h == "paluzz.com" || h.endsWith(".paluzz.com") ||
+            h == "cmis.io.vn" || h.endsWith(".cmis.io.vn")
+    }
+
+    private fun isCrossOriginCsrfBlocked(request: ParsedHttpRequest, allowTrustedRfid: Boolean = false): Boolean {
+        val rawOrigin = request.headers["origin"]?.trim().orEmpty()
+        if (rawOrigin.isEmpty() || rawOrigin.equals("null", ignoreCase = true)) return false
+        if (allowTrustedRfid && isTrustedEcosystemOrigin(rawOrigin)) return false
+        val originHostPort = try {
+            val u = URI(rawOrigin)
+            if (u.port > 0) "${u.host}:${u.port}".lowercase(Locale.ROOT) else u.host.orEmpty().lowercase(Locale.ROOT)
+        } catch (_: Throwable) {
+            return true
+        }
+        val reqHost = request.headers["host"]?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (reqHost.isNotEmpty() && (originHostPort == reqHost || originHostPort.substringBefore(':') == reqHost.substringBefore(':'))) {
+            return false
+        }
+        return originHostPort != "cmis.io.vn" && !originHostPort.endsWith(".cmis.io.vn")
+    }
+
     private fun handleClientConnection(socket: Socket) {
         val input = BufferedInputStream(socket.getInputStream(), 8192)
         val output = BufferedOutputStream(socket.getOutputStream(), 8192)
+        val remoteIp = socket.inetAddress?.hostAddress.orEmpty()
         var upgradedToWebSocket = false
 
         try {
-            val request = readHttpRequest(input) ?: return
+            val request = readHttpRequest(input, remoteIp) ?: return
             if (isWebSocketUpgradeRequest(request)) {
+                if (isCrossOriginCsrfBlocked(request)) {
+                    sendJsonSafe(output, 403, JSONObject().put("ok", false).put("error", "CSRF_ORIGIN_BLOCKED").put("message", "Từ chối kết nối WebSocket chéo miền."))
+                    return
+                }
                 upgradedToWebSocket = true
                 handleWebSocketSession(socket, input, output, request)
                 return
@@ -415,7 +477,7 @@ class LanHttpServer(
      * Đọc HTTP/1.1 request trực tiếp từ [BufferedInputStream] (tuyệt đối không trộn `BufferedReader`)
      * để bảo toàn chính xác từng byte UTF-8 của phần JSON body.
      */
-    private fun readHttpRequest(input: BufferedInputStream): ParsedHttpRequest? {
+    private fun readHttpRequest(input: BufferedInputStream, remoteIp: String = ""): ParsedHttpRequest? {
         val headerBuffer = ByteArrayOutputStream(1024)
         while (true) {
             val b = input.read()
@@ -503,7 +565,8 @@ class LanHttpServer(
             httpVersion = httpVersion,
             headers = headers,
             bodyBytes = bodyBytes,
-            bodyText = bodyText
+            bodyText = bodyText,
+            remoteIp = remoteIp
         )
     }
 
@@ -601,12 +664,30 @@ class LanHttpServer(
         val path = request.cleanPath
 
         if (method == "OPTIONS") {
+            val allowOrigin = resolveSafeCorsOrigin(request)
             sendResponse(
                 output = output,
                 statusCode = 204,
                 contentType = null,
                 body = ByteArray(0),
-                headOnly = false
+                headOnly = false,
+                extraHeaders = if (allowOrigin.isNotEmpty()) mapOf(
+                    "Access-Control-Allow-Origin" to allowOrigin,
+                    "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
+                    "Access-Control-Allow-Headers" to "Content-Type, X-Admin-Pin, X-Target-Peer"
+                ) else emptyMap()
+            )
+            return
+        }
+
+        if (method == "POST" && isCrossOriginCsrfBlocked(request, allowTrustedRfid = (path == "/api/rfid/scan"))) {
+            sendJson(
+                output,
+                403,
+                JSONObject()
+                    .put("ok", false)
+                    .put("error", "CSRF_ORIGIN_BLOCKED")
+                    .put("message", "Từ chối yêu cầu chéo trang không hợp lệ (LAN CSRF Protection).")
             )
             return
         }
@@ -1402,20 +1483,43 @@ class LanHttpServer(
             path = path,
             currentConfig = currentConfig,
             body = body,
-            suppliedPin = if (isDirectLocalhostRfid && headerPin.isEmpty()) "__LOCALHOST_RFID_BYPASS__" else headerPin
+            suppliedPin = if (isDirectLocalhostRfid && headerPin.isEmpty()) "__LOCALHOST_RFID_BYPASS__" else headerPin,
+            remoteIp = request.remoteIp
         )
-        sendJson(output, statusCode, responseJson)
+        val allowOrigin = resolveSafeCorsOrigin(request)
+        if (allowOrigin.isNotEmpty()) {
+            sendResponse(
+                output = output,
+                statusCode = statusCode,
+                contentType = "application/json; charset=utf-8",
+                body = responseJson.toString().toByteArray(Charsets.UTF_8),
+                headOnly = false,
+                extraHeaders = mapOf("Access-Control-Allow-Origin" to allowOrigin)
+            )
+        } else {
+            sendJson(output, statusCode, responseJson)
+        }
     }
 
     private fun executeLocalPostEndpoint(
         path: String,
         currentConfig: AppConfig,
         body: JSONObject,
-        suppliedPin: String
+        suppliedPin: String,
+        remoteIp: String = ""
     ): Pair<Int, JSONObject> {
         val requiredPin = currentConfig.adminPin
         val isLocalhostRfidBypass = path == "/api/rfid/scan" && suppliedPin == "__LOCALHOST_RFID_BYPASS__"
         if (requiredPin.isNotEmpty() && !isLocalhostRfidBypass) {
+            val lockRemain = checkPinLockoutRemainingSec(remoteIp)
+            if (lockRemain > 0L) {
+                val mins = ((lockRemain + 59L) / 60L).coerceAtLeast(1L)
+                return 429 to JSONObject().apply {
+                    put("ok", false)
+                    put("error", "PIN_LOCKED")
+                    put("message", "Nhập sai mã PIN quá 8 lần liên tiếp — tạm khóa IP $mins phút.")
+                }
+            }
             val bodyPin = optCleanString(body, "pin", "").trim().ifEmpty {
                 optCleanString(body, "currentPin", "").trim()
             }
@@ -1423,8 +1527,12 @@ class LanHttpServer(
                 (bodyPin.isNotEmpty() && secureEquals(bodyPin, requiredPin))
 
             if (!pinValid) {
+                if (suppliedPin.isNotEmpty() || bodyPin.isNotEmpty()) {
+                    recordPinAttempt(remoteIp, false)
+                }
                 return 401 to buildPinRequiredJson()
             }
+            recordPinAttempt(remoteIp, true)
         }
 
         return when (path) {
@@ -1588,10 +1696,17 @@ class LanHttpServer(
     private fun isGetPinAuthorized(request: ParsedHttpRequest, currentConfig: AppConfig): Boolean {
         val requiredPin = currentConfig.adminPin
         if (requiredPin.isEmpty()) return true
+        if (checkPinLockoutRemainingSec(request.remoteIp) > 0L) return false
         val headerPin = request.headers["x-admin-pin"]?.trim().orEmpty()
         val queryPin = extractQueryParam(request.queryString, "pin")?.trim().orEmpty()
-        return (headerPin.isNotEmpty() && secureEquals(headerPin, requiredPin)) ||
+        val ok = (headerPin.isNotEmpty() && secureEquals(headerPin, requiredPin)) ||
             (queryPin.isNotEmpty() && secureEquals(queryPin, requiredPin))
+        if (ok) {
+            recordPinAttempt(request.remoteIp, true)
+        } else if (headerPin.isNotEmpty() || queryPin.isNotEmpty()) {
+            recordPinAttempt(request.remoteIp, false)
+        }
+        return ok
     }
 
     private fun processPostBackupImport(
@@ -1757,6 +1872,15 @@ class LanHttpServer(
         }
     }
 
+    private fun resolveSafeCorsOrigin(request: ParsedHttpRequest): String {
+        val rawOrigin = request.headers["origin"]?.trim().orEmpty()
+        if (rawOrigin.isEmpty() || rawOrigin.equals("null", ignoreCase = true)) return ""
+        if (!isCrossOriginCsrfBlocked(request, allowTrustedRfid = (request.cleanPath == "/api/rfid/scan"))) {
+            return rawOrigin
+        }
+        return ""
+    }
+
     @Throws(IOException::class)
     private fun sendResponse(
         output: BufferedOutputStream,
@@ -1774,15 +1898,15 @@ class LanHttpServer(
         }
         headerBuilder.append("Content-Length: ").append(body.size).append("\r\n")
         headerBuilder.append("Cache-Control: no-store, no-cache, must-revalidate\r\n")
+        headerBuilder.append("Pragma: no-cache\r\n")
+        headerBuilder.append("X-Content-Type-Options: nosniff\r\n")
+        headerBuilder.append("X-Frame-Options: SAMEORIGIN\r\n")
+        headerBuilder.append("Referrer-Policy: same-origin\r\n")
         for ((hk, hv) in extraHeaders) {
             if (hk.isNotBlank() && hv.isNotBlank()) {
                 headerBuilder.append(hk).append(": ").append(hv).append("\r\n")
             }
         }
-        headerBuilder.append("Pragma: no-cache\r\n")
-        headerBuilder.append("Access-Control-Allow-Origin: *\r\n")
-        headerBuilder.append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
-        headerBuilder.append("Access-Control-Allow-Headers: Content-Type, X-Admin-Pin, X-Target-Peer\r\n")
         headerBuilder.append("Connection: close\r\n")
         headerBuilder.append("\r\n")
 
@@ -1798,9 +1922,11 @@ class LanHttpServer(
         204 -> "No Content"
         400 -> "Bad Request"
         401 -> "Unauthorized"
+        403 -> "Forbidden"
         404 -> "Not Found"
         405 -> "Method Not Allowed"
         413 -> "Payload Too Large"
+        429 -> "Too Many Requests"
         431 -> "Request Header Fields Too Large"
         500 -> "Internal Server Error"
         502 -> "Bad Gateway"
@@ -1935,7 +2061,7 @@ class LanHttpServer(
                         val r = peerController.removePeer(target)
                         (if (r.ok) 200 else 404) to r.toJson()
                     }
-                    else -> executeLocalPostEndpoint(apiPath, currentConfig, payload, pin)
+                    else -> executeLocalPostEndpoint(apiPath, currentConfig, payload, pin, session.remoteIp)
                 }
 
                 session.sendJson(
@@ -2005,6 +2131,7 @@ class LanHttpServer(
     ) {
         private val closed = AtomicBoolean(false)
         private val writeLock = Any()
+        val remoteIp: String get() = socket.inetAddress?.hostAddress.orEmpty()
 
         fun sendJson(json: JSONObject): Boolean =
             sendServerFrame(0x01, json.toString().toByteArray(Charsets.UTF_8))

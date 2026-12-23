@@ -308,7 +308,7 @@
   }
 
   function connectLocalWebSocket() {
-    if (typeof WebSocket === 'undefined' || window.__CENTRAL_PROXY_BOX__) return;
+    if (typeof WebSocket === 'undefined') return;
     if (state.ws) {
       try { state.ws.close(); } catch (_) {}
       state.ws = null;
