@@ -1,12 +1,12 @@
 {
-  "version": "3.1.9",
+  "version": "3.1.10",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "165afa042635ff6c4adab86d7bdc80d974dcf7ade9936410f2ba0940c25dca4b",
-  "notes": "CMIS Web + Web Tổng v3.1.9: Đồng bộ cơ chế tự động mở khóa toàn quyền TV Box 100% ngay khi cài đặt / cập nhật OTA / mở App (v3.1.1) không cần bấm nút thủ công.",
-  "releasedAt": "2026-12-23T04:43:49.668Z"
+  "sha256": "bf926491b77da60fed059e1657ee156bd559b0660ece25dda27f0ccc19624a0f",
+  "notes": "CMIS Web + Web Tổng v3.1.10: Đẩy lệnh tự tải & cài đặt ngay (update_install / autoInstall:true) cho toàn bộ TV Box khi đồng bộ OTA, kết hợp releases/version.json v3.1.1 không giới hạn 60 req/giờ của GitHub API.",
+  "releasedAt": "2026-12-23T04:55:29.428Z"
 }

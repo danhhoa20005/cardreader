@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.9';
+const SERVER_VERSION = '3.1.10';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -6097,8 +6097,8 @@ async function executeUnifiedCmisAction(user, dev, actionName, extra = {}) {
   let wsCmdType = 'action';
   let wsCmdPayload = { action: actionName, payload: {} };
   if (actionName === 'check_update') {
-    wsCmdType = 'update_check';
-    wsCmdPayload = { autoInstall: false };
+    wsCmdType = isPaluzz ? 'update_install' : 'update_check';
+    wsCmdPayload = { autoInstall: true, safeBackground: false };
   } else if (actionName === 'tap') {
     wsCmdType = isPaluzz ? 'chamcong' : 'action';
     wsCmdPayload = { action: 'tap', payload: payload.payload || { nx: 0.5, ny: 0.5 } };
@@ -6960,10 +6960,11 @@ async function handleHttpRequest(req, res) {
     setTimeout(() => {
       if (syncBoxesToo) {
         for (const dev of Object.values(db.devices)) {
-          if (dev && dev.approved !== false && dev.desiredConfig && dev.desiredConfig.autoInstallUpdate !== false) {
+          if (dev && dev.approved !== false && (!dev.desiredConfig || dev.desiredConfig.autoInstallUpdate !== false)) {
+            const boxCmdType = isPaluzzCategory(dev.deviceCategory) ? 'update_install' : 'update_check';
             dispatchCommandToDevice(
               dev,
-              'update_check',
+              boxCmdType,
               { autoInstall: true, safeBackground: true },
               { waitMs: 1500, queueIfOffline: true }
             ).catch(() => {});
@@ -12537,7 +12538,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.9</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.10</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -13504,7 +13505,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.9</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.10</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -13623,7 +13624,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.1.9';
+      const PORTAL_UI_VERSION = '3.1.10';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY) === 'dark' ? 'dark' : 'light';
