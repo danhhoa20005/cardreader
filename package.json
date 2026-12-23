@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "3.1.10",
+  "version": "3.1.11",
   "private": true,
-  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.9 (Tu dong mo khoa toan quyen TV Box 100% ngay khi cai/mo App + Khoi dong lai nguon 7 tang cho Box da Root + 1 Truong nhieu Phan hieu da Xa/Tinh)",
+  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.11 (Hien thi truc tiep trang thai Da Root / Chua Root ngay tren TV Box & Web Tong + Tu dong mo khoa toan quyen khi cai/mo App + 1 Truong nhieu Phan hieu da Xa/Tinh)",
   "main": "cardreader-central-server.js",
   "engines": {
     "node": ">=18"

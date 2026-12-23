@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.10';
+const SERVER_VERSION = '3.1.11';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -3182,7 +3182,9 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null, unitMaps = nul
     internetConnected: reported.internetConnected !== false,
     model: hwModel,
     android: String(hardware.androidVersion || ''),
-    rooted: Boolean(hardware.rooted),
+    rooted: Boolean(hardware.rooted || reported.rebootCapability === 'ROOT_OS_REBOOT'),
+    rootChecked: Boolean(hardware.rootChecked || hardware.rooted || reported.rebootCapability),
+    rootStatusText: String(hardware.rootStatusText || ''),
     appVersion: verStr,
     versionName: verStr,
     screen: String(runtime.screen || reported.currentScreen || (isPaluzz ? 'ATTENDANCE_STOPPED' : 'WEBVIEW')),
@@ -4514,7 +4516,9 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
       manufacturer: String(incomingHw.manufacturer || (dev.hardware && dev.hardware.manufacturer) || '').trim().slice(0, 64),
       model: String(incomingHw.model || (dev.hardware && dev.hardware.model) || '').trim().slice(0, 64),
       androidVersion: String(incomingHw.androidVersion || (dev.hardware && dev.hardware.androidVersion) || '').trim().slice(0, 32),
-      rooted: incomingHw.rooted !== undefined ? Boolean(incomingHw.rooted) : Boolean(dev.hardware && dev.hardware.rooted)
+      rooted: incomingHw.rooted !== undefined ? Boolean(incomingHw.rooted) : Boolean(dev.hardware && dev.hardware.rooted),
+      rootChecked: incomingHw.rootChecked !== undefined ? Boolean(incomingHw.rootChecked) : Boolean(dev.hardware && dev.hardware.rootChecked),
+      rootStatusText: String(incomingHw.rootStatusText !== undefined ? incomingHw.rootStatusText : ((dev.hardware && dev.hardware.rootStatusText) || '')).trim().slice(0, 64)
     };
   }
   dev.deviceCategory = normalizeDeviceCategory(body.deviceCategory || (body.status && body.status.deviceCategory) || dev.deviceCategory, rawId);
@@ -9539,9 +9543,9 @@ async function handleHttpRequest(req, res) {
         });
         if ((actCode === 'reboot_device' || actCode === 'unlock_system_permissions') && result.ok === false) {
           const curVer = String((dev.reportedStatus && dev.reportedStatus.versionName) || '');
-          if (curVer && isNewerSemver('3.1.1', curVer)) {
+          if (curVer && isNewerSemver('3.1.2', curVer)) {
             dispatchCommandToDevice(dev, 'update_check', { autoInstall: true, safeBackground: true }, { waitMs: 600, queueIfOffline: true }).catch(() => {});
-            result.message = (result.message ? (result.message + ' — ') : '') + `Box đang chạy bản v${curVer}, hệ thống đang tự đẩy cập nhật lên v3.1.1 (tự động mở khóa nguồn Root ngay khi cài).`;
+            result.message = (result.message ? (result.message + ' — ') : '') + `Box đang chạy bản v${curVer}, hệ thống đang tự đẩy cập nhật lên v3.1.2.`;
           }
         }
         armDeviceResetTracker(dev, actCode, adminSess.user, result);
@@ -12538,7 +12542,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.10</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.11</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -13505,7 +13509,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.10</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.11</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -13624,7 +13628,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.1.10';
+      const PORTAL_UI_VERSION = '3.1.11';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY) === 'dark' ? 'dark' : 'light';
@@ -16172,7 +16176,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '<div class="cmis-kv-grid">' +
               '<div class="cmis-kv-cell"><span>Mã ID &amp; Địa chỉ MAC</span><b class="mono">ID ' + escHtml(sid) + ' · ' + escHtml(d.mac) + '</b></div>' +
               '<div class="cmis-kv-cell"><span>IP LAN / Công cộng</span><b class="mono">' + escHtml(d.ip || d.lanIp || '—') + '</b><span class="mono">' + escHtml(d.publicIp || '') + '</span></div>' +
-              '<div class="cmis-kv-cell"><span>Thiết bị</span><b>' + escHtml(d.model || 'Android Box') + '</b><span>' + (d.android ? ('Android ' + escHtml(d.android)) : escHtml(getDevHwBoxId(d))) + '</span></div>' +
+              '<div class="cmis-kv-cell"><span>Thiết bị &amp; Quyền Root</span><b>' + escHtml(d.model || 'Android Box') + ' · <span class="tag ' + (d.rooted ? 'tag-ok' : (d.rootChecked ? 'tag-warn' : 'tag-info')) + '" style="padding:1px 6px;font-size:0.7rem">' + (d.rooted ? 'Đã Root' : (d.rootChecked ? 'Chưa Root' : 'Chờ báo')) + '</span></b><span>' + (d.android ? ('Android ' + escHtml(d.android)) : escHtml(getDevHwBoxId(d))) + '</span></div>' +
               '<div class="cmis-kv-cell"><span>Ứng dụng</span><b>v' + escHtml(d.appVersion || d.versionName || '3.0') + '</b><span>' + escHtml(isPz ? (d.modeLabel || d.mode || 'PALUZZ') : 'WebView Kiosk') + '</span></div>' +
               '<div class="cmis-kv-cell"><span>Chạy liên tục</span><b>' + escHtml(formatDurationVi(d.uptimeSeconds)) + '</b></div>' +
               '<div class="cmis-kv-cell"><span>Màn hình &amp; Tài khoản</span><b>' + escHtml(d.screen || d.currentScreen || '—') + '</b><span>' + escHtml(d.loggedInUser || (d.config && d.config.username) || d.loginState || '') + '</span></div>' +

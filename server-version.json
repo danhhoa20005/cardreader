@@ -1,12 +1,12 @@
 {
-  "version": "3.1.10",
+  "version": "3.1.11",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "bf926491b77da60fed059e1657ee156bd559b0660ece25dda27f0ccc19624a0f",
-  "notes": "CMIS Web + Web Tổng v3.1.10: Đẩy lệnh tự tải & cài đặt ngay (update_install / autoInstall:true) cho toàn bộ TV Box khi đồng bộ OTA, kết hợp releases/version.json v3.1.1 không giới hạn 60 req/giờ của GitHub API.",
-  "releasedAt": "2026-12-23T04:55:29.428Z"
+  "sha256": "9d670a77ad359fa7d2e1aee2f60e91d70094818e165da327f91ed099f637e529",
+  "notes": "CMIS Web + Web Tổng v3.1.11: Hiển thị trực tiếp nhãn Đã Root / Chưa Root ngay trên màn hình phần mềm TV Box (v3.1.2) và trên bảng chi tiết thiết bị của Web Tổng.",
+  "releasedAt": "2026-12-23T07:05:35.744Z"
 }
