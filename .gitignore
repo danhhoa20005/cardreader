@@ -19,5 +19,7 @@ Thumbs.db
 .idea/
 .vscode/
 node_modules/
+.platform-tools/
+*.apk
 
 .cloudflared/
