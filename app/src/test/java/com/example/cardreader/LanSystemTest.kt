@@ -2947,5 +2947,47 @@ class LanSystemTest {
         assertTrue("Gói hello đầu tiên bắt buộc gửi kèm mảng logs", helloPayload.getJSONObject("status").has("logs"))
         val deltaSyncPayload = zeroTouchClient.buildSyncPayloadJson("sync")
         assertFalse("Gói sync định kỳ khi log chưa đổi phải lược bỏ mảng logs để tiết kiệm băng thông", deltaSyncPayload.getJSONObject("status").has("logs"))
+
+        // Kiểm chứng v3.0.9: lọc nút Khởi động lại không bị che bởi tiêu đề hộp thoại & đóng gói chuẩn giao thức ADB reboot:
+        assertEquals(
+            0,
+            com.example.cardreader.lan.SystemRebootAndBootBridge.scoreRebootCandidateLabel(
+                "Khởi động lại",
+                isActionableControl = false,
+                isTitleViewId = false,
+                windowHasRebootContext = true
+            )
+        )
+        assertEquals(
+            0,
+            com.example.cardreader.lan.SystemRebootAndBootBridge.scoreRebootCandidateLabel(
+                "Khởi động lại",
+                isActionableControl = true,
+                isTitleViewId = true,
+                windowHasRebootContext = true
+            )
+        )
+        assertTrue(
+            com.example.cardreader.lan.SystemRebootAndBootBridge.scoreRebootCandidateLabel(
+                "OK",
+                isActionableControl = true,
+                isTitleViewId = false,
+                windowHasRebootContext = true
+            ) > com.example.cardreader.lan.SystemRebootAndBootBridge.scoreRebootCandidateLabel(
+                "Khởi động lại",
+                isActionableControl = true,
+                isTitleViewId = false,
+                windowHasRebootContext = true
+            )
+        )
+        val adbOpenPkt = com.example.cardreader.lan.LocalAdbRebootHelper.buildAdbMessage(
+            0x4e45504f,
+            1,
+            0,
+            "reboot:\u0000".toByteArray(Charsets.US_ASCII)
+        )
+        val parsedAdb = com.example.cardreader.lan.LocalAdbRebootHelper.readAdbPacket(java.io.ByteArrayInputStream(adbOpenPkt))
+        assertNotNull(parsedAdb)
+        assertEquals("reboot:\u0000", String(parsedAdb!!.payload, Charsets.US_ASCII))
     }
 }

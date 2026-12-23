@@ -51,12 +51,14 @@ class CentralServerClient(
     private val enableUdpLanBeaconDiscovery: Boolean = true,
     private val allowLoopbackForTest: Boolean = false,
     private val enableDefaultCloudFallback: Boolean = !allowLoopbackForTest,
+    private val rebootCapabilityProvider: () -> String = { "ANDROID" },
     private val clockMs: () -> Long = System::currentTimeMillis
 ) {
 
     constructor(
         configStore: AppConfigStore,
-        dispatcher: LanCommandDispatcher
+        dispatcher: LanCommandDispatcher,
+        rebootCapabilityProvider: () -> String = { "ANDROID" }
     ) : this(
         configProvider = configStore::load,
         configSaver = configStore::save,
@@ -66,7 +68,8 @@ class CentralServerClient(
         pairingCodeSaver = configStore::saveCentralPairingCode,
         appliedRevisionProvider = configStore::getCentralAppliedRevision,
         appliedRevisionSaver = configStore::saveCentralAppliedRevision,
-        dispatcher = dispatcher
+        dispatcher = dispatcher,
+        rebootCapabilityProvider = rebootCapabilityProvider
     )
 
     companion object {
@@ -910,6 +913,9 @@ class CentralServerClient(
                     put("usbScannersCount", web.usbScannersCount)
                     put("offlinePendingCards", web.offlinePendingCards)
                     put("uptimeSeconds", selfPeer.uptimeSeconds)
+                    put("osUptimeSeconds", SystemRebootAndBootBridge.readOsUptimeSeconds())
+                    put("bootId", SystemRebootAndBootBridge.readKernelBootId())
+                    put("rebootCapability", rebootCapabilityProvider())
                     put("username", cfg.username)
                     put("hasPassword", cfg.password.isNotEmpty())
                     put("targetUrl", cfg.targetUrl)

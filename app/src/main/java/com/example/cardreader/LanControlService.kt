@@ -406,7 +406,10 @@ class LanControlService : Service(), LanCommandDispatcher {
         if (centralClient == null) {
             centralClient = CentralServerClient(
                 configStore = configStore,
-                dispatcher = this
+                dispatcher = this,
+                rebootCapabilityProvider = {
+                    com.example.cardreader.lan.SystemRebootAndBootBridge.detectRebootCapabilityMode(applicationContext)
+                }
             )
         }
         if (centralClient?.isRunning() != true) {

@@ -2672,10 +2672,10 @@
     if ($('btnRebootBoxSystem')) {
       $('btnRebootBoxSystem').addEventListener('click', function () {
         const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
-        if (!window.confirm('KHỞI ĐỘNG LẠI HỆ THỐNG TV BOX (' + boxTitle + ')?\n\n• Hệ thống sẽ can thiệp khóa tự mở và khởi động lại TV Box.\n• Ngay khi vừa lên nguồn, Box sẽ bỏ qua màn hình TV bên ngoài để VÀO THẲNG MÀN HÌNH ĐÓN TRẢ 24/7.')) return;
+        if (!window.confirm('Khởi động lại nguồn TV Box (' + boxTitle + ') và tự động vào thẳng App khi máy bật lên lại?')) return;
         const run = async function () {
           const res = await apiPost('/api/action', { action: 'reboot_device', payload: { lockSystemHome: true } }, run);
-          if (res) showToast(res.message || 'Đang khởi động lại TV Box & khóa vào thẳng App...', false);
+          if (res) showToast(res.message || 'Đang tắt nguồn & khởi động lại TV Box...', false);
         };
         run();
       });

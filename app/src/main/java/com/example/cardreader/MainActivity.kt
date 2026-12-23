@@ -370,7 +370,7 @@ class MainActivity : FragmentActivity() {
             config.hasCredentials &&
             loginError.isNullOrEmpty() &&
             !pauseAutoCountdown &&
-            (forcedDirectAfterReboot || (launchedAsHome && SystemClock.elapsedRealtime() < 120_000L))
+            (forcedDirectAfterReboot || launchedAsHome || SystemClock.elapsedRealtime() < 180_000L)
         ) {
             com.example.cardreader.lan.SystemRebootAndBootBridge.consumePendingBootStraightIntoApp(this)
             stopCountdown(paused = false)

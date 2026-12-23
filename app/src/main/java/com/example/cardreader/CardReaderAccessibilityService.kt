@@ -44,6 +44,18 @@ class CardReaderAccessibilityService : AccessibilityService() {
         if (SystemClock.elapsedRealtime() < otaArmedUntilElapsedMs) {
             startArmedPolling()
         }
+        // Kích hoạt sớm ngay khi SystemUI vừa khởi chạy sau khi bật nguồn TV Box (vào thẳng App nhanh hơn BOOT_COMPLETED 15–25s)
+        if (SystemClock.elapsedRealtime() < 180_000L ||
+            com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(applicationContext)
+        ) {
+            runCatching {
+                if (KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
+                    LanControlService.ensureStarted(applicationContext)
+                    com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(applicationContext)
+                    com.example.cardreader.lan.SystemRebootAndBootBridge.runPostBootForegroundBurst(applicationContext)
+                }
+            }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -96,6 +108,22 @@ class CardReaderAccessibilityService : AccessibilityService() {
             if (focused != null && clickNodeOrClickableParent(focused)) return true
         }
         return false
+    }
+
+    fun performSystemTapPixel(px: Float, py: Float): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        val (w, h) = readDisplaySize()
+        val safeX = px.coerceIn(1f, (w - 1).coerceAtLeast(1).toFloat())
+        val safeY = py.coerceIn(1f, (h - 1).coerceAtLeast(1).toFloat())
+        val path = Path().apply { moveTo(safeX, safeY) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 50L))
+            .build()
+        return try {
+            dispatchGesture(gesture, null, null)
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun performSystemTap(normX: Float, normY: Float): Boolean {
