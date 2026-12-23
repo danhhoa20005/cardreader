@@ -1,12 +1,12 @@
 {
-  "version": "3.2.0",
+  "version": "3.3.0",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "bea6e34789c9af11447fdaa8099b8e2c7e7a3bbacff11d120ad6faece5078d3b",
-  "notes": "CMIS Web + Web Tổng v3.2.0 (Bảo mật nâng cao toàn diện): Mã hóa AES-256-GCM trên đĩa (.server-master.key 0600), Sao lưu mã hóa AES-256-GCM + Scrypt + Gzip, 2FA TOTP kèm Mã QR SVG offline + Chống Replay + 8 Mã khôi phục dự phòng cho mọi vai trò, Phiên đăng nhập băm SHA-256 & thu hồi tức thì, Khóa phân quyền Tỉnh & Viewer Read-Only trên đường hầm /box/:slug/, Chống CSWSH/CSRF, Tường lửa IP/CIDR, Zero-Trust Agent Key và Chuỗi băm Nhật ký Kiểm toán SHA-256.",
-  "releasedAt": "2026-12-23T09:27:00.000Z"
+  "sha256": "a72479eaf3336c4a65a156f07d1a4f3e59facbf58099d143e9cf7173aa2b0ad4",
+  "notes": "CMIS Web + Web Tổng v3.3.0: Giao diện chỉn chu toàn diện, Cây đơn vị chuẩn 5 tầng (Toàn quốc ▸ Tỉnh/Thành ▸ Xã/Phường ▸ Trường ▸ Phân hiệu đa địa bàn ▸ TV Box) kèm điều phối tại chỗ, Trung tâm 4 Sơ đồ trực quan (Cây Bezier có Zoom, Đấu nối LAN SVG, Ma trận Sức khỏe Box, Kiến trúc & Luồng dữ liệu) và Bàn điều khiển hoàn chỉnh (D-Pad TV trong Ngăn kéo, Lệnh hợp nhất xuyên phần mềm & Báo cáo thực thi từng máy).",
+  "releasedAt": "2026-12-23T09:52:00.000Z"
 }
