@@ -6,7 +6,7 @@
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "2ed07ec6bc89bde9b7171136cf4f82925313725389c8c224be5ad7e8b32a4b25",
+  "sha256": "e692c33b6e33ed72a67bd77adf7ec8364e93cc3811214375aa0f4bd8d259e748",
   "notes": "CMIS Web + Web Tổng v3.1.12: Tối giản menu (Menu gọn), thanh liên thông 3 bước Đơn vị ⇄ Gán Box ⇄ Thiết bị, tìm nhanh Trường toàn tỉnh, chọn nhanh Box chờ trong Setup, bấm nhãn trường để gán ngay, hiển thị Đã Root / Device Owner + nút Cập nhật APK ngay trên đầu máy và sửa phân quyền Operator vào mục Đơn vị.",
-  "releasedAt": "2026-12-23T08:54:05.139Z"
+  "releasedAt": "2026-12-23T08:58:09.321Z"
 }

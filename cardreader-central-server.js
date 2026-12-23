@@ -12492,7 +12492,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           <div class="cmis-logo" style="width:40px;height:40px;font-size:0.95rem">CM</div>
           <div style="min-width:0">
             <b>CMIS</b>
-            <span id="sideDomainText">Giám sát thiết bị điểm danh · v${SERVER_VERSION}</span>
+            <span id="sideDomainText">Giám sát thiết bị điểm danh · v3.1.12</span>
           </div>
         </div>
 
@@ -12553,7 +12553,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v${SERVER_VERSION}</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.12</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -26724,7 +26724,7 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
       const hEnd = scriptContent.indexOf('</html>`;', hStart);
       if (hStart > 0 && hEnd > hStart) {
         const htmlRaw = scriptContent.slice(hStart + 'const ADMIN_PORTAL_HTML = `'.length, hEnd + '</html>'.length);
-        const evaluatedHtml = vm.runInNewContext('`' + htmlRaw + '`', Object.create(null), { timeout: 1500 });
+        const evaluatedHtml = vm.runInNewContext('`' + htmlRaw + '`', { SERVER_VERSION: embeddedVer }, { timeout: 1500 });
         const sc1 = evaluatedHtml.indexOf('<script>');
         const sc2 = evaluatedHtml.lastIndexOf('</script>');
         if (sc1 > 0 && sc2 > sc1) {
