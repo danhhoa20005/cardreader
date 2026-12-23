@@ -112,8 +112,19 @@ object SystemRebootAndBootBridge {
     @Volatile
     private var cachedKernelBootId: String = ""
 
+    data class RootStatusSnapshot(
+        val checked: Boolean = false,
+        val isRooted: Boolean = false,
+        val shortLabel: String = "Root: Đang kiểm tra...",
+        val detailLabel: String = "Đang kiểm tra quyền Root phần cứng (uid=0)...",
+    )
+
     @Volatile
     internal var cachedRootSuConfirmed: Boolean = false
+
+    @Volatile
+    var currentRootStatus: RootStatusSnapshot = RootStatusSnapshot()
+        private set
 
     private val mainHandler: Handler? by lazy {
         runCatching { Looper.getMainLooper()?.let(::Handler) }.getOrNull()
@@ -531,6 +542,72 @@ object SystemRebootAndBootBridge {
         return triggered
     }
 
+    internal fun describeActiveRootSource(): String {
+        val m = cachedMethodRef.get()
+        if (m != null) return m.suBin
+        if (hasVendorRootService()) return "SystemMix"
+        return "su"
+    }
+
+    internal fun buildRootStatusSnapshot(
+        isRooted: Boolean,
+        isDevOwner: Boolean,
+        isTestKeysRom: Boolean,
+        rootSource: String,
+    ): RootStatusSnapshot {
+        return if (isRooted) {
+            val src = rootSource.ifBlank { "su" }
+            RootStatusSnapshot(
+                checked = true,
+                isRooted = true,
+                shortLabel = "Root: ĐÃ ROOT (uid=0)",
+                detailLabel = "Đã Root thật (uid=0 · $src)",
+            )
+        } else {
+            RootStatusSnapshot(
+                checked = true,
+                isRooted = false,
+                shortLabel = if (isDevOwner) "Root: CHƯA ROOT · Device Owner" else "Root: CHƯA ROOT",
+                detailLabel = when {
+                    isDevOwner -> "Chưa Root (Đã mở quyền Device Owner tương đương Root)"
+                    isTestKeysRom -> "Chưa Root (ROM test-keys, không có quyền su uid=0)"
+                    else -> "Chưa Root (Không có quyền su uid=0)"
+                },
+            )
+        }
+    }
+
+    private fun updateRootStatusFromKnownProbe(context: Context): RootStatusSnapshot {
+        val appCtx = context.applicationContext
+        val rooted = cachedRootSuConfirmed || hasVendorRootService()
+        val snap = buildRootStatusSnapshot(
+            isRooted = rooted,
+            isDevOwner = isDeviceOwner(appCtx),
+            isTestKeysRom = Build.TAGS?.contains("test-keys", ignoreCase = true) == true,
+            rootSource = describeActiveRootSource(),
+        )
+        currentRootStatus = snap
+        AppStateHub.notifyExternalStateChanged()
+        return snap
+    }
+
+    fun refreshRootStatusNow(
+        context: Context,
+        allowInteractiveGrant: Boolean = false,
+    ): RootStatusSnapshot {
+        val appCtx = context.applicationContext
+        val rooted = hasRootSu(allowInteractiveGrant = allowInteractiveGrant)
+        val snap = buildRootStatusSnapshot(
+            isRooted = rooted,
+            isDevOwner = isDeviceOwner(appCtx),
+            isTestKeysRom = Build.TAGS?.contains("test-keys", ignoreCase = true) == true,
+            rootSource = describeActiveRootSource(),
+        )
+        currentRootStatus = snap
+        AppStateHub.notifyExternalStateChanged()
+        return snap
+    }
+
     internal fun hasRootSu(allowInteractiveGrant: Boolean = false): Boolean {
         if (cachedRootSuConfirmed) return true
         val waitSec = if (allowInteractiveGrant) 18L else 4L
@@ -700,54 +777,58 @@ object SystemRebootAndBootBridge {
         openAccessibilityOnFail: Boolean = interactiveOnTv,
     ): CommandResult = synchronized(unlockMutex) {
         val appCtx = context.applicationContext
-        val script = buildFullTvBoxUnlockShellScript(appCtx)
-        val waitRootSec = if (interactiveOnTv) 18L else 5L
-        val rootOk = runRootCommand(script, timeoutSec = waitRootSec) ||
-            hasRootSu(allowInteractiveGrant = interactiveOnTv).also { if (it) runRootCommand(script, timeoutSec = 8L) } ||
-            tryVendorRootShell(script)
+        try {
+            val script = buildFullTvBoxUnlockShellScript(appCtx)
+            val waitRootSec = if (interactiveOnTv) 18L else 5L
+            val rootOk = runRootCommand(script, timeoutSec = waitRootSec) ||
+                hasRootSu(allowInteractiveGrant = interactiveOnTv).also { if (it) runRootCommand(script, timeoutSec = 8L) } ||
+                tryVendorRootShell(script)
 
-        tryEnableSelfAccessibilityViaSecureSettings(appCtx)
+            tryEnableSelfAccessibilityViaSecureSettings(appCtx)
 
-        if (rootOk || isDeviceOwner(appCtx)) {
-            val modeName = if (isDeviceOwner(appCtx)) "Device Owner + Root" else "Root Hệ thống"
-            return@synchronized CommandResult(
-                ok = true,
-                message = "Đã tự động mở khóa vĩnh viễn toàn quyền TV Box ($modeName): Khởi động lại nguồn từ xa + Tự cập nhật ngầm 100% + Vào thẳng App 24/7!",
-            )
-        }
-
-        val (adbOk, _) = LocalAdbRebootHelper.tryRunShellCommand(
-            context = appCtx,
-            shellCommand = script,
-            allowInteractivePrompt = interactiveOnTv,
-        )
-        tryEnableSelfAccessibilityViaSecureSettings(appCtx)
-
-        if (adbOk || LocalAdbRebootHelper.isPortOpen()) {
-            return@synchronized CommandResult(
-                ok = true,
-                message = "Đã tự động mở khóa toàn quyền TV Box qua Cầu nối ADB nội bộ: Khởi động lại nguồn từ xa + Tự cập nhật ngầm + 24/7!",
-            )
-        }
-
-        if (CardReaderAccessibilityService.isEnabled(appCtx)) {
-            return@synchronized CommandResult(
-                ok = true,
-                message = "Đã bật quyền Trợ năng điều khiển nguồn & Tự cập nhật không chạm!",
-            )
-        }
-
-        if (openAccessibilityOnFail) {
-            runCatching {
-                appCtx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (rootOk || isDeviceOwner(appCtx)) {
+                val modeName = if (isDeviceOwner(appCtx)) "Device Owner + Root" else "Root Hệ thống"
+                return@synchronized CommandResult(
+                    ok = true,
+                    message = "Đã tự động mở khóa vĩnh viễn toàn quyền TV Box ($modeName): Khởi động lại nguồn từ xa + Tự cập nhật ngầm 100% + Vào thẳng App 24/7!",
+                )
             }
-            return@synchronized CommandResult(
-                ok = false,
-                message = "Không phát hiện Root/ADB — đã mở thẳng trang Trợ năng: hãy chọn 'Quẹt Thẻ Đón Trả' rồi gạt Bật (ON)!",
-            )
-        }
 
-        return@synchronized CommandResult(false, "Chưa mở được quyền hệ thống tự động trên Box này.")
+            val (adbOk, _) = LocalAdbRebootHelper.tryRunShellCommand(
+                context = appCtx,
+                shellCommand = script,
+                allowInteractivePrompt = interactiveOnTv,
+            )
+            tryEnableSelfAccessibilityViaSecureSettings(appCtx)
+
+            if (adbOk || LocalAdbRebootHelper.isPortOpen()) {
+                return@synchronized CommandResult(
+                    ok = true,
+                    message = "Đã tự động mở khóa toàn quyền TV Box qua Cầu nối ADB nội bộ: Khởi động lại nguồn từ xa + Tự cập nhật ngầm + 24/7!",
+                )
+            }
+
+            if (CardReaderAccessibilityService.isEnabled(appCtx)) {
+                return@synchronized CommandResult(
+                    ok = true,
+                    message = "Đã bật quyền Trợ năng điều khiển nguồn & Tự cập nhật không chạm!",
+                )
+            }
+
+            if (openAccessibilityOnFail) {
+                runCatching {
+                    appCtx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                return@synchronized CommandResult(
+                    ok = false,
+                    message = "Không phát hiện Root/ADB — đã mở thẳng trang Trợ năng: hãy chọn 'Quẹt Thẻ Đón Trả' rồi gạt Bật (ON)!",
+                )
+            }
+
+            return@synchronized CommandResult(false, "Chưa mở được quyền hệ thống tự động trên Box này.")
+        } finally {
+            updateRootStatusFromKnownProbe(appCtx)
+        }
     }
 
     fun applyWakeAndDismissKeyguard(activity: Activity) {

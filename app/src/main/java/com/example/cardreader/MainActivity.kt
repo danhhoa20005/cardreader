@@ -66,6 +66,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var tvLanIpUrl: TextView
     private lateinit var ivLanQr: ImageView
     private lateinit var tvCentralTitle: TextView
+    private lateinit var tvRootStatusBadge: TextView
     private lateinit var tvCentralStatus: TextView
     private lateinit var etCentralServerUrl: EditText
     private lateinit var tvVersionLabel: TextView
@@ -200,6 +201,7 @@ class MainActivity : FragmentActivity() {
         tvLanIpUrl = findViewById(R.id.tvLanIpUrl)
         ivLanQr = findViewById(R.id.ivLanQr)
         tvCentralTitle = findViewById(R.id.tvCentralTitle)
+        tvRootStatusBadge = findViewById(R.id.tvRootStatusBadge)
         tvCentralStatus = findViewById(R.id.tvCentralStatus)
         etCentralServerUrl = findViewById(R.id.etCentralServerUrl)
         tvVersionLabel = findViewById(R.id.tvVersionLabel)
@@ -569,8 +571,17 @@ class MainActivity : FragmentActivity() {
         val idDisplay = if (assignedSid.isNotEmpty()) "ID $assignedSid" else "ID ---"
         tvHwBoxBadge.text = idDisplay
         val pairingCode = central.pairingCode.ifEmpty { configStore.getOrCreateCentralPairingCode() }
+        val rootSnap = com.example.cardreader.lan.SystemRebootAndBootBridge.currentRootStatus
+        tvRootStatusBadge.text = rootSnap.shortLabel
+        tvRootStatusBadge.setTextColor(
+            when {
+                !rootSnap.checked -> 0xFF1D4ED8.toInt()
+                rootSnap.isRooted -> 0xFF15803D.toInt()
+                else -> 0xFFB45309.toInt()
+            }
+        )
         tvCentralTitle.text = if (isTvDetailsVisible) "$idDisplay · Ghép: $pairingCode" else idDisplay
-        tvHwHiddenCode.text = "Mã định danh: ${hwInfo.hwBoxId} · Mã ghép: $pairingCode"
+        tvHwHiddenCode.text = "Mã: ${hwInfo.hwBoxId} · ${rootSnap.detailLabel}"
         layoutTvTechDetails.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
         btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
         val powerUnlocked = com.example.cardreader.lan.SystemRebootAndBootBridge.isFullRemotePowerAndOtaUnlocked(this)

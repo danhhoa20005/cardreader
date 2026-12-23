@@ -1213,6 +1213,10 @@ object AppStateHub {
         stateListeners.remove(listener)
     }
 
+    fun notifyExternalStateChanged() {
+        notifyStateChanged()
+    }
+
     private fun notifyStateChanged() {
         for (listener in stateListeners) {
             try {

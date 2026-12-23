@@ -2812,7 +2812,7 @@ class LanSystemTest {
             assertTrue(executedActions.contains("key:BACK"))
             assertTrue(executedActions.contains("relogin"))
             assertTrue(executedActions.contains("reboot_device"))
-            assertTrue(executedActions.any { it.startsWith("update_check:__AUTO_INSTALL_FALSE__") })
+            assertTrue(executedActions.any { it.startsWith("update_check:__AUTO_INSTALL_TRUE__") })
         } finally {
             e2eClient.stop()
             runCatching {
@@ -3027,5 +3027,24 @@ class LanSystemTest {
         assertTrue(unlockScript.contains("set-home-activity com.example.cardreader/com.example.cardreader.TvHomeLauncherAlias"))
         assertTrue(unlockScript.contains("wifi_sleep_policy 2"))
         assertTrue(unlockScript.contains("hdmi_control_auto_device_off_enabled 0"))
+
+        val rootedSnap = com.example.cardreader.lan.SystemRebootAndBootBridge.buildRootStatusSnapshot(
+            isRooted = true,
+            isDevOwner = false,
+            isTestKeysRom = false,
+            rootSource = "/system/xbin/su",
+        )
+        assertTrue(rootedSnap.checked && rootedSnap.isRooted)
+        assertEquals("Root: ĐÃ ROOT (uid=0)", rootedSnap.shortLabel)
+
+        val unrootedSnap = com.example.cardreader.lan.SystemRebootAndBootBridge.buildRootStatusSnapshot(
+            isRooted = false,
+            isDevOwner = false,
+            isTestKeysRom = true,
+            rootSource = "su",
+        )
+        assertTrue(unrootedSnap.checked && !unrootedSnap.isRooted)
+        assertEquals("Root: CHƯA ROOT", unrootedSnap.shortLabel)
+        assertTrue(unrootedSnap.detailLabel.contains("test-keys"))
     }
 }

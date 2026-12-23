@@ -357,6 +357,17 @@
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:textColor="#0F172A"
+                android:layout_marginBottom="4dp" />
+
+            <TextView
+                android:id="@+id/tvRootStatusBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Root: Đang kiểm tra..."
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:textColor="#1D4ED8"
                 android:layout_marginBottom="8dp" />
 
             <Button
