@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.7';
+const SERVER_VERSION = '3.1.8';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -2824,6 +2824,7 @@ function projectUnifiedScannersForDevice(dev, online) {
 const RESET_TRACKED_ACTIONS = {
   reboot_device: { label: 'Khởi động lại nguồn TV Box & Vào thẳng App', rebootsProcess: true, rebootsHardwareOs: true },
   reset_app: { label: 'Mở lại nhanh phần mềm trên TV Box', rebootsProcess: true, rebootsHardwareOs: false },
+  unlock_system_permissions: { label: 'Mở khóa toàn quyền TV Box (Nguồn + Tự cập nhật + 24/7)', rebootsProcess: false, rebootsHardwareOs: false },
   restart_app: { label: 'Khởi động làm mới ứng dụng', rebootsProcess: false, rebootsHardwareOs: false },
   reset_peripherals: { label: 'Làm mới kết nối Máy quét', rebootsProcess: false, rebootsHardwareOs: false },
   factory_reset_app: { label: 'Khôi phục cấu hình trường trên Box', rebootsProcess: false, rebootsHardwareOs: false }
@@ -5797,6 +5798,7 @@ const CMIS_UNIT_CHILD = {
 const CMIS_REMOTE_ACTIONS = {
   reboot_device: { type: 'reboot_device', label: 'Khởi động lại cứng hệ thống TV Box & vào thẳng App' },
   reset_app: { type: 'reset_app', label: 'Reset nhanh tiến trình App & vào thẳng giao diện (3s)' },
+  unlock_system_permissions: { type: 'unlock_system_permissions', label: 'Mở khóa toàn quyền TV Box 1 chạm (Nguồn + Tự cập nhật + 24/7)' },
   reset_peripherals: { type: 'reset_peripherals', label: 'Reset kết nối Máy quét & đăng nhập lại phiên' },
   factory_reset_app: { type: 'factory_reset_app', label: 'Khôi phục gốc cấu hình trường trên Box (giữ kết nối Web Tổng)' },
   restart_app: { type: 'restart_app', label: 'Khởi động lại ứng dụng' },
@@ -6130,10 +6132,10 @@ async function executeUnifiedCmisAction(user, dev, actionName, extra = {}) {
   } else if (isPaluzz && (actionName === 'reload' || actionName === 'hard_reload' || actionName === 'sync_offline_now')) {
     wsCmdType = 'chamcong';
     wsCmdPayload = { action: 'reconnect_all', payload: {} };
-  } else if (isPaluzz && (actionName === 'relogin' || actionName === 'restart_app' || actionName === 'reset_app' || actionName === 'reboot_device' || actionName === 'set_system_home' || actionName === 'reset_peripherals' || actionName === 'factory_reset_app')) {
+  } else if (isPaluzz && (actionName === 'relogin' || actionName === 'restart_app' || actionName === 'reset_app' || actionName === 'reboot_device' || actionName === 'unlock_system_permissions' || actionName === 'set_system_home' || actionName === 'reset_peripherals' || actionName === 'factory_reset_app')) {
     wsCmdType = 'chamcong';
     wsCmdPayload = { action: actionName, payload: payload };
-  } else if (!isPaluzz && (actionName === 'reboot_device' || actionName === 'reset_app' || actionName === 'set_system_home' || actionName === 'reset_peripherals' || actionName === 'factory_reset_app')) {
+  } else if (!isPaluzz && (actionName === 'reboot_device' || actionName === 'reset_app' || actionName === 'unlock_system_permissions' || actionName === 'set_system_home' || actionName === 'reset_peripherals' || actionName === 'factory_reset_app')) {
     wsCmdType = 'action';
     wsCmdPayload = { action: actionName, payload: payload };
   } else {
@@ -6141,7 +6143,7 @@ async function executeUnifiedCmisAction(user, dev, actionName, extra = {}) {
     wsCmdPayload = { action: actionName, payload: payload.payload || {} };
   }
 
-  const disp = await dispatchCommandToDevice(dev, wsCmdType, wsCmdPayload, { waitMs: 3800, queueIfOffline: true });
+  const disp = await dispatchCommandToDevice(dev, wsCmdType, wsCmdPayload, { waitMs: actionName === 'unlock_system_permissions' ? 18500 : 4800, queueIfOffline: true });
   armDeviceResetTracker(dev, actionName, user, disp);
   cmdRec.status = disp.queued ? 'queued' : (disp.ok ? 'done' : 'failed');
   cmdRec.message = disp.message || '';
@@ -9529,17 +9531,18 @@ async function handleHttpRequest(req, res) {
           sendJson(res, 403, { ok: false, message: 'TV Box này đang khóa chống Reset từ xa. Hãy bấm Mở khóa Reset trước khi khởi động lại.' });
           return;
         }
-        if (actCode === 'reboot_device') {
-          const curVer = String((dev.reportedStatus && dev.reportedStatus.versionName) || '');
-          if (curVer && isNewerSemver('3.0.9', curVer)) {
-            dispatchCommandToDevice(dev, 'update_check', { autoInstall: true, safeBackground: true }, { waitMs: 400, queueIfOffline: true }).catch(() => {});
-          }
-        }
         recordAuditLog(adminSess.user, `Gửi lệnh (${actCode || cmdType})`, dev.name || dev.deviceName || deviceId);
         const result = await dispatchCommandToDevice(dev, cmdType, payload, {
-          waitMs: 4800,
+          waitMs: actCode === 'unlock_system_permissions' ? 18500 : 5800,
           queueIfOffline: body.queueIfOffline !== false
         });
+        if ((actCode === 'reboot_device' || actCode === 'unlock_system_permissions') && result.ok === false) {
+          const curVer = String((dev.reportedStatus && dev.reportedStatus.versionName) || '');
+          if (curVer && isNewerSemver('3.1.0', curVer)) {
+            dispatchCommandToDevice(dev, 'update_check', { autoInstall: true, safeBackground: true }, { waitMs: 600, queueIfOffline: true }).catch(() => {});
+            result.message = (result.message ? (result.message + ' — ') : '') + `Box đang chạy bản v${curVer}, hệ thống đang tự đẩy cập nhật lên v3.1.0 để mở khóa nguồn Root 1 chạm.`;
+          }
+        }
         armDeviceResetTracker(dev, actCode, adminSess.user, result);
         recordDirectAdminCommandHistory(adminSess.user, dev, cmdType, payload, result);
         scheduleSaveDatabase();
@@ -12534,7 +12537,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.7</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.8</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -13501,7 +13504,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.7</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.8</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -13620,7 +13623,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.1.7';
+      const PORTAL_UI_VERSION = '3.1.8';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY) === 'dark' ? 'dark' : 'light';
@@ -14629,10 +14632,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '<b>Khởi động lại nguồn TV Box ngay</b>' +
           '</button>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">' +
-            '<button type="button" class="btn btn-sm btn-outline" id="btnModalDoColdResetApp">Chỉ mở lại phần mềm (không tắt nguồn)</button>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnModalUnlockBoxPerms" title="Tự nạp trọn bộ quyền Root / ADB 5555 / Device Owner / Trợ năng & Tự cập nhật ngầm 100% ngay trên Box">Mở khóa quyền Box (1 chạm)</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnModalDoColdResetApp">Chỉ mở lại phần mềm</button>' +
+            '</div>' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseResetBox">Đóng</button>' +
           '</div>',
-          500
+          520
         );
 
         bindResetTrackerBannerEvents($('modalLiveResetTrackerMount'));
@@ -14640,8 +14646,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         async function dispatchSystemCmdToTarget(actionCode, extraPayload) {
           const btnMain = $('btnModalDoHardReboot');
           const btnSoft = $('btnModalDoColdResetApp');
+          const btnUnlock = $('btnModalUnlockBoxPerms');
           if (btnMain) btnMain.disabled = true;
           if (btnSoft) btnSoft.disabled = true;
+          if (btnUnlock) btnUnlock.disabled = true;
           const cmdType = isPz ? 'chamcong' : 'action';
           const cmdPayload = { action: actionCode, payload: extraPayload || {} };
           const res = await api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', {
@@ -14651,6 +14659,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           });
           if (btnMain) btnMain.disabled = false;
           if (btnSoft) btnSoft.disabled = false;
+          if (btnUnlock) btnUnlock.disabled = false;
           if (res) {
             if (res.device) mergeSingleDevice(res.device);
             toast(res.message || 'Đã gửi lệnh xuống TV Box.', res.ok === false);
@@ -14681,6 +14690,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if ($('btnModalDoColdResetApp')) {
           $('btnModalDoColdResetApp').onclick = function () {
             dispatchSystemCmdToTarget('reset_app', { bootStraightToApp: true });
+          };
+        }
+        if ($('btnModalUnlockBoxPerms')) {
+          $('btnModalUnlockBoxPerms').onclick = function () {
+            dispatchSystemCmdToTarget('unlock_system_permissions', { interactiveOnTv: true });
           };
         }
       }

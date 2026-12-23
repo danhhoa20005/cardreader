@@ -1,12 +1,12 @@
 {
-  "version": "3.1.7",
+  "version": "3.1.8",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "49b1b055a9dcf47409b209c37fc5e6eb44db45a76ac8f0724ebaad3c7930c8f6",
-  "notes": "CMIS Web + Web Tổng v3.1.7: Hỗ trợ đầy đủ mô hình 1 Trường / Hệ thống trường có nhiều Phân hiệu đặt tại các Xã/Phường khác nhau hoặc các Tỉnh/Thành phố khác nhau (branch.wardId độc lập, tự kế thừa xã trụ sở khi cùng xã); thống kê địa lý theo Xã/Tỉnh vật lý của Phân hiệu 0 nhân đôi & thống kê tổ chức cộng dồn toàn Trường; hỗ trợ chọn Trường liên xã/liên tỉnh trong Setup nhanh & Gán Box, tự gộp Trường đa Xã/Tỉnh khi nhập Excel/CSV, thêm chế độ Cây theo Trường đa Xã/Tỉnh và phân quyền RBAC chính xác theo Tỉnh đặt Phân hiệu.",
-  "releasedAt": "2026-12-23T03:50:15.000Z"
+  "sha256": "7af28adcd67cfc8ef48abe106ef8651a42ea6422f6e55bb3202ad1ab7e3787f8",
+  "notes": "CMIS Web + Web Tổng v3.1.8: Tích hợp lệnh mở khóa toàn quyền TV Box 1 chạm từ xa (unlock_system_permissions) ngay trong hộp thoại Khởi động lại TV Box và API điều khiển đồng nhất; tự động kích hoạt đẩy bản cập nhật OTA v3.1.0 (cầu nối Root đa giao thức + khởi động lại nguồn phần cứng 7 tầng + nút mở khóa 1 chạm ngay trên màn hình TV) cho các Box đang chạy phiên bản cũ.",
+  "releasedAt": "2026-12-23T04:22:55.427Z"
 }
