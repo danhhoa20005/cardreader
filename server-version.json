@@ -1,12 +1,12 @@
 {
-  "version": "3.1.11",
+  "version": "3.1.12",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "9d670a77ad359fa7d2e1aee2f60e91d70094818e165da327f91ed099f637e529",
-  "notes": "CMIS Web + Web Tổng v3.1.11: Hiển thị trực tiếp nhãn Đã Root / Chưa Root ngay trên màn hình phần mềm TV Box (v3.1.2) và trên bảng chi tiết thiết bị của Web Tổng.",
-  "releasedAt": "2026-12-23T07:05:35.744Z"
+  "sha256": "2ed07ec6bc89bde9b7171136cf4f82925313725389c8c224be5ad7e8b32a4b25",
+  "notes": "CMIS Web + Web Tổng v3.1.12: Tối giản menu (Menu gọn), thanh liên thông 3 bước Đơn vị ⇄ Gán Box ⇄ Thiết bị, tìm nhanh Trường toàn tỉnh, chọn nhanh Box chờ trong Setup, bấm nhãn trường để gán ngay, hiển thị Đã Root / Device Owner + nút Cập nhật APK ngay trên đầu máy và sửa phân quyền Operator vào mục Đơn vị.",
+  "releasedAt": "2026-12-23T08:54:05.139Z"
 }
