@@ -764,6 +764,15 @@ class LanControlService : Service(), LanCommandDispatcher {
                 res
             }
 
+            "unlock_system_permissions", "open_accessibility" -> {
+                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.unlockAllTvBoxPermissionsOneClick(
+                    context = this,
+                    interactiveOnTv = true,
+                )
+                AppStateHub.log("INFO", res.message)
+                res
+            }
+
             "reset_peripherals" -> runOnMainSync {
                 val cfg = configStore.load()
                 val usbReaderNames = runCatching {

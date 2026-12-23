@@ -3,9 +3,13 @@ package com.example.cardreader.lan
 import android.content.Context
 import android.os.Build
 import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
+import java.math.BigInteger
+import java.net.Inet4Address
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -14,27 +18,31 @@ import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.PrivateKey
 import java.security.Signature
+import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 
 /**
- * Giao thức ADB cục bộ chuẩn AOSP (`127.0.0.1:5555` -> `OPEN("reboot:\0")`):
- * Cho phép khởi động lại nguồn phần cứng thật 100% trên các dòng Android TV Box mở sẵn Network ADB
- * (`ro.adb.secure=0` trên Allwinner HL2.0 Z3 / Rockchip / Amlogic hoặc đã bật qua script cài đặt 1 lần).
+ * Cầu nối ADB phần cứng cục bộ chuẩn AOSP (`127.0.0.1:5555` / `5556` / LAN IP):
+ * 1. Bắt tay đủ 3 bước `ADB_AUTH_TOKEN` -> `ADB_AUTH_SIGNATURE` -> `ADB_AUTH_RSAPUBLICKEY` (cấu trúc 524 byte chuẩn `libcrypto_utils` AOSP).
+ * 2. Xuất chuỗi khóa `adbkey.pub` chuẩn Android để tự ủy quyền vào `/data/misc/adb/adb_keys` khi có Root.
+ * 3. Thực thi cả `OPEN("reboot:\0")` lẫn `OPEN("shell:<cmd>\0")` để tự chạy toàn bộ kịch bản mở khóa quyền TV Box ngay trong App mà không cần máy tính!
  */
 internal object LocalAdbRebootHelper {
 
-    private const val ADB_PORT = 5555
+    private val CANDIDATE_PORTS = intArrayOf(5555, 5556)
     private const val A_CNXN = 0x4e584e43
     private const val A_AUTH = 0x48545541
     private const val A_OPEN = 0x4e45504f
     private const val A_OKAY = 0x59414b4f
+    private const val A_WRTE = 0x45545257
     private const val A_CLSE = 0x45534c43
 
     private const val ADB_VERSION = 0x01000000
     private const val ADB_MAXDATA = 4096
     private const val ADB_AUTH_TOKEN = 1
     private const val ADB_AUTH_SIGNATURE = 2
+    private const val ADB_AUTH_RSAPUBLICKEY = 3
 
     private const val KEY_PREFS = "cardreader_local_adb_key"
     private const val PREF_PRIV = "rsa_priv_b64"
@@ -52,17 +60,98 @@ internal object LocalAdbRebootHelper {
         val payload: ByteArray,
     )
 
-    fun isPortOpen(host: String = "127.0.0.1", port: Int = ADB_PORT, timeoutMs: Int = 220): Boolean = runCatching {
-        Socket().use { s ->
-            s.connect(InetSocketAddress(host, port), timeoutMs)
-            true
+    private fun candidateEndpoints(): List<Pair<String, Int>> {
+        val hosts = LinkedHashSet<String>()
+        hosts.add("127.0.0.1")
+        runCatching {
+            val ifaces = NetworkInterface.getNetworkInterfaces()
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                val nif = ifaces.nextElement()
+                if (!nif.isUp || nif.isLoopback) continue
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val a = addrs.nextElement()
+                    if (a is Inet4Address && !a.isLoopbackAddress) {
+                        a.hostAddress?.takeIf { it.isNotBlank() }?.let(hosts::add)
+                    }
+                }
+            }
         }
-    }.getOrDefault(false)
+        val list = ArrayList<Pair<String, Int>>(hosts.size * CANDIDATE_PORTS.size)
+        for (h in hosts) {
+            for (p in CANDIDATE_PORTS) {
+                list.add(h to p)
+            }
+        }
+        return list
+    }
 
-    fun tryHardwareReboot(context: Context, host: String = "127.0.0.1", port: Int = ADB_PORT): Boolean = runCatching {
-        Socket().use { sock ->
+    fun isPortOpen(timeoutMs: Int = 180): Boolean {
+        for ((h, p) in candidateEndpoints()) {
+            val ok = runCatching {
+                Socket().use { s ->
+                    s.connect(InetSocketAddress(h, p), timeoutMs)
+                    true
+                }
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return false
+    }
+
+    fun getAndroidAdbPublicKeyLine(context: Context): String? = runCatching {
+        val kp = loadOrCreateKeyPair(context)
+        val rsaPub = kp.public as? RSAPublicKey ?: return null
+        encodeAndroidRsaPublicKeyLine(rsaPub, "cardreader@tvbox")
+    }.getOrNull()
+
+    internal fun encodeAndroidRsaPublicKeyBytes(pub: RSAPublicKey): ByteArray {
+        val wordCount = 64
+        val two32 = BigInteger.ONE.shiftLeft(32)
+        val n = pub.modulus
+        val n0 = n.mod(two32)
+        val n0inv = two32.subtract(n0.modInverse(two32)).mod(two32).toLong() and 0xFFFFFFFFL
+        val r = BigInteger.ONE.shiftLeft(2048)
+        val rr = r.multiply(r).mod(n)
+
+        val buf = ByteBuffer.allocate(4 + 4 + wordCount * 4 + wordCount * 4 + 4).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(wordCount)
+        buf.putInt(n0inv.toInt())
+        var tmpN = n
+        for (i in 0 until wordCount) {
+            buf.putInt(tmpN.and(BigInteger.valueOf(0xFFFFFFFFL)).toInt())
+            tmpN = tmpN.shiftRight(32)
+        }
+        var tmpRr = rr
+        for (i in 0 until wordCount) {
+            buf.putInt(tmpRr.and(BigInteger.valueOf(0xFFFFFFFFL)).toInt())
+            tmpRr = tmpRr.shiftRight(32)
+        }
+        buf.putInt(pub.publicExponent.toInt())
+        return buf.array()
+    }
+
+    private fun encodeBase64NoWrap(bytes: ByteArray): String {
+        val androidEncoded = runCatching { Base64.encodeToString(bytes, Base64.NO_WRAP) }.getOrNull()
+        if (!androidEncoded.isNullOrEmpty()) return androidEncoded
+        return java.util.Base64.getEncoder().encodeToString(bytes)
+    }
+
+    internal fun encodeAndroidRsaPublicKeyLine(pub: RSAPublicKey, comment: String = "cardreader@tvbox"): String {
+        val b64 = encodeBase64NoWrap(encodeAndroidRsaPublicKeyBytes(pub))
+        return "$b64 $comment"
+    }
+
+    private fun openAuthenticatedSession(
+        context: Context,
+        host: String,
+        port: Int,
+        allowInteractivePrompt: Boolean,
+    ): Socket? = runCatching {
+        val sock = Socket()
+        try {
             sock.tcpNoDelay = true
-            sock.soTimeout = 2_200
+            sock.soTimeout = if (allowInteractivePrompt) 14_000 else 2_400
             sock.connect(InetSocketAddress(host, port), 450)
             val out = sock.getOutputStream()
             val input = sock.getInputStream()
@@ -70,25 +159,114 @@ internal object LocalAdbRebootHelper {
             out.write(buildAdbMessage(A_CNXN, ADB_VERSION, ADB_MAXDATA, "host::\u0000".toByteArray(Charsets.US_ASCII)))
             out.flush()
 
-            var pkt = readAdbPacket(input) ?: return false
+            var pkt = readAdbPacket(input) ?: run { sock.close(); return null }
             if (pkt.command == A_AUTH && pkt.arg0 == ADB_AUTH_TOKEN) {
                 val kp = loadOrCreateKeyPair(context)
                 val sig = signAdbAuthToken(kp.private, pkt.payload)
                 out.write(buildAdbMessage(A_AUTH, ADB_AUTH_SIGNATURE, 0, sig))
                 out.flush()
-                pkt = readAdbPacket(input) ?: return false
+                pkt = readAdbPacket(input) ?: run { sock.close(); return null }
+
+                if (pkt.command == A_AUTH && pkt.arg0 == ADB_AUTH_TOKEN) {
+                    val rsaPub = kp.public as? RSAPublicKey
+                    if (rsaPub != null) {
+                        val pubPayload = (encodeAndroidRsaPublicKeyLine(rsaPub) + "\u0000").toByteArray(Charsets.US_ASCII)
+                        out.write(buildAdbMessage(A_AUTH, ADB_AUTH_RSAPUBLICKEY, 0, pubPayload))
+                        out.flush()
+                        sock.soTimeout = if (allowInteractivePrompt) 15_000 else 2_200
+                        pkt = readAdbPacket(input) ?: run { sock.close(); return null }
+                    }
+                }
             }
 
             if (pkt.command != A_CNXN) {
-                return false
+                sock.close()
+                return null
             }
-
-            out.write(buildAdbMessage(A_OPEN, 1, 0, "reboot:\u0000".toByteArray(Charsets.US_ASCII)))
-            out.flush()
-            val reply = runCatching { readAdbPacket(input) }.getOrNull()
-            reply == null || reply.command == A_OKAY || reply.command == A_CLSE
+            sock
+        } catch (t: Throwable) {
+            runCatching { sock.close() }
+            throw t
         }
-    }.getOrDefault(false)
+    }.getOrNull()
+
+    fun tryRunShellCommand(
+        context: Context,
+        shellCommand: String,
+        allowInteractivePrompt: Boolean = false,
+    ): Pair<Boolean, String> {
+        for ((host, port) in candidateEndpoints()) {
+            val sock = openAuthenticatedSession(context, host, port, allowInteractivePrompt) ?: continue
+            val result = runCatching {
+                sock.use { s ->
+                    s.soTimeout = 6_000
+                    val out = s.getOutputStream()
+                    val input = s.getInputStream()
+                    out.write(buildAdbMessage(A_OPEN, 1, 0, "shell:$shellCommand\u0000".toByteArray(Charsets.UTF_8)))
+                    out.flush()
+                    val collected = ByteArrayOutputStream()
+                    var remoteId = 0
+                    var gotOkay = false
+                    var loops = 0
+                    while (loops < 32) {
+                        loops++
+                        val pkt = runCatching { readAdbPacket(input) }.getOrNull() ?: break
+                        when (pkt.command) {
+                            A_OKAY -> {
+                                gotOkay = true
+                                remoteId = pkt.arg0
+                            }
+                            A_WRTE -> {
+                                gotOkay = true
+                                remoteId = pkt.arg0
+                                if (pkt.payload.isNotEmpty() && collected.size() < 16_384) {
+                                    collected.write(pkt.payload)
+                                }
+                                out.write(buildAdbMessage(A_OKAY, 1, remoteId, ByteArray(0)))
+                                out.flush()
+                            }
+                            A_CLSE -> {
+                                out.write(buildAdbMessage(A_CLSE, 1, pkt.arg0, ByteArray(0)))
+                                out.flush()
+                                break
+                            }
+                        }
+                    }
+                    gotOkay to collected.toString("UTF-8").trim()
+                }
+            }.getOrNull()
+            if (result != null && result.first) return result
+        }
+        return false to ""
+    }
+
+    fun tryHardwareReboot(context: Context, allowInteractivePrompt: Boolean = false): Boolean {
+        for ((host, port) in candidateEndpoints()) {
+            val sock = openAuthenticatedSession(context, host, port, allowInteractivePrompt) ?: continue
+            val ok = runCatching {
+                sock.use { s ->
+                    s.soTimeout = 2_500
+                    val out = s.getOutputStream()
+                    val input = s.getInputStream()
+                    out.write(buildAdbMessage(A_OPEN, 1, 0, "reboot:\u0000".toByteArray(Charsets.US_ASCII)))
+                    out.flush()
+                    val reply = runCatching { readAdbPacket(input) }.getOrNull()
+                    reply == null || reply.command == A_OKAY || reply.command == A_CLSE
+                }
+            }.getOrDefault(false)
+            if (ok) {
+                runCatching {
+                    tryRunShellCommand(
+                        context,
+                        "/system/bin/sync; setprop sys.powerctl reboot; svc power reboot; /system/bin/toybox reboot -f; reboot",
+                        allowInteractivePrompt = false,
+                    )
+                }
+                return true
+            }
+        }
+        return false
+    }
 
     internal fun buildAdbMessage(command: Int, arg0: Int, arg1: Int, payload: ByteArray): ByteArray {
         var checksum = 0

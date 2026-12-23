@@ -72,6 +72,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var etGithubRepo: EditText
     private lateinit var tvUpdateStatus: TextView
     private lateinit var btnGithubUpdate: Button
+    private lateinit var btnUnlockBoxOneClick: Button
     private lateinit var btnTvToggleDetails: Button
     private lateinit var layoutTvTechDetails: View
     private lateinit var tvHwHiddenCode: TextView
@@ -201,6 +202,7 @@ class MainActivity : FragmentActivity() {
         etGithubRepo = findViewById(R.id.etGithubRepo)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         btnGithubUpdate = findViewById(R.id.btnGithubUpdate)
+        btnUnlockBoxOneClick = findViewById(R.id.btnUnlockBoxOneClick)
         btnTvToggleDetails = findViewById(R.id.btnTvToggleDetails)
         layoutTvTechDetails = findViewById(R.id.layoutTvTechDetails)
         tvHwHiddenCode = findViewById(R.id.tvHwHiddenCode)
@@ -266,10 +268,35 @@ class MainActivity : FragmentActivity() {
         }
         btnSaveAndConnect.setOnKeyListener(scannerKeyInterceptor)
         btnGithubUpdate.setOnKeyListener(scannerKeyInterceptor)
+        btnUnlockBoxOneClick.setOnKeyListener(scannerKeyInterceptor)
         btnTvToggleDetails.setOnKeyListener(scannerKeyInterceptor)
         rbDomainDontra.setOnKeyListener(scannerKeyInterceptor)
         rbDomainDiemdanh.setOnKeyListener(scannerKeyInterceptor)
         rbDomainPaluzz.setOnKeyListener(scannerKeyInterceptor)
+
+        btnUnlockBoxOneClick.setOnClickListener {
+            isUserInteracting = true
+            stopCountdown(paused = true)
+            btnUnlockBoxOneClick.isEnabled = false
+            btnUnlockBoxOneClick.text = "Đang tự mở khóa quyền TV Box..."
+            tvWarning.text = "Đang mở khóa quyền Nguồn, Tự cập nhật & 24/7 — nếu trên TV hiện bảng hỏi quyền Root / ADB hãy bấm Cho phép!"
+            tvWarning.setTextColor(0xFF1D4ED8.toInt())
+            tvWarning.visibility = View.VISIBLE
+            Thread({
+                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.unlockAllTvBoxPermissionsOneClick(
+                    context = this@MainActivity,
+                    interactiveOnTv = true,
+                )
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    btnUnlockBoxOneClick.isEnabled = true
+                    tvWarning.text = res.message
+                    tvWarning.setTextColor(if (res.ok) 0xFF15803D.toInt() else 0xFFB45309.toInt())
+                    tvWarning.visibility = View.VISIBLE
+                    renderLanAndUpdatePanel()
+                }
+            }, "CR-OneClick-Unlock").apply { isDaemon = true }.start()
+        }
 
         btnTvToggleDetails.setOnClickListener {
             isTvDetailsVisible = !isTvDetailsVisible
@@ -542,6 +569,18 @@ class MainActivity : FragmentActivity() {
         tvHwHiddenCode.text = "Mã định danh: ${hwInfo.hwBoxId} · Mã ghép: $pairingCode"
         layoutTvTechDetails.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
         btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
+        val powerUnlocked = com.example.cardreader.lan.SystemRebootAndBootBridge.isFullRemotePowerAndOtaUnlocked(this)
+        if (btnUnlockBoxOneClick.isEnabled) {
+            if (!powerUnlocked) {
+                btnUnlockBoxOneClick.visibility = View.VISIBLE
+                btnUnlockBoxOneClick.text = "Mở khóa toàn quyền TV Box (1 chạm)"
+            } else if (isTvDetailsVisible) {
+                btnUnlockBoxOneClick.visibility = View.VISIBLE
+                btnUnlockBoxOneClick.text = "✓ Đã mở khóa Nguồn & Tự cập nhật (Bấm nạp lại)"
+            } else {
+                btnUnlockBoxOneClick.visibility = View.GONE
+            }
+        }
         if (central.connected) {
             tvCentralStatus.text = "Đã nối Web Tổng"
             tvCentralStatus.setTextColor(0xFF15803D.toInt())

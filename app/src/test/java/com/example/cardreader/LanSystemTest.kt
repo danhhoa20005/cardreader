@@ -2989,5 +2989,43 @@ class LanSystemTest {
         val parsedAdb = com.example.cardreader.lan.LocalAdbRebootHelper.readAdbPacket(java.io.ByteArrayInputStream(adbOpenPkt))
         assertNotNull(parsedAdb)
         assertEquals("reboot:\u0000", String(parsedAdb!!.payload, Charsets.US_ASCII))
+
+        // Kiểm chứng v3.1.0: khóa RSA 524-byte chuẩn libcrypto_utils AOSP + kịch bản mở khóa 1 chạm trọn bộ 3 nhóm quyền TV Box
+        val rsaKp = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val rsaPub = rsaKp.public as java.security.interfaces.RSAPublicKey
+        val adbPubBytes = com.example.cardreader.lan.LocalAdbRebootHelper.encodeAndroidRsaPublicKeyBytes(rsaPub)
+        assertEquals(524, adbPubBytes.size)
+        val leBuf = java.nio.ByteBuffer.wrap(adbPubBytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals(64, leBuf.getInt(0))
+        assertEquals(rsaPub.publicExponent.toInt(), leBuf.getInt(520))
+        val adbPubLine = com.example.cardreader.lan.LocalAdbRebootHelper.encodeAndroidRsaPublicKeyLine(rsaPub, "cardreader@tvbox")
+        assertTrue(adbPubLine.endsWith(" cardreader@tvbox"))
+        assertEquals(524, java.util.Base64.getDecoder().decode(adbPubLine.substringBefore(' ')).size)
+
+        val suPaths = com.example.cardreader.lan.SystemRebootAndBootBridge.SU_CANDIDATES
+        assertTrue(suPaths.contains("/debug_ramdisk/su"))
+        assertTrue(suPaths.contains("/sbin/su"))
+        assertTrue(suPaths.contains("/system/xbin/su"))
+        assertTrue(suPaths.contains("/data/adb/ksu/bin/su"))
+
+        val unlockScript = com.example.cardreader.lan.SystemRebootAndBootBridge.composeTvBoxUnlockShellScript(
+            pkg = "com.example.cardreader",
+            ownA11y = "com.example.cardreader/com.example.cardreader.CardReaderAccessibilityService",
+            deviceAdminClass = ".CardReaderDeviceAdminReceiver",
+            homeAliasClass = "com.example.cardreader.TvHomeLauncherAlias",
+            siblingPkg = "com.edusing.chamcongtvbox",
+            siblingA11y = "com.edusing.chamcongtvbox/com.edusing.chamcongtvbox.service.remote.TvRemoteAccessibilityService",
+            currentServices = "",
+            adbPubLine = adbPubLine,
+            sdkInt = 33,
+        )
+        assertTrue(unlockScript.contains("setenforce 0"))
+        assertTrue(unlockScript.contains("/data/misc/adb/adb_keys"))
+        assertTrue(unlockScript.contains("persist.adb.tcp.port 5555"))
+        assertTrue(unlockScript.contains("dpm set-device-owner com.example.cardreader/.CardReaderDeviceAdminReceiver"))
+        assertTrue(unlockScript.contains("REQUEST_INSTALL_PACKAGES allow"))
+        assertTrue(unlockScript.contains("set-home-activity com.example.cardreader/com.example.cardreader.TvHomeLauncherAlias"))
+        assertTrue(unlockScript.contains("wifi_sleep_policy 2"))
+        assertTrue(unlockScript.contains("hdmi_control_auto_device_off_enabled 0"))
     }
 }
