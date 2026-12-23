@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.6';
+const SERVER_VERSION = '3.1.7';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -2699,22 +2699,36 @@ function buildUnitLookupMaps() {
   return _cachedUnitMaps;
 }
 
+function resolveBranchLocationChain(branch, unitMaps = null) {
+  if (!branch) return {};
+  const school = unitMaps
+    ? (unitMaps.schoolById.get(branch.schoolId) || null)
+    : (db.schools.find((s) => s.id === branch.schoolId) || null);
+  const schoolHeadWard = school
+    ? (unitMaps ? (unitMaps.wardById.get(school.wardId) || null) : (db.wards.find((w) => w.id === school.wardId) || null))
+    : null;
+  const schoolHeadProvince = schoolHeadWard
+    ? (unitMaps ? (unitMaps.provById.get(schoolHeadWard.provinceId) || null) : (db.provinces.find((p) => p.id === schoolHeadWard.provinceId) || null))
+    : null;
+  const effWardId = branch.wardId || (school ? school.wardId : '');
+  const ward = effWardId
+    ? ((unitMaps ? unitMaps.wardById.get(effWardId) : db.wards.find((w) => w.id === effWardId)) || schoolHeadWard)
+    : schoolHeadWard;
+  const province = ward
+    ? ((unitMaps ? unitMaps.provById.get(ward.provinceId) : db.provinces.find((p) => p.id === ward.provinceId)) || schoolHeadProvince)
+    : schoolHeadProvince;
+  const isCrossWard = Boolean(ward && schoolHeadWard && ward.id !== schoolHeadWard.id);
+  const isCrossProvince = Boolean(province && schoolHeadProvince && province.id !== schoolHeadProvince.id);
+  return { branch, school, ward, province, schoolHeadWard, schoolHeadProvince, isCrossWard, isCrossProvince };
+}
+
 function resolveDeviceBranchChain(dev, unitMaps = null) {
   if (!dev || !dev.branchId) return {};
-  if (unitMaps) {
-    const branch = unitMaps.branchById.get(dev.branchId) || null;
-    if (!branch) return {};
-    const school = unitMaps.schoolById.get(branch.schoolId) || null;
-    const ward = school ? (unitMaps.wardById.get(school.wardId) || null) : null;
-    const province = ward ? (unitMaps.provById.get(ward.provinceId) || null) : null;
-    return { branch, school, ward, province };
-  }
-  const branch = db.branches.find((b) => b.id === dev.branchId) || null;
+  const branch = unitMaps
+    ? (unitMaps.branchById.get(dev.branchId) || null)
+    : (db.branches.find((b) => b.id === dev.branchId) || null);
   if (!branch) return {};
-  const school = db.schools.find((s) => s.id === branch.schoolId) || null;
-  const ward = school ? (db.wards.find((w) => w.id === school.wardId) || null) : null;
-  const province = ward ? (db.provinces.find((p) => p.id === ward.provinceId) || null) : null;
-  return { branch, school, ward, province };
+  return resolveBranchLocationChain(branch, unitMaps);
 }
 
 function computeActiveMacCounts() {
@@ -3136,6 +3150,12 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null, unitMaps = nul
     wardName: chain.ward ? chain.ward.name : '',
     provinceName: chain.province ? chain.province.name : '',
     provinceId: chain.province ? chain.province.id : null,
+    schoolHeadWardId: chain.schoolHeadWard ? chain.schoolHeadWard.id : null,
+    schoolHeadWardName: chain.schoolHeadWard ? chain.schoolHeadWard.name : '',
+    schoolHeadProvinceId: chain.schoolHeadProvince ? chain.schoolHeadProvince.id : null,
+    schoolHeadProvinceName: chain.schoolHeadProvince ? chain.schoolHeadProvince.name : '',
+    isCrossWardBranch: Boolean(chain.isCrossWard),
+    isCrossProvinceBranch: Boolean(chain.isCrossProvince),
     location: String(dev.location || dev.customTag || ''),
     allowReset: dev.allowReset !== false,
     resetTracker: sanitizeResetTrackerForAdmin(dev.resetTracker, dev.pendingCommands, now),
@@ -3266,13 +3286,27 @@ function getVisibleSanitizedDevices(user, includePending = true, options = null)
 
 function computeUnitsTreeForUser(user, precomputedDevs = null) {
   const scope = (user && Array.isArray(user.provinceIds)) ? user.provinceIds : [];
+  const uMaps = buildUnitLookupMaps();
   const provinces = db.provinces.filter((p) => !scope.length || scope.includes(p.id));
   const pIds = new Set(provinces.map((p) => p.id));
   const wards = db.wards.filter((w) => pIds.has(w.provinceId));
   const wIds = new Set(wards.map((w) => w.id));
-  const schools = db.schools.filter((s) => wIds.has(s.wardId));
-  const sIds = new Set(schools.map((s) => s.id));
-  const branches = db.branches.filter((b) => sIds.has(b.schoolId));
+
+  // Hỗ trợ 1 Trường có nhiều Phân hiệu ở các Xã khác nhau hoặc Tỉnh khác nhau:
+  // Một Phân hiệu được hiển thị nếu địa bàn vật lý thực tế của phân hiệu nằm trong phạm vi Tỉnh được phân quyền.
+  const branchChains = [];
+  const schoolIdsWithVisibleBranches = new Set();
+  for (let i = 0; i < db.branches.length; i++) {
+    const rawBr = db.branches[i];
+    const ch = resolveBranchLocationChain(rawBr, uMaps);
+    if (!ch.school) continue;
+    const effProvId = ch.province ? ch.province.id : '';
+    if (scope.length && (!effProvId || !pIds.has(effProvId))) continue;
+    branchChains.push(ch);
+    schoolIdsWithVisibleBranches.add(ch.school.id);
+  }
+  const schools = db.schools.filter((s) => wIds.has(s.wardId) || schoolIdsWithVisibleBranches.has(s.id));
+
   const devs = Array.isArray(precomputedDevs)
     ? precomputedDevs.filter((d) => d && d.status !== 'pending')
     : getVisibleSanitizedDevices(user, false);
@@ -3288,10 +3322,30 @@ function computeUnitsTreeForUser(user, precomputedDevs = null) {
     arr.push(d);
   }
 
-  const bStats = {};
+  const B = [];
   const branchesBySchool = new Map();
-  for (let i = 0; i < branches.length; i++) {
-    const b = branches[i];
+  const branchesByWard = new Map();
+  const schoolSetByWard = new Map();
+  const schoolSetByProv = new Map();
+  const addSetItem = (mapObj, key, val) => {
+    if (!key || !val) return;
+    let set = mapObj.get(key);
+    if (!set) { set = new Set(); mapObj.set(key, set); }
+    set.add(val);
+  };
+
+  for (let i = 0; i < schools.length; i++) {
+    const sc = schools[i];
+    const hw = uMaps.wardById.get(sc.wardId);
+    if (hw && wIds.has(hw.id)) {
+      addSetItem(schoolSetByWard, hw.id, sc.id);
+      addSetItem(schoolSetByProv, hw.provinceId, sc.id);
+    }
+  }
+
+  for (let i = 0; i < branchChains.length; i++) {
+    const ch = branchChains[i];
+    const b = ch.branch;
     const ds = devsByBranch.get(b.id) || [];
     const s = zero();
     s.branches = 1;
@@ -3310,12 +3364,41 @@ function computeUnitsTreeForUser(user, precomputedDevs = null) {
     const st = ds.length ? worst : 'empty';
     s[st] = (s[st] || 0) + 1;
     s.status = st;
-    bStats[b.id] = s;
-    const bWithSt = { ...b, stats: s };
+
+    const effWardId = ch.ward ? ch.ward.id : (ch.school ? ch.school.wardId : '');
+    const effProvId = ch.province ? ch.province.id : '';
+    const bWithSt = {
+      ...b,
+      wardId: effWardId,
+      wardName: ch.ward ? ch.ward.name : '',
+      provinceId: effProvId,
+      provinceName: ch.province ? ch.province.name : '',
+      schoolName: ch.school ? ch.school.name : '',
+      schoolHeadWardId: ch.schoolHeadWard ? ch.schoolHeadWard.id : '',
+      schoolHeadWardName: ch.schoolHeadWard ? ch.schoolHeadWard.name : '',
+      schoolHeadProvinceId: ch.schoolHeadProvince ? ch.schoolHeadProvince.id : '',
+      schoolHeadProvinceName: ch.schoolHeadProvince ? ch.schoolHeadProvince.name : '',
+      isCrossWard: Boolean(ch.isCrossWard),
+      isCrossProvince: Boolean(ch.isCrossProvince),
+      stats: s
+    };
+    B.push(bWithSt);
+
     let bArr = branchesBySchool.get(b.schoolId);
     if (!bArr) { bArr = []; branchesBySchool.set(b.schoolId, bArr); }
     bArr.push(bWithSt);
+
+    if (effWardId && wIds.has(effWardId)) {
+      let wBrArr = branchesByWard.get(effWardId);
+      if (!wBrArr) { wBrArr = []; branchesByWard.set(effWardId, wBrArr); }
+      wBrArr.push(bWithSt);
+      addSetItem(schoolSetByWard, effWardId, b.schoolId);
+    }
+    if (effProvId && pIds.has(effProvId)) {
+      addSetItem(schoolSetByProv, effProvId, b.schoolId);
+    }
   }
+
   const sumStats = (list) => {
     const s = zero();
     if (list) {
@@ -3337,27 +3420,58 @@ function computeUnitsTreeForUser(user, precomputedDevs = null) {
     s.status = s.down ? 'down' : s.warn ? 'warn' : s.maint ? 'maint' : s.ok ? 'ok' : 'empty';
     return s;
   };
-  const B = branches.map((b) => ({ ...b, stats: bStats[b.id] || zero() }));
-  const schoolsByWard = new Map();
+
   const S = schools.map((s) => {
-    const st = sumStats(branchesBySchool.get(s.id));
+    const sBranches = branchesBySchool.get(s.id) || [];
+    const st = sumStats(sBranches);
     st.schools = 1;
-    const sNode = { ...s, stats: st };
-    let sArr = schoolsByWard.get(s.wardId);
-    if (!sArr) { sArr = []; schoolsByWard.set(s.wardId, sArr); }
-    sArr.push(sNode);
-    return sNode;
+    const headWard = uMaps.wardById.get(s.wardId) || null;
+    const headProv = headWard ? (uMaps.provById.get(headWard.provinceId) || null) : null;
+    const activeWardsSet = new Set();
+    const activeProvsSet = new Set();
+    if (s.wardId) activeWardsSet.add(s.wardId);
+    if (headProv && headProv.id) activeProvsSet.add(headProv.id);
+    let crossWardCnt = 0;
+    let crossProvCnt = 0;
+    for (let k = 0; k < sBranches.length; k++) {
+      const br = sBranches[k];
+      if (br.wardId) activeWardsSet.add(br.wardId);
+      if (br.provinceId) activeProvsSet.add(br.provinceId);
+      if (br.isCrossWard) crossWardCnt++;
+      if (br.isCrossProvince) crossProvCnt++;
+    }
+    return {
+      ...s,
+      headWardId: s.wardId,
+      headWardName: headWard ? headWard.name : '',
+      headProvinceId: headProv ? headProv.id : '',
+      headProvinceName: headProv ? headProv.name : '',
+      activeWardIds: Array.from(activeWardsSet),
+      activeProvinceIds: Array.from(activeProvsSet),
+      crossWardBranchCount: crossWardCnt,
+      crossProvinceBranchCount: crossProvCnt,
+      stats: st
+    };
   });
+
+  // Cộng dồn thống kê địa lý theo đúng Xã/Tỉnh vật lý đặt từng Phân hiệu (không nhân đôi khi 1 trường trải nhiều xã/tỉnh)
   const wardsByProv = new Map();
   const W = wards.map((w) => {
-    const wNode = { ...w, stats: sumStats(schoolsByWard.get(w.id)) };
+    const wSt = sumStats(branchesByWard.get(w.id));
+    wSt.schools = (schoolSetByWard.get(w.id) || new Set()).size;
+    const wNode = { ...w, stats: wSt };
     let wArr = wardsByProv.get(w.provinceId);
     if (!wArr) { wArr = []; wardsByProv.set(w.provinceId, wArr); }
     wArr.push(wNode);
     return wNode;
   });
-  const P = provinces.map((p) => ({ ...p, stats: sumStats(wardsByProv.get(p.id)) }));
-  const total = sumStats(P);
+  const P = provinces.map((p) => {
+    const pSt = sumStats(wardsByProv.get(p.id));
+    pSt.schools = (schoolSetByProv.get(p.id) || new Set()).size;
+    return { ...p, stats: pSt };
+  });
+  const total = sumStats(B);
+  total.schools = S.length;
   return { provinces: P, wards: W, schools: S, branches: B, total };
 }
 
@@ -5672,7 +5786,7 @@ const CMIS_UNIT_DEFS = {
   provinces: { parent: null, fields: ['name', 'code'] },
   wards: { parent: ['provinceId', 'provinces'], fields: ['name', 'code'] },
   schools: { parent: ['wardId', 'wards'], fields: ['name', 'code', 'contact'] },
-  branches: { parent: ['schoolId', 'schools'], fields: ['name', 'code', 'address', 'contact', 'lat', 'lng'] }
+  branches: { parent: ['schoolId', 'schools'], fields: ['name', 'code', 'wardId', 'address', 'contact', 'lat', 'lng'] }
 };
 const CMIS_UNIT_CHILD = {
   provinces: ['wards', 'provinceId'],
@@ -6126,21 +6240,49 @@ function ensureVnCatalogWardInDb(wardId, fallbackProvId = '') {
   return created;
 }
 
-function parseMultiBranchNamesInput(raw) {
+function parseMultiBranchSpecsInput(raw) {
   const list = Array.isArray(raw)
     ? raw
-    : (typeof raw === 'string' ? raw.split(/[\r\n;|]+/) : []);
+    : (typeof raw === 'string' ? raw.split(/[\r\n;]+/) : []);
   const out = [];
   const seen = new Set();
   for (const entry of list) {
-    const t = cleanStr(entry, 120);
-    if (!t) continue;
-    const norm = stripViAccentsServer(t);
-    if (!norm || seen.has(norm)) continue;
-    seen.add(norm);
-    out.push(t);
+    if (entry && typeof entry === 'object') {
+      const nm = cleanStr(entry.name || entry.branchName, 120);
+      if (!nm) continue;
+      const wHint = cleanStr(entry.wardId || entry.wardName, 120);
+      const pHint = cleanStr(entry.provinceId || entry.provinceName, 100);
+      const sig = `${stripViAccentsServer(nm)}|${stripViAccentsServer(pHint)}|${stripViAccentsServer(wHint)}`;
+      if (!seen.has(sig)) {
+        seen.add(sig);
+        out.push({ name: nm, provinceHint: pHint, wardHint: wHint, address: cleanStr(entry.address, 200) });
+      }
+      continue;
+    }
+    const line = String(entry || '').trim();
+    if (!line) continue;
+    // Hỗ trợ cú pháp nhanh: "Tên phân hiệu" hoặc "Tên phân hiệu | Xã B" hoặc "Tên phân hiệu | Tỉnh C | Xã D"
+    const pipeParts = line.split('|').map((s) => cleanStr(s, 120)).filter(Boolean);
+    const nm = pipeParts[0] || '';
+    if (!nm) continue;
+    let pHint = '', wHint = '';
+    if (pipeParts.length === 2) {
+      wHint = pipeParts[1];
+    } else if (pipeParts.length >= 3) {
+      pHint = pipeParts[1];
+      wHint = pipeParts[2];
+    }
+    const sig = `${stripViAccentsServer(nm)}|${stripViAccentsServer(pHint)}|${stripViAccentsServer(wHint)}`;
+    if (!seen.has(sig)) {
+      seen.add(sig);
+      out.push({ name: nm, provinceHint: pHint, wardHint: wHint, address: '' });
+    }
   }
   return out;
+}
+
+function parseMultiBranchNamesInput(raw) {
+  return parseMultiBranchSpecsInput(raw).map((x) => x.name);
 }
 
 function buildAutoBranchCodeForSchool(targetProv, targetSchool, branchTitle, existingBranchesOfSchool) {
@@ -6169,32 +6311,67 @@ function buildAutoBranchCodeForSchool(targetProv, targetSchool, branchTitle, exi
 }
 
 function ensureBranchesForSchoolInDb(targetSchool, rawBranchNames, defaults = {}) {
-  const names = parseMultiBranchNamesInput(rawBranchNames);
-  const targetWard = db.wards.find((w) => w.id === targetSchool.wardId) || null;
-  const targetProv = targetWard ? (db.provinces.find((p) => p.id === targetWard.provinceId) || null) : null;
+  const specs = parseMultiBranchSpecsInput(rawBranchNames);
+  const schoolHeadWard = db.wards.find((w) => w.id === targetSchool.wardId) || null;
+  const schoolHeadProv = schoolHeadWard ? (db.provinces.find((p) => p.id === schoolHeadWard.provinceId) || null) : null;
+
+  let defaultProv = schoolHeadProv;
+  if (defaults.provinceId || defaults.provinceName) {
+    defaultProv = findVnCatalogProvinceFuzzy(defaults.provinceId || defaults.provinceName) || defaultProv;
+  }
+  let defaultWard = schoolHeadWard;
+  if (defaults.wardId || defaults.wardName) {
+    const resolvedDefWard = findVnCatalogWardFuzzy(defaults.wardId || defaults.wardName, defaultProv);
+    if (resolvedDefWard) {
+      defaultWard = resolvedDefWard;
+      defaultProv = db.provinces.find((p) => p.id === defaultWard.provinceId) || defaultProv;
+    }
+  }
+
   const cat = getVnAdminCatalog();
-  const catProv = targetProv
-    ? (cat.provById.get(targetProv.id) || cat.provByNormName.get(stripViAccentsServer(targetProv.name)))
-    : null;
   const createdBranches = [];
-  for (const bTitle of names) {
+  for (const sp of specs) {
+    const bTitle = sp.name;
+    let brProv = defaultProv;
+    if (sp.provinceHint) {
+      brProv = findVnCatalogProvinceFuzzy(sp.provinceHint) || brProv;
+    }
+    let brWard = defaultWard;
+    if (sp.wardHint) {
+      const hitW = findVnCatalogWardFuzzy(sp.wardHint, sp.provinceHint ? brProv : null)
+        || findVnCatalogWardFuzzy(sp.wardHint, brProv);
+      if (hitW) {
+        brWard = hitW;
+        brProv = db.provinces.find((p) => p.id === brWard.provinceId) || brProv;
+      }
+    }
+    const effWardId = (brWard && brWard.id) || targetSchool.wardId || '';
     const normB = stripViAccentsServer(bTitle);
-    const existing = db.branches.find(
-      (br) => br.schoolId === targetSchool.id && stripViAccentsServer(br.name) === normB
-    );
+    const existing = db.branches.find((br) => {
+      if (br.schoolId !== targetSchool.id) return false;
+      if (stripViAccentsServer(br.name) !== normB) return false;
+      const exWardId = br.wardId || targetSchool.wardId || '';
+      return exWardId === effWardId;
+    });
     if (existing) continue;
+
+    const catProv = brProv
+      ? (cat.provById.get(brProv.id) || cat.provByNormName.get(stripViAccentsServer(brProv.name)))
+      : null;
     const schoolBrs = db.branches.filter((br) => br.schoolId === targetSchool.id);
-    const code = buildAutoBranchCodeForSchool(targetProv, targetSchool, bTitle, schoolBrs);
-    const defaultAddr = `${targetSchool.name} (${bTitle})${targetWard ? ', ' + targetWard.name : ''}${targetProv ? ', ' + targetProv.name : ''}`;
+    const code = buildAutoBranchCodeForSchool(brProv, targetSchool, bTitle, schoolBrs);
+    const defaultAddr = `${targetSchool.name} (${bTitle})${brWard ? ', ' + brWard.name : ''}${brProv ? ', ' + brProv.name : ''}`;
+    const sameProvAsDefault = Boolean(defaultProv && brProv && defaultProv.id === brProv.id);
     const brItem = {
       id: newEntityId('br'),
       schoolId: targetSchool.id,
+      wardId: effWardId,
       name: bTitle,
       code,
-      address: cleanStr(defaults.address, 200) || defaultAddr,
+      address: sp.address || cleanStr(defaults.address, 200) || defaultAddr,
       contact: cleanStr(defaults.contact, 200) || cleanStr(targetSchool.contact, 200) || '',
-      lat: defaults.lat !== undefined && defaults.lat !== null ? defaults.lat : (catProv ? catProv.lat : null),
-      lng: defaults.lng !== undefined && defaults.lng !== null ? defaults.lng : (catProv ? catProv.lng : null)
+      lat: (sameProvAsDefault && defaults.lat !== undefined && defaults.lat !== null) ? defaults.lat : (catProv ? catProv.lat : null),
+      lng: (sameProvAsDefault && defaults.lng !== undefined && defaults.lng !== null) ? defaults.lng : (catProv ? catProv.lng : null)
     };
     db.branches.push(brItem);
     createdBranches.push(brItem);
@@ -6279,7 +6456,7 @@ function findVnCatalogWardFuzzy(wardIdOrText, provObj) {
   return null;
 }
 
-function resolveOrCreateCmisBranchFromSpec(curUser, spec, dryRun = false) {
+function resolveOrCreateCmisBranchFromSpec(curUser, spec, dryRun = false, batchSchoolCache = null) {
   const b = spec || {};
   if (b.branchId && b.branchId !== '__NEW__') {
     const existingBr = db.branches.find((x) => x.id === b.branchId);
@@ -6291,11 +6468,14 @@ function resolveOrCreateCmisBranchFromSpec(curUser, spec, dryRun = false) {
     return { branch: existingBr, school: ch.school, ward: ch.ward, province: ch.province };
   }
 
+  // 1. Trường chủ quản (nếu người dùng chọn sẵn Trường từ Xã này hoặc từ Xã khác / Tỉnh khác)
   let targetSchool = (b.schoolId && b.schoolId !== '__NEW__') ? db.schools.find((x) => x.id === b.schoolId) : null;
-  let targetWard = targetSchool ? db.wards.find((x) => x.id === targetSchool.wardId) : null;
-  let targetProv = targetWard ? db.provinces.find((x) => x.id === targetWard.provinceId) : null;
 
-  if (!targetProv && (b.provinceId || b.provinceName)) {
+  // 2. Ưu tiên xác định Tỉnh/Thành & Xã/Phường thực tế nơi đặt Phân hiệu (cho phép khác Xã hoặc khác Tỉnh với trụ sở Trường!)
+  let targetProv = null;
+  let targetWard = null;
+
+  if (b.provinceId || b.provinceName) {
     const pRaw = cleanStr(b.provinceId || b.provinceName, 100);
     if (dryRun) {
       const cat = getVnAdminCatalog();
@@ -6309,7 +6489,7 @@ function resolveOrCreateCmisBranchFromSpec(curUser, spec, dryRun = false) {
     }
   }
 
-  if (!targetWard && (b.wardId || b.wardName)) {
+  if (b.wardId || b.wardName) {
     const wRaw = cleanStr(b.wardId || b.wardName, 120);
     if (dryRun) {
       const cat = getVnAdminCatalog();
@@ -6340,6 +6520,10 @@ function resolveOrCreateCmisBranchFromSpec(curUser, spec, dryRun = false) {
     }
   }
 
+  // Nếu không truyền Xã/Tỉnh riêng cho Phân hiệu thì kế thừa từ Xã/Tỉnh trụ sở của Trường
+  if (!targetWard && targetSchool) {
+    targetWard = db.wards.find((x) => x.id === targetSchool.wardId) || null;
+  }
   if (!targetWard) {
     return { error: 'Chưa xác định được Tỉnh/Thành phố & Phường/Xã hợp lệ.', status: 400 };
   }
@@ -6355,12 +6539,21 @@ function resolveOrCreateCmisBranchFromSpec(curUser, spec, dryRun = false) {
     if (!schoolTitle) {
       return { error: 'Vui lòng chọn Trường hoặc nhập Tên Trường / Cơ quan.', status: 400 };
     }
+    const normTitle = stripViAccentsServer(schoolTitle);
+    // Tìm trong cùng Xã trước; nếu bật chế độ gộp Trường đa Xã/Tỉnh (VD nhập Excel/CSV 1 trường có nhiều phân hiệu ở các xã/tỉnh khác nhau) thì khớp luôn Trường cùng tên toàn hệ thống
     targetSchool = db.schools.find(
-      (s) => s.wardId === targetWard.id && stripViAccentsServer(s.name) === stripViAccentsServer(schoolTitle)
+      (s) => s.wardId === targetWard.id && stripViAccentsServer(s.name) === normTitle
     );
+    if (!targetSchool && b.mergeMultiAreaSchool) {
+      if (batchSchoolCache && batchSchoolCache.has(normTitle)) {
+        targetSchool = batchSchoolCache.get(normTitle);
+      } else {
+        targetSchool = db.schools.find((s) => stripViAccentsServer(s.name) === normTitle) || null;
+      }
+    }
     if (!targetSchool) {
       targetSchool = {
-        id: dryRun ? 'preview_sc' : newEntityId('sc'),
+        id: dryRun ? ('preview_sc_' + normTitle.slice(0, 16)) : newEntityId('sc'),
         wardId: targetWard.id,
         name: schoolTitle,
         code: guessSchoolShortCode(schoolTitle),
@@ -6368,25 +6561,35 @@ function resolveOrCreateCmisBranchFromSpec(curUser, spec, dryRun = false) {
       };
       if (!dryRun) db.schools.push(targetSchool);
     }
+    if (batchSchoolCache && normTitle) {
+      batchSchoolCache.set(normTitle, targetSchool);
+    }
   }
 
   const branchTitle = cleanStr(b.newBranchName || b.branchName, 120) || 'Cơ sở chính';
-  let branch = (!dryRun && targetSchool.id !== 'preview_sc')
-    ? db.branches.find((br) => br.schoolId === targetSchool.id && stripViAccentsServer(br.name) === stripViAccentsServer(branchTitle))
+  const normBranchTitle = stripViAccentsServer(branchTitle);
+  let branch = (!dryRun && !String(targetSchool.id).startsWith('preview_sc'))
+    ? db.branches.find((br) => {
+        if (br.schoolId !== targetSchool.id) return false;
+        if (stripViAccentsServer(br.name) !== normBranchTitle) return false;
+        const exW = br.wardId || targetSchool.wardId || '';
+        return exW === targetWard.id;
+      })
     : null;
   if (!branch) {
     const cat = getVnAdminCatalog();
     const catProv = targetProv ? (cat.provById.get(targetProv.id) || cat.provByNormName.get(stripViAccentsServer(targetProv.name))) : null;
-    const brSuffix = stripViAccentsServer(branchTitle).includes('chinh')
-      ? 'A'
-      : (stripViAccentsServer(branchTitle).toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(-3) || 'A');
+    const schoolBrs = (!dryRun && !String(targetSchool.id).startsWith('preview_sc'))
+      ? db.branches.filter((br) => br.schoolId === targetSchool.id)
+      : [];
     branch = {
       id: dryRun ? 'preview_br' : newEntityId('br'),
       schoolId: targetSchool.id,
+      wardId: targetWard.id,
       name: branchTitle,
-      code: `${(targetProv && targetProv.code) || 'VN'}-${targetSchool.code || 'TR'}-${brSuffix}`,
-      address: cleanStr(b.address, 200) || `${targetSchool.name}, ${targetWard.name}${targetProv ? ', ' + targetProv.name : ''}`,
-      contact: cleanStr(b.contact, 120),
+      code: buildAutoBranchCodeForSchool(targetProv, targetSchool, branchTitle, schoolBrs),
+      address: cleanStr(b.address, 200) || `${targetSchool.name} (${branchTitle}), ${targetWard.name}${targetProv ? ', ' + targetProv.name : ''}`,
+      contact: cleanStr(b.contact, 120) || cleanStr(targetSchool.contact, 120) || '',
       lat: catProv ? catProv.lat : null,
       lng: catProv ? catProv.lng : null
     };
@@ -6605,11 +6808,12 @@ function autoImportExistingGroupsToCmisUnits(user, autoAssignBoxes = true) {
       db.schools.push(school);
       createdSchools++;
     }
-    let branch = db.branches.find((b) => b.schoolId === school.id && b.name.toLowerCase() === branchTitle.toLowerCase());
+    let branch = db.branches.find((b) => b.schoolId === school.id && b.name.toLowerCase() === branchTitle.toLowerCase() && (b.wardId || school.wardId) === targetWard.id);
     if (!branch) {
       branch = {
         id: newEntityId('br'),
         schoolId: school.id,
+        wardId: targetWard.id,
         name: branchTitle,
         code: `${targetProv.code || 'VN'}-${school.code || 'TR'}-A`,
         address: `${schoolTitle}, ${targetWard.name}, ${targetProv.name}`,
@@ -7115,9 +7319,14 @@ async function handleHttpRequest(req, res) {
       const b = await readJsonBody(req, res);
       if (!b) return;
       let targetSchool = (b.schoolId && b.schoolId !== '__NEW__') ? db.schools.find((x) => x.id === b.schoolId) : null;
-      let targetWard = targetSchool ? db.wards.find((x) => x.id === targetSchool.wardId) : null;
-      if (!targetWard && b.wardId) {
-        targetWard = ensureVnCatalogWardInDb(cleanStr(b.wardId, 48), cleanStr(b.provinceId, 48));
+      // Ưu tiên Xã/Tỉnh đích đặt các Phân hiệu mới (cho phép khác Xã hoặc khác Tỉnh với trụ sở Trường!)
+      let targetWard = null;
+      if (b.wardId || b.wardName) {
+        const hintProv = (b.provinceId || b.provinceName) ? findVnCatalogProvinceFuzzy(b.provinceId || b.provinceName) : null;
+        targetWard = findVnCatalogWardFuzzy(b.wardId || b.wardName, hintProv);
+      }
+      if (!targetWard && targetSchool) {
+        targetWard = db.wards.find((x) => x.id === targetSchool.wardId) || null;
       }
       if (!targetWard) {
         sendJson(res, 400, { ok: false, message: 'Vui lòng chọn Tỉnh / Thành phố và Phường / Xã hợp lệ.' });
@@ -7125,7 +7334,7 @@ async function handleHttpRequest(req, res) {
       }
       const targetProv = db.provinces.find((x) => x.id === targetWard.provinceId);
       if ((curUser.provinceIds || []).length && (!targetProv || !curUser.provinceIds.includes(targetProv.id))) {
-        sendJson(res, 403, { ok: false, message: 'Xã / Phường nằm ngoài phạm vi Tỉnh/Thành được phân quyền.' });
+        sendJson(res, 403, { ok: false, message: 'Xã / Phường đặt phân hiệu nằm ngoài phạm vi Tỉnh/Thành được phân quyền.' });
         return;
       }
       let createdSchool = false;
@@ -7150,12 +7359,14 @@ async function handleHttpRequest(req, res) {
           createdSchool = true;
         }
       }
-      const branchNames = parseMultiBranchNamesInput(b.branchNames);
-      if (!branchNames.length) {
+      const branchSpecs = parseMultiBranchSpecsInput(b.branchNames);
+      if (!branchSpecs.length) {
         sendJson(res, 400, { ok: false, message: 'Vui lòng nhập ít nhất 1 tên Phân hiệu.' });
         return;
       }
-      const { createdBranches, allSchoolBranches } = ensureBranchesForSchoolInDb(targetSchool, branchNames, {
+      const { createdBranches, allSchoolBranches } = ensureBranchesForSchoolInDb(targetSchool, b.branchNames, {
+        provinceId: targetProv ? targetProv.id : '',
+        wardId: targetWard.id,
         contact: b.contact,
         address: b.address,
         lat: cleanOptNum(b.lat),
@@ -7164,7 +7375,7 @@ async function handleHttpRequest(req, res) {
       recordAuditLog(
         curUser,
         createdSchool ? 'Tạo Trường kèm nhiều Phân hiệu' : 'Thêm nhiều Phân hiệu cho Trường',
-        `${targetWard.name} › ${targetSchool.name}`,
+        `${targetSchool.name} (${targetWard.name}${targetProv ? ', ' + targetProv.name : ''})`,
         createdBranches.map((x) => x.name).join(', ') || 'Đã tồn tại'
       );
       saveDatabaseNow();
@@ -7178,8 +7389,8 @@ async function handleHttpRequest(req, res) {
         createdBranches,
         branches: allSchoolBranches,
         message: createdSchool
-          ? `Đã tạo "${targetSchool.name}" tại ${targetWard.name} kèm ${createdBranches.length} phân hiệu!`
-          : `Đã thêm ${createdBranches.length} phân hiệu mới cho "${targetSchool.name}" (tổng ${allSchoolBranches.length} phân hiệu)!`
+          ? `Đã tạo "${targetSchool.name}" kèm ${createdBranches.length} phân hiệu!`
+          : `Đã thêm ${createdBranches.length} phân hiệu mới cho "${targetSchool.name}" tại ${targetWard.name}${targetProv ? ' (' + targetProv.name + ')' : ''} — tổng ${allSchoolBranches.length} phân hiệu!`
       });
       return;
     }
@@ -7193,108 +7404,154 @@ async function handleHttpRequest(req, res) {
         sendJson(res, 403, { ok: false, message: 'Chỉ Quản trị viên được thêm/sửa/xóa Tỉnh hoặc Phường/Xã tùy chỉnh.' });
         return;
       }
-      const resolveProvIdForUnitCheck = (uKind, objOrParentId) => {
-        if (uKind === 'provinces') return objOrParentId;
-        if (uKind === 'wards') {
-          const w = db.wards.find((x) => x.id === objOrParentId);
-          return w ? w.provinceId : objOrParentId;
-        }
-        if (uKind === 'schools') {
-          const w = db.wards.find((x) => x.id === objOrParentId);
-          return w ? w.provinceId : '';
-        }
-        if (uKind === 'branches') {
-          const sc = db.schools.find((x) => x.id === objOrParentId);
-          const w = sc ? db.wards.find((x) => x.id === sc.wardId) : null;
-          return w ? w.provinceId : '';
-        }
-        return '';
-      };
-      const def = CMIS_UNIT_DEFS[kind];
-      if (method === 'POST' && !id) {
-        const b = await readJsonBody(req, res);
-        if (!b) return;
-        const item = { id: newEntityId(kind.slice(0, 2)) };
-        if (def.parent) {
-          let parentId = cleanStr(b[def.parent[0]], 48);
-          if (kind === 'wards' && parentId.startsWith('pr_vn_')) {
-            const matP = ensureVnCatalogProvinceInDb(parentId);
-            if (matP) parentId = matP.id;
-          } else if (kind === 'schools' && parentId.startsWith('wa_vn_')) {
-            const matW = ensureVnCatalogWardInDb(parentId, cleanStr(b.provinceId, 48));
-            if (matW) parentId = matW.id;
+        const resolveProvIdForUnitCheck = (uKind, objOrParentId, explicitWardId = '') => {
+          if (uKind === 'provinces') return objOrParentId;
+          if (uKind === 'wards') {
+            const w = db.wards.find((x) => x.id === objOrParentId);
+            return w ? w.provinceId : objOrParentId;
           }
-          item[def.parent[0]] = parentId;
-          if (!db[def.parent[1]].some((x) => x.id === item[def.parent[0]])) {
-            sendJson(res, 400, { ok: false, message: 'Đơn vị cấp trên không tồn tại.' });
-            return;
+          if (uKind === 'schools') {
+            const w = db.wards.find((x) => x.id === objOrParentId);
+            return w ? w.provinceId : '';
           }
-          if ((curUser.provinceIds || []).length) {
-            const targetPid = resolveProvIdForUnitCheck(kind, parentId);
-            if (!targetPid || !curUser.provinceIds.includes(targetPid)) {
-              sendJson(res, 403, { ok: false, message: 'Đơn vị nằm ngoài phạm vi Tỉnh/Thành được phân quyền.' });
+          if (uKind === 'branches') {
+            if (explicitWardId) {
+              const bw = db.wards.find((x) => x.id === explicitWardId);
+              if (bw) return bw.provinceId;
+            }
+            const sc = db.schools.find((x) => x.id === objOrParentId);
+            const w = sc ? db.wards.find((x) => x.id === sc.wardId) : null;
+            return w ? w.provinceId : '';
+          }
+          return '';
+        };
+        const def = CMIS_UNIT_DEFS[kind];
+        if (method === 'POST' && !id) {
+          const b = await readJsonBody(req, res);
+          if (!b) return;
+          const item = { id: newEntityId(kind.slice(0, 2)) };
+          let resolvedBranchWard = null;
+          if (kind === 'branches' && (b.wardId || b.wardName)) {
+            const hintP = (b.provinceId || b.provinceName) ? findVnCatalogProvinceFuzzy(b.provinceId || b.provinceName) : null;
+            resolvedBranchWard = findVnCatalogWardFuzzy(b.wardId || b.wardName, hintP);
+            if (!resolvedBranchWard) {
+              sendJson(res, 400, { ok: false, message: 'Xã / Phường đặt phân hiệu không hợp lệ.' });
               return;
             }
           }
-        }
-        for (const f of def.fields) {
-          item[f] = (f === 'lat' || f === 'lng') ? cleanOptNum(b[f]) : cleanStr(b[f], 200);
-        }
-        if (!item.name) {
-          sendJson(res, 400, { ok: false, message: 'Cần nhập tên đơn vị.' });
+          if (def.parent) {
+            let parentId = cleanStr(b[def.parent[0]], 48);
+            if (kind === 'wards' && parentId.startsWith('pr_vn_')) {
+              const matP = ensureVnCatalogProvinceInDb(parentId);
+              if (matP) parentId = matP.id;
+            } else if (kind === 'schools' && parentId.startsWith('wa_vn_')) {
+              const matW = ensureVnCatalogWardInDb(parentId, cleanStr(b.provinceId, 48));
+              if (matW) parentId = matW.id;
+            }
+            item[def.parent[0]] = parentId;
+            if (!db[def.parent[1]].some((x) => x.id === item[def.parent[0]])) {
+              sendJson(res, 400, { ok: false, message: 'Đơn vị cấp trên không tồn tại.' });
+              return;
+            }
+            if ((curUser.provinceIds || []).length) {
+              const targetPid = resolveProvIdForUnitCheck(kind, parentId, resolvedBranchWard ? resolvedBranchWard.id : '');
+              if (!targetPid || !curUser.provinceIds.includes(targetPid)) {
+                sendJson(res, 403, { ok: false, message: 'Đơn vị nằm ngoài phạm vi Tỉnh/Thành được phân quyền.' });
+                return;
+              }
+            }
+          }
+          for (const f of def.fields) {
+            if (kind === 'branches' && f === 'wardId') continue;
+            item[f] = (f === 'lat' || f === 'lng') ? cleanOptNum(b[f]) : cleanStr(b[f], 200);
+          }
+          if (kind === 'branches') {
+            const parentSc = db.schools.find((x) => x.id === item.schoolId);
+            const effBranchWard = resolvedBranchWard || (parentSc ? db.wards.find((x) => x.id === parentSc.wardId) : null);
+            const effBranchProv = effBranchWard ? db.provinces.find((x) => x.id === effBranchWard.provinceId) : null;
+            if (effBranchWard) item.wardId = effBranchWard.id;
+            if (!item.code) {
+              const curBrs = db.branches.filter((x) => x.schoolId === item.schoolId);
+              item.code = buildAutoBranchCodeForSchool(effBranchProv, parentSc, item.name, curBrs);
+            }
+            if (!item.address && parentSc) {
+              item.address = `${parentSc.name} (${item.name})${effBranchWard ? ', ' + effBranchWard.name : ''}${effBranchProv ? ', ' + effBranchProv.name : ''}`;
+            }
+            if ((item.lat === null || item.lng === null) && effBranchProv) {
+              const cat = getVnAdminCatalog();
+              const catProv = cat.provById.get(effBranchProv.id) || cat.provByNormName.get(stripViAccentsServer(effBranchProv.name));
+              if (catProv) {
+                if (item.lat === null) item.lat = catProv.lat;
+                if (item.lng === null) item.lng = catProv.lng;
+              }
+            }
+          } else if (kind === 'schools' && !item.code) {
+            item.code = guessSchoolShortCode(item.name);
+          }
+          if (!item.name) {
+            sendJson(res, 400, { ok: false, message: 'Cần nhập tên đơn vị.' });
+            return;
+          }
+          db[kind].push(item);
+          let createdBranches = [];
+          if (kind === 'schools' && b.branchNames !== undefined) {
+            const brOut = ensureBranchesForSchoolInDb(item, b.branchNames, { contact: item.contact });
+            createdBranches = brOut.createdBranches;
+          }
+          recordAuditLog(curUser, 'Thêm đơn vị', item.name, createdBranches.length ? (`Kèm ${createdBranches.length} phân hiệu: ` + createdBranches.map((x) => x.name).join(', ')) : '');
+          saveDatabaseNow();
+          broadcastAdminOverview();
+          sendJson(res, 200, { ok: true, item, createdBranches });
           return;
         }
-        if (kind === 'schools' && !item.code) {
-          item.code = guessSchoolShortCode(item.name);
-        } else if (kind === 'branches' && !item.code) {
-          const parentSc = db.schools.find((x) => x.id === item.schoolId);
-          const parentWd = parentSc ? db.wards.find((x) => x.id === parentSc.wardId) : null;
-          const parentPv = parentWd ? db.provinces.find((x) => x.id === parentWd.provinceId) : null;
-          const curBrs = db.branches.filter((x) => x.schoolId === item.schoolId);
-          item.code = buildAutoBranchCodeForSchool(parentPv, parentSc, item.name, curBrs);
-        }
-        db[kind].push(item);
-        let createdBranches = [];
-        if (kind === 'schools' && b.branchNames !== undefined) {
-          const brOut = ensureBranchesForSchoolInDb(item, b.branchNames, { contact: item.contact });
-          createdBranches = brOut.createdBranches;
-        }
-        recordAuditLog(curUser, 'Thêm đơn vị', item.name, createdBranches.length ? (`Kèm ${createdBranches.length} phân hiệu: ` + createdBranches.map((x) => x.name).join(', ')) : '');
-        saveDatabaseNow();
-        broadcastAdminOverview();
-        sendJson(res, 200, { ok: true, item, createdBranches });
-        return;
-      }
-      const item = db[kind].find((x) => x.id === id);
-      if (!item) {
-        sendJson(res, 404, { ok: false, message: 'Không tìm thấy đơn vị.' });
-        return;
-      }
-      if ((curUser.provinceIds || []).length && def.parent) {
-        const checkPid = resolveProvIdForUnitCheck(kind, item[def.parent[0]]);
-        if (!checkPid || !curUser.provinceIds.includes(checkPid)) {
-          sendJson(res, 403, { ok: false, message: 'Đơn vị nằm ngoài phạm vi Tỉnh/Thành được phân quyền.' });
+        const item = db[kind].find((x) => x.id === id);
+        if (!item) {
+          sendJson(res, 404, { ok: false, message: 'Không tìm thấy đơn vị.' });
           return;
         }
-      }
-      if (method === 'PUT') {
-        const b = await readJsonBody(req, res);
-        if (!b) return;
-        for (const f of def.fields) {
-          if (f in b) item[f] = (f === 'lat' || f === 'lng') ? cleanOptNum(b[f]) : cleanStr(b[f], 200);
+        if ((curUser.provinceIds || []).length && def.parent) {
+          const checkPid = resolveProvIdForUnitCheck(kind, item[def.parent[0]], kind === 'branches' ? (item.wardId || '') : '');
+          if (!checkPid || !curUser.provinceIds.includes(checkPid)) {
+            sendJson(res, 403, { ok: false, message: 'Đơn vị nằm ngoài phạm vi Tỉnh/Thành được phân quyền.' });
+            return;
+          }
         }
-        recordAuditLog(curUser, 'Sửa đơn vị', item.name);
-        saveDatabaseNow();
-        broadcastAdminOverview();
-        sendJson(res, 200, { ok: true, item });
-        return;
-      }
-      if (method === 'DELETE') {
-        const ch = CMIS_UNIT_CHILD[kind];
-        if (ch && db[ch[0]].some((x) => x[ch[1]] === id)) {
-          sendJson(res, 400, { ok: false, message: 'Còn đơn vị cấp dưới trực thuộc — vui lòng xóa cấp dưới trước.' });
+        if (method === 'PUT') {
+          const b = await readJsonBody(req, res);
+          if (!b) return;
+          if (kind === 'branches' && (b.wardId || b.wardName)) {
+            const hintP = (b.provinceId || b.provinceName) ? findVnCatalogProvinceFuzzy(b.provinceId || b.provinceName) : null;
+            const nextBrWard = findVnCatalogWardFuzzy(b.wardId || b.wardName, hintP);
+            if (!nextBrWard) {
+              sendJson(res, 400, { ok: false, message: 'Xã / Phường đặt phân hiệu không hợp lệ.' });
+              return;
+            }
+            if ((curUser.provinceIds || []).length && !curUser.provinceIds.includes(nextBrWard.provinceId)) {
+              sendJson(res, 403, { ok: false, message: 'Tỉnh / Thành đích của phân hiệu nằm ngoài phạm vi phân quyền.' });
+              return;
+            }
+            item.wardId = nextBrWard.id;
+          }
+          for (const f of def.fields) {
+            if (kind === 'branches' && f === 'wardId') continue;
+            if (f in b) item[f] = (f === 'lat' || f === 'lng') ? cleanOptNum(b[f]) : cleanStr(b[f], 200);
+          }
+          recordAuditLog(curUser, 'Sửa đơn vị', item.name);
+          saveDatabaseNow();
+          broadcastAdminOverview();
+          sendJson(res, 200, { ok: true, item });
           return;
         }
+        if (method === 'DELETE') {
+          const ch = CMIS_UNIT_CHILD[kind];
+          if (ch && db[ch[0]].some((x) => x[ch[1]] === id)) {
+            sendJson(res, 400, { ok: false, message: 'Còn đơn vị cấp dưới trực thuộc — vui lòng xóa cấp dưới trước.' });
+            return;
+          }
+          if (kind === 'wards' && db.branches.some((br) => br && br.wardId === id)) {
+            sendJson(res, 400, { ok: false, message: 'Xã / Phường này đang có Phân hiệu đặt tại đây — vui lòng chuyển hoặc xóa Phân hiệu trước.' });
+            return;
+          }
         if (kind === 'branches' && Object.values(db.devices).some((d) => d && !d.archived && d.branchId === id)) {
           sendJson(res, 400, { ok: false, message: 'Phân hiệu này đang có Box được gán — hãy gỡ hoặc chuyển Box trước.' });
           return;
@@ -7316,74 +7573,13 @@ async function handleHttpRequest(req, res) {
         sendJson(res, 400, { ok: false, message: 'Vui lòng tích chọn ít nhất 1 TV Box để gán đơn vị hàng loạt.' });
         return;
       }
-      let branch = (b.branchId && b.branchId !== '__NEW__') ? db.branches.find((x) => x.id === b.branchId) : null;
-      if (!branch && (b.wardId || b.schoolId)) {
-        let targetSchool = (b.schoolId && b.schoolId !== '__NEW__') ? db.schools.find((x) => x.id === b.schoolId) : null;
-        let targetWard = targetSchool ? db.wards.find((x) => x.id === targetSchool.wardId) : null;
-        if (!targetWard && b.wardId) {
-          targetWard = ensureVnCatalogWardInDb(cleanStr(b.wardId, 48), cleanStr(b.provinceId, 48));
-        }
-        if (!targetWard) {
-          sendJson(res, 400, { ok: false, message: 'Vui lòng chọn Tỉnh / Thành phố và Phường / Xã hợp lệ.' });
-          return;
-        }
-        const targetProv = db.provinces.find((x) => x.id === targetWard.provinceId);
-        if ((curUser.provinceIds || []).length && (!targetProv || !curUser.provinceIds.includes(targetProv.id))) {
-          sendJson(res, 403, { ok: false, message: 'Tỉnh / Thành phố nằm ngoài phạm vi phân quyền của tài khoản.' });
-          return;
-        }
-        if (!targetSchool) {
-          const newSchoolTitle = cleanStr(b.newSchoolName, 160);
-          if (!newSchoolTitle) {
-            sendJson(res, 400, { ok: false, message: 'Vui lòng chọn Trường hoặc nhập Tên Trường / Cơ quan mới.' });
-            return;
-          }
-          targetSchool = db.schools.find(
-            (s) => s.wardId === targetWard.id && s.name.trim().toLowerCase() === newSchoolTitle.toLowerCase()
-          );
-          if (!targetSchool) {
-            targetSchool = {
-              id: newEntityId('sc'),
-              wardId: targetWard.id,
-              name: newSchoolTitle,
-              code: guessSchoolShortCode(newSchoolTitle),
-              contact: ''
-            };
-            db.schools.push(targetSchool);
-          }
-        }
-        const newBranchTitle = cleanStr(b.newBranchName, 120) || 'Cơ sở chính';
-        branch = db.branches.find(
-          (br) => br.schoolId === targetSchool.id && br.name.trim().toLowerCase() === newBranchTitle.toLowerCase()
-        );
-        if (!branch) {
-          const cat = getVnAdminCatalog();
-          const catProv = targetProv ? (cat.provById.get(targetProv.id) || cat.provByNormName.get(stripViAccentsServer(targetProv.name))) : null;
-          const brSuffix = stripViAccentsServer(newBranchTitle).includes('chinh')
-            ? 'A'
-            : (stripViAccentsServer(newBranchTitle).toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(-3) || 'A');
-          branch = {
-            id: newEntityId('br'),
-            schoolId: targetSchool.id,
-            name: newBranchTitle,
-            code: `${(targetProv && targetProv.code) || 'VN'}-${targetSchool.code || 'TR'}-${brSuffix}`,
-            address: `${targetSchool.name}, ${targetWard.name}${targetProv ? ', ' + targetProv.name : ''}`,
-            contact: '',
-            lat: catProv ? catProv.lat : null,
-            lng: catProv ? catProv.lng : null
-          };
-          db.branches.push(branch);
-        }
-      }
-      if (!branch) {
-        sendJson(res, 400, { ok: false, message: 'Chưa chọn phân hiệu hợp lệ.' });
+      const brSpecRes = resolveOrCreateCmisBranchFromSpec(curUser, b, false);
+      if (brSpecRes.error) {
+        sendJson(res, brSpecRes.status || 400, { ok: false, message: brSpecRes.error });
         return;
       }
+      const branch = brSpecRes.branch;
       const ch = resolveDeviceBranchChain({ branchId: branch.id });
-      if ((curUser.provinceIds || []).length && (!ch.province || !curUser.provinceIds.includes(ch.province.id))) {
-        sendJson(res, 403, { ok: false, message: 'Phân hiệu nằm ngoài phạm vi Tỉnh/Thành được giao.' });
-        return;
-      }
 
       const usedNames = new Set();
       let existingInBranch = 0;
@@ -7539,77 +7735,13 @@ async function handleHttpRequest(req, res) {
       if (sub === '/assign' && method === 'POST') {
         const b = await readJsonBody(req, res);
         if (!b) return;
-        let branch = (b.branchId && b.branchId !== '__NEW__') ? db.branches.find((x) => x.id === b.branchId) : null;
-
-        // Hỗ trợ tạo trực tiếp Trường + Phân hiệu 1 chạm từ danh mục 34 Tỉnh/Thành & 3.321 Phường/Xã ngay trên form Gán Box!
-        if (!branch && (b.wardId || b.schoolId)) {
-          let targetSchool = (b.schoolId && b.schoolId !== '__NEW__') ? db.schools.find((x) => x.id === b.schoolId) : null;
-          let targetWard = targetSchool ? db.wards.find((x) => x.id === targetSchool.wardId) : null;
-          if (!targetWard && b.wardId) {
-            targetWard = ensureVnCatalogWardInDb(cleanStr(b.wardId, 48), cleanStr(b.provinceId, 48));
-          }
-          if (!targetWard) {
-            sendJson(res, 400, { ok: false, message: 'Vui lòng chọn Tỉnh / Thành phố và Phường / Xã hợp lệ.' });
-            return;
-          }
-          const targetProv = db.provinces.find((x) => x.id === targetWard.provinceId);
-          if ((curUser.provinceIds || []).length && (!targetProv || !curUser.provinceIds.includes(targetProv.id))) {
-            sendJson(res, 403, { ok: false, message: 'Tỉnh / Thành phố nằm ngoài phạm vi phân quyền của tài khoản.' });
-            return;
-          }
-          if (!targetSchool) {
-            const newSchoolTitle = cleanStr(b.newSchoolName, 160);
-            if (!newSchoolTitle) {
-              sendJson(res, 400, { ok: false, message: 'Vui lòng chọn Trường hoặc nhập Tên Trường / Cơ quan mới.' });
-              return;
-            }
-            targetSchool = db.schools.find(
-              (s) => s.wardId === targetWard.id && s.name.trim().toLowerCase() === newSchoolTitle.toLowerCase()
-            );
-            if (!targetSchool) {
-              targetSchool = {
-                id: newEntityId('sc'),
-                wardId: targetWard.id,
-                name: newSchoolTitle,
-                code: guessSchoolShortCode(newSchoolTitle),
-                contact: ''
-              };
-              db.schools.push(targetSchool);
-            }
-          }
-          const newBranchTitle = cleanStr(b.newBranchName, 120) || 'Cơ sở chính';
-          branch = db.branches.find(
-            (br) => br.schoolId === targetSchool.id && br.name.trim().toLowerCase() === newBranchTitle.toLowerCase()
-          );
-          if (!branch) {
-            const cat = getVnAdminCatalog();
-            const catProv = targetProv ? (cat.provById.get(targetProv.id) || cat.provByNormName.get(stripViAccentsServer(targetProv.name))) : null;
-            const brSuffix = stripViAccentsServer(newBranchTitle).includes('chinh')
-              ? 'A'
-              : (stripViAccentsServer(newBranchTitle).toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(-3) || 'A');
-            branch = {
-              id: newEntityId('br'),
-              schoolId: targetSchool.id,
-              name: newBranchTitle,
-              code: `${(targetProv && targetProv.code) || 'VN'}-${targetSchool.code || 'TR'}-${brSuffix}`,
-              address: `${targetSchool.name}, ${targetWard.name}${targetProv ? ', ' + targetProv.name : ''}`,
-              contact: '',
-              lat: catProv ? catProv.lat : null,
-              lng: catProv ? catProv.lng : null
-            };
-            db.branches.push(branch);
-          }
-        }
-
-        if (!branch) {
-          sendJson(res, 400, { ok: false, message: 'Chưa chọn phân hiệu hợp lệ.' });
+        const brSpecRes = resolveOrCreateCmisBranchFromSpec(curUser, b, false);
+        if (brSpecRes.error) {
+          sendJson(res, brSpecRes.status || 400, { ok: false, message: brSpecRes.error });
           return;
         }
+        const branch = brSpecRes.branch;
         const ch = resolveDeviceBranchChain({ branchId: branch.id });
-        if ((curUser.provinceIds || []).length && (!ch.province || !curUser.provinceIds.includes(ch.province.id))) {
-          sendJson(res, 403, { ok: false, message: 'Phân hiệu nằm ngoài phạm vi Tỉnh/Thành được giao.' });
-          return;
-        }
         const name = cleanStr(b.name, 60).toUpperCase();
         if (!name) {
           sendJson(res, 400, { ok: false, message: 'Cần đặt tên quản lý cho Box.' });
@@ -8505,6 +8637,7 @@ async function handleHttpRequest(req, res) {
       for (const x of Object.values(db.devices)) {
         if (x && !x.archived && x.name) usedNames.add(String(x.name).toUpperCase());
       }
+      const batchSchoolsByNorm = new Map();
 
       rawLines.forEach((line, idx) => {
         const delim = line.includes('\t') ? '\t' : (line.split(';').length >= 4 ? ';' : ',');
@@ -8554,8 +8687,9 @@ async function handleHttpRequest(req, res) {
             provinceName: provTxt,
             wardName: wardTxt,
             newSchoolName: schoolTxt,
-            newBranchName: branchTxt
-          }, dryRun);
+            newBranchName: branchTxt,
+            mergeMultiAreaSchool: body.mergeMultiAreaSchool !== false
+          }, dryRun, batchSchoolsByNorm);
           if (unitRes.error) {
             errorCount++;
             previewRows.push({ row: idx + 1, ident, ok: false, error: unitRes.error });
@@ -12400,7 +12534,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.5</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.7</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -12545,6 +12679,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 <div style="display:flex;gap:6px;align-items:center">
                   <select id="groupByModeSelect" class="input" style="min-height:32px;font-size:0.77rem;padding:4px 8px;flex:1" aria-label="Cách gom nhóm danh sách máy">
                     <option value="WARD_SCHOOL_BRANCH" selected>Cây: Xã/Phường › Trường › Phân hiệu</option>
+                    <option value="SCHOOL_MULTI_AREA_BRANCH">Cây theo Trường: Trường › Các Phân hiệu (đa Xã/Tỉnh)</option>
                     <option value="PROVINCE_GROUP">Gom: Tỉnh/Thành › Trường</option>
                     <option value="GROUP">Gom: Theo trường / phân hiệu</option>
                     <option value="SEQ_ID">Thứ tự: Mã ID (001 → 5000)</option>
@@ -13366,7 +13501,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.5</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.7</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -13485,7 +13620,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.1.5';
+      const PORTAL_UI_VERSION = '3.1.7';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY) === 'dark' ? 'dark' : 'light';
@@ -13937,11 +14072,42 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
         });
 
+        const wardById = new Map(mergedWards.map(function (w) { return [w.id, w]; }));
+        const provById = new Map(mergedProvs.map(function (p) { return [p.id, p]; }));
+        const scById = new Map((U.schools || []).map(function (s) { return [s.id, s]; }));
+        const enrichedBranches = (U.branches || []).map(function (b) {
+          const sc = scById.get(b.schoolId) || null;
+          const headW = sc ? wardById.get(sc.wardId) : null;
+          const effWId = b.wardId || (sc ? sc.wardId : '') || '';
+          const effW = effWId ? wardById.get(effWId) : null;
+          const effP = effW ? provById.get(effW.provinceId) : null;
+          const headP = headW ? provById.get(headW.provinceId) : null;
+          const isCrossWard = Boolean(sc && effW && headW && effW.id !== headW.id);
+          const isCrossProvince = Boolean(sc && effP && headP && effP.id !== headP.id);
+          return Object.assign({}, b, {
+            wardId: effW ? effW.id : effWId,
+            wardName: (effW && effW.name) || b.wardName || '',
+            provinceId: (effP && effP.id) || b.provinceId || '',
+            provinceName: (effP && effP.name) || b.provinceName || '',
+            isCrossWard: Boolean(b.isCrossWard || isCrossWard),
+            isCrossProvince: Boolean(b.isCrossProvince || isCrossProvince)
+          });
+        });
+        const enrichedSchools = (U.schools || []).map(function (s) {
+          const headW = wardById.get(s.wardId) || null;
+          const headP = headW ? provById.get(headW.provinceId) : null;
+          return Object.assign({}, s, {
+            headWardName: s.headWardName || (headW ? headW.name : ''),
+            headProvinceId: s.headProvinceId || (headP ? headP.id : ''),
+            headProvinceName: s.headProvinceName || (headP ? headP.name : '')
+          });
+        });
+
         return {
           provinces: mergedProvs,
           wards: mergedWards,
-          schools: U.schools || [],
-          branches: U.branches || []
+          schools: enrichedSchools,
+          branches: enrichedBranches
         };
       }
 
@@ -14866,17 +15032,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const br = (U.branches || []).find(function (x) { return x.id === brId; });
           if (!br) return;
           const sc = (U.schools || []).find(function (x) { return x.id === br.schoolId; });
-          const wd = sc ? (U.wards || []).find(function (x) { return x.id === sc.wardId; }) : null;
+          const effWId = br.wardId || (sc ? sc.wardId : '');
+          const wd = effWId ? (U.wards || []).find(function (x) { return x.id === effWId; }) : null;
           const pv = wd ? (U.provinces || []).find(function (x) { return x.id === wd.provinceId; }) : null;
           if (!sc || !wd || !pv) return;
           seen.add(brId);
-          const sib = (allDevs || []).find(function (d) { return d.branchId === brId && hasDeviceSchoolAccount(d); });
+          const sib = (allDevs || []).find(function (d) { return d.branchId === brId && hasDeviceSchoolAccount(d); })
+            || (allDevs || []).find(function (d) { return d.unitSchoolId === sc.id && hasDeviceSchoolAccount(d); });
           out.push({
             branchId: br.id,
             schoolId: sc.id,
             wardId: wd.id,
             provId: pv.id,
-            label: (sc.name || '') + (br.name && br.name !== 'Cơ sở chính' ? (' › ' + br.name) : '') + ' (' + pv.name + ')',
+            label: (sc.name || '') + (br.name && br.name !== 'Cơ sở chính' ? (' › ' + br.name) : '') + ' (' + (br.isCrossWard || br.isCrossProvince ? (wd.name + ', ') : '') + pv.name + ')',
             existingUser: sib ? ((sib.config && sib.config.username) || sib.loggedInUser || '') : '',
             existingSys: sib ? detectDeviceSystemCode(sib) : '',
             templateKey: sib ? (sib.key || sib.deviceId) : ''
@@ -14890,13 +15058,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         return out;
       }
 
-      function findSiblingSchoolAccountHint(allDevs, branchId, schoolName) {
+      function findSiblingSchoolAccountHint(allDevs, branchId, schoolName, schoolId) {
         const normSc = stripViAccents(schoolName || '');
         for (let i = 0; i < (allDevs || []).length; i++) {
           const d = allDevs[i];
           const uname = String((d.config && d.config.username) || d.loggedInUser || '').trim();
           if (!uname) continue;
           if (branchId && d.branchId === branchId) {
+            return { username: uname, sys: detectDeviceSystemCode(d), devKey: d.key || d.deviceId, boxName: d.name || d.deviceName };
+          }
+          if (schoolId && d.unitSchoolId === schoolId) {
             return { username: uname, sys: detectDeviceSystemCode(d), devKey: d.key || d.deviceId, boxName: d.name || d.deviceName };
           }
           if (normSc && normSc.length >= 4 && stripViAccents(d.schoolName || d.schoolGroup || '') === normSc) {
@@ -14977,7 +15148,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if (initB && initB !== '__NEW__') {
           const preBr = (U.branches || []).find(function (x) { return x.id === initB; });
           const preSc = preBr ? (U.schools || []).find(function (x) { return x.id === preBr.schoolId; }) : null;
-          const preWd = preSc ? (U.wards || []).find(function (x) { return x.id === preSc.wardId; }) : null;
+          const effPreWId = preBr ? (preBr.wardId || (preSc ? preSc.wardId : '')) : '';
+          const preWd = effPreWId ? (U.wards || []).find(function (x) { return x.id === effPreWId; }) : null;
           if (preBr && preSc && preWd) {
             initS = preSc.id;
             initW = preWd.id;
@@ -14985,7 +15157,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
         } else if (initS && initS !== '__NEW__') {
           const preSc = (U.schools || []).find(function (x) { return x.id === initS; });
-          const preWd = preSc ? (U.wards || []).find(function (x) { return x.id === preSc.wardId; }) : null;
+          const preWd = initW
+            ? (U.wards || []).find(function (x) { return x.id === initW; })
+            : (preSc ? (U.wards || []).find(function (x) { return x.id === preSc.wardId; }) : null);
           if (preSc && preWd) {
             initW = preWd.id;
             initP = preWd.provinceId;
@@ -14997,7 +15171,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if (!initB && primaryDev && primaryDev.branchId) {
           const br = (U.branches || []).find(function (x) { return x.id === primaryDev.branchId; });
           const sc = br ? (U.schools || []).find(function (x) { return x.id === br.schoolId; }) : null;
-          const wd = sc ? (U.wards || []).find(function (x) { return x.id === sc.wardId; }) : null;
+          const effWId = br ? (br.wardId || (sc ? sc.wardId : '')) : '';
+          const wd = effWId ? (U.wards || []).find(function (x) { return x.id === effWId; }) : null;
           if (br && sc && wd) {
             initB = br.id;
             initS = sc.id;
@@ -15040,23 +15215,43 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const curProv = (U.provinces || []).find(function (x) { return x.id === qState.p; }) || null;
         const wardsOfP = qState.p ? (U.wards || []).filter(function (x) { return x.provinceId === qState.p; }) : [];
         const curWard = wardsOfP.find(function (x) { return x.id === qState.w; }) || null;
-        const schoolsOfW = qState.w ? (U.schools || []).filter(function (x) { return x.wardId === qState.w; }) : [];
-        if (qState.w && schoolsOfW.length === 1 && !qState.s) {
-          qState.s = schoolsOfW[0].id;
+        const wardCore = curWard ? curWard.name.replace(/^(?:Phường|Xã|Đặc khu)\\s+/i, '').trim() : '';
+        const schoolsOfW = qState.w ? (U.schools || []).filter(function (x) {
+          return x.wardId === qState.w || (Array.isArray(x.activeWardIds) && x.activeWardIds.includes(qState.w));
+        }) : [];
+        const otherAreaSchools = qState.w ? (U.schools || []).filter(function (x) {
+          return !schoolsOfW.some(function (sw) { return sw.id === x.id; });
+        }) : [];
+        const hasAnySelectableSchool = (schoolsOfW.length + otherAreaSchools.length) > 0;
+        if (qState.w && !qState.s) {
+          if (schoolsOfW.length === 1) qState.s = schoolsOfW[0].id;
+          else if (!schoolsOfW.length) qState.s = '__NEW__';
         }
-        const isNewSchool = Boolean(qState.w && (!schoolsOfW.length || qState.s === '__NEW__'));
-        if (qState.w && !schoolsOfW.length) qState.s = '__NEW__';
-        const curSchool = (!isNewSchool && qState.s) ? schoolsOfW.find(function (x) { return x.id === qState.s; }) : null;
+        if (qState.w && !hasAnySelectableSchool) qState.s = '__NEW__';
+        const isNewSchool = Boolean(qState.w && (!hasAnySelectableSchool || qState.s === '__NEW__'));
+        const curSchool = (!isNewSchool && qState.s) ? (U.schools || []).find(function (x) { return x.id === qState.s; }) : null;
+        const isCrossAreaSchoolSelected = Boolean(curSchool && qState.w && curSchool.wardId !== qState.w);
         const branchesOfS = curSchool ? (U.branches || []).filter(function (x) { return x.schoolId === curSchool.id; }) : [];
-        if (curSchool && branchesOfS.length > 0 && qState.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === qState.b; })) {
-          qState.b = branchesOfS[0].id;
+        const branchesInCurWard = (curSchool && qState.w) ? branchesOfS.filter(function (x) { return (x.wardId || curSchool.wardId) === qState.w; }) : [];
+        if (curSchool && !qState.b) {
+          if (branchesInCurWard.length > 0) {
+            qState.b = branchesInCurWard[0].id;
+          } else {
+            qState.b = '__NEW__';
+          }
+        }
+        if (curSchool && qState.b && qState.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === qState.b; })) {
+          qState.b = branchesInCurWard[0] ? branchesInCurWard[0].id : '__NEW__';
         }
         const isNewBranch = Boolean(isNewSchool || (curSchool && (!branchesOfS.length || qState.b === '__NEW__')));
         if (curSchool && !branchesOfS.length) qState.b = '__NEW__';
         if (isNewBranch && curSchool && branchesOfS.length > 0) {
           const curNbNorm = stripViAccents(qState.newBranchName || '');
-          if (!curNbNorm || branchesOfS.some(function (x) { return stripViAccents(x.name) === curNbNorm; })) {
-            qState.newBranchName = suggestNextBranchTitle(branchesOfS);
+          if (!curNbNorm || (curNbNorm === 'co so chinh' && isCrossAreaSchoolSelected) || branchesOfS.some(function (x) { return stripViAccents(x.name) === curNbNorm && (x.wardId || curSchool.wardId) === qState.w; })) {
+            const crossSug = (isCrossAreaSchoolSelected && wardCore) ? ('Phân hiệu ' + wardCore) : '';
+            qState.newBranchName = (crossSug && !branchesOfS.some(function (x) { return stripViAccents(x.name) === stripViAccents(crossSug); }))
+              ? crossSug
+              : suggestNextBranchTitle(branchesOfS);
           }
         }
         const curBranch = (!isNewBranch && qState.b) ? branchesOfS.find(function (x) { return x.id === qState.b; }) : null;
@@ -15096,10 +15291,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
         }
 
-        const wardCore = curWard ? curWard.name.replace(/^(?:Phường|Xã|Đặc khu)\s+/i, '').trim() : '';
         const schoolSugs = wardCore ? ['Trường Mầm non ' + wardCore, 'Trường Tiểu học ' + wardCore, 'Trường THCS ' + wardCore, 'Trường THPT ' + wardCore] : [];
         const effSchoolNameForHint = isNewSchool ? qState.newSchoolName : (curSchool ? curSchool.name : '');
-        const siblingAcc = findSiblingSchoolAccountHint(allDevs, curBranch ? curBranch.id : '', effSchoolNameForHint);
+        const siblingAcc = findSiblingSchoolAccountHint(allDevs, curBranch ? curBranch.id : '', effSchoolNameForHint, curSchool ? curSchool.id : '');
         const showCardRouteField = Boolean((!primaryDev && qState.deviceCategory === 'TV_BOX') || (primaryDev && !isPaluzzBox(primaryDev)));
         const qsuRouteDomain = qState.systemMode === 'DIEMDANH'
           ? 'https://diemdanhhs.com'
@@ -15217,26 +15411,45 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
               '<div class="form-grid-2">' +
                 '<div class="field">' +
-                  '<label class="label">Trường thuộc ' + (curWard ? escHtml(curWard.name) : 'Xã/Phường') + (schoolsOfW.length ? (' (' + schoolsOfW.length + ' trường)') : '') + '</label>' +
-                  (schoolsOfW.length
+                  '<label class="label">Trường (tại ' + (curWard ? escHtml(curWard.name) : 'Xã/Phường') + ' hoặc Trường đa Xã/Tỉnh)</label>' +
+                  (qState.w && hasAnySelectableSchool
                     ? ('<select id="qsuSchoolSel" class="input">' +
-                        '<option value="">Chọn trường trong xã...</option>' +
-                        schoolsOfW.map(function (x) {
-                          const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === x.id; }).length;
-                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.s ? ' selected' : '') + '>' + escHtml(x.name + ' (' + phCnt + ' phân hiệu)') + '</option>';
-                        }).join('') +
-                        '<option value="__NEW__"' + (qState.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường mới trong xã này...</option>' +
+                        '<option value="">Chọn trường...</option>' +
+                        (schoolsOfW.length
+                          ? ('<optgroup label="Trường đã có tại ' + escHtml(curWard ? curWard.name : 'xã này') + '">' +
+                              schoolsOfW.map(function (x) {
+                                const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === x.id; }).length;
+                                const hqNote = x.wardId !== qState.w ? (' · Trụ sở: ' + (x.headWardName || 'xã khác')) : '';
+                                return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.s ? ' selected' : '') + '>' + escHtml(x.name + ' (' + phCnt + ' PH' + hqNote + ')') + '</option>';
+                              }).join('') +
+                            '</optgroup>')
+                          : '') +
+                        (otherAreaSchools.length
+                          ? ('<optgroup label="Trường ở Xã / Tỉnh khác (mở thêm Phân hiệu tại ' + escHtml(curWard ? curWard.name : 'đây') + ')">' +
+                              otherAreaSchools.map(function (x) {
+                                const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === x.id; }).length;
+                                const hqLoc = [x.headWardName, x.headProvinceId !== qState.p ? x.headProvinceName : ''].filter(Boolean).join(', ');
+                                return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.s ? ' selected' : '') + '>' + escHtml(x.name + ' (' + phCnt + ' PH' + (hqLoc ? ' · Trụ sở: ' + hqLoc : '') + ')') + '</option>';
+                              }).join('') +
+                            '</optgroup>')
+                          : '') +
+                        '<option value="__NEW__"' + (qState.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường mới tại ' + escHtml(curWard ? curWard.name : 'xã này') + '...</option>' +
                       '</select>' +
-                      '<div class="chip-strip" style="margin-top:5px">' +
-                        schoolsOfW.slice(0, 6).map(function (x) {
-                          const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === x.id; }).length;
-                          return '<button type="button" class="filter-chip' + (qState.s === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-picksch="' + escHtml(x.id) + '">' + escHtml(x.name) + ' <span class="mono">(' + phCnt + ' PH)</span></button>';
-                        }).join('') +
-                        '<button type="button" class="filter-chip' + (qState.s === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-picksch="__NEW__">+ Trường mới</button>' +
-                      '</div>')
+                      (schoolsOfW.length
+                        ? ('<div class="chip-strip" style="margin-top:5px">' +
+                            schoolsOfW.slice(0, 6).map(function (x) {
+                              const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === x.id; }).length;
+                              return '<button type="button" class="filter-chip' + (qState.s === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-picksch="' + escHtml(x.id) + '">' + escHtml(x.name) + ' <span class="mono">(' + phCnt + ' PH)</span></button>';
+                            }).join('') +
+                            '<button type="button" class="filter-chip' + (qState.s === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-picksch="__NEW__">+ Trường mới</button>' +
+                          '</div>')
+                        : ''))
+                    : '') +
+                  (isCrossAreaSchoolSelected && curSchool
+                    ? ('<div class="panel-sub" style="font-size:0.72rem;margin-top:5px;color:var(--primary);font-weight:600">Trụ sở trường ở <b>' + escHtml([curSchool.headWardName, curSchool.headProvinceName].filter(Boolean).join(', ')) + '</b> — đang gắn Phân hiệu tại <b>' + escHtml([curWard && curWard.name, curProv && curProv.name].filter(Boolean).join(', ')) + '</b>.</div>')
                     : '') +
                   (isNewSchool
-                    ? ('<input id="qsuNewSchoolInp" class="input" style="' + (schoolsOfW.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newSchoolName) + '" placeholder="Nhập tên Trường mới tại ' + escHtml(curWard ? curWard.name : 'xã') + '...">' +
+                    ? ('<input id="qsuNewSchoolInp" class="input" style="' + (hasAnySelectableSchool ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newSchoolName) + '" placeholder="Nhập tên Trường mới tại ' + escHtml(curWard ? curWard.name : 'xã') + '...">' +
                         (schoolSugs.length
                           ? ('<div class="chip-strip" style="margin-top:5px">' +
                               schoolSugs.map(function (sg) {
@@ -15252,22 +15465,28 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                     ? ('<select id="qsuBranchSel" class="input">' +
                         branchesOfS.map(function (x) {
                           const bCnt = (x.stats && x.stats.boxTotal) || 0;
-                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.b ? ' selected' : '') + '>' + escHtml(x.name + ' (' + bCnt + ' Box)') + '</option>';
+                          const xWId = x.wardId || (curSchool ? curSchool.wardId : '');
+                          const locSuffix = (xWId && xWId !== qState.w && x.wardName)
+                            ? (' [' + x.wardName + (x.provinceId && x.provinceId !== qState.p && x.provinceName ? (', ' + x.provinceName) : '') + ']')
+                            : '';
+                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.b ? ' selected' : '') + '>' + escHtml(x.name + locSuffix + ' (' + bCnt + ' Box)') + '</option>';
                         }).join('') +
-                        '<option value="__NEW__"' + (qState.b === '__NEW__' ? ' selected' : '') + '>+ Thêm Phân hiệu mới cho trường này...</option>' +
+                        '<option value="__NEW__"' + (qState.b === '__NEW__' ? ' selected' : '') + '>+ Thêm Phân hiệu mới tại ' + escHtml(curWard ? curWard.name : 'xã này') + '...</option>' +
                       '</select>' +
                       '<div class="chip-strip" style="margin-top:5px">' +
                         branchesOfS.map(function (x) {
                           const bCnt = (x.stats && x.stats.boxTotal) || 0;
-                          return '<button type="button" class="filter-chip' + (qState.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name) + ' <span class="mono">(' + bCnt + ')</span></button>';
+                          const xWId = x.wardId || (curSchool ? curSchool.wardId : '');
+                          const diffTag = (xWId && xWId !== qState.w && x.wardName) ? (' · ' + x.wardName) : '';
+                          return '<button type="button" class="filter-chip' + (qState.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name + diffTag) + ' <span class="mono">(' + bCnt + ')</span></button>';
                         }).join('') +
-                        '<button type="button" class="filter-chip' + (qState.b === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-qsu-pickbr="__NEW__">+ Thêm phân hiệu</button>' +
+                        '<button type="button" class="filter-chip' + (qState.b === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-qsu-pickbr="__NEW__">+ Thêm PH tại đây</button>' +
                       '</div>')
                     : '') +
                   (isNewBranch && qState.w && (isNewSchool || curSchool)
-                    ? ('<input id="qsuNewBranchInp" class="input" style="' + (!isNewSchool && branchesOfS.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newBranchName) + '" placeholder="Nhập tên Phân hiệu (VD: Cơ sở chính / Phân hiệu 2)...">' +
+                    ? ('<input id="qsuNewBranchInp" class="input" style="' + (!isNewSchool && branchesOfS.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newBranchName) + '" placeholder="Nhập tên Phân hiệu tại ' + escHtml(curWard ? curWard.name : 'xã này') + '...">' +
                         '<div class="chip-strip" style="margin-top:5px">' +
-                          BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
+                          (wardCore && isCrossAreaSchoolSelected ? ['Phân hiệu ' + wardCore] : []).concat(BRANCH_QUICK_SUGGESTIONS).slice(0, 8).map(function (bn) {
                             return '<button type="button" class="filter-chip" style="padding:2px 8px;font-size:0.71rem" data-qsu-sugbr="' + escHtml(bn) + '">' + escHtml(bn) + '</button>';
                           }).join('') +
                         '</div>')
@@ -15422,7 +15641,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               if (tpl.branchId) {
                 const br = (U.branches || []).find(function (x) { return x.id === tpl.branchId; });
                 const sc = br ? (U.schools || []).find(function (x) { return x.id === br.schoolId; }) : null;
-                const wd = sc ? (U.wards || []).find(function (x) { return x.id === sc.wardId; }) : null;
+                const effWId = br ? (br.wardId || (sc ? sc.wardId : '')) : '';
+                const wd = effWId ? (U.wards || []).find(function (x) { return x.id === effWId; }) : null;
                 if (br && sc && wd) {
                   qState.p = wd.provinceId;
                   qState.w = wd.id;
@@ -15508,6 +15728,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('qsuBranchSel').onchange = function (e) {
             syncFormFieldsIntoQState();
             qState.b = e.target.value;
+            if (qState.b && qState.b !== '__NEW__') {
+              const chosenBr = branchesOfS.find(function (x) { return x.id === qState.b; });
+              const chosenWId = chosenBr ? (chosenBr.wardId || (curSchool ? curSchool.wardId : '')) : '';
+              const chosenWd = chosenWId ? (U.wards || []).find(function (x) { return x.id === chosenWId; }) : null;
+              if (chosenWd) {
+                qState.w = chosenWd.id;
+                qState.p = chosenWd.provinceId;
+              }
+            }
             qState.autoName = true;
             rerenderQsu();
           };
@@ -15527,7 +15756,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             syncFormFieldsIntoQState();
             qState.b = chip.getAttribute('data-qsu-pickbr') || '';
             if (qState.b === '__NEW__') {
-              qState.newBranchName = suggestNextBranchTitle(branchesOfS);
+              qState.newBranchName = (isCrossAreaSchoolSelected && wardCore) ? ('Phân hiệu ' + wardCore) : suggestNextBranchTitle(branchesOfS);
+            } else {
+              const chosenBr = branchesOfS.find(function (x) { return x.id === qState.b; });
+              const chosenWId = chosenBr ? (chosenBr.wardId || (curSchool ? curSchool.wardId : '')) : '';
+              const chosenWd = chosenWId ? (U.wards || []).find(function (x) { return x.id === chosenWId; }) : null;
+              if (chosenWd) {
+                qState.w = chosenWd.id;
+                qState.p = chosenWd.provinceId;
+              }
             }
             qState.autoName = true;
             rerenderQsu(qState.b === '__NEW__' ? 'qsuNewBranchInp' : '');
@@ -15630,9 +15867,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
         const existingDevs = (state.overview && Array.isArray(state.overview.devices)) ? state.overview.devices : [];
         const sampleRows =
-          'Mã_ID_hoặc_MAC\tTỉnh_Thành\tPhường_Xã\tTrường\tPhân_hiệu\tTên_Box\tVị_trí\tHệ_thống\tTài_khoản\tMật_khẩu\\n' +
-          '001\tHưng Yên\tXã Thần Khê\tTrường Mầm non Thần Khê\tCơ sở chính\tBOX-HY-MNTHK-01\tCổng chính\tDONTRA\tmn_thankhe\t123456\\n' +
-          'A8:5E:45:99:88:77\tHà Nội\tPhường Cầu Giấy\tTHCS Nguyễn Trãi\tCơ sở chính\t\tCổng phụ\tDIEMDANH\tthcs_nguyentrai\t123456';
+          'Mã_ID_hoặc_MAC\\tTỉnh_Thành\\tPhường_Xã\\tTrường\\tPhân_hiệu\\tTên_Box\\tVị_trí\\tHệ_thống\\tTài_khoản\\tMật_khẩu\\n' +
+          '001\\tHưng Yên\\tXã Thần Khê\\tTrường Mầm non Thần Khê\\tCơ sở chính\\tBOX-HY-MNTHK-01\\tCổng chính\\tDONTRA\\tmn_thankhe\\t123456\\n' +
+          'A8:5E:45:99:88:77\\tHà Nội\\tPhường Cầu Giấy\\tHệ thống Trường Liên cấp Nguyễn Trãi\\tCơ sở Cầu Giấy\\t\\tCổng chính\\tDIEMDANH\\tnt_school\\t123456\\n' +
+          'A8:5E:45:99:88:78\\tThanh Hóa\\tPhường Hạc Thành\\tHệ thống Trường Liên cấp Nguyễn Trãi\\tPhân hiệu Thanh Hóa\\t\\tCổng chính\\tDIEMDANH\\tnt_school\\t123456';
 
         const card = openCmisModal(
           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
@@ -15663,6 +15901,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           '</div>' +
 
           '<textarea id="bulkRowsTextarea" class="input mono" rows="8" style="font-size:0.77rem;line-height:1.45;white-space:pre;overflow-x:auto" placeholder="Dán dữ liệu copy từ Excel vào đây..."></textarea>' +
+          '<label style="display:flex;align-items:center;gap:8px;font-size:0.79rem;margin-top:8px;cursor:pointer;font-weight:600">' +
+            '<input type="checkbox" id="chkBulkMergeMultiAreaSchool" checked> Tự gộp chung 1 Trường nhiều Phân hiệu khi trùng Tên Trường ở các Xã / Tỉnh khác nhau' +
+          '</label>' +
 
           '<div id="bulkPreviewMount" style="margin-top:10px;max-height:230px;overflow-y:auto" hidden></div>' +
 
@@ -15770,7 +16011,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             rowsText: txt,
             dryRun: isDry,
             preCreateOfflineMac: true,
-            defaultCategory: $('bulkDefaultCatSel').value
+            defaultCategory: $('bulkDefaultCatSel').value,
+            mergeMultiAreaSchool: $('chkBulkMergeMultiAreaSchool') ? $('chkBulkMergeMultiAreaSchool').checked : true
           });
           if (!res) return;
           if ($('bulkStatusHint')) $('bulkStatusHint').textContent = res.message || '';
@@ -16158,8 +16400,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const schMap = new Map();
         (U.schools || []).forEach(function (s) {
           const pid = wardProvMap.get(s.wardId) || '';
-          if (provFilter && pid !== provFilter) return;
-          if (wardFilter && s.wardId !== wardFilter) return;
+          const matchesProv = !provFilter || pid === provFilter || (Array.isArray(s.activeProvinceIds) && s.activeProvinceIds.includes(provFilter));
+          const matchesWard = !wardFilter || s.wardId === wardFilter || (Array.isArray(s.activeWardIds) && s.activeWardIds.includes(wardFilter));
+          if (!matchesProv || !matchesWard) return;
           const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === s.id; }).length;
           schMap.set(s.id, { id: s.id, name: s.name, phCnt: phCnt, total: 0 });
         });
@@ -16192,11 +16435,20 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const brMap = new Map();
         (U.branches || []).forEach(function (b) {
           const sc = scById.get(b.schoolId);
-          const wd = sc ? wdById.get(sc.wardId) : null;
-          if (provFilter && (!wd || wd.provinceId !== provFilter)) return;
-          if (wardFilter && (!wd || wd.id !== wardFilter)) return;
+          const effWId = b.wardId || (sc ? sc.wardId : '');
+          const wd = effWId ? wdById.get(effWId) : null;
+          const effPId = b.provinceId || (wd ? wd.provinceId : '');
+          if (provFilter && effPId !== provFilter) return;
+          if (wardFilter && effWId !== wardFilter) return;
           if (schoolIdOrGroupFilter && sc && sc.id !== schoolIdOrGroupFilter && sc.name !== schoolIdOrGroupFilter) return;
-          brMap.set(b.id, { id: b.id, label: (schoolIdOrGroupFilter ? b.name : ((sc ? sc.name + ' › ' : '') + b.name)), total: (b.stats && b.stats.boxTotal) || 0 });
+          const areaNote = (b.isCrossWard || b.isCrossProvince) && (b.wardName || (wd && wd.name))
+            ? (' [' + (b.wardName || wd.name) + (b.isCrossProvince && b.provinceName ? (', ' + b.provinceName) : '') + ']')
+            : '';
+          brMap.set(b.id, {
+            id: b.id,
+            label: (schoolIdOrGroupFilter ? b.name : ((sc ? sc.name + ' › ' : '') + b.name)) + areaNote,
+            total: (b.stats && b.stats.boxTotal) || 0
+          });
         });
         const list = Array.from(brMap.values()).sort(function (a, b) { return a.label.localeCompare(b.label, 'vi'); });
         const sig = JSON.stringify([provFilter, wardFilter, schoolIdOrGroupFilter, allLabel, list]);
@@ -17232,14 +17484,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             }
           });
 
-          // Bổ sung các Phân hiệu đã khai báo nhưng chưa gắn Box của các Trường đang hiện diện để thấy đủ toàn bộ phân hiệu của trường
+          // Bổ sung các Phân hiệu đã khai báo nhưng chưa gắn Box (chỉ chèn Phân hiệu đặt đúng tại Xã/Phường wB.wardId!)
+          const wsbScById = new Map((U.schools || []).map(function (s) { return [s.id, s]; }));
           if (showEmptyDeclaredBranches && Array.isArray(U.branches)) {
             wardNodesMap.forEach(function (wB) {
               if (wB.isUnassigned) return;
               wB.schoolsMap.forEach(function (sB) {
+                const scMeta = wsbScById.get(sB.schoolId);
                 (U.branches || []).forEach(function (br) {
                   if (br.schoolId !== sB.schoolId) return;
                   if (state.fleetBranchFilter && br.id !== state.fleetBranchFilter) return;
+                  const brEffWardId = br.wardId || (scMeta ? scMeta.wardId : '');
+                  if (brEffWardId && brEffWardId !== wB.wardId) return;
                   ensureBranchBucket(sB, br.id, br.name || 'Phân hiệu');
                 });
               });
@@ -17339,7 +17595,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 sTxt.style.overflow = 'hidden';
                 sTxt.style.textOverflow = 'ellipsis';
                 sTxt.style.whiteSpace = 'nowrap';
-                sTxt.textContent = sB.schoolName + (wB.isUnassigned ? (' (' + sOn + '/' + sB.allDevs.length + ')') : (' (' + brArr.length + ' PH · ' + sOn + '/' + sB.allDevs.length + ')'));
+                const scMetaHere = wsbScById.get(sB.schoolId);
+                const hqCrossNote = (!wB.isUnassigned && scMetaHere && scMetaHere.wardId && scMetaHere.wardId !== wB.wardId && scMetaHere.headWardName)
+                  ? (' [Trụ sở: ' + scMetaHere.headWardName + ']')
+                  : '';
+                sTxt.textContent = sB.schoolName + hqCrossNote + (wB.isUnassigned ? (' (' + sOn + '/' + sB.allDevs.length + ')') : (' (' + brArr.length + ' PH · ' + sOn + '/' + sB.allDevs.length + ')'));
                 sLeft.appendChild(sCaret);
                 sLeft.appendChild(sTxt);
 
@@ -17356,7 +17616,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   addPhBtn.title = 'Thêm nhanh các Phân hiệu mới cho ' + sB.schoolName;
                   addPhBtn.addEventListener('click', function (ev) {
                     ev.stopPropagation();
-                    openCmisBulkBranchesModal(sB.schoolId);
+                    openCmisBulkBranchesModal({ id: sB.schoolId, prefillWardId: wB.wardId });
                   });
                   sRight.appendChild(addPhBtn);
                 }
@@ -17466,6 +17726,246 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           });
 
           renderSidebarPager(state.fleetPage, totWardPgs, allWardsList.length, 'xã/phường');
+          box.scrollTop = prevScroll;
+          return;
+        }
+
+        // Chế độ Cây theo Trường đa địa bàn: 1 Trường ➔ Toàn bộ Phân hiệu ở mọi Xã/Phường & Tỉnh/Thành ➔ TV Box
+        if (state.groupByMode === 'SCHOOL_MULTI_AREA_BRANCH') {
+          const U = getMergedUnitsWithVnCatalog((state.overview && state.overview.cmisUnits) || { provinces: [], wards: [], schools: [], branches: [] });
+          const showEmptyDeclaredBranches = !q && state.healthFilter === 'ALL' && state.categoryFilter === 'ALL' && state.hwTypeFilter === 'ALL';
+          const scById = new Map((U.schools || []).map(function (s) { return [s.id, s]; }));
+          const brById = new Map((U.branches || []).map(function (b) { return [b.id, b]; }));
+          const schoolNodesMap = new Map();
+
+          const ensureTopSchool = function (sId, sTitle, isUnassigned) {
+            if (!schoolNodesMap.has(sId)) {
+              const scMeta = scById.get(sId) || null;
+              schoolNodesMap.set(sId, {
+                schoolId: sId,
+                schoolName: sTitle,
+                headArea: scMeta ? [scMeta.headWardName, scMeta.headProvinceName].filter(Boolean).join(', ') : '',
+                isUnassigned: Boolean(isUnassigned),
+                branchesMap: new Map(),
+                wardSet: new Set(),
+                provSet: new Set(),
+                allDevs: []
+              });
+            }
+            return schoolNodesMap.get(sId);
+          };
+
+          const ensureSubBranch = function (sNode, bId, bTitle, areaLabel, isCrossP, isCrossW) {
+            if (!sNode.branchesMap.has(bId)) {
+              sNode.branchesMap.set(bId, {
+                branchId: bId,
+                branchName: bTitle,
+                areaLabel: areaLabel || '',
+                isCrossProvince: Boolean(isCrossP),
+                isCrossWard: Boolean(isCrossW),
+                devs: []
+              });
+            }
+            return sNode.branchesMap.get(bId);
+          };
+
+          filtered.forEach(function (d) {
+            if (d.branchId && d.unitSchoolId) {
+              const sNode = ensureTopSchool(d.unitSchoolId, d.schoolName || 'Trường', false);
+              sNode.allDevs.push(d);
+              if (d.wardId) sNode.wardSet.add(d.wardId);
+              if (d.provinceId) sNode.provSet.add(d.provinceId);
+              const brMeta = brById.get(d.branchId) || null;
+              const areaLbl = [d.wardName, d.provinceName].filter(Boolean).join(', ');
+              const bNode = ensureSubBranch(
+                sNode,
+                d.branchId,
+                d.branchName || 'Cơ sở chính',
+                areaLbl,
+                Boolean(d.isCrossProvinceBranch || (brMeta && brMeta.isCrossProvince)),
+                Boolean(d.isCrossWardBranch || (brMeta && brMeta.isCrossWard))
+              );
+              bNode.devs.push(d);
+            } else {
+              const sNode = ensureTopSchool('__UNASSIGNED_SCH__', 'Box chưa gán Trường / Phân hiệu', true);
+              sNode.allDevs.push(d);
+              const rawGrp = (d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại' && d.schoolGroup !== 'Chưa phân nhóm trường')
+                ? d.schoolGroup
+                : 'Chờ gán phân hiệu';
+              const bNode = ensureSubBranch(sNode, 'un:' + rawGrp, rawGrp, '', false, false);
+              bNode.devs.push(d);
+            }
+          });
+
+          if (showEmptyDeclaredBranches && Array.isArray(U.branches)) {
+            schoolNodesMap.forEach(function (sNode) {
+              if (sNode.isUnassigned) return;
+              (U.branches || []).forEach(function (br) {
+                if (br.schoolId !== sNode.schoolId) return;
+                if (state.fleetProvFilter && br.provinceId && br.provinceId !== state.fleetProvFilter) return;
+                if (state.fleetWardFilter && br.wardId && br.wardId !== state.fleetWardFilter) return;
+                if (state.fleetBranchFilter && br.id !== state.fleetBranchFilter) return;
+                if (br.wardId) sNode.wardSet.add(br.wardId);
+                if (br.provinceId) sNode.provSet.add(br.provinceId);
+                ensureSubBranch(
+                  sNode,
+                  br.id,
+                  br.name || 'Phân hiệu',
+                  [br.wardName, br.provinceName].filter(Boolean).join(', '),
+                  Boolean(br.isCrossProvince),
+                  Boolean(br.isCrossWard)
+                );
+              });
+            });
+          }
+
+          const allSchoolsList = Array.from(schoolNodesMap.values()).sort(function (a, b) {
+            if (a.isUnassigned !== b.isUnassigned) return a.isUnassigned ? 1 : -1;
+            return a.schoolName.localeCompare(b.schoolName, 'vi');
+          });
+          const schPerPg = 25;
+          const totSchPgs = Math.max(1, Math.ceil(allSchoolsList.length / schPerPg));
+          if (state.fleetPage > totSchPgs) state.fleetPage = totSchPgs;
+          if (state.fleetPage < 1) state.fleetPage = 1;
+          const schSlice = allSchoolsList.slice((state.fleetPage - 1) * schPerPg, state.fleetPage * schPerPg);
+
+          schSlice.forEach(function (sNode) {
+            const sKey = 'smab_s:' + sNode.schoolId;
+            const sCollapsed = isBucketCollapsed(sKey, sNode.allDevs);
+            const sOn = sNode.allDevs.filter(function (x) { return x.online; }).length;
+            const brArr = Array.from(sNode.branchesMap.values());
+            const spanSummary = (!sNode.isUnassigned && (sNode.provSet.size > 1 || sNode.wardSet.size > 1))
+              ? (' · ' + sNode.wardSet.size + ' xã' + (sNode.provSet.size > 1 ? ('/' + sNode.provSet.size + ' tỉnh') : ''))
+              : '';
+
+            const sec = document.createElement('div');
+            sec.className = 'group-section';
+
+            const head = document.createElement('div');
+            head.className = 'group-header';
+
+            const headTitle = document.createElement('div');
+            headTitle.className = 'group-header-title';
+            const caret = document.createElement('span');
+            caret.textContent = sCollapsed ? '▸' : '▾';
+            const titleTxt = document.createElement('span');
+            titleTxt.style.overflow = 'hidden';
+            titleTxt.style.textOverflow = 'ellipsis';
+            titleTxt.style.whiteSpace = 'nowrap';
+            titleTxt.textContent = sNode.schoolName +
+              (sNode.isUnassigned
+                ? (' (' + sOn + '/' + sNode.allDevs.length + ' Box)')
+                : (' (' + brArr.length + ' PH' + spanSummary + ' · ' + sOn + '/' + sNode.allDevs.length + ' Box)'));
+            headTitle.appendChild(caret);
+            headTitle.appendChild(titleTxt);
+            headTitle.addEventListener('click', function () {
+              state.collapsedGroups[sKey] = !sCollapsed;
+              renderDeviceList(devices);
+            });
+
+            const headBtns = document.createElement('div');
+            headBtns.style.display = 'flex';
+            headBtns.style.gap = '4px';
+            headBtns.style.flexShrink = '0';
+            if (!sNode.isUnassigned && canUserMinRole('operator')) {
+              const addPhBtn = document.createElement('button');
+              addPhBtn.type = 'button';
+              addPhBtn.className = 'dev-mini-btn';
+              addPhBtn.style.color = 'var(--primary)';
+              addPhBtn.textContent = '+ PH';
+              addPhBtn.title = 'Thêm Phân hiệu (cùng xã, khác xã hoặc khác tỉnh) cho ' + sNode.schoolName;
+              addPhBtn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                openCmisBulkBranchesModal(sNode.schoolId);
+              });
+              headBtns.appendChild(addPhBtn);
+            }
+            const pickBtn = document.createElement('button');
+            pickBtn.type = 'button';
+            pickBtn.className = 'dev-mini-btn';
+            pickBtn.textContent = 'Chọn';
+            pickBtn.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              state.batchSelectedIds.clear();
+              sNode.allDevs.forEach(function (x) { state.batchSelectedIds.add(x.deviceId); });
+              switchMainTab('batch');
+              renderAll();
+              toast('Đã chọn ' + sNode.allDevs.length + ' TV Box thuộc "' + sNode.schoolName + '" trên mọi Phân hiệu.');
+            });
+            headBtns.appendChild(pickBtn);
+
+            head.appendChild(headTitle);
+            head.appendChild(headBtns);
+            sec.appendChild(head);
+
+            if (!sCollapsed) {
+              const schBody = document.createElement('div');
+              schBody.style.padding = '4px 4px 6px';
+              brArr.forEach(function (bB) {
+                const bKey = sKey + '|b:' + bB.branchId;
+                const bCollapsed = Boolean(state.collapsedGroups[bKey]);
+                const bDevs = bB.devs.slice().sort(function (a, b) {
+                  if (a.online !== b.online) return a.online ? -1 : 1;
+                  return (Number(a.seqNum) || 999999) - (Number(b.seqNum) || 999999);
+                });
+                const bOn = bDevs.filter(function (x) { return x.online; }).length;
+
+                const bWrap = document.createElement('div');
+                bWrap.className = 'wsb-branch-node';
+                const bHead = document.createElement('div');
+                bHead.className = 'wsb-branch-head';
+                const bLeft = document.createElement('span');
+                bLeft.style.overflow = 'hidden';
+                bLeft.style.textOverflow = 'ellipsis';
+                bLeft.style.whiteSpace = 'nowrap';
+                const areaTxt = bB.areaLabel ? (' · ' + bB.areaLabel) : '';
+                const crossBadge = bB.isCrossProvince ? ' [Khác tỉnh]' : (bB.isCrossWard ? ' [Khác xã]' : '');
+                bLeft.textContent = (bCollapsed ? '▸ ' : '▾ ') + bB.branchName + areaTxt + crossBadge + ' (' + bOn + '/' + bDevs.length + ' Box)';
+                bHead.appendChild(bLeft);
+
+                if (!sNode.isUnassigned && canUserMinRole('operator')) {
+                  const addBoxBrBtn = document.createElement('button');
+                  addBoxBrBtn.type = 'button';
+                  addBoxBrBtn.className = 'dev-mini-btn';
+                  addBoxBrBtn.style.padding = '1px 6px';
+                  addBoxBrBtn.style.fontSize = '0.68rem';
+                  addBoxBrBtn.textContent = '+ Box';
+                  addBoxBrBtn.addEventListener('click', function (ev) {
+                    ev.stopPropagation();
+                    openQuickSetupModal({ addNew: true, prefillBranchId: bB.branchId });
+                  });
+                  bHead.appendChild(addBoxBrBtn);
+                }
+
+                bHead.addEventListener('click', function () {
+                  state.collapsedGroups[bKey] = !bCollapsed;
+                  renderDeviceList(devices);
+                });
+                bWrap.appendChild(bHead);
+
+                if (!bCollapsed) {
+                  const bItems = document.createElement('div');
+                  bItems.className = 'group-items';
+                  if (bDevs.length) {
+                    bDevs.forEach(function (d) { bItems.appendChild(buildSingleDeviceCardElement(d)); });
+                  } else {
+                    const emptyBr = document.createElement('div');
+                    emptyBr.className = 'panel-sub';
+                    emptyBr.style.fontSize = '0.72rem';
+                    emptyBr.style.padding = '4px 6px';
+                    emptyBr.textContent = 'Phân hiệu chưa lắp TV Box.';
+                    bItems.appendChild(emptyBr);
+                  }
+                  bWrap.appendChild(bItems);
+                }
+                schBody.appendChild(bWrap);
+              });
+              sec.appendChild(schBody);
+            }
+            box.appendChild(sec);
+          });
+
+          renderSidebarPager(state.fleetPage, totSchPgs, allSchoolsList.length, 'trường');
           box.scrollTop = prevScroll;
           return;
         }
@@ -20102,6 +20602,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             wardClustersMap.set(wKey, {
               wKey: wKey,
               isAssigned: site.isAssigned,
+              wardId: site.wardId || '',
               wardName: site.wardName,
               provinceName: site.provinceName,
               schoolsMap: new Map(),
@@ -20115,9 +20616,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
           const sKey = 's:' + (site.unitSchoolId || site.schoolName);
           if (!wCluster.schoolsMap.has(sKey)) {
+            const firstDev = site.devs[0] || null;
             wCluster.schoolsMap.set(sKey, {
               schoolId: site.unitSchoolId,
               schoolName: site.schoolName,
+              headAreaLabel: (firstDev && firstDev.isCrossWardBranch)
+                ? [firstDev.schoolHeadWardName, firstDev.isCrossProvinceBranch ? firstDev.schoolHeadProvinceName : ''].filter(Boolean).join(', ')
+                : '',
               sites: []
             });
           }
@@ -20157,9 +20662,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
                     '<b style="font-size:0.91rem">' + escHtml(sc.schoolName) + '</b>' +
                     '<span class="tag tag-info" style="font-size:0.7rem">' + sc.sites.length + ' phân hiệu · ' + scBoxOn + '/' + scBoxTot + ' Box</span>' +
+                    (sc.headAreaLabel ? ('<span class="tag tag-warn" style="font-size:0.68rem">Trụ sở trường: ' + escHtml(sc.headAreaLabel) + '</span>') : '') +
                   '</div>' +
                   (sc.schoolId && canUserMinRole('operator')
-                    ? ('<button type="button" class="dev-mini-btn" style="color:var(--primary);font-weight:700" data-topo-addph="' + escHtml(sc.schoolId) + '">+ Thêm phân hiệu</button>')
+                    ? ('<button type="button" class="dev-mini-btn" style="color:var(--primary);font-weight:700" data-topo-addph="' + escHtml(sc.schoolId) + '" data-topo-ward="' + escHtml(wc.wardId || '') + '">+ Thêm phân hiệu</button>')
                     : '') +
                 '</div>' +
                 sc.sites.map(function (st) { return buildSingleSiteHtml(st, true); }).join('') +
@@ -20197,7 +20703,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         mount.querySelectorAll('[data-topo-addph]').forEach(function (btn) {
           btn.onclick = function (ev) {
             ev.stopPropagation();
-            openCmisBulkBranchesModal(btn.getAttribute('data-topo-addph'));
+            openCmisBulkBranchesModal({
+              id: btn.getAttribute('data-topo-addph'),
+              prefillWardId: btn.getAttribute('data-topo-ward') || ''
+            });
           };
         });
         mount.querySelectorAll('[data-topo-setup-br]').forEach(function (btn) {
@@ -20284,6 +20793,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const unassignedDevs = allDevs.filter(function (d) { return !d.branchId; });
         const unassignedNode = buildVirtualUnassignedUnitNode(unassignedDevs);
 
+        const isSchoolInMapWard = function (sc, wId) {
+          if (!sc || !wId) return false;
+          if (sc.wardId === wId) return true;
+          if (Array.isArray(sc.activeWardIds) && sc.activeWardIds.includes(wId)) return true;
+          return U.branches.some(function (b) { return b.schoolId === sc.id && (b.wardId || sc.wardId) === wId; });
+        };
+
         if (S.b === '__UNASSIGNED__') {
           if (!unassignedNode) {
             S.b = '';
@@ -20295,11 +20811,23 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         } else {
           if (S.b) {
             const bFound = U.branches.find(function (x) { return x.id === S.b; });
-            if (bFound) S.s = bFound.schoolId; else S.b = '';
+            if (bFound) {
+              S.s = bFound.schoolId;
+              const sOfB = U.schools.find(function (x) { return x.id === bFound.schoolId; });
+              S.w = bFound.wardId || (sOfB ? sOfB.wardId : S.w);
+            } else {
+              S.b = '';
+            }
           }
           if (S.s) {
             const sFound = U.schools.find(function (x) { return x.id === S.s; });
-            if (sFound) S.w = sFound.wardId; else S.s = '';
+            if (sFound) {
+              if (!S.w || !isSchoolInMapWard(sFound, S.w)) {
+                S.w = sFound.wardId;
+              }
+            } else {
+              S.s = '';
+            }
           }
           if (S.w) {
             const wFound = U.wards.find(function (x) { return x.id === S.w; });
@@ -20349,8 +20877,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         };
 
         const wardsOfP = U.wards.filter(function (w) { return w.provinceId === S.p; });
-        const schoolsOfW = U.schools.filter(function (s) { return s.wardId === S.w; });
-        const branchesOfS = U.branches.filter(function (b) { return b.schoolId === S.s; });
+        const schoolsOfW = U.schools.filter(function (s) { return isSchoolInMapWard(s, S.w); });
+        const branchesOfS = U.branches.filter(function (b) { return b.schoolId === S.s; }).map(function (b) {
+          const areaSuffix = (b.wardId && S.w && b.wardId !== S.w && b.wardName)
+            ? (' [' + b.wardName + (b.provinceId && b.provinceId !== S.p && b.provinceName ? (', ' + b.provinceName) : '') + ']')
+            : '';
+          return Object.assign({}, b, { name: b.name + areaSuffix });
+        });
         fillSel('cmisFp', U.provinces, S.p, 'Tất cả (' + U.provinces.length + ' tỉnh/thành)', false);
         fillSel('cmisFw', S.p ? wardsOfP : [], S.w, 'Tất cả phường/xã', !S.p);
         fillSel('cmisFs', S.w ? schoolsOfW : [], S.s, 'Tất cả trường', !S.w);
@@ -20429,12 +20962,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             const onW = w.id === S.w;
             pushTreeRow(w, 1, onW, onW && !S.s, (w.stats.schools || 0) + ' TR · ' + (w.stats.branches || 0) + ' PH');
             if (!onW) return;
-            U.schools.filter(function (s) { return s.wardId === w.id && keepUnit(s); }).forEach(function (s) {
+            U.schools.filter(function (s) { return isSchoolInMapWard(s, w.id) && keepUnit(s); }).forEach(function (s) {
               const onS = s.id === S.s;
               pushTreeRow(s, 2, onS, onS && !S.b, (s.stats.branches || 0) + ' PH');
               if (!onS) return;
-              U.branches.filter(function (b) { return b.schoolId === s.id && keepUnit(b); }).forEach(function (b) {
-                pushTreeRow(b, 3, b.id === S.b, b.id === S.b, (b.stats.boxOn || 0) + '/' + (b.stats.boxTotal || 0) + ' Box');
+              U.branches.filter(function (b) { return b.schoolId === s.id && keepUnit(b); }).sort(function (a, b) {
+                const aHere = ((a.wardId || s.wardId) === w.id) ? 0 : 1;
+                const bHere = ((b.wardId || s.wardId) === w.id) ? 0 : 1;
+                return aHere - bHere;
+              }).forEach(function (b) {
+                const brDisp = ((b.wardId || s.wardId) !== w.id && b.wardName)
+                  ? Object.assign({}, b, { name: b.name + ' [' + b.wardName + (b.isCrossProvince && b.provinceName ? (', ' + b.provinceName) : '') + ']' })
+                  : b;
+                pushTreeRow(brDisp, 3, b.id === S.b, b.id === S.b, (b.stats.boxOn || 0) + '/' + (b.stats.boxTotal || 0) + ' Box');
               });
             });
           });
@@ -20479,10 +21019,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const S = state.cmisMap;
         const level = curSchool ? 3 : (curWard ? 2 : (curProv ? 1 : 0));
         const focus = curSchool || curWard || curProv || null;
+        const isSchoolInGraphWard = function (sc, wId) {
+          if (!sc || !wId) return false;
+          if (sc.wardId === wId) return true;
+          if (Array.isArray(sc.activeWardIds) && sc.activeWardIds.includes(wId)) return true;
+          return U.branches.some(function (b) { return b.schoolId === sc.id && (b.wardId || sc.wardId) === wId; });
+        };
         const rawChildren = (
           level === 0 ? U.provinces.concat(unassignedNode ? [unassignedNode] : []) :
           level === 1 ? U.wards.filter(function (w) { return w.provinceId === S.p; }) :
-          level === 2 ? U.schools.filter(function (s) { return s.wardId === S.w; }) :
+          level === 2 ? U.schools.filter(function (s) { return isSchoolInGraphWard(s, S.w); }) :
           U.branches.filter(function (b) { return b.schoolId === S.s; })
         );
         const children = rawChildren.filter(keepUnit);
@@ -20493,7 +21039,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           if (level === 0) {
             return useThreeColsAtLv0 ? U.wards.filter(function (w) { return w.provinceId === n.id; }).filter(keepUnit) : [];
           }
-          if (level === 1) return U.schools.filter(function (s) { return s.wardId === n.id; }).filter(keepUnit);
+          if (level === 1) return U.schools.filter(function (s) { return isSchoolInGraphWard(s, n.id); }).filter(keepUnit);
           if (level === 2) return U.branches.filter(function (b) { return b.schoolId === n.id; }).filter(keepUnit);
           return assignedDevs.filter(function (d) { return d.branchId === n.id; });
         };
@@ -20586,7 +21132,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             return 'Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' · Máy quét ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0) + ' · Bấm xem sơ đồ LAN';
           }
           if (level === 0) return (st.schools || 0) + ' trường · ' + (st.branches || 0) + ' PH · Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' · Máy quét ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0);
-          if (n.schoolId) return (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' Box · ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0) + ' máy quét';
+          if (n.schoolId) {
+            const locHint = ((n.isCrossWard || n.isCrossProvince || (S.w && n.wardId && n.wardId !== S.w)) && n.wardName)
+              ? ((n.wardName + (n.isCrossProvince && n.provinceName ? (', ' + n.provinceName) : '')) + ' · ')
+              : '';
+            return locHint + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' Box · ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0) + ' máy quét';
+          }
           return (st.branches || 0) + ' phân hiệu · Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0);
         };
         const iconOfLevel = function (n, lv) {
@@ -21471,9 +22022,22 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const cleanGrp = (devObj.schoolGroup && devObj.schoolGroup !== 'Chưa đặt nhóm phân loại' && devObj.schoolGroup !== 'Chưa phân nhóm trường')
             ? devObj.schoolGroup
             : '';
+          let initP = '', initW = '', initS = '', initB = '';
+          if (devObj.branchId) {
+            const br = U.branches.find(function (x) { return x.id === devObj.branchId; });
+            const sc = br ? U.schools.find(function (x) { return x.id === br.schoolId; }) : null;
+            const effWId = br ? (br.wardId || (sc ? sc.wardId : '')) : '';
+            const wd = effWId ? U.wards.find(function (x) { return x.id === effWId; }) : null;
+            if (br && sc && wd) {
+              initP = wd.provinceId;
+              initW = wd.id;
+              initS = sc.id;
+              initB = br.id;
+            }
+          }
           S.form = {
-            p: '', w: '', s: '', b: '',
-            newSchoolName: cleanGrp,
+            p: initP, w: initW, s: initS, b: initB,
+            newSchoolName: initS ? '' : cleanGrp,
             newBranchName: 'Cơ sở chính',
             name: devObj.branchId ? (devObj.name || '') : '',
             autoName: !devObj.branchId,
@@ -21606,18 +22170,31 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             : allWardsOfP;
           const curWard = allWardsOfP.find(function (x) { return x.id === f.w; }) || null;
 
-          const schoolsOfW = f.w ? U.schools.filter(function (x) { return x.wardId === f.w; }) : [];
-          if (f.w && schoolsOfW.length === 1 && !f.s) {
-            f.s = schoolsOfW[0].id;
+          const wardCoreName = curWard ? curWard.name.replace(/^(?:Phường|Xã|Đặc khu)\\s+/i, '').trim() : '';
+          const schoolsOfW = f.w ? U.schools.filter(function (x) {
+            return x.wardId === f.w || (Array.isArray(x.activeWardIds) && x.activeWardIds.includes(f.w));
+          }) : [];
+          const otherAreaSchools = f.w ? U.schools.filter(function (x) {
+            return !schoolsOfW.some(function (sw) { return sw.id === x.id; });
+          }) : [];
+          const hasAnySelectableSchool = (schoolsOfW.length + otherAreaSchools.length) > 0;
+          if (f.w && !f.s) {
+            if (schoolsOfW.length === 1) f.s = schoolsOfW[0].id;
+            else if (!schoolsOfW.length) f.s = '__NEW__';
           }
-          const isCreatingNewSchool = Boolean(f.w && (!schoolsOfW.length || f.s === '__NEW__'));
-          if (f.w && !schoolsOfW.length && f.s !== '__NEW__') {
+          if (f.w && !hasAnySelectableSchool && f.s !== '__NEW__') {
             f.s = '__NEW__';
           }
-          const curSchool = (!isCreatingNewSchool && f.s) ? schoolsOfW.find(function (x) { return x.id === f.s; }) : null;
+          const isCreatingNewSchool = Boolean(f.w && (!hasAnySelectableSchool || f.s === '__NEW__'));
+          const curSchool = (!isCreatingNewSchool && f.s) ? U.schools.find(function (x) { return x.id === f.s; }) : null;
+          const isCrossAreaSchoolSelected = Boolean(curSchool && f.w && curSchool.wardId !== f.w);
           const branchesOfS = curSchool ? U.branches.filter(function (x) { return x.schoolId === curSchool.id; }) : [];
-          if (curSchool && branchesOfS.length > 0 && f.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === f.b; })) {
-            f.b = branchesOfS[0].id;
+          const branchesInCurWard = (curSchool && f.w) ? branchesOfS.filter(function (x) { return (x.wardId || curSchool.wardId) === f.w; }) : [];
+          if (curSchool && !f.b) {
+            f.b = branchesInCurWard.length > 0 ? branchesInCurWard[0].id : '__NEW__';
+          }
+          if (curSchool && f.b && f.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === f.b; })) {
+            f.b = branchesInCurWard[0] ? branchesInCurWard[0].id : '__NEW__';
           }
           const isCreatingNewBranch = Boolean(isCreatingNewSchool || (curSchool && (!branchesOfS.length || f.b === '__NEW__')));
           if (curSchool && !branchesOfS.length && f.b !== '__NEW__') {
@@ -21625,8 +22202,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
           if (isCreatingNewBranch && curSchool && branchesOfS.length > 0) {
             const curNbNorm = stripViAccents(f.newBranchName || '');
-            if (!curNbNorm || branchesOfS.some(function (x) { return stripViAccents(x.name) === curNbNorm; })) {
-              f.newBranchName = suggestNextBranchTitle(branchesOfS);
+            if (!curNbNorm || (curNbNorm === 'co so chinh' && isCrossAreaSchoolSelected) || branchesOfS.some(function (x) { return stripViAccents(x.name) === curNbNorm && (x.wardId || curSchool.wardId) === f.w; })) {
+              const crossSug = (isCrossAreaSchoolSelected && wardCoreName) ? ('Phân hiệu ' + wardCoreName) : '';
+              f.newBranchName = (crossSug && !branchesOfS.some(function (x) { return stripViAccents(x.name) === stripViAccents(crossSug); }))
+                ? crossSug
+                : suggestNextBranchTitle(branchesOfS);
             }
           }
           const curBranch = (!isCreatingNewBranch && f.b) ? branchesOfS.find(function (x) { return x.id === f.b; }) : null;
@@ -21672,7 +22252,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             }
           }
 
-          const wardCoreName = curWard ? curWard.name.replace(/^(?:Phường|Xã|Đặc khu)\s+/i, '').trim() : '';
           const schoolSuggestions = wardCoreName ? [
             'Trường Mầm non ' + wardCoreName,
             'Trường Tiểu học ' + wardCoreName,
@@ -21750,19 +22329,36 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                  '</div>' +
 
                  '<div class="form-grid-2">' +
-                   '<div class="field"><label class="label">3. Trường thuộc Xã' + (schoolsOfW.length ? (' (' + schoolsOfW.length + ' trường)') : '') + '</label>' +
-                     (schoolsOfW.length > 0
-                       ? ('<select name="s" class="input"' + (f.w ? '' : ' disabled') + '>' +
-                            '<option value="">Chọn trường trong xã...</option>' +
-                            schoolsOfW.map(function (x) {
-                              const phCnt = U.branches.filter(function (b) { return b.schoolId === x.id; }).length;
-                              return '<option value="' + escHtml(x.id) + '"' + (x.id === f.s ? ' selected' : '') + '>' + escHtml(x.name + ' (' + phCnt + ' phân hiệu)') + '</option>';
-                            }).join('') +
+                   '<div class="field"><label class="label">3. Trường (tại Xã hoặc Trường đa Xã/Tỉnh)</label>' +
+                     (f.w && hasAnySelectableSchool
+                       ? ('<select name="s" class="input">' +
+                            '<option value="">Chọn trường...</option>' +
+                            (schoolsOfW.length
+                              ? ('<optgroup label="Trường tại ' + escHtml(curWard ? curWard.name : 'xã này') + '">' +
+                                  schoolsOfW.map(function (x) {
+                                    const phCnt = U.branches.filter(function (b) { return b.schoolId === x.id; }).length;
+                                    const hqNote = x.wardId !== f.w ? (' · Trụ sở: ' + (x.headWardName || 'xã khác')) : '';
+                                    return '<option value="' + escHtml(x.id) + '"' + (x.id === f.s ? ' selected' : '') + '>' + escHtml(x.name + ' (' + phCnt + ' PH' + hqNote + ')') + '</option>';
+                                  }).join('') +
+                                '</optgroup>')
+                              : '') +
+                            (otherAreaSchools.length
+                              ? ('<optgroup label="Trường ở Xã / Tỉnh khác (mở Phân hiệu tại ' + escHtml(curWard ? curWard.name : 'đây') + ')">' +
+                                  otherAreaSchools.map(function (x) {
+                                    const phCnt = U.branches.filter(function (b) { return b.schoolId === x.id; }).length;
+                                    const hqLoc = [x.headWardName, x.headProvinceId !== f.p ? x.headProvinceName : ''].filter(Boolean).join(', ');
+                                    return '<option value="' + escHtml(x.id) + '"' + (x.id === f.s ? ' selected' : '') + '>' + escHtml(x.name + ' (' + phCnt + ' PH' + (hqLoc ? ' · Trụ sở: ' + hqLoc : '') + ')') + '</option>';
+                                  }).join('') +
+                                '</optgroup>')
+                              : '') +
                             '<option value="__NEW__"' + (f.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường mới trong xã này...</option>' +
                           '</select>')
                        : '') +
+                     (isCrossAreaSchoolSelected && curSchool
+                       ? ('<div class="panel-sub" style="font-size:0.72rem;margin-top:5px;color:var(--primary);font-weight:600">Trụ sở trường ở <b>' + escHtml([curSchool.headWardName, curSchool.headProvinceName].filter(Boolean).join(', ')) + '</b> — gắn Phân hiệu tại <b>' + escHtml([curWard && curWard.name, curProv && curProv.name].filter(Boolean).join(', ')) + '</b>.</div>')
+                       : '') +
                      (isCreatingNewSchool
-                       ? ('<input name="newSchoolName" class="input" style="' + (schoolsOfW.length ? 'margin-top:6px' : '') + '" value="' + escHtml(f.newSchoolName || '') + '" placeholder="Nhập tên Trường / Cơ quan (hoặc bấm gợi ý bên dưới)..." required>' +
+                       ? ('<input name="newSchoolName" class="input" style="' + (hasAnySelectableSchool ? 'margin-top:6px' : '') + '" value="' + escHtml(f.newSchoolName || '') + '" placeholder="Nhập tên Trường / Cơ quan (hoặc bấm gợi ý bên dưới)..." required>' +
                           (schoolSuggestions.length
                             ? ('<div class="chip-strip" style="margin-top:6px">' +
                                schoolSuggestions.map(function (sg) {
@@ -21778,21 +22374,27 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                        ? ('<select name="b" class="input">' +
                             branchesOfS.map(function (x) {
                               const bCnt = (x.stats && x.stats.boxTotal) || 0;
-                              return '<option value="' + escHtml(x.id) + '"' + (x.id === f.b ? ' selected' : '') + '>' + escHtml(x.name + ' (' + bCnt + ' Box)') + '</option>';
+                              const xWId = x.wardId || (curSchool ? curSchool.wardId : '');
+                              const locSuffix = (xWId && xWId !== f.w && x.wardName)
+                                ? (' [' + x.wardName + (x.provinceId && x.provinceId !== f.p && x.provinceName ? (', ' + x.provinceName) : '') + ']')
+                                : '';
+                              return '<option value="' + escHtml(x.id) + '"' + (x.id === f.b ? ' selected' : '') + '>' + escHtml(x.name + locSuffix + ' (' + bCnt + ' Box)') + '</option>';
                             }).join('') +
-                            '<option value="__NEW__"' + (f.b === '__NEW__' ? ' selected' : '') + '>+ Thêm Phân hiệu mới cho trường này...</option>' +
+                            '<option value="__NEW__"' + (f.b === '__NEW__' ? ' selected' : '') + '>+ Thêm Phân hiệu mới tại ' + escHtml(curWard ? curWard.name : 'xã này') + '...</option>' +
                           '</select>' +
                           '<div class="chip-strip" style="margin-top:5px">' +
                             branchesOfS.map(function (x) {
-                              return '<button type="button" class="filter-chip' + (f.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-asg-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name) + '</button>';
+                              const xWId = x.wardId || (curSchool ? curSchool.wardId : '');
+                              const diffTag = (xWId && xWId !== f.w && x.wardName) ? (' · ' + x.wardName) : '';
+                              return '<button type="button" class="filter-chip' + (f.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-asg-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name + diffTag) + '</button>';
                             }).join('') +
-                            '<button type="button" class="filter-chip' + (f.b === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-asg-pickbr="__NEW__">+ Thêm phân hiệu</button>' +
+                            '<button type="button" class="filter-chip' + (f.b === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-asg-pickbr="__NEW__">+ Thêm PH tại đây</button>' +
                           '</div>')
                        : '') +
                      (isCreatingNewBranch && f.w && (isCreatingNewSchool || curSchool)
                        ? ('<input name="newBranchName" class="input" style="' + (!isCreatingNewSchool && branchesOfS.length ? 'margin-top:6px' : '') + '" value="' + escHtml(f.newBranchName || 'Cơ sở chính') + '" placeholder="VD: Cơ sở chính / Phân hiệu 1" required>' +
                           '<div class="chip-strip" style="margin-top:6px">' +
-                            BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
+                            (wardCoreName && isCrossAreaSchoolSelected ? ['Phân hiệu ' + wardCoreName] : []).concat(BRANCH_QUICK_SUGGESTIONS).slice(0, 8).map(function (bn) {
                               return '<button type="button" class="filter-chip" data-suggest-branch="' + escHtml(bn) + '">' + escHtml(bn) + '</button>';
                             }).join('') +
                           '</div>')
@@ -22118,14 +22720,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const syncSubmitBtnState = function () {
             const btn = $('btnSubmitAssignBox');
             if (!btn) return;
-            const schoolsNow = f.w ? U.schools.filter(function (x) { return x.wardId === f.w; }) : [];
-            const isNewSch = Boolean(f.w && (!schoolsNow.length || f.s === '__NEW__'));
-            const schObj = (!isNewSch && f.s) ? schoolsNow.find(function (x) { return x.id === f.s; }) : null;
+            const isNewSch = Boolean(f.w && (!U.schools.length || f.s === '__NEW__'));
+            const schObj = (!isNewSch && f.s) ? U.schools.find(function (x) { return x.id === f.s; }) : null;
             const brsNow = schObj ? U.branches.filter(function (x) { return x.schoolId === schObj.id; }) : [];
             const isNewBr = Boolean(isNewSch || (schObj && (!brsNow.length || f.b === '__NEW__')));
             const ok = Boolean(
               f.p && f.w && f.name && f.name.trim() &&
-              (isNewSch ? (f.newSchoolName && f.newSchoolName.trim()) : f.s) &&
+              (isNewSch ? (f.newSchoolName && f.newSchoolName.trim()) : schObj) &&
               (isNewBr ? ((f.newBranchName || 'Cơ sở chính').trim()) : f.b)
             );
             btn.disabled = !ok;
@@ -22134,12 +22735,21 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           fm.p.onchange = function () { S.wardQ = ''; Object.assign(f, { p: fm.p.value, w: '', s: '', b: '' }); renderCmisAssignTab(true); };
           fm.w.onchange = function () { Object.assign(f, { w: fm.w.value, s: '', b: '' }); renderCmisAssignTab(true); };
           if (fm.s) {
-            fm.s.onchange = function () { Object.assign(f, { s: fm.s.value, b: '' }); renderCmisAssignTab(true); };
+            fm.s.onchange = function () { Object.assign(f, { s: fm.s.value, b: '', autoName: true }); renderCmisAssignTab(true); };
           }
           if (fm.b) {
             fm.b.onchange = function () {
               f.b = fm.b.value;
               const br = U.branches.find(function (x) { return x.id === f.b; });
+              if (br) {
+                const sc = U.schools.find(function (x) { return x.id === br.schoolId; });
+                const brWId = br.wardId || (sc ? sc.wardId : '');
+                const brWd = brWId ? U.wards.find(function (x) { return x.id === brWId; }) : null;
+                if (brWd) {
+                  f.w = brWd.id;
+                  f.p = brWd.provinceId;
+                }
+              }
               if (br && (!f.name || f.autoName)) {
                 const pv = U.provinces.find(function (x) { return x.id === f.p; });
                 const wd = U.wards.find(function (x) { return x.id === f.w; });
@@ -22183,7 +22793,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               f.b = chip.getAttribute('data-asg-pickbr') || '';
               if (f.b === '__NEW__') {
                 const curBrs = U.branches.filter(function (x) { return x.schoolId === f.s; });
-                f.newBranchName = suggestNextBranchTitle(curBrs);
+                const scPicked = U.schools.find(function (x) { return x.id === f.s; });
+                const curWdObj = U.wards.find(function (x) { return x.id === f.w; });
+                const wCore = curWdObj ? curWdObj.name.replace(/^(?:Phường|Xã|Đặc khu)\\s+/i, '').trim() : '';
+                f.newBranchName = (scPicked && scPicked.wardId !== f.w && wCore) ? ('Phân hiệu ' + wCore) : suggestNextBranchTitle(curBrs);
+              } else {
+                const brPicked = U.branches.find(function (x) { return x.id === f.b; });
+                const scPicked = brPicked ? U.schools.find(function (x) { return x.id === brPicked.schoolId; }) : null;
+                const brWId = brPicked ? (brPicked.wardId || (scPicked ? scPicked.wardId : '')) : '';
+                const brWd = brWId ? U.wards.find(function (x) { return x.id === brWId; }) : null;
+                if (brWd) {
+                  f.w = brWd.id;
+                  f.p = brWd.provinceId;
+                }
               }
               f.autoName = true;
               renderCmisAssignTab(true);
@@ -22224,7 +22846,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               if (!oldDev) return;
               const br = U.branches.find(function (x) { return x.id === oldDev.branchId; });
               const sc = br && U.schools.find(function (x) { return x.id === br.schoolId; });
-              const wd = sc && U.wards.find(function (x) { return x.id === sc.wardId; });
+              const effWId = br ? (br.wardId || (sc ? sc.wardId : '')) : '';
+              const wd = effWId && U.wards.find(function (x) { return x.id === effWId; });
               if (br && sc && wd) {
                 Object.assign(f, { p: wd.provinceId, w: wd.id, s: sc.id, b: br.id, name: oldDev.name, location: oldDev.location, replaceKey: oldDev.key, autoName: false });
                 renderCmisAssignTab(true);
@@ -22234,9 +22857,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           fm.onsubmit = async function (ev) {
             ev.preventDefault();
             if (!f.p || !f.w || !f.name.trim()) return;
-            const schoolsNow = U.schools.filter(function (x) { return x.wardId === f.w; });
-            const isNewSch = !schoolsNow.length || f.s === '__NEW__';
-            const schObj = (!isNewSch && f.s) ? schoolsNow.find(function (x) { return x.id === f.s; }) : null;
+            const isNewSch = !U.schools.length || f.s === '__NEW__';
+            const schObj = (!isNewSch && f.s) ? U.schools.find(function (x) { return x.id === f.s; }) : null;
+            if (!isNewSch && !schObj) return;
             const brsNow = schObj ? U.branches.filter(function (x) { return x.schoolId === schObj.id; }) : [];
             const isNewBr = isNewSch || !brsNow.length || f.b === '__NEW__';
 
@@ -22435,11 +23058,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           return String(a.name || '').localeCompare(String(b.name || ''), 'vi');
         });
 
+        const isSchoolInWardUnitsView = function (sc, wId) {
+          if (!sc || !wId) return false;
+          if (sc.wardId === wId) return true;
+          if (Array.isArray(sc.activeWardIds) && sc.activeWardIds.includes(wId)) return true;
+          return U.branches.some(function (b) { return b.schoolId === sc.id && (b.wardId || sc.wardId) === wId; });
+        };
+
         if (!sel[1] && wardsOfSelectedProv.length) {
           sel[1] = wardsOfSelectedProv[0].id;
         }
-        if (sel[2] && !U.schools.some(function (x) { return x.id === sel[2] && x.wardId === sel[1]; })) sel[2] = '';
-        const schoolsOfSelectedWard = sel[1] ? U.schools.filter(function (x) { return x.wardId === sel[1]; }) : [];
+        const schoolsOfSelectedWard = sel[1] ? U.schools.filter(function (x) { return isSchoolInWardUnitsView(x, sel[1]); }) : [];
+        if (sel[2] && !schoolsOfSelectedWard.some(function (x) { return x.id === sel[2]; })) sel[2] = '';
         if (!sel[2] && schoolsOfSelectedWard.length) {
           sel[2] = schoolsOfSelectedWard[0].id;
         }
@@ -22447,7 +23077,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const curProv = U.provinces.find(function (x) { return x.id === sel[0]; }) || null;
         const curWard = U.wards.find(function (x) { return x.id === sel[1]; }) || null;
         const curSchool = schoolsOfSelectedWard.find(function (x) { return x.id === sel[2]; }) || null;
-        const branchesOfSelectedSchool = curSchool ? U.branches.filter(function (x) { return x.schoolId === curSchool.id; }) : [];
+        const branchesOfSelectedSchool = curSchool
+          ? U.branches.filter(function (x) { return x.schoolId === curSchool.id; }).slice().sort(function (a, b) {
+              const aInWard = ((a.wardId || curSchool.wardId) === sel[1]) ? 0 : 1;
+              const bInWard = ((b.wardId || curSchool.wardId) === sel[1]) ? 0 : 1;
+              return aInWard - bInWard;
+            })
+          : [];
 
         const wFilterNorm = stripViAccents(colQ[1] || '');
         const visibleWards = wFilterNorm
@@ -22490,7 +23126,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                     const stKey = st.status || 'empty';
                     const isSelected = sel[1] === w.id;
                     const isBuiltIn = String(w.id || '').startsWith('wa_vn_');
-                    const schCnt = U.schools.filter(function (s) { return s.wardId === w.id; }).length;
+                    const schCnt = U.schools.filter(function (s) { return isSchoolInWardUnitsView(s, w.id); }).length;
                     const phCnt = st.branches || 0;
                     return '<div class="cmis-tree-row' + (isSelected ? ' is-cur' : '') + '" data-unit-col="1" data-unit-id="' + escHtml(w.id) + '" style="justify-content:space-between">' +
                       '<div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1">' +
@@ -22526,12 +23162,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                         const isSelected = sel[2] === sc.id;
                         const phCount = U.branches.filter(function (b) { return b.schoolId === sc.id; }).length;
                         const boxCount = st.boxTotal || 0;
+                        const isRemoteHq = sc.wardId !== sel[1];
+                        const multiProvCnt = Array.isArray(sc.activeProvinceIds) ? sc.activeProvinceIds.length : 1;
+                        const multiWardCnt = Array.isArray(sc.activeWardIds) ? sc.activeWardIds.length : 1;
+                        const multiHint = isRemoteHq
+                          ? ('Trụ sở: ' + (sc.headWardName || 'xã khác') + (sc.headProvinceId && sc.headProvinceId !== sel[0] && sc.headProvinceName ? (', ' + sc.headProvinceName) : ''))
+                          : (multiProvCnt > 1 ? ('Đa tỉnh (' + multiProvCnt + ' tỉnh)') : (multiWardCnt > 1 ? ('Đa xã (' + multiWardCnt + ' xã)') : ''));
                         return '<div class="cmis-tree-row' + (isSelected ? ' is-cur' : '') + '" data-unit-col="2" data-unit-id="' + escHtml(sc.id) + '" style="justify-content:space-between;padding:8px 9px">' +
                           '<div style="display:flex;align-items:flex-start;gap:7px;min-width:0;flex:1">' +
                             '<span class="dot" style="margin-top:5px;background:' + (CMIS_ST_COLOR[stKey] || '#94A3B8') + ';box-shadow:none"></span>' +
                             '<div style="min-width:0;flex:1">' +
                               '<b style="display:block;font-size:0.83rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(sc.name) + '</b>' +
-                              '<span class="panel-sub" style="font-size:0.71rem">' + phCount + ' phân hiệu · ' + (st.boxOn || 0) + '/' + boxCount + ' TV Box</span>' +
+                              '<span class="panel-sub" style="font-size:0.71rem">' + phCount + ' phân hiệu · ' + (st.boxOn || 0) + '/' + boxCount + ' TV Box' + (multiHint ? (' · ' + escHtml(multiHint)) : '') + '</span>' +
                             '</div>' +
                           '</div>' +
                           '<div style="display:flex;align-items:center;gap:4px;flex-shrink:0">' +
@@ -22569,12 +23211,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                         const st = br.stats || {};
                         const stKey = st.status || 'empty';
                         const brDevs = allDevs.filter(function (d) { return d.branchId === br.id; });
+                        const brAreaText = [br.wardName, br.provinceName].filter(Boolean).join(' · ');
+                        const brAreaTagHtml = br.isCrossProvince
+                          ? ('<span class="tag tag-warn" style="font-size:0.68rem;padding:1px 6px" title="Phân hiệu khác Tỉnh với trụ sở Trường">Khác tỉnh: ' + escHtml(brAreaText) + '</span>')
+                          : (br.isCrossWard
+                              ? ('<span class="tag tag-info" style="font-size:0.68rem;padding:1px 6px" title="Phân hiệu khác Xã với trụ sở Trường">Khác xã: ' + escHtml(br.wardName || brAreaText) + '</span>')
+                              : (br.wardName ? ('<span class="tag" style="font-size:0.67rem;padding:1px 6px">' + escHtml(br.wardName) + '</span>') : ''));
                         return '<div class="cmis-branch-card">' +
                           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">' +
                             '<div style="min-width:0;flex:1">' +
                               '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
                                 '<span class="dot" style="background:' + (CMIS_ST_COLOR[stKey] || '#94A3B8') + ';box-shadow:none"></span>' +
                                 '<b style="font-size:0.88rem">' + escHtml(br.name) + '</b>' +
+                                brAreaTagHtml +
                                 (br.code ? ('<span class="tag mono" style="font-size:0.68rem;padding:1px 6px">' + escHtml(br.code) + '</span>') : '') +
                                 '<span class="tag ' + (brDevs.length ? 'tag-info' : '') + '" style="font-size:0.68rem;padding:1px 6px">' + (st.boxOn || 0) + '/' + brDevs.length + ' TV Box</span>' +
                                 (br.lat == null ? '<span class="tag tag-warn" style="font-size:0.65rem;padding:1px 5px">Chưa ghim GPS</span>' : '') +
@@ -22753,25 +23402,50 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if (!ov || !schoolOrOpts) return;
         const U = getMergedUnitsWithVnCatalog(ov.cmisUnits);
         const scId = typeof schoolOrOpts === 'string' ? schoolOrOpts : schoolOrOpts.id;
-        const school = (U.schools || []).find(function (x) { return x.id === scId; }) || (typeof schoolOrOpts === 'object' ? schoolOrOpts : null);
+        const prefillWId = (typeof schoolOrOpts === 'object' && schoolOrOpts.prefillWardId) ? schoolOrOpts.prefillWardId : '';
+        const school = (U.schools || []).find(function (x) { return x.id === scId; }) || (typeof schoolOrOpts === 'object' && schoolOrOpts.name ? schoolOrOpts : null);
         if (!school) return;
-        const ward = (U.wards || []).find(function (x) { return x.id === school.wardId; }) || null;
+        const headWard = (U.wards || []).find(function (x) { return x.id === school.wardId; }) || null;
+        const headProv = headWard ? (U.provinces || []).find(function (x) { return x.id === headWard.provinceId; }) : null;
+        const defaultWardId = prefillWId || (state.mainTab === 'units' && state.cmisUnits.sel[1] ? state.cmisUnits.sel[1] : school.wardId);
+        const initWard = (U.wards || []).find(function (x) { return x.id === defaultWardId; }) || headWard;
+        const initProvId = initWard ? initWard.provinceId : (headProv ? headProv.id : '');
         const existingBrs = (U.branches || []).filter(function (x) { return x.schoolId === school.id; });
         const sug1 = suggestNextBranchTitle(existingBrs);
         const sug2 = suggestNextBranchTitle(existingBrs.concat([{ name: sug1 }]));
 
         const card = openCmisModal(
-          '<h2 class="panel-title" style="margin-bottom:4px">Thêm nhanh nhiều Phân hiệu cho Trường</h2>' +
-          '<div class="panel-sub" style="margin-bottom:12px">' + escHtml((ward ? ward.name + ' › ' : '') + school.name) + ' · Đang có <b>' + existingBrs.length + '</b> phân hiệu</div>' +
+          '<h2 class="panel-title" style="margin-bottom:4px">Thêm nhanh nhiều Phân hiệu cho Trường (hỗ trợ đa Xã / đa Tỉnh)</h2>' +
+          '<div class="panel-sub" style="margin-bottom:10px">Trường: <b>' + escHtml(school.name) + '</b> (Trụ sở: ' + escHtml([headWard && headWard.name, headProv && headProv.name].filter(Boolean).join(', ')) + ') · Đang có <b>' + existingBrs.length + '</b> phân hiệu</div>' +
           (existingBrs.length
             ? ('<div style="margin-bottom:10px"><span class="label">Phân hiệu đã có:</span><div class="chip-strip" style="margin:4px 0 0">' +
-                existingBrs.map(function (b) { return '<span class="tag tag-info">' + escHtml(b.name) + '</span>'; }).join('') +
+                existingBrs.map(function (b) {
+                  const locNote = (b.isCrossWard || b.isCrossProvince) && b.wardName
+                    ? (' [' + b.wardName + (b.isCrossProvince && b.provinceName ? (', ' + b.provinceName) : '') + ']')
+                    : '';
+                  return '<span class="tag ' + (b.isCrossProvince ? 'tag-warn' : 'tag-info') + '">' + escHtml(b.name + locNote) + '</span>';
+                }).join('') +
               '</div></div>')
             : '') +
           '<form id="cmisBulkBranchesForm">' +
+            '<div class="panel" style="padding:9px 11px;background:var(--surface-2);margin-bottom:10px">' +
+              '<label class="label" style="margin-bottom:5px">Địa bàn đặt các Phân hiệu này (mặc định cùng Xã, có thể đổi sang Xã khác hoặc Tỉnh khác)</label>' +
+              '<input id="bulkBrWardQuickInp" class="input" style="min-height:33px;font-size:0.79rem;margin-bottom:6px" placeholder="Tìm nhanh Xã/Phường toàn quốc (3.321 xã/phường — VD: Đông Anh, Hạc Thành...)">' +
+              '<div id="bulkBrWardQuickHits" class="chip-strip" style="margin:0 0 6px" hidden></div>' +
+              '<div class="form-grid-2" style="margin-bottom:0">' +
+                '<select id="bulkBrProvSel" class="input" style="min-height:35px">' +
+                  (U.provinces || []).map(function (p) {
+                    return '<option value="' + escHtml(p.id) + '"' + (p.id === initProvId ? ' selected' : '') + '>' + escHtml(p.displayLabel || p.name) + '</option>';
+                  }).join('') +
+                '</select>' +
+                '<select id="bulkBrWardSel" class="input" style="min-height:35px"></select>' +
+              '</div>' +
+              '<div id="bulkBrAreaHintTxt" class="panel-sub" style="font-size:0.72rem;margin-top:5px"></div>' +
+            '</div>' +
             '<div class="field">' +
               '<label class="label">Danh sách Phân hiệu muốn thêm (mỗi dòng 1 phân hiệu)</label>' +
-              '<textarea id="bulkBrNamesInput" class="input" rows="5" required placeholder="VD:\\nCơ sở chính\\nPhân hiệu Thôn Đông\\nPhân hiệu Thôn Đoài">' + escHtml(sug1 + '\\n' + sug2) + '</textarea>' +
+              '<textarea id="bulkBrNamesInput" class="input" rows="5" required placeholder="VD:\\nPhân hiệu 2\\nPhân hiệu 3 | Thanh Hóa | Phường Hạc Thành">' + escHtml(sug1 + '\\n' + sug2) + '</textarea>' +
+              '<div class="panel-sub" style="font-size:0.71rem;margin-top:4px">Mẹo: Nếu muốn thêm nhiều phân hiệu ở nhiều tỉnh/xã khác nhau cùng lúc, ghi dạng <span class="mono">Tên phân hiệu | Tỉnh | Xã</span> trên từng dòng.</div>' +
               '<div class="chip-strip" style="margin-top:6px">' +
                 BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
                   return '<button type="button" class="filter-chip" data-add-brline="' + escHtml(bn) + '">+ ' + escHtml(bn) + '</button>';
@@ -22783,10 +23457,80 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '<button type="submit" class="btn btn-primary">Lưu tất cả Phân hiệu</button>' +
             '</div>' +
           '</form>',
-          520
+          580
         );
         if (!card) return;
         $('btnCloseBulkBrModal').onclick = closeCmisModal;
+
+        const populateBulkBrWards = function (provId, selWardId) {
+          const wSel = $('bulkBrWardSel');
+          if (!wSel) return;
+          const pWards = (U.wards || []).filter(function (w) { return w.provinceId === provId; });
+          const effW = (selWardId && pWards.some(function (w) { return w.id === selWardId; }))
+            ? selWardId
+            : (pWards[0] ? pWards[0].id : '');
+          wSel.innerHTML = pWards.map(function (w) {
+            return '<option value="' + escHtml(w.id) + '"' + (w.id === effW ? ' selected' : '') + '>' + escHtml(w.name) + '</option>';
+          }).join('');
+          updateBulkBrAreaHint();
+        };
+        const updateBulkBrAreaHint = function () {
+          const hintEl = $('bulkBrAreaHintTxt');
+          if (!hintEl) return;
+          const pId = $('bulkBrProvSel') ? $('bulkBrProvSel').value : '';
+          const wId = $('bulkBrWardSel') ? $('bulkBrWardSel').value : '';
+          const pv = (U.provinces || []).find(function (x) { return x.id === pId; });
+          const wd = (U.wards || []).find(function (x) { return x.id === wId; });
+          if (!wd || !pv) { hintEl.textContent = ''; return; }
+          if (wId === school.wardId) {
+            hintEl.textContent = 'Đặt cùng Xã/Phường với trụ sở chính của trường (' + wd.name + ', ' + pv.name + ').';
+            hintEl.style.color = '';
+          } else if (headProv && pId !== headProv.id) {
+            hintEl.textContent = 'Phân hiệu LIÊN TỈNH: Trường trụ sở ở ' + headProv.name + ' › mở Phân hiệu tại ' + wd.name + ', ' + pv.name + '.';
+            hintEl.style.color = 'var(--primary)';
+          } else {
+            hintEl.textContent = 'Phân hiệu LIÊN XÃ: Trường trụ sở ở ' + (headWard ? headWard.name : 'xã khác') + ' › mở Phân hiệu tại ' + wd.name + '.';
+            hintEl.style.color = 'var(--primary)';
+          }
+        };
+        populateBulkBrWards(initProvId, initWard ? initWard.id : '');
+        if ($('bulkBrProvSel')) {
+          $('bulkBrProvSel').onchange = function (e) { populateBulkBrWards(e.target.value, ''); };
+        }
+        if ($('bulkBrWardSel')) {
+          $('bulkBrWardSel').onchange = updateBulkBrAreaHint;
+        }
+        if ($('bulkBrWardQuickInp')) {
+          $('bulkBrWardQuickInp').oninput = function (e) {
+            const qNorm = stripViAccents(e.target.value || '');
+            const hitsWrap = $('bulkBrWardQuickHits');
+            if (!hitsWrap) return;
+            if (qNorm.length < 2) { hitsWrap.hidden = true; hitsWrap.innerHTML = ''; return; }
+            const hits = [];
+            for (let pi = 0; pi < (U.provinces || []).length && hits.length < 8; pi++) {
+              const pv = U.provinces[pi];
+              const wList = (U.wards || []).filter(function (w) { return w.provinceId === pv.id; });
+              for (let wi = 0; wi < wList.length && hits.length < 8; wi++) {
+                if (stripViAccents(wList[wi].name).includes(qNorm)) hits.push({ p: pv, w: wList[wi] });
+              }
+            }
+            if (!hits.length) { hitsWrap.hidden = true; hitsWrap.innerHTML = ''; return; }
+            hitsWrap.hidden = false;
+            hitsWrap.innerHTML = hits.map(function (m) {
+              return '<button type="button" class="filter-chip" data-bulkbr-pw="' + escHtml(m.p.id + '::' + m.w.id) + '"><b>' + escHtml(m.w.name) + '</b> · ' + escHtml(m.p.name) + '</button>';
+            }).join('');
+            hitsWrap.querySelectorAll('[data-bulkbr-pw]').forEach(function (btn) {
+              btn.onclick = function () {
+                const pts = btn.getAttribute('data-bulkbr-pw').split('::');
+                if ($('bulkBrProvSel')) $('bulkBrProvSel').value = pts[0];
+                populateBulkBrWards(pts[0], pts[1]);
+                $('bulkBrWardQuickInp').value = '';
+                hitsWrap.hidden = true;
+              };
+            });
+          };
+        }
+
         card.querySelectorAll('[data-add-brline]').forEach(function (chip) {
           chip.onclick = function () {
             const ta = $('bulkBrNamesInput');
@@ -22803,9 +23547,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           ev.preventDefault();
           const lines = ($('bulkBrNamesInput').value || '').split(/\\r?\\n/).map(function (s) { return s.trim(); }).filter(Boolean);
           if (!lines.length) return;
+          const chosenProvId = $('bulkBrProvSel') ? $('bulkBrProvSel').value : '';
+          const chosenWardId = $('bulkBrWardSel') ? $('bulkBrWardSel').value : school.wardId;
           const res = await api('POST', '/api/units/branches/bulk', {
             schoolId: school.id,
-            wardId: school.wardId,
+            provinceId: chosenProvId,
+            wardId: chosenWardId || school.wardId,
             branchNames: lines
           });
           if (res) {
@@ -22829,11 +23576,20 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const isNewSchoolModal = !itemId && K.k === 'schools';
         const selProv = U.provinces.find(function (x) { return x.id === state.cmisUnits.sel[0]; });
         const selWard = U.wards.find(function (x) { return x.id === state.cmisUnits.sel[1]; });
-        const selSchool = U.schools.find(function (x) { return x.id === state.cmisUnits.sel[2]; });
+        const selSchool = isBranch && existing
+          ? (U.schools.find(function (x) { return x.id === existing.schoolId; }) || U.schools.find(function (x) { return x.id === state.cmisUnits.sel[2]; }))
+          : U.schools.find(function (x) { return x.id === state.cmisUnits.sel[2]; });
+        const initBrWardId = isBranch
+          ? ((existing && existing.wardId) || (selWard && selWard.id) || (selSchool && selSchool.wardId) || '')
+          : '';
+        const initBrWard = initBrWardId ? U.wards.find(function (x) { return x.id === initBrWardId; }) : selWard;
+        const initBrProv = initBrWard ? U.provinces.find(function (x) { return x.id === initBrWard.provinceId; }) : selProv;
         const existingSchoolBrs = selSchool ? U.branches.filter(function (x) { return x.schoolId === selSchool.id; }) : [];
-        const wardCore = selWard ? selWard.name.replace(/^(?:Phường|Xã|Đặc khu)\s+/i, '').trim() : '';
+        const wardCore = (isBranch ? initBrWard : selWard)
+          ? (isBranch ? initBrWard : selWard).name.replace(/^(?:Phường|Xã|Đặc khu)\\s+/i, '').trim()
+          : '';
         const defaultNameVal = (!itemId && isBranch && !item.name)
-          ? suggestNextBranchTitle(existingSchoolBrs)
+          ? ((selSchool && initBrWard && selSchool.wardId !== initBrWard.id && wardCore) ? ('Phân hiệu ' + wardCore) : suggestNextBranchTitle(existingSchoolBrs))
           : (item.name || '');
 
         const card = openCmisModal(
@@ -22860,10 +23616,25 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                  }).join('') +
                  '</div>')
               : '') +
+            (isBranch
+              ? ('<div class="panel" style="padding:9px 11px;background:var(--surface-2);margin-bottom:10px">' +
+                  '<label class="label" style="margin-bottom:5px">Địa bàn đặt Phân hiệu (mặc định cùng Xã với Trường, có thể chọn Xã khác hoặc Tỉnh khác)</label>' +
+                  '<input id="unitBrWardQuickInp" class="input" style="min-height:33px;font-size:0.79rem;margin-bottom:6px" placeholder="Tìm nhanh Xã/Phường toàn quốc (3.321 xã/phường)...">' +
+                  '<div id="unitBrWardQuickHits" class="chip-strip" style="margin:0 0 6px" hidden></div>' +
+                  '<div class="form-grid-2" style="margin-bottom:0">' +
+                    '<select id="unitBrProvSel" class="input" style="min-height:35px">' +
+                      (U.provinces || []).map(function (p) {
+                        return '<option value="' + escHtml(p.id) + '"' + (initBrProv && p.id === initBrProv.id ? ' selected' : '') + '>' + escHtml(p.displayLabel || p.name) + '</option>';
+                      }).join('') +
+                    '</select>' +
+                    '<select id="unitBrWardSel" class="input" style="min-height:35px"></select>' +
+                  '</div>' +
+                '</div>')
+              : '') +
             (isNewSchoolModal
               ? ('<div class="field">' +
-                  '<label class="label">Các Phân hiệu của Trường này (mỗi dòng 1 phân hiệu — có thể tạo nhiều phân hiệu ngay)</label>' +
-                  '<textarea id="unitModalInitBranches" class="input" rows="4" placeholder="Mỗi dòng 1 phân hiệu...">Cơ sở chính</textarea>' +
+                  '<label class="label">Các Phân hiệu của Trường này (mỗi dòng 1 phân hiệu — hỗ trợ thêm khác Xã/Tỉnh bằng dấu |)</label>' +
+                  '<textarea id="unitModalInitBranches" class="input" rows="4" placeholder="VD:\\nCơ sở chính\\nPhân hiệu 2 | Thanh Hóa | Phường Hạc Thành">Cơ sở chính</textarea>' +
                   '<div class="chip-strip" style="margin-top:6px">' +
                     BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
                       return '<button type="button" class="filter-chip" data-modal-addbr="' + escHtml(bn) + '">+ ' + escHtml(bn) + '</button>';
@@ -22875,10 +23646,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               ? ('<div class="field"><label class="label">Người phụ trách / Điện thoại liên hệ</label><input name="contact" class="input" value="' + escHtml(item.contact || '') + '" placeholder="VD: Thầy Nam · 09xx xxx xxx"></div>')
               : '') +
             (isBranch
-              ? ('<div class="field"><label class="label">Địa chỉ phân hiệu</label><input name="address" class="input" value="' + escHtml(item.address || ((selWard && selProv) ? ((selSchool ? selSchool.name + ', ' : '') + selWard.name + ', ' + selProv.name) : '')) + '" placeholder="Số nhà, đường, phường/xã, tỉnh/thành"></div>' +
+              ? ('<div class="field"><label class="label">Địa chỉ phân hiệu</label><input name="address" class="input" value="' + escHtml(item.address || ((initBrWard && initBrProv) ? ((selSchool ? selSchool.name + ', ' : '') + initBrWard.name + ', ' + initBrProv.name) : '')) + '" placeholder="Số nhà, đường, phường/xã, tỉnh/thành"></div>' +
                  '<div class="form-grid-2">' +
-                   '<div class="field"><label class="label">Vĩ độ (lat)</label><input name="lat" class="input mono" value="' + (item.lat != null ? item.lat : (selProv && selProv.lat != null ? selProv.lat : '')) + '" placeholder="21.028500"></div>' +
-                   '<div class="field"><label class="label">Kinh độ (lng)</label><input name="lng" class="input mono" value="' + (item.lng != null ? item.lng : (selProv && selProv.lng != null ? selProv.lng : '')) + '" placeholder="105.854200"></div>' +
+                   '<div class="field"><label class="label">Vĩ độ (lat)</label><input name="lat" class="input mono" value="' + (item.lat != null ? item.lat : (initBrProv && initBrProv.lat != null ? initBrProv.lat : '')) + '" placeholder="21.028500"></div>' +
+                   '<div class="field"><label class="label">Kinh độ (lng)</label><input name="lng" class="input mono" value="' + (item.lng != null ? item.lng : (initBrProv && initBrProv.lng != null ? initBrProv.lng : '')) + '" placeholder="105.854200"></div>' +
                  '</div>' +
                  '<div class="panel-sub" style="margin-bottom:6px">Nhấp trực tiếp lên bản đồ bên dưới để lấy tọa độ GPS chính xác:</div>' +
                  '<div id="cmisUnitPickMap" style="height:230px;border-radius:10px;border:1px solid var(--border);margin-bottom:12px"></div>')
@@ -22912,6 +23683,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         });
 
         let pickLeaflet = null;
+        let pickMarker = null;
+        let customPinnedLatLng = Boolean(itemId && item.lat != null && item.lng != null);
         if (card) {
           state._modalCleanupFn = function () {
             if (pickLeaflet) { try { pickLeaflet.remove(); } catch (_) {} pickLeaflet = null; }
@@ -22922,20 +23695,95 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         };
         $('btnUnitModalClose').onclick = cleanupModal;
 
+        if (isBranch) {
+          const syncBranchAreaToForm = function (provId, wardId, updateAddrAndMap) {
+            const pWards = (U.wards || []).filter(function (w) { return w.provinceId === provId; });
+            const effWId = (wardId && pWards.some(function (w) { return w.id === wardId; }))
+              ? wardId
+              : (pWards[0] ? pWards[0].id : '');
+            if ($('unitBrWardSel')) {
+              $('unitBrWardSel').innerHTML = pWards.map(function (w) {
+                return '<option value="' + escHtml(w.id) + '"' + (w.id === effWId ? ' selected' : '') + '>' + escHtml(w.name) + '</option>';
+              }).join('');
+            }
+            if (updateAddrAndMap) {
+              const fm = $('cmisUnitModalForm');
+              const pv = (U.provinces || []).find(function (p) { return p.id === provId; });
+              const wd = pWards.find(function (w) { return w.id === effWId; });
+              if (fm && fm.address && wd && pv) {
+                fm.address.value = (selSchool ? selSchool.name + ', ' : '') + wd.name + ', ' + pv.name;
+              }
+              if (fm && pv && pv.lat != null && pv.lng != null && !customPinnedLatLng) {
+                fm.lat.value = pv.lat;
+                fm.lng.value = pv.lng;
+                if (pickLeaflet) {
+                  pickLeaflet.setView([pv.lat, pv.lng], 11);
+                  if (pickMarker) pickMarker.setLatLng([pv.lat, pv.lng]);
+                }
+              }
+            }
+          };
+          syncBranchAreaToForm(initBrProv ? initBrProv.id : '', initBrWard ? initBrWard.id : '', false);
+          if ($('unitBrProvSel')) {
+            $('unitBrProvSel').onchange = function (e) {
+              customPinnedLatLng = false;
+              syncBranchAreaToForm(e.target.value, '', true);
+            };
+          }
+          if ($('unitBrWardSel')) {
+            $('unitBrWardSel').onchange = function (e) {
+              const pId = $('unitBrProvSel') ? $('unitBrProvSel').value : '';
+              syncBranchAreaToForm(pId, e.target.value, true);
+            };
+          }
+          if ($('unitBrWardQuickInp')) {
+            $('unitBrWardQuickInp').oninput = function (e) {
+              const qNorm = stripViAccents(e.target.value || '');
+              const hitsWrap = $('unitBrWardQuickHits');
+              if (!hitsWrap) return;
+              if (qNorm.length < 2) { hitsWrap.hidden = true; hitsWrap.innerHTML = ''; return; }
+              const hits = [];
+              for (let pi = 0; pi < (U.provinces || []).length && hits.length < 8; pi++) {
+                const pv = U.provinces[pi];
+                const wList = (U.wards || []).filter(function (w) { return w.provinceId === pv.id; });
+                for (let wi = 0; wi < wList.length && hits.length < 8; wi++) {
+                  if (stripViAccents(wList[wi].name).includes(qNorm)) hits.push({ p: pv, w: wList[wi] });
+                }
+              }
+              if (!hits.length) { hitsWrap.hidden = true; hitsWrap.innerHTML = ''; return; }
+              hitsWrap.hidden = false;
+              hitsWrap.innerHTML = hits.map(function (m) {
+                return '<button type="button" class="filter-chip" data-unitbr-pw="' + escHtml(m.p.id + '::' + m.w.id) + '"><b>' + escHtml(m.w.name) + '</b> · ' + escHtml(m.p.name) + '</button>';
+              }).join('');
+              hitsWrap.querySelectorAll('[data-unitbr-pw]').forEach(function (btn) {
+                btn.onclick = function () {
+                  const pts = btn.getAttribute('data-unitbr-pw').split('::');
+                  customPinnedLatLng = false;
+                  if ($('unitBrProvSel')) $('unitBrProvSel').value = pts[0];
+                  syncBranchAreaToForm(pts[0], pts[1], true);
+                  $('unitBrWardQuickInp').value = '';
+                  hitsWrap.hidden = true;
+                };
+              });
+            };
+          }
+        }
+
         if (isBranch && window.L && $('cmisUnitPickMap')) {
           const refBr = (U.branches || []).find(function (x) { return x.lat != null && x.lng != null; });
-          const lat0 = item.lat != null ? item.lat : (selProv && selProv.lat != null ? selProv.lat : (refBr ? refBr.lat : 21.0285));
-          const lng0 = item.lng != null ? item.lng : (selProv && selProv.lng != null ? selProv.lng : (refBr ? refBr.lng : 105.8542));
+          const lat0 = item.lat != null ? item.lat : (initBrProv && initBrProv.lat != null ? initBrProv.lat : (refBr ? refBr.lat : 21.0285));
+          const lng0 = item.lng != null ? item.lng : (initBrProv && initBrProv.lng != null ? initBrProv.lng : (refBr ? refBr.lng : 105.8542));
           pickLeaflet = window.L.map($('cmisUnitPickMap')).setView([lat0, lng0], item.lat != null ? 15 : 11);
           window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(pickLeaflet);
-          let marker = item.lat != null ? window.L.circleMarker([item.lat, item.lng], { radius: 8, color: '#DC2626', fillOpacity: 0.9 }).addTo(pickLeaflet) : null;
+          pickMarker = item.lat != null ? window.L.circleMarker([item.lat, item.lng], { radius: 8, color: '#DC2626', fillOpacity: 0.9 }).addTo(pickLeaflet) : null;
           pickLeaflet.on('click', function (ev) {
             const fm = $('cmisUnitModalForm');
             if (!fm) return;
+            customPinnedLatLng = true;
             fm.lat.value = ev.latlng.lat.toFixed(6);
             fm.lng.value = ev.latlng.lng.toFixed(6);
-            if (marker) marker.setLatLng(ev.latlng);
-            else marker = window.L.circleMarker(ev.latlng, { radius: 8, color: '#DC2626', fillOpacity: 0.9 }).addTo(pickLeaflet);
+            if (pickMarker) pickMarker.setLatLng(ev.latlng);
+            else pickMarker = window.L.circleMarker(ev.latlng, { radius: 8, color: '#DC2626', fillOpacity: 0.9 }).addTo(pickLeaflet);
           });
           setTimeout(function () { if (pickLeaflet) pickLeaflet.invalidateSize(); }, 80);
         }
@@ -22967,9 +23815,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             payload.address = fm.address.value.trim();
             payload.lat = fm.lat.value.trim();
             payload.lng = fm.lng.value.trim();
+            if ($('unitBrProvSel') && $('unitBrProvSel').value) payload.provinceId = $('unitBrProvSel').value;
+            if ($('unitBrWardSel') && $('unitBrWardSel').value) payload.wardId = $('unitBrWardSel').value;
           }
           if (!itemId && K.parent) {
-            payload[K.parent] = state.cmisUnits.sel[colIdx - 1];
+            payload[K.parent] = (isBranch && selSchool) ? selSchool.id : state.cmisUnits.sel[colIdx - 1];
             if (colIdx === 2 && state.cmisUnits.sel[0]) payload.provinceId = state.cmisUnits.sel[0];
           }
           const res = itemId
