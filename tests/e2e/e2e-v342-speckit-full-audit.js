@@ -159,7 +159,7 @@ function connectWs(wsPath) {
   const prereqOut = execFileSync(
     path.join(SERVER_DIR, '.specify/scripts/bash/check-prerequisites.sh'),
     ['--json', '--require-spec', '--require-tasks', '--include-tasks'],
-    { cwd: SERVER_DIR, encoding: 'utf8' }
+    { cwd: SERVER_DIR, encoding: 'utf8', env: { ...process.env, SPECIFY_FEATURE_DIRECTORY: process.env.SPECIFY_FEATURE_DIRECTORY || 'specs/001-cmis-tvbox-ecosystem' } }
   );
   const prereqJson = JSON.parse(prereqOut);
   assert(prereqJson.FEATURE_DIR.endsWith('specs/001-cmis-tvbox-ecosystem'));
