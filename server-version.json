@@ -1,12 +1,12 @@
 {
-  "version": "3.1.5",
+  "version": "3.1.6",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "adc90b1fa0f79a9cdd768f0579fd4b8fdebf0f89d97d834dda2bf34df40fa826",
-  "notes": "CMIS Web + Web Tổng v3.1.5: Chuẩn hóa mô hình Xã/Phường ➔ Nhiều Trường ➔ Mỗi Trường Nhiều Phân hiệu xuyên suốt toàn hệ thống (Mục Đơn vị & phân hiệu thiết kế 3 cột Xã/Phường -> Trường thuộc Xã -> Các Phân hiệu của Trường kèm tạo Trường với nhiều Phân hiệu 1 bước & Thêm hàng loạt Phân hiệu; Cây danh sách Thiết bị & Localhost mặc định gom 3 tầng Xã › Trường › Các Phân hiệu; Sơ đồ LAN toàn bộ máy gom Cụm Xã › Khối Trường › Sơ đồ LAN từng Phân hiệu; Bộ lọc liên hoàn Tỉnh -> Xã -> Trường -> Phân hiệu).",
-  "releasedAt": "2026-12-23T09:58:00.000Z"
+  "sha256": "9550cd6e39f80818c8e0e7e7a73cadeb54e0e88bb64b800aec6f8b714d7bb148",
+  "notes": "CMIS Web + Web Tổng v3.1.6: Tối giản hóa 1 chạm chức năng Khởi động lại nguồn TV Box (đưa nút Khởi động lại Box ra trực tiếp thanh điều khiển, lược bỏ các mục rườm rà trong hộp thoại Reset); xác thực khởi động lại phần cứng thật qua bootId & osUptimeSeconds (không báo hoàn tất giả khi máy chỉ rớt mạng/mở lại tiến trình); đồng bộ APK v3.0.9 tắt nguồn bật lại đa tầng (Device Owner, Root /system/bin/sh + sys.powerctl, ADB cục bộ 5555 reboot:, Power Menu Android TV) và tự vào thẳng App ngay khi lên nguồn.",
+  "releasedAt": "2026-12-23T03:22:17.108Z"
 }

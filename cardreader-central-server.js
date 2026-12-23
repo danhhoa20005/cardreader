@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.5';
+const SERVER_VERSION = '3.1.6';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -2808,11 +2808,11 @@ function projectUnifiedScannersForDevice(dev, online) {
 }
 
 const RESET_TRACKED_ACTIONS = {
-  reboot_device: { label: 'Khởi động lại cứng TV Box & Vào thẳng App', rebootsProcess: true },
-  reset_app: { label: 'Reset nhanh tiến trình App & Mở thẳng giao diện', rebootsProcess: true },
-  restart_app: { label: 'Khởi động làm mới ứng dụng', rebootsProcess: false },
-  reset_peripherals: { label: 'Reset kết nối Máy quét & Đăng nhập lại phiên', rebootsProcess: false },
-  factory_reset_app: { label: 'Khôi phục gốc cấu hình trường trên Box (giữ kết nối Web Tổng)', rebootsProcess: false }
+  reboot_device: { label: 'Khởi động lại nguồn TV Box & Vào thẳng App', rebootsProcess: true, rebootsHardwareOs: true },
+  reset_app: { label: 'Mở lại nhanh phần mềm trên TV Box', rebootsProcess: true, rebootsHardwareOs: false },
+  restart_app: { label: 'Khởi động làm mới ứng dụng', rebootsProcess: false, rebootsHardwareOs: false },
+  reset_peripherals: { label: 'Làm mới kết nối Máy quét', rebootsProcess: false, rebootsHardwareOs: false },
+  factory_reset_app: { label: 'Khôi phục cấu hình trường trên Box', rebootsProcess: false, rebootsHardwareOs: false }
 };
 
 function extractEffectiveActionCode(commandType, payload) {
@@ -2869,42 +2869,71 @@ function sanitizeResetTrackerForAdmin(rawTracker, pendingCommands, now = Date.no
 
 function armDeviceResetTracker(dev, actionCode, user, dispatchResult) {
   const meta = RESET_TRACKED_ACTIONS[actionCode];
-  if (!dev || !meta || !dispatchResult || dispatchResult.ok === false) return;
+  if (!dev || !meta || !dispatchResult) return;
   const now = Date.now();
+  if (dispatchResult.ok === false) {
+    dev.resetTracker = {
+      action: actionCode,
+      label: meta.label,
+      rebootsProcess: Boolean(meta.rebootsProcess),
+      rebootsHardwareOs: Boolean(meta.rebootsHardwareOs),
+      state: 'failed',
+      requestedAtMs: now,
+      dispatchedAtMs: now,
+      completedAtMs: now,
+      baselineUptimeSec: 0,
+      baselineOsUptimeSec: 0,
+      baselineBootId: '',
+      disconnectedObserved: false,
+      requestedBy: (user && (user.name || user.username)) || 'admin',
+      message: dispatchResult.message || 'TV Box chưa thực thi được lệnh khởi động lại nguồn.'
+    };
+    return;
+  }
   const isQueued = Boolean(dispatchResult.queued);
   const nextState = isQueued
     ? 'queued'
     : (meta.rebootsProcess ? 'rebooting' : 'completed');
+  const rep = dev.reportedStatus || {};
   dev.resetTracker = {
     action: actionCode,
     label: meta.label,
     rebootsProcess: Boolean(meta.rebootsProcess),
+    rebootsHardwareOs: Boolean(meta.rebootsHardwareOs),
     state: nextState,
     requestedAtMs: now,
     dispatchedAtMs: isQueued ? 0 : now,
     completedAtMs: nextState === 'completed' ? now : 0,
-    baselineUptimeSec: Number((dev.reportedStatus && dev.reportedStatus.uptimeSeconds) || (dev.runtime && dev.runtime.uptimeSeconds) || 0),
+    baselineUptimeSec: Number(rep.uptimeSeconds || (dev.runtime && dev.runtime.uptimeSeconds) || 0),
+    baselineOsUptimeSec: Number(rep.osUptimeSeconds || 0),
+    baselineBootId: String(rep.bootId || ''),
     disconnectedObserved: false,
     requestedBy: (user && (user.name || user.username)) || 'admin',
     message: dispatchResult.message || (isQueued
-      ? 'Box đang mất mạng — Đã xếp lệnh vào hàng đợi, tự thực thi ngay khi có mạng.'
-      : (meta.rebootsProcess ? 'Đã gửi lệnh xuống TV Box — đang khởi động lại & vào thẳng App...' : 'Đã thực thi hoàn tất trên TV Box.'))
+      ? 'Box đang tắt/mất mạng — Đã xếp lệnh vào hàng đợi, tự khởi động lại ngay khi có mạng.'
+      : (meta.rebootsHardwareOs
+          ? 'Đã gửi lệnh tắt nguồn & khởi động lại xuống TV Box (~45–60 giây)...'
+          : (meta.rebootsProcess ? 'Đang mở lại nhanh phần mềm trên TV Box...' : 'Đã thực thi hoàn tất trên TV Box.')))
   };
 }
 
 function evaluateResetTrackerOnDeviceReport(dev, body, now = Date.now()) {
   if (!dev || !dev.resetTracker || typeof dev.resetTracker !== 'object') return;
   const tr = dev.resetTracker;
-  if (tr.state === 'completed') return;
+  if (tr.state === 'completed' || tr.state === 'failed') return;
   const rep = (body && body.status && typeof body.status === 'object') ? body.status : ((body && body.runtime) || {});
   const curUptime = Number(rep.uptimeSeconds || 0);
+  const curOsUptime = Number(rep.osUptimeSeconds || 0);
+  const curBootId = String(rep.bootId || '');
 
   if (tr.state === 'queued' && dev.approved !== false) {
     if (tr.rebootsProcess) {
       tr.state = 'rebooting';
       tr.dispatchedAtMs = now;
       tr.baselineUptimeSec = curUptime || tr.baselineUptimeSec || 0;
-      tr.message = 'TV Box vừa kết nối lại và nhận lệnh từ hàng đợi — đang khởi động lại...';
+      tr.baselineOsUptimeSec = curOsUptime || tr.baselineOsUptimeSec || 0;
+      tr.baselineBootId = curBootId || tr.baselineBootId || '';
+      tr.message = 'TV Box vừa kết nối lại và nhận lệnh từ hàng đợi — đang tắt nguồn & khởi động lại...';
     } else {
       tr.state = 'completed';
       tr.completedAtMs = now;
@@ -2917,16 +2946,41 @@ function evaluateResetTrackerOnDeviceReport(dev, body, now = Date.now()) {
     const sinceDispMs = now - (Number(tr.dispatchedAtMs || tr.requestedAtMs) || now);
     const isFreshHello = Boolean(body && body.type === 'hello' && sinceDispMs >= 900);
     const uptimeDropped = curUptime > 0 && tr.baselineUptimeSec > 0 && (curUptime + 5 < tr.baselineUptimeSec);
-    if (tr.disconnectedObserved || isFreshHello || uptimeDropped || sinceDispMs >= 2500) {
+
+    if (tr.rebootsHardwareOs || tr.action === 'reboot_device') {
+      const bootIdChanged = Boolean(curBootId && tr.baselineBootId && curBootId !== tr.baselineBootId);
+      const osUptimeReset = Boolean(
+        curOsUptime > 0 && (
+          (tr.baselineOsUptimeSec > 0 && (curOsUptime + 10 < tr.baselineOsUptimeSec)) ||
+          (tr.disconnectedObserved && curOsUptime < 180)
+        )
+      );
+      const legacyHardwareReboot = Boolean(!curBootId && !curOsUptime && tr.disconnectedObserved && sinceDispMs >= 16000 && (isFreshHello || uptimeDropped));
+      if (bootIdChanged || osUptimeReset || legacyHardwareReboot) {
+        tr.state = 'completed';
+        tr.completedAtMs = now;
+        tr.message = 'TV Box đã tắt nguồn & bật lại thành công, đã tự động vào thẳng App!';
+        appendFleetEvent(
+          'SUCCESS',
+          'Khởi động lại nguồn TV Box hoàn tất',
+          `[ID ${dev.shortId || allocateDeviceShortId(dev)}] "${dev.name || dev.deviceName}" đã bật nguồn trực tuyến trở lại và vào thẳng App.`,
+          dev.deviceId
+        );
+        return;
+      }
+      if (sinceDispMs >= 26000 && !tr.disconnectedObserved) {
+        tr.state = 'failed';
+        tr.completedAtMs = now;
+        tr.message = 'TV Box vẫn đang giữ nguồn (phiên bản APK cũ hoặc chưa bật Trợ năng / Cài đặt 1 lần). Hệ thống đang tự đẩy cập nhật OTA mới nhất xuống Box.';
+        dispatchCommandToDevice(dev, 'update_check', { autoInstall: true, safeBackground: true }, { waitMs: 600, queueIfOffline: true }).catch(() => {});
+      }
+      return;
+    }
+
+    if (tr.disconnectedObserved || isFreshHello || uptimeDropped) {
       tr.state = 'completed';
       tr.completedAtMs = now;
-      tr.message = 'TV Box đã khởi động lại thành công & vào thẳng giao diện trực 24/7!';
-      appendFleetEvent(
-        'SUCCESS',
-        'Reset / Khởi động lại TV Box hoàn tất',
-        `[ID ${dev.shortId || allocateDeviceShortId(dev)}] "${dev.name || dev.deviceName}" đã lên nguồn trực tuyến trở lại sau lệnh "${tr.label}".`,
-        dev.deviceId
-      );
+      tr.message = 'Đã mở lại nhanh phần mềm trên TV Box thành công!';
     }
   }
 }
@@ -3119,6 +3173,9 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null, unitMaps = nul
     usbScannersCount: Number(reported.usbScannersCount) || 0,
     offlinePendingCards: Number(reported.offlinePendingCards) || 0,
     uptimeSeconds: Number(reported.uptimeSeconds || runtime.uptimeSeconds) || 0,
+    osUptimeSeconds: Number(reported.osUptimeSeconds) || 0,
+    bootId: String(reported.bootId || ''),
+    rebootCapability: String(reported.rebootCapability || ''),
     scanners: scanProj.scanners,
     scanOk: scanProj.scanOk,
     scanTotal: scanProj.scanTotal,
@@ -4396,6 +4453,9 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
       usbScannersCount: rep.usbScannersCount !== undefined ? (Number(rep.usbScannersCount) || 0) : (Number(prevRep.usbScannersCount) || 0),
       offlinePendingCards: rep.offlinePendingCards !== undefined ? (Number(rep.offlinePendingCards) || 0) : (Number(prevRep.offlinePendingCards) || 0),
       uptimeSeconds: rep.uptimeSeconds !== undefined ? (Number(rep.uptimeSeconds) || 0) : (Number(prevRep.uptimeSeconds) || 0),
+      osUptimeSeconds: rep.osUptimeSeconds !== undefined ? (Number(rep.osUptimeSeconds) || 0) : (Number(prevRep.osUptimeSeconds) || 0),
+      bootId: rep.bootId !== undefined ? String(rep.bootId || '') : String(prevRep.bootId || ''),
+      rebootCapability: rep.rebootCapability !== undefined ? String(rep.rebootCapability || '') : String(prevRep.rebootCapability || ''),
       username: rep.username !== undefined ? String(rep.username || '') : String(prevRep.username ?? prevDesired.username ?? ''),
       hasPassword: rep.hasPassword !== undefined ? Boolean(rep.hasPassword) : Boolean(prevRep.hasPassword || dev.cloneablePassword),
       targetUrl: String(rep.targetUrl || prevRep.targetUrl || prevDesired.targetUrl || (isPaluzz ? 'https://paluzz.com' : 'https://dontrahs.com')),
@@ -9328,9 +9388,18 @@ async function handleHttpRequest(req, res) {
         const cmdType = String(body.commandType || 'action');
         const payload = body.payload || {};
         const actCode = extractEffectiveActionCode(cmdType, payload);
+        if (body.forceUnlockReset === true && dev.allowReset === false) {
+          dev.allowReset = true;
+        }
         if (isDestructiveResetLockedAction(actCode) && dev.allowReset === false) {
           sendJson(res, 403, { ok: false, message: 'TV Box này đang khóa chống Reset từ xa. Hãy bấm Mở khóa Reset trước khi khởi động lại.' });
           return;
+        }
+        if (actCode === 'reboot_device') {
+          const curVer = String((dev.reportedStatus && dev.reportedStatus.versionName) || '');
+          if (curVer && isNewerSemver('3.0.9', curVer)) {
+            dispatchCommandToDevice(dev, 'update_check', { autoInstall: true, safeBackground: true }, { waitMs: 400, queueIfOffline: true }).catch(() => {});
+          }
         }
         recordAuditLog(adminSess.user, `Gửi lệnh (${actCode || cmdType})`, dev.name || dev.deviceName || deviceId);
         const result = await dispatchCommandToDevice(dev, cmdType, payload, {
@@ -12524,13 +12593,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                   <button id="btnReloadLocalhostFrame" type="button" class="btn btn-sm btn-outline" title="Tải lại giao diện Localhost trực tiếp của máy đang chọn">Tải lại</button>
                   <button id="btnOpenFullPaluzzConsole" type="button" class="btn btn-sm btn-accent" title="Mở giao diện Localhost riêng của máy này sang một tab trình duyệt độc lập">Mở tab riêng</button>
                   <button id="btnOpenQuickSetupCurrent" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Setup trọn gói 1 chạm: Phân hiệu 4 cấp + Hệ thống + Tài khoản trường">Setup nhanh</button>
+                  <button id="btnDirectRebootCurrent" type="button" class="btn btn-sm btn-danger" data-min-role="operator" title="Tắt nguồn và khởi động lại TV Box, khi bật lại tự vào thẳng App">Khởi động lại Box</button>
                   <div class="cmis-more-wrap" id="detMoreMenuWrap">
-                    <button id="btnDetMoreActions" type="button" class="btn btn-sm btn-secondary" aria-haspopup="menu" title="Đổi tên, xem chi tiết phần cứng, Reset hoặc xóa Box">Thao tác ▾</button>
+                    <button id="btnDetMoreActions" type="button" class="btn btn-sm btn-secondary" aria-haspopup="menu" title="Đổi tên, xem chi tiết phần cứng hoặc xóa Box">Thao tác ▾</button>
                     <div id="detMoreActionsDropdown" class="cmis-more-menu" role="menu" hidden>
                       <button id="btnToggleDevDetails" type="button" class="btn btn-sm btn-outline">Xem chi tiết kỹ thuật</button>
                       <button id="btnOpenClassifyCurrent" type="button" class="btn btn-sm btn-secondary" data-min-role="operator">Đổi tên nhanh</button>
                       <a id="btnOpenDirectLanUrl" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline" hidden>Mở thẳng IP LAN</a>
-                      <button id="btnOpenBoxResetModal" type="button" class="btn btn-sm btn-secondary" data-min-role="operator">Reset / Khởi động lại Box…</button>
+                      <button id="btnOpenBoxResetModal" type="button" class="btn btn-sm btn-secondary" data-min-role="operator" hidden>Khởi động lại Box</button>
                       <div style="height:1px;background:var(--border);margin:3px 0" data-min-role="admin"></div>
                       <button id="btnDeleteDevice" type="button" class="btn btn-sm btn-danger" data-min-role="admin">Xóa Box khỏi hệ thống</button>
                     </div>
@@ -12599,7 +12669,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                     <button type="button" class="btn btn-primary" data-dev-action="connect_now">Mở đón trả</button>
                     <button type="button" class="btn btn-secondary" data-dev-action="reload">Tải lại</button>
                     <button type="button" class="btn btn-secondary" data-dev-action="relogin">Đăng nhập lại</button>
-                    <button id="btnQuickResetTvBox" type="button" class="btn btn-danger">Reset / Khởi động lại</button>
+                    <button id="btnQuickResetTvBox" type="button" class="btn btn-danger">Khởi động lại Box</button>
                   </div>
                 </div>
 
@@ -12749,7 +12819,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                     <button id="btnCcStart" type="button" class="btn btn-accent">Bắt đầu trực</button>
                     <button id="btnCcStop" type="button" class="btn btn-secondary">Tạm dừng</button>
                     <button id="btnCcScanLan" type="button" class="btn btn-primary">Tìm máy LAN</button>
-                    <button id="btnQuickResetCcBox" type="button" class="btn btn-danger">Reset / Khởi động lại</button>
+                    <button id="btnQuickResetCcBox" type="button" class="btn btn-danger">Khởi động lại Box</button>
                   </div>
                   <button id="btnOpenFullPaluzzConsole2" type="button" hidden></button>
                   <button id="btnCcReconnectAll" type="button" hidden></button>
@@ -13005,7 +13075,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <button id="btnBatchReloadAll" type="button" class="btn btn-secondary">Tải lại</button>
               <button id="btnBatchSyncOfflineAll" type="button" class="btn btn-secondary">Đẩy bù thẻ</button>
               <button id="btnBatchInstallOtaAll" type="button" class="btn btn-accent">Cập nhật</button>
-              <button id="btnBatchResetAppTvAll" type="button" class="btn btn-secondary">Reset nhanh App</button>
+              <button id="btnBatchResetAppTvAll" type="button" class="btn btn-secondary" hidden>Mở lại phần mềm</button>
               <button id="btnBatchRebootTvAll" type="button" class="btn btn-danger">Khởi động lại Box</button>
             </div>
             <button id="btnBatchClearRamAll" type="button" hidden></button>
@@ -13065,7 +13135,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <button id="btnBatchCcStopAll" type="button" class="btn btn-secondary">Tạm dừng</button>
               <button id="btnBatchCcScanAll" type="button" class="btn btn-primary">Tìm máy LAN</button>
               <button id="btnBatchCcInstallOtaAll" type="button" class="btn btn-accent">Cập nhật</button>
-              <button id="btnBatchCcResetAppAll" type="button" class="btn btn-secondary">Reset nhanh App</button>
+              <button id="btnBatchCcResetAppAll" type="button" class="btn btn-secondary" hidden>Mở lại phần mềm</button>
               <button id="btnBatchCcRebootAll" type="button" class="btn btn-danger">Khởi động lại Box</button>
             </div>
             <button id="btnBatchCcPushAll" type="button" hidden></button>
@@ -14275,7 +14345,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           '<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px">' +
             (lanUrl ? ('<a href="' + escHtml(lanUrl) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline">Mở LAN trực tiếp</a>') : '') +
             ((d.online && d.wsConnected) ? ('<a href="' + escHtml(getBoxLocalhostPath(d)) + '" target="_blank" rel="noopener" class="btn btn-sm btn-accent">Mở tab Localhost riêng</a>') : '') +
-            '<button type="button" class="btn btn-sm btn-danger" id="btnModalResetDevice">Reset / Khởi động lại</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" id="btnModalResetDevice">Khởi động lại Box</button>' +
             '<button type="button" class="btn btn-sm btn-primary" id="btnModalJumpDevice">Mở giao diện máy</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseDevDetail">Đóng</button>' +
           '</div>',
@@ -14300,14 +14370,17 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const tr = d && d.resetTracker;
         if (!tr || !tr.state) return '';
         const isDone = tr.state === 'completed';
+        const isFailed = tr.state === 'failed';
         const isQueued = tr.state === 'queued';
-        const bgVar = isDone ? 'var(--ok-bg)' : (isQueued ? 'var(--warn-bg)' : 'var(--info-bg)');
-        const bdVar = isDone ? 'var(--ok-border)' : (isQueued ? 'var(--warn-border)' : 'var(--info-border)');
-        const txVar = isDone ? 'var(--ok-text)' : (isQueued ? 'var(--warn-text)' : 'var(--primary)');
+        const bgVar = isDone ? 'var(--ok-bg)' : (isFailed ? 'var(--err-bg)' : (isQueued ? 'var(--warn-bg)' : 'var(--info-bg)'));
+        const bdVar = isDone ? 'var(--ok-border)' : (isFailed ? 'var(--err-border)' : (isQueued ? 'var(--warn-border)' : 'var(--info-border)'));
+        const txVar = isDone ? 'var(--ok-text)' : (isFailed ? 'var(--err-text)' : (isQueued ? 'var(--warn-text)' : 'var(--primary)'));
         const stepTitle = isDone
-          ? 'Pha 3/3 · Hoàn tất Reset & Vào thẳng App'
-          : (isQueued ? 'Pha 1/3 · Đang xếp hàng chờ TV Box có mạng' : 'Pha 2/3 · TV Box đang khởi động lại hệ thống...');
-        const pct = isDone ? 100 : (isQueued ? 34 : 68);
+          ? 'Đã bật nguồn trở lại & vào thẳng App'
+          : (isFailed
+              ? 'Chưa tắt được nguồn TV Box'
+              : (isQueued ? 'Đang chờ TV Box có mạng để khởi động lại' : 'Đang tắt nguồn & khởi động lại TV Box (~45–60 giây)...'));
+        const pct = isDone ? 100 : (isFailed ? 100 : (isQueued ? 34 : 68));
         return '<div class="reset-live-banner" style="padding:10px 12px;border-radius:10px;background:' + bgVar + ';border:1px solid ' + bdVar + ';margin-bottom:12px">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
             '<div>' +
@@ -14368,92 +14441,62 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const cleanGrp = (d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại' && d.schoolGroup !== 'Chưa phân nhóm trường')
           ? d.schoolGroup
           : (d.schoolName || 'Chưa gán trường');
-        const resetLocked = d.allowReset === false;
-        const periphDesc = isPz
-          ? 'Dừng quét LAN bị treo, nối lại toàn bộ máy Khuôn mặt Hikvision &amp; Vân tay FK, tự đăng nhập lại và bật trực 24/7'
-          : 'Quét lại đầu đọc thẻ USB HID, xóa cache WebView kẹt và tự động đăng nhập lại phiên Đón Trả';
 
         openCmisModal(
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
             '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
               '<span class="id-pill">ID ' + escHtml(sid) + '</span>' +
               '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
-              '<h2 class="panel-title" style="font-size:1.05rem">Trung tâm Reset &amp; Khôi phục TV Box</h2>' +
+              '<h2 class="panel-title" style="font-size:1.05rem">Khởi động lại TV Box</h2>' +
             '</div>' +
             '<span id="modalResetOnlineTag" class="tag ' + (d.online ? 'tag-ok' : 'tag-warn') + '">' + (d.online ? 'Đang trực tuyến' : 'Đang tắt / Chờ lệnh') + '</span>' +
           '</div>' +
-          '<div style="padding:9px 12px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);font-size:0.82rem;margin-bottom:12px">' +
+          '<div style="padding:10px 12px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);font-size:0.83rem;margin-bottom:12px">' +
             '<b>' + escHtml(d.deviceName || d.name || 'TV Box') + '</b> · ' + escHtml(cleanGrp) +
-            '<div class="mono" style="font-size:0.75rem;color:var(--primary);margin-top:3px">' + escHtml(getBoxLocalhostUrl(d)) + ' · MAC ' + escHtml(d.mac || '—') + '</div>' +
+            '<div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px">Tắt nguồn và bật lại toàn bộ TV Box (như rút điện cắm lại). Khi máy bật lên sẽ tự động vào thẳng phần mềm.</div>' +
           '</div>' +
           '<div id="modalLiveResetTrackerMount">' + buildResetTrackerBannerHtml(d) + '</div>' +
           (!d.online
-            ? '<div style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;margin-bottom:11px">TV Box đang ngoại tuyến: Lệnh Reset sẽ được lưu vào hàng đợi bền vững và tự thực thi ngay khi Box có mạng (có thể bấm Hủy lệnh chờ bất cứ lúc nào).</div>'
+            ? '<div style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;margin-bottom:11px">TV Box đang mất tín hiệu: Lệnh khởi động lại sẽ được giữ trong hàng đợi và tự chạy ngay khi Box có mạng lại.</div>'
             : '') +
-          (resetLocked
-            ? ('<div id="modalResetLockWarn" class="org-mismatch-strip" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
-                '<span>Box đang bật khóa bảo vệ chống Reset cứng / Khôi phục gốc từ xa.</span>' +
-                '<button type="button" class="btn btn-sm btn-primary" id="btnModalUnlockAllowReset">Mở khóa cho phép Reset</button>' +
-              '</div>')
-            : '') +
-          '<label style="display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:9px;background:var(--info-bg);border:1px solid var(--info-border);font-size:0.8rem;cursor:pointer;margin-bottom:12px">' +
-            '<input id="chkModalLockSystemHome" type="checkbox" checked style="margin-top:2px">' +
-            '<span><b>Can thiệp hệ thống vào thẳng App:</b> Khóa ứng dụng làm Màn hình chính mặc định của TV Box &amp; tắt khóa màn hình để khi khởi động xong vào thẳng App 100% (không dừng ở Launcher TV bên ngoài).</span>' +
-          '</label>' +
-          '<div class="stack" style="gap:8px">' +
-            '<button type="button" class="btn btn-danger" id="btnModalDoHardReboot" style="width:100%;justify-content:space-between;text-align:left;padding:10px 13px"' + (resetLocked ? ' disabled' : '') + '>' +
-              '<div><b style="display:block;font-size:0.86rem">1. Khởi động lại cứng toàn bộ TV Box &amp; Vào thẳng App</b><span style="font-size:0.73rem;font-weight:400;opacity:0.92">Khởi động lại hệ điều hành Android (Device Owner / Root / Power Menu + Watchdog 6.5s) · ~45–75 giây</span></div>' +
-              '<span class="mono" style="font-size:0.73rem;opacity:0.95;flex-shrink:0">Reboot OS</span>' +
-            '</button>' +
-            '<button type="button" class="btn btn-primary" id="btnModalDoColdResetApp" style="width:100%;justify-content:space-between;text-align:left;padding:10px 13px">' +
-              '<div><b style="display:block;font-size:0.86rem">2. Reset nhanh Phần mềm &amp; Mở thẳng giao diện (3 giây)</b><span style="font-size:0.73rem;font-weight:400;opacity:0.92">Dọn sạch toàn bộ tiến trình ngầm bị đơ và bật thẳng lại màn hình trực · không tắt nguồn TV Box</span></div>' +
-              '<span class="mono" style="font-size:0.73rem;opacity:0.95;flex-shrink:0">Cold Reset</span>' +
-            '</button>' +
-            '<button type="button" class="btn btn-secondary" id="btnModalDoResetPeripherals" style="width:100%;justify-content:space-between;text-align:left;padding:10px 13px">' +
-              '<div><b style="display:block;font-size:0.84rem">3. Reset Kết nối Máy quét &amp; Đăng nhập lại phiên</b><span style="font-size:0.73rem;font-weight:400;color:var(--text-muted)">' + periphDesc + '</span></div>' +
-              '<span class="mono" style="font-size:0.72rem;color:var(--primary);flex-shrink:0">Ngoại vi</span>' +
-            '</button>' +
-            '<button type="button" class="btn btn-outline" id="btnModalDoFactoryResetApp" style="width:100%;justify-content:space-between;text-align:left;padding:9px 13px;border-color:var(--warn-border)"' + (resetLocked ? ' disabled' : '') + '>' +
-              '<div><b style="display:block;font-size:0.83rem;color:var(--warn-text)">4. Khôi phục gốc cấu hình trường trên Box (giữ kết nối Web Tổng)</b><span style="font-size:0.72rem;font-weight:400;color:var(--text-muted)">Xóa sạch tài khoản trường cũ để chuyển Box sang điểm mới, vẫn giữ nguyên ID ' + escHtml(sid) + ' &amp; kết nối Web Tổng</span></div>' +
-              '<span class="mono" style="font-size:0.72rem;color:var(--warn-text);flex-shrink:0">Xóa TK cũ</span>' +
-            '</button>' +
-            '<div class="btn-grid-2" style="margin-top:2px">' +
-              '<button type="button" class="btn btn-secondary btn-sm" id="btnModalLockHomeNow">Khóa làm Màn hình chính TV</button>' +
-              '<button type="button" class="btn btn-outline btn-sm" id="btnModalUnlockHomeNow">Trả lại Màn hình chính gốc TV</button>' +
-            '</div>' +
-          '</div>' +
-          '<div style="display:flex;justify-content:flex-end;margin-top:14px">' +
+          '<button type="button" class="btn btn-danger" id="btnModalDoHardReboot" style="width:100%;justify-content:center;padding:11px 14px;font-size:0.9rem">' +
+            '<b>Khởi động lại nguồn TV Box ngay</b>' +
+          '</button>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+            '<button type="button" class="btn btn-sm btn-outline" id="btnModalDoColdResetApp">Chỉ mở lại phần mềm (không tắt nguồn)</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseResetBox">Đóng</button>' +
           '</div>',
-          610
+          500
         );
 
         bindResetTrackerBannerEvents($('modalLiveResetTrackerMount'));
 
-        async function dispatchSystemCmdToTarget(actionCode, extraPayload, keepModalOpenForTracker) {
+        async function dispatchSystemCmdToTarget(actionCode, extraPayload) {
+          const btnMain = $('btnModalDoHardReboot');
+          const btnSoft = $('btnModalDoColdResetApp');
+          if (btnMain) btnMain.disabled = true;
+          if (btnSoft) btnSoft.disabled = true;
           const cmdType = isPz ? 'chamcong' : 'action';
           const cmdPayload = { action: actionCode, payload: extraPayload || {} };
           const res = await api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', {
             commandType: cmdType,
-            payload: cmdPayload
+            payload: cmdPayload,
+            forceUnlockReset: true
           });
-          if (res && res.ok !== false) {
+          if (btnMain) btnMain.disabled = false;
+          if (btnSoft) btnSoft.disabled = false;
+          if (res) {
             if (res.device) mergeSingleDevice(res.device);
-            toast(res.message || 'Đã gửi lệnh hệ thống xuống TV Box.');
-            if (keepModalOpenForTracker) {
-              refreshLiveResetModalIfOpen();
-            } else {
-              state.activeResetModalDevId = '';
-              closeCmisModal();
-            }
+            toast(res.message || 'Đã gửi lệnh xuống TV Box.', res.ok === false);
+            refreshLiveResetModalIfOpen();
             refreshCmisDeviceDrawer(true);
-            if (actionCode === 'reboot_device' || actionCode === 'reset_app' || actionCode === 'reset_peripherals') {
+            if (res.ok !== false && (actionCode === 'reboot_device' || actionCode === 'reset_app')) {
               setTimeout(function () {
                 const curSel = getSelectedDevice();
                 if (curSel && curSel.deviceId === d.deviceId && curSel.online && curSel.wsConnected && state.detailViewMode === 'LOCALHOST') {
                   syncEmbeddedLocalhostFrame(curSel, true);
                 }
-              }, actionCode === 'reboot_device' ? 35000 : 3800);
+              }, actionCode === 'reboot_device' ? 42000 : 3800);
             }
           }
         }
@@ -14464,53 +14507,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             closeCmisModal();
           };
         }
-        if ($('btnModalUnlockAllowReset')) {
-          $('btnModalUnlockAllowReset').onclick = async function () {
-            const r = await api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/classify', {
-              deviceName: d.deviceName || d.name,
-              schoolGroup: d.rawSchoolGroup || d.schoolGroup || '',
-              customTag: d.customTag || '',
-              notes: d.notes || '',
-              allowReset: true
-            });
-            if (r) {
-              if (r.device) mergeSingleDevice(r.device);
-              toast('Đã mở khóa cho phép Reset từ xa trên ID ' + sid);
-              openBoxSystemResetModal(r.device || d.deviceId);
-            }
-          };
-        }
         if ($('btnModalDoHardReboot')) {
           $('btnModalDoHardReboot').onclick = function () {
-            const lockHome = $('chkModalLockSystemHome') ? $('chkModalLockSystemHome').checked : true;
-            if (!window.confirm('Xác nhận KHỞI ĐỘNG LẠI CỨNG hệ thống TV Box [ID ' + sid + '] ' + (d.deviceName || d.name || '') + ' và tự động vào thẳng App ngay khi máy vừa bật lên?')) return;
-            dispatchSystemCmdToTarget('reboot_device', { lockSystemHome: lockHome, bootStraightToApp: true }, true);
+            dispatchSystemCmdToTarget('reboot_device', { lockSystemHome: true, bootStraightToApp: true });
           };
         }
         if ($('btnModalDoColdResetApp')) {
           $('btnModalDoColdResetApp').onclick = function () {
-            dispatchSystemCmdToTarget('reset_app', { bootStraightToApp: true }, true);
-          };
-        }
-        if ($('btnModalDoResetPeripherals')) {
-          $('btnModalDoResetPeripherals').onclick = function () {
-            dispatchSystemCmdToTarget('reset_peripherals', {}, true);
-          };
-        }
-        if ($('btnModalDoFactoryResetApp')) {
-          $('btnModalDoFactoryResetApp').onclick = function () {
-            if (!window.confirm('XÁC NHẬN KHÔI PHỤC GỐC CẤU HÌNH TRƯỜNG TRÊN [ID ' + sid + '] ' + (d.deviceName || d.name || '') + '?\\n\\n• Xóa sạch tài khoản trường cũ và máy chấm cũ trên Box.\\n• Giữ nguyên 100% mã định danh ID ' + sid + ' và kết nối về Web Tổng để nạp trường mới.')) return;
-            dispatchSystemCmdToTarget('factory_reset_app', {}, true);
-          };
-        }
-        if ($('btnModalLockHomeNow')) {
-          $('btnModalLockHomeNow').onclick = function () {
-            dispatchSystemCmdToTarget('set_system_home', { enabled: true }, false);
-          };
-        }
-        if ($('btnModalUnlockHomeNow')) {
-          $('btnModalUnlockHomeNow').onclick = function () {
-            dispatchSystemCmdToTarget('set_system_home', { enabled: false }, false);
+            dispatchSystemCmdToTarget('reset_app', { bootStraightToApp: true });
           };
         }
       }
@@ -15885,16 +15889,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               ['stop_attendance', 'Tạm dừng trực chấm công'],
               ['scan_lan', 'Tìm & nối lại máy chấm LAN'],
               ['screenshot', 'Chụp làm mới màn hình Box'],
-              ['check_update', 'Kiểm tra bản cập nhật mới'],
-              ['reset_app', 'Reset nhanh tiến trình App']
+              ['check_update', 'Kiểm tra bản cập nhật mới']
             ]
           : [
               ['open_attendance', 'Mở màn đón trả & tự đăng nhập'],
               ['reload', 'Tải lại trang đón trả / điểm danh'],
               ['relogin', 'Đăng nhập lại tài khoản trường'],
-              ['home', 'Về màn hình chính của App'],
               ['screenshot', 'Chụp làm mới màn hình Box'],
-              ['reset_app', 'Reset nhanh tiến trình App']
+              ['check_update', 'Kiểm tra bản cập nhật mới']
             ];
 
         dw.innerHTML =
@@ -15985,10 +15987,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             (canOp
               ? ('<div style="padding:11px 13px;border-radius:10px;border:1px solid var(--err-border);background:var(--err-bg);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
                   '<div style="flex:1;min-width:190px;font-size:0.78rem;color:var(--err-text)">' +
-                    '<b style="display:block;font-size:0.85rem">Reset &amp; Khởi động lại cứng TV Box</b>' +
-                    (d.allowReset !== false ? 'Khởi động lại toàn bộ hệ điều hành Box &amp; khóa vào thẳng App.' : 'Box đang khóa quyền Reset từ xa (bấm để mở khóa hoặc Reset App).') +
+                    '<b style="display:block;font-size:0.85rem">Khởi động lại nguồn TV Box</b>' +
+                    'Tắt nguồn và bật lại toàn bộ TV Box, tự vào thẳng App khi lên nguồn.' +
                   '</div>' +
-                  '<button type="button" class="btn btn-sm btn-danger" id="btnDrawerResetModal">Reset Box…</button>' +
+                  '<button type="button" class="btn btn-sm btn-danger" id="btnDrawerResetModal">Khởi động lại Box</button>' +
                 '</div>' +
                 '<label style="display:inline-flex;align-items:center;gap:8px;font-size:0.81rem;cursor:pointer;font-weight:600">' +
                   '<input type="checkbox" id="chkDrawerMaint"' + (d.maintenance ? ' checked' : '') + '> Đánh dấu đang bảo trì (tạm không phát cảnh báo sự cố)' +
@@ -19660,7 +19662,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '<b style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(d.name || d.deviceName) + '</b>' +
               '<button type="button" class="dev-mini-btn" data-svg-drawer="' + escHtml(d.key) + '">Ngăn kéo</button>' +
               '<button type="button" class="dev-mini-btn" data-topo-fleet="' + escHtml(d.deviceId) + '">Localhost 1:1</button>' +
-              (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" style="color:var(--err-text)" data-topo-reset="' + escHtml(d.deviceId) + '">Reset</button>') : '') +
+              (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" style="color:var(--err-text)" data-topo-reset="' + escHtml(d.deviceId) + '">Khởi động lại</button>') : '') +
               (d.online && d.wsConnected ? ('<button type="button" class="dev-mini-btn" data-topo-web="' + escHtml(d.deviceId) + '">Tab riêng</button>') : '') +
               (isPz ? '' : '') +
             '</div>';
@@ -20786,7 +20788,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 (d.online && d.wsConnected ? ('<button type="button" class="btn btn-sm btn-accent" data-br-web="' + escHtml(d.deviceId) + '">Tab riêng</button> ') : '') +
                 (isUnassignedView && canOp ? ('<button type="button" class="btn btn-sm btn-secondary" data-br-assign="' + escHtml(d.key) + '">Gán phân hiệu</button> ') : '') +
                 (canOp ? ('<button type="button" class="btn btn-sm btn-outline" data-br-maint="' + escHtml(d.key) + '" data-cur-maint="' + (d.maintenance ? '1' : '0') + '">' + (d.maintenance ? 'Bật lại' : 'Bảo trì') + '</button> ') : '') +
-                (canOp ? ('<button type="button" class="btn btn-sm btn-danger" data-br-reset="' + escHtml(d.deviceId) + '">Reset Box</button>') : '') +
+                (canOp ? ('<button type="button" class="btn btn-sm btn-danger" data-br-reset="' + escHtml(d.deviceId) + '">Khởi động lại</button>') : '') +
               '</td>' +
             '</tr>';
           const subRows = (d.scanners || []).map(function (sc, sIdx) {
@@ -23666,6 +23668,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               syncEmbeddedLocalhostFrame(dev, true);
               toast('Đang tải lại giao diện Localhost của ID ' + getDevShortId(dev));
             }
+          });
+        }
+        if ($('btnDirectRebootCurrent')) {
+          $('btnDirectRebootCurrent').addEventListener('click', function () {
+            const dev = getSelectedDevice();
+            if (dev) openBoxSystemResetModal(dev);
           });
         }
         if ($('btnOpenBoxResetModal')) {

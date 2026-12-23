@@ -117,6 +117,17 @@ if "%MODE_CHOICE%"=="3" (
 "%ADB_BIN%" shell settings put global animator_duration_scale 0 >nul 2>&1
 "%ADB_BIN%" shell locksettings set-disabled true >nul 2>&1
 "%ADB_BIN%" shell wm dismiss-keyguard >nul 2>&1
+"%ADB_BIN%" shell setprop persist.adb.tcp.port 5555 >nul 2>&1
+"%ADB_BIN%" shell setprop service.adb.tcp.port 5555 >nul 2>&1
+"%ADB_BIN%" tcpip 5555 >nul 2>&1
+if not "%BOX_IP%"=="" (
+  echo %BOX_IP% | find ":" >nul
+  if errorlevel 1 (
+    "%ADB_BIN%" connect %BOX_IP%:5555 >nul 2>&1
+  ) else (
+    "%ADB_BIN%" connect %BOX_IP% >nul 2>&1
+  )
+)
 if "%MODE_CHOICE%"=="1" (
   "%ADB_BIN%" shell pm enable com.edusing.chamcongtvbox/com.edusing.chamcongtvbox.TvHomeLauncherAlias >nul 2>&1
   "%ADB_BIN%" shell cmd package set-home-activity com.edusing.chamcongtvbox/com.edusing.chamcongtvbox.TvHomeLauncherAlias >nul 2>&1

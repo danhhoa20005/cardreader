@@ -120,6 +120,15 @@ fi
 "$ADB_BIN" shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
 "$ADB_BIN" shell locksettings set-disabled true >/dev/null 2>&1 || true
 "$ADB_BIN" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+"$ADB_BIN" shell setprop persist.adb.tcp.port 5555 >/dev/null 2>&1 || true
+"$ADB_BIN" shell setprop service.adb.tcp.port 5555 >/dev/null 2>&1 || true
+"$ADB_BIN" tcpip 5555 >/dev/null 2>&1 || true
+if [ -n "$BOX_IP" ]; then
+  case "$BOX_IP" in
+    *:*) "$ADB_BIN" connect "$BOX_IP" >/dev/null 2>&1 || true ;;
+    *)   "$ADB_BIN" connect "$BOX_IP:5555" >/dev/null 2>&1 || true ;;
+  esac
+fi
 
 # Khóa chế độ tự mở thẳng App làm Màn hình chính hệ thống khi khởi động lại TV Box (1=Paluzz, 2=CardReader)
 if [ "$MODE_CHOICE" = "1" ]; then

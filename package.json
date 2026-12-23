@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "3.1.5",
+  "version": "3.1.6",
   "private": true,
-  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.5 (Cay Xa/Phuong -> Nhieu Truong -> Moi Truong Nhieu Phan Hieu + Setup 1-Cham + Nhap/Xuat Excel/CSV + 5.000+ TV Box)",
+  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.6 (Khoi dong lai nguon phan cung TV Box & Vao thang App toi gian 1 cham + Xac thuc bootId/osUptime + Cay Xa -> Nhieu Truong -> Nhieu Phan Hieu)",
   "main": "cardreader-central-server.js",
   "engines": {
     "node": ">=18"
