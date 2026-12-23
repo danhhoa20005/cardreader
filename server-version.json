@@ -1,12 +1,12 @@
 {
-  "version": "3.1.8",
+  "version": "3.1.9",
   "primaryDomain": "cmis.io.vn",
   "branch": "server",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "7af28adcd67cfc8ef48abe106ef8651a42ea6422f6e55bb3202ad1ab7e3787f8",
-  "notes": "CMIS Web + Web Tổng v3.1.8: Tích hợp lệnh mở khóa toàn quyền TV Box 1 chạm từ xa (unlock_system_permissions) ngay trong hộp thoại Khởi động lại TV Box và API điều khiển đồng nhất; tự động kích hoạt đẩy bản cập nhật OTA v3.1.0 (cầu nối Root đa giao thức + khởi động lại nguồn phần cứng 7 tầng + nút mở khóa 1 chạm ngay trên màn hình TV) cho các Box đang chạy phiên bản cũ.",
-  "releasedAt": "2026-12-23T04:22:55.427Z"
+  "sha256": "165afa042635ff6c4adab86d7bdc80d974dcf7ade9936410f2ba0940c25dca4b",
+  "notes": "CMIS Web + Web Tổng v3.1.9: Đồng bộ cơ chế tự động mở khóa toàn quyền TV Box 100% ngay khi cài đặt / cập nhật OTA / mở App (v3.1.1) không cần bấm nút thủ công.",
+  "releasedAt": "2026-12-23T04:43:49.668Z"
 }

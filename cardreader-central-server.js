@@ -87,7 +87,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '3.1.8';
+const SERVER_VERSION = '3.1.9';
 const OTA_RESTART_EXIT_CODE = 75;
 let LOCAL_SCRIPT_SHA256 = '';
 try {
@@ -9538,9 +9538,9 @@ async function handleHttpRequest(req, res) {
         });
         if ((actCode === 'reboot_device' || actCode === 'unlock_system_permissions') && result.ok === false) {
           const curVer = String((dev.reportedStatus && dev.reportedStatus.versionName) || '');
-          if (curVer && isNewerSemver('3.1.0', curVer)) {
+          if (curVer && isNewerSemver('3.1.1', curVer)) {
             dispatchCommandToDevice(dev, 'update_check', { autoInstall: true, safeBackground: true }, { waitMs: 600, queueIfOffline: true }).catch(() => {});
-            result.message = (result.message ? (result.message + ' — ') : '') + `Box đang chạy bản v${curVer}, hệ thống đang tự đẩy cập nhật lên v3.1.0 để mở khóa nguồn Root 1 chạm.`;
+            result.message = (result.message ? (result.message + ' — ') : '') + `Box đang chạy bản v${curVer}, hệ thống đang tự đẩy cập nhật lên v3.1.1 (tự động mở khóa nguồn Root ngay khi cài).`;
           }
         }
         armDeviceResetTracker(dev, actCode, adminSess.user, result);
@@ -12537,7 +12537,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.8</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v3.1.9</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -13504,7 +13504,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.8</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.1.9</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -13623,7 +13623,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     (function () {
       'use strict';
 
-      const PORTAL_UI_VERSION = '3.1.8';
+      const PORTAL_UI_VERSION = '3.1.9';
       const UNIFIED_THEME_KEY = 'cr_central_theme';
       try {
         const initTheme = localStorage.getItem(UNIFIED_THEME_KEY) === 'dark' ? 'dark' : 'light';
@@ -14632,13 +14632,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '<b>Khởi động lại nguồn TV Box ngay</b>' +
           '</button>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">' +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-              '<button type="button" class="btn btn-sm btn-outline" id="btnModalUnlockBoxPerms" title="Tự nạp trọn bộ quyền Root / ADB 5555 / Device Owner / Trợ năng & Tự cập nhật ngầm 100% ngay trên Box">Mở khóa quyền Box (1 chạm)</button>' +
-              '<button type="button" class="btn btn-sm btn-outline" id="btnModalDoColdResetApp">Chỉ mở lại phần mềm</button>' +
-            '</div>' +
+            '<button type="button" class="btn btn-sm btn-outline" id="btnModalDoColdResetApp">Chỉ mở lại phần mềm (không tắt nguồn)</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseResetBox">Đóng</button>' +
           '</div>',
-          520
+          500
         );
 
         bindResetTrackerBannerEvents($('modalLiveResetTrackerMount'));
