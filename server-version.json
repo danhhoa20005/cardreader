@@ -1,12 +1,12 @@
 {
-  "version": "3.3.0",
+  "version": "4.1.0",
   "primaryDomain": "cmis.io.vn",
-  "branch": "server",
+  "branch": "server-stable",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
-  "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
-  "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-  "sha256": "a72479eaf3336c4a65a156f07d1a4f3e59facbf58099d143e9cf7173aa2b0ad4",
-  "notes": "CMIS Web + Web Tổng v3.3.0: Giao diện chỉn chu toàn diện, Cây đơn vị chuẩn 5 tầng (Toàn quốc ▸ Tỉnh/Thành ▸ Xã/Phường ▸ Trường ▸ Phân hiệu đa địa bàn ▸ TV Box) kèm điều phối tại chỗ, Trung tâm 4 Sơ đồ trực quan (Cây Bezier có Zoom, Đấu nối LAN SVG, Ma trận Sức khỏe Box, Kiến trúc & Luồng dữ liệu) và Bàn điều khiển hoàn chỉnh (D-Pad TV trong Ngăn kéo, Lệnh hợp nhất xuyên phần mềm & Báo cáo thực thi từng máy).",
-  "releasedAt": "2026-12-23T09:52:00.000Z"
+  "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server-stable/cardreader-central-server.js",
+  "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server-stable/cardreader-central-server.js",
+  "sha256": "ca72399eea1609ad5f5b9e1e779fa7b22c8b07f14c45b7f40583e40b0c9b1b0a",
+  "notes": "v4.1.0: Vung quan ly (gom Tinh/Xa), phan quyen theo khu vuc 5 cap (Vung/Tinh/Xa/Truong/Phan hieu), bao cao khu vuc + CSV, loc theo Vung o Thiet bi/Giam sat/Tong quan; kenh tu cap nhat on dinh server-stable chi nhan ban da qua GitHub Actions (npm test); canh bao bao mat khi khoi dong (mat khau khoi tao, 2FA).",
+  "releasedAt": "2026-12-23T15:49:28.918Z"
 }

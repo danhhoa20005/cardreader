@@ -1,17 +1,19 @@
 {
   "name": "cmis-central-server",
-  "version": "3.1.11",
+  "version": "4.1.0",
   "private": true,
-  "description": "CMIS Web + Web Tong TV Box hop nhat v3.1.11 (Hien thi truc tiep trang thai Da Root / Chua Root ngay tren TV Box & Web Tong + Tu dong mo khoa toan quyen khi cai/mo App + 1 Truong nhieu Phan hieu da Xa/Tinh)",
+  "description": "CMIS Web Tong v4.1.0 — Vung quan ly & phan quyen theo khu vuc (Vung/Tinh/Xa/Truong/Phan hieu), bao cao khu vuc, 6 menu IA, kenh tu cap nhat on dinh server-stable chi nhan ban da qua CI",
   "main": "cardreader-central-server.js",
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "prestart": "node -e \"const fs=require('fs'),p=require('path'),s=p.join(__dirname,'.cloudflared'),d=p.join(require('os').homedir(),'.cloudflared');try{if(fs.existsSync(s)){fs.mkdirSync(d,{recursive:true});for(const f of fs.readdirSync(s)){const t=p.join(d,f);if(!fs.existsSync(t))fs.copyFileSync(p.join(s,f),t)}}}catch(_){}\"",
+    "prestart": "node -e \"const fs=require('fs'),p=require('path'),s=p.join(__dirname,'.cloudflared'),d=p.join(require('os').homedir(),'.cloudflared');try{if(fs.existsSync(s)){fs.mkdirSync(d,{recursive:true});for(const f of fs.readdirSync(s)){const t=p.join(d,f);if(!fs.existsSync(t))fs.copyFileSync(s+'/'+f,t)}}}catch(_){}\"",
     "start": "node cardreader-central-server.js",
     "check": "node --check cardreader-central-server.js",
     "autostart:install": "node cardreader-central-server.js --install-autostart",
-    "autostart:uninstall": "node cardreader-central-server.js --uninstall-autostart"
+    "autostart:uninstall": "node cardreader-central-server.js --uninstall-autostart",
+    "test": "node tests/run-all.js",
+    "build": "node web/build-bundle.js"
   }
 }

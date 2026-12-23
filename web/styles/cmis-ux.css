@@ -1,0 +1,944 @@
+/* ============================================================================
+ * CMIS UX ARCHITECTURE v4.0.0 — Functional IA & Task-Based Workspace Styles
+ * Focus: Information Architecture, Progressive Disclosure, Contextual Bulk Bar,
+ *        Unified Monitoring Filters, 4-Tab Device Workspace, RBAC Consistency.
+ * ============================================================================ */
+
+/* 1. Six-Pillar Flat Navigation Layout */
+html.cmis-ux-v4 .cmis-side nav {
+  gap: 3px !important;
+}
+html.cmis-ux-v4 .cmis-nav-btn {
+  min-height: 40px;
+  font-size: 0.855rem;
+  font-weight: 600;
+  padding: 8px 12px;
+}
+html.cmis-ux-v4 .cmis-nav-btn.is-active {
+  font-weight: 700;
+}
+
+/* 2. Reusable Sub-Tab Bar (Devices, Monitoring, Alerts, Settings) */
+.ux-subbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.ux-subbar-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ux-subbar-title h1 {
+  font-size: 1.18rem;
+  font-weight: 800;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+.ux-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.ux-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  min-height: 34px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ux-tab-btn:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.ux-tab-btn.is-active {
+  background: var(--surface);
+  color: var(--primary-text);
+  box-shadow: var(--seg-pill-shadow);
+}
+.ux-tab-pill {
+  font-size: 0.69rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+.ux-tab-pill.is-danger {
+  background: var(--err-bg);
+  color: var(--err-text);
+}
+
+/* 3. Contextual Sticky Bulk Action Bar (Hidden until >= 1 device selected) */
+.ux-bulk-bar {
+  position: sticky;
+  top: 66px;
+  z-index: 35;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1.5px solid var(--primary);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ux-bulk-bar[hidden] {
+  display: none !important;
+}
+.ux-bulk-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ux-bulk-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.83rem;
+}
+.ux-bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.ux-bulk-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+  margin: 0 2px;
+}
+
+/* Multi-select checkboxes on Device Cards & Table Rows */
+.ux-dev-chk-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px 2px 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.ux-dev-chk {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+.dev-item.is-bulk-checked {
+  border-color: var(--primary) !important;
+  background: var(--primary-soft) !important;
+}
+.ux-list-sel-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+}
+
+/* 4. Unified 4-Tab Device Detail Workspace */
+.ux-dev-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 4px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ux-dev-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 7px 13px;
+  min-height: 36px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.ux-dev-tab:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.ux-dev-tab.is-active {
+  background: var(--primary);
+  color: #fff;
+}
+.ux-dev-pane-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .ux-dev-pane-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 5. Unified Monitoring Shared Filter Bar (Map + Topology + TV Wall) */
+.ux-mon-bar {
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ux-mon-filters-primary {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(190px, 1.4fr) repeat(3, minmax(125px, 1fr)) auto;
+  gap: 7px;
+  align-items: center;
+}
+.ux-mon-filters-geo {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(145px, 1fr));
+  gap: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+}
+@media (max-width: 960px) {
+  .ux-mon-filters-primary,
+  .ux-mon-filters-geo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .ux-mon-filters-primary,
+  .ux-mon-filters-geo {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-mon-filters-primary .input,
+.ux-mon-filters-geo .input {
+  min-height: 35px;
+  font-size: 0.79rem;
+  padding: 4px 9px;
+}
+.ux-mon-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.77rem;
+}
+
+/* Compact Bulk Bar Overflow Tray */
+.ux-bulk-more {
+  position: relative;
+  display: inline-block;
+}
+.ux-bulk-more > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.ux-bulk-more > summary::-webkit-details-marker {
+  display: none;
+}
+.ux-bulk-more[open] > .ux-bulk-more-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+/* Compaction & Zero-Duplication inside v4.0.0 Device Detail Tab 1 & Header */
+html.cmis-ux-v4 #tvBoxDetailSection #tvAccountConfigFold,
+html.cmis-ux-v4 #detHeaderCard #detHwTypeTag,
+html.cmis-ux-v4 #detHeaderCard #detRootStatusTag,
+html.cmis-ux-v4 #detHeaderCard #detVersionInlineTag {
+  display: none !important;
+}
+
+/* Rendering Virtualization for 5,000+ Boxes Smooth Scroll */
+html.cmis-ux-v4 .dev-item,
+html.cmis-ux-v4 .cmis-tbl tbody tr,
+html.cmis-ux-v4 .diag-card,
+html.cmis-ux-v4 .cmis-prov-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 66px;
+}
+
+/* 3-Tab Guide Assistant & Live Action Advisor */
+.ux-guide-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--seg-track);
+  border: 1px solid var(--border);
+}
+.ux-guide-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.ux-guide-tab:hover {
+  color: var(--text);
+}
+.ux-guide-tab.is-active {
+  background: var(--seg-pill);
+  color: var(--primary-text);
+  border-color: var(--border);
+  box-shadow: var(--seg-pill-shadow);
+}
+.ux-advisor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.ux-advisor-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.81rem;
+}
+.ux-advisor-item.is-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+.ux-advisor-item.is-ok {
+  background: var(--step-done-bg);
+  border-color: var(--step-done-border);
+  color: var(--ok-text);
+}
+.ux-goal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.ux-goal-card {
+  appearance: none;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ux-goal-card:hover {
+  border-color: var(--step-active-border);
+  background: var(--surface-hover);
+}
+.ux-goal-card b {
+  font-size: 0.82rem;
+  color: var(--primary-text);
+}
+.ux-goal-card span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+@media (max-width: 640px) {
+  .ux-guide-tabs,
+  .ux-goal-grid {
+    grid-template-columns: 1fr;
+  }
+}
+/* Hide redundant inner filters inside Monitoring sub-views when Unified Bar is active */
+html.cmis-ux-v4 #main-tab-map .cmis-page-head,
+html.cmis-ux-v4 #main-tab-map .cmis-filters-bar,
+html.cmis-ux-v4 #main-tab-map #topoFullShell > .panel:first-of-type,
+html.cmis-ux-v4 #main-tab-map #matrixDiagShell > .panel:first-of-type,
+html.cmis-ux-v4 #main-tab-wall .wall-legacy-filter-row {
+  display: none !important;
+}
+
+/* 6. Clean Settings RBAC Workspace */
+.ux-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .ux-profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+html.cmis-ux-v4 #main-tab-remote .cmis-page-head,
+html.cmis-ux-v4 #main-tab-users .cmis-page-head,
+html.cmis-ux-v4 #main-tab-security .cmis-page-head,
+html.cmis-ux-v4 #main-tab-alerts .cmis-page-head,
+html.cmis-ux-v4 #main-tab-commands .cmis-page-head {
+  margin-bottom: 10px;
+}
+/* Remove duplicate password/2FA cards in System tab (now unified in Profile & Security tabs) */
+html.cmis-ux-v4 #main-tab-remote .ux-legacy-dup-sec {
+  display: none !important;
+}
+
+/* 7. Viewer Read-Only Clarity Banner */
+.ux-viewer-strip {
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.79rem;
+  color: var(--text-muted);
+}
+
+/* 8. Empty / Error / Offline inline states */
+.ux-state-box {
+  padding: 20px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+  text-align: center;
+  font-size: 0.83rem;
+  color: var(--text-muted);
+}
+.ux-cmd-mini-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+.ux-cmd-mini-tbl th,
+.ux-cmd-mini-tbl td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.ux-cmd-mini-tbl th {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+/* 9. Theme Switcher (Light / Dark / System Auto) & Step Color Legend */
+.ux-theme-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--seg-track);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.ux-theme-opt {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.ux-theme-opt:hover {
+  color: var(--text);
+}
+.ux-theme-opt.is-active {
+  background: var(--seg-pill);
+  color: var(--primary-text);
+  border-color: var(--border);
+  box-shadow: var(--seg-pill-shadow);
+}
+.ux-step-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ux-step-legend-pill {
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.ux-step-legend-pill.is-done {
+  background: var(--step-done-bg);
+  border-color: var(--step-done-border);
+  color: var(--ok-text);
+}
+.ux-step-legend-pill.is-next {
+  background: var(--step-active-bg);
+  border-color: var(--step-active-border);
+  color: var(--primary-text);
+}
+.ux-step-legend-pill.is-pending {
+  background: var(--step-pending-bg);
+  border-color: var(--step-pending-border);
+  color: var(--text-muted);
+}
+.ux-step-legend-pill.is-danger {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-text);
+}
+
+/* 10. Enhanced Guided Help Center, Categorized Playbooks, Checklist & Tour Progress */
+.ux-guide-ctx-title {
+  font-size: 0.9rem;
+  color: var(--primary-text);
+}
+.ux-guide-live-hint {
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.ux-tour-btn-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.ux-tour-btn-head b {
+  font-size: 0.84rem;
+  color: var(--primary-text);
+}
+.ux-tour-btn-head .tag {
+  font-size: 0.68rem;
+  padding: 1px 7px;
+  flex-shrink: 0;
+}
+.ux-tour-btn-span2 {
+  grid-column: span 2;
+}
+@media (max-width: 640px) {
+  .ux-tour-btn-span2 {
+    grid-column: span 1;
+  }
+  .ux-theme-switcher {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-guide-cat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.ux-guide-cat-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 5px 11px;
+  min-height: 32px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ux-guide-cat-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.ux-guide-cat-btn.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+.ux-guide-checklist {
+  margin-top: 10px;
+}
+.ux-checklist-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.ux-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  cursor: pointer;
+  color: var(--text);
+}
+.ux-check-row.is-checked {
+  background: var(--step-done-bg);
+  border-color: var(--step-done-border);
+  color: var(--ok-text);
+}
+.ux-tour-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--step-track-bg);
+  overflow: hidden;
+  margin: 4px 0 9px;
+}
+.ux-tour-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 160ms ease;
+}
+
+/* 11. Region Workspace: Vùng quản lý (master-detail), Báo cáo khu vực, Phạm vi tài khoản */
+.ux-rg-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .ux-rg-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-rg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: sticky;
+  top: 70px;
+  max-height: calc(100vh - 90px);
+}
+.ux-rg-list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ux-rg-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.ux-rg-item {
+  appearance: none;
+  text-align: left;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px 9px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--zone-color, var(--primary));
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  min-height: 48px;
+}
+.ux-rg-item:hover {
+  background: var(--surface-hover);
+}
+.ux-rg-item.is-selected {
+  background: var(--step-active-bg);
+  border-color: var(--step-active-border);
+  border-left-color: var(--zone-color, var(--primary));
+}
+.ux-rg-item.is-unzoned {
+  border-left-color: var(--border-strong);
+}
+.ux-rg-item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+.ux-rg-item-head .tag {
+  font-size: 0.66rem;
+  padding: 1px 6px;
+}
+.ux-rg-item .panel-sub {
+  font-size: 0.73rem;
+}
+.ux-rg-item-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+}
+.ux-rg-bar {
+  flex: 1;
+  height: 6px;
+  min-width: 60px;
+  border-radius: 999px;
+  background: var(--step-track-bg);
+  overflow: hidden;
+}
+.ux-rg-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+.ux-rg-bar.is-good > span { background: var(--step-done-num-bg); }
+.ux-rg-bar.is-mid > span { background: #ca8a04; }
+.ux-rg-bar.is-low > span { background: var(--danger); }
+.ux-rg-detail {
+  min-width: 0;
+}
+.ux-rg-detail-head {
+  margin-bottom: 12px;
+  border-top: 4px solid var(--zone-color, var(--primary));
+}
+.ux-rg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .ux-rg-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-rg-mgr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ux-rg-mgr {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+.ux-rg-empty {
+  text-align: center;
+  padding: 26px 20px;
+}
+.ux-rg-rules {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+/* Zone editor modal */
+.ux-zn-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ux-zn-swatch {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 9px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);
+}
+.ux-zn-swatch.is-active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus-ring);
+}
+.ux-zn-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .ux-zn-sections {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-zn-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+.ux-zn-sec-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.83rem;
+}
+.ux-zn-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.ux-zn-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  min-height: 32px;
+}
+.ux-zn-check:hover {
+  background: var(--surface-hover);
+}
+.ux-zn-check.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ux-zn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 90px;
+  overflow-y: auto;
+}
+.ux-zn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.ux-zn-preview {
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--step-active-bg);
+  border: 1px solid var(--step-active-border);
+  font-size: 0.8rem;
+}
+
+/* Regional report */
+.ux-rep-tbl .ux-rep-zone td:first-child {
+  border-left: 4px solid var(--zone-color, var(--border-strong));
+}
+.ux-rep-zone-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--primary-text);
+  cursor: pointer;
+  text-align: left;
+}
+.ux-rep-zone-link:hover {
+  text-decoration: underline;
+}
+.ux-rep-prov td {
+  background: var(--surface-2);
+  font-size: 0.78rem;
+}
+
+/* Overview zone strip */
+.ux-ov-zone-strip {
+  margin: 0 0 14px;
+}
+.ux-ov-zone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.ux-ov-zone-card {
+  appearance: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--zone-color, var(--primary));
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.82rem;
+  min-height: 48px;
+}
+.ux-ov-zone-card:hover {
+  background: var(--surface-hover);
+}
+.ux-ov-zone-card .panel-sub {
+  font-size: 0.72rem;
+}

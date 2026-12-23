@@ -1,7 +1,16 @@
-name: Auto Sync & Trigger CMIS Server OTA Update
+name: CMIS Server - Test & Promote to server-stable
+
+# Quy trình an toàn cho tự cập nhật (OTA) Web Tổng:
+#   push nhánh `server`  ->  kiểm tra manifest + npm test (15 bộ E2E)
+#   -> CHỈ KHI ĐẠT: đẩy đúng commit đó sang nhánh `server-stable`
+#   -> báo máy chủ cmis.io.vn kéo bản mới.
+# Máy chủ (v4.1.0+) chỉ tự cập nhật từ `server-stable`, nên bản lỗi bị chặn lại ở nhánh `server`.
 
 on:
   push:
+    branches:
+      - server
+  pull_request:
     branches:
       - server
   workflow_dispatch:
@@ -9,114 +18,69 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: cmis-server-promote
+  cancel-in-progress: false
+
 jobs:
-  validate-sync-and-notify:
+  test:
+    name: Kiểm thử (npm test)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout server branch
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: server
-          fetch-depth: 1
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Validate Server & Browser JS Syntax + Auto-Sync server-version.json
+      - name: Kiểm tra cú pháp & manifest phiên bản
         run: |
           node --check cardreader-central-server.js
           node -e '
             const fs = require("fs");
-            const vm = require("vm");
             const crypto = require("crypto");
-
-            let src = fs.readFileSync("cardreader-central-server.js", "utf8");
-            const hStart = src.indexOf("const ADMIN_PORTAL_HTML = `");
-            const hEnd = src.indexOf("</html>`;", hStart);
-            if (hStart <= 0 || hEnd <= hStart) {
-              throw new Error("Missing ADMIN_PORTAL_HTML block");
-            }
-            const htmlLiteral = src.slice(hStart + "const ADMIN_PORTAL_HTML = `".length, hEnd + "</html>".length);
-            if (htmlLiteral.includes("${")) {
-              throw new Error("Unexpected template interpolation inside ADMIN_PORTAL_HTML");
-            }
-            const sc1 = htmlLiteral.indexOf("<script>");
-            const sc2 = htmlLiteral.lastIndexOf("</script>");
-            if (sc1 > 0 && sc2 > sc1) {
-              new vm.Script(htmlLiteral.slice(sc1 + 8, sc2), { filename: "admin-portal-browser.js" });
-            }
-
-            const verMatch = src.match(/const\s+SERVER_VERSION\s*=\s*["\x27]([0-9A-Za-z._-]+)["\x27]/);
-            if (!verMatch) throw new Error("Missing SERVER_VERSION");
-            let codeVer = verMatch[1].trim();
-            let sha = crypto.createHash("sha256").update(Buffer.from(src, "utf8")).digest("hex");
-
-            let meta = {};
-            try { meta = JSON.parse(fs.readFileSync("server-version.json", "utf8")); } catch (_) {}
-
-            let changedFiles = false;
-            if (meta.sha256 && meta.sha256 !== sha && meta.version === codeVer) {
-              const parts = codeVer.split(".").map((n) => Number(n) || 0);
-              while (parts.length < 3) parts.push(0);
-              parts[parts.length - 1] += 1;
-              const nextVer = parts.join(".");
-              src = src.replace(
-                /const\s+SERVER_VERSION\s*=\s*["\x27][0-9A-Za-z._-]+["\x27]/,
-                `const SERVER_VERSION = \x27${nextVer}\x27`
-              );
-              fs.writeFileSync("cardreader-central-server.js", src, "utf8");
-              codeVer = nextVer;
-              sha = crypto.createHash("sha256").update(Buffer.from(src, "utf8")).digest("hex");
-              changedFiles = true;
-              console.log("Auto-bumped SERVER_VERSION to", codeVer);
-            }
-
-            if (meta.version !== codeVer || meta.sha256 !== sha) {
-              const nextMeta = {
-                version: codeVer,
-                primaryDomain: meta.primaryDomain || "cmis.io.vn",
-                branch: "server",
-                repo: meta.repo || "danhhoa20005/cardreader",
-                fallbackRepo: meta.fallbackRepo || "danhhoa20005/paluzz",
-                scriptUrl: "https://raw.githubusercontent.com/danhhoa20005/cardreader/server/cardreader-central-server.js",
-                fallbackScriptUrl: "https://raw.githubusercontent.com/danhhoa20005/paluzz/server/cardreader-central-server.js",
-                sha256: sha,
-                notes: meta.notes || `Auto-OTA release v${codeVer}`,
-                releasedAt: new Date().toISOString()
-              };
-              fs.writeFileSync("server-version.json", JSON.stringify(nextMeta, null, 2) + "\n", "utf8");
-              try {
-                const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-                if (pkg.version !== codeVer) {
-                  pkg.version = codeVer;
-                  fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n", "utf8");
-                }
-              } catch (_) {}
-              changedFiles = true;
-              console.log("Synced server-version.json ->", codeVer, sha);
-            }
-
-            fs.writeFileSync(".ota_changed_flag", changedFiles ? "1" : "0");
+            const src = fs.readFileSync("cardreader-central-server.js");
+            const text = src.toString("utf8");
+            const m = text.match(/const\s+SERVER_VERSION\s*=\s*["\x27]([0-9A-Za-z._-]+)["\x27]/);
+            if (!m) throw new Error("Thiếu SERVER_VERSION");
+            const ver = m[1];
+            const meta = JSON.parse(fs.readFileSync("server-version.json", "utf8"));
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const sha = crypto.createHash("sha256").update(src).digest("hex");
+            const errs = [];
+            if (meta.version !== ver) errs.push(`server-version.json (${meta.version}) khác SERVER_VERSION (${ver})`);
+            if (pkg.version !== ver) errs.push(`package.json (${pkg.version}) khác SERVER_VERSION (${ver})`);
+            if (meta.sha256 !== sha) errs.push("server-version.json sha256 không khớp file server — hãy chạy: npm run build");
+            if (!text.includes(`/web/cmis-ux.js?v=${ver}`)) errs.push("Thẻ /web/cmis-ux.js?v= chưa cập nhật theo phiên bản");
+            if (errs.length) { console.error(errs.join("\n")); process.exit(1); }
+            console.log("Manifest OK:", ver, sha);
           '
 
-      - name: Commit & Push Updated Manifest if Needed
-        run: |
-          CHANGED="$(cat .ota_changed_flag)"
-          rm -f .ota_changed_flag
-          if [ "$CHANGED" = "1" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add cardreader-central-server.js server-version.json package.json
-            if ! git diff --cached --quiet; then
-              VER="$(node -p "require('./server-version.json').version")"
-              git commit -m "chore(ota): auto-sync server-version.json v${VER} [skip ci]"
-              git push origin HEAD:server
-            fi
-          fi
+      - name: Chạy toàn bộ E2E
+        env:
+          CR_SKIP_AUTOSTART_TUNNEL: '1'
+        run: npm test
 
-      - name: Trigger Instant Auto-Update on Live CMIS Server
+  promote:
+    name: Đưa lên server-stable
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Đẩy commit đã kiểm thử sang server-stable (không ghi đè lịch sử)
         run: |
-          echo "Notifying live CMIS Server (https://cmis.io.vn) to pull latest update immediately..."
-          curl -fsS -X POST --max-time 15 "https://cmis.io.vn/api/ota/github-ping?syncBoxes=1" || echo "Server offline or updating in background; 3-minute polling loop will apply automatically."
+          git push origin "${GITHUB_SHA}:refs/heads/server-stable"
+          echo "server-stable -> ${GITHUB_SHA}"
+
+      - name: Báo máy chủ CMIS cập nhật ngay
+        run: |
+          curl -fsS -X POST --max-time 15 "https://cmis.io.vn/api/ota/github-ping?syncBoxes=1" \
+            || echo "Máy chủ chưa phản hồi; vòng tự dò 3 phút sẽ tự áp dụng bản server-stable."

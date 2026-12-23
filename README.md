@@ -1,11 +1,11 @@
-# CMIS (`cmis.io.vn`) — Hệ Thống Web Giám Sát & Điều Khiển Tập Trung (`v2.2.2`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Web Giám Sát & Điều Khiển Tập Trung (`v4.1.0`)
 
-Phiên bản **`v2.2.2`** dung hợp hoàn chỉnh 100% dự án **`cmis-web` (`cmis.io.vn`)** với **`Server_TrungTam` (`chamcongBox`)** trong **1 file Node.js thuần độc lập duy nhất** (`cardreader-central-server.js` — `0` thư viện ngoài, không cần `npm install`).
+Phiên bản **`v3.4.2`** hợp nhất hoàn chỉnh dự án **`cmis-web` (`cmis.io.vn`)** với **`Server_TrungTam` (`chamcongBox`)** trong **1 file Node.js thuần độc lập duy nhất** (`cardreader-central-server.js` — `0` thư viện ngoài, không cần `npm install`), được quản trị đặc tả theo chuẩn **GitHub Spec Kit (`specify` v1.4.8 — `.specify/` & `specs/001-cmis-tvbox-ecosystem/`)**.
 
-Hệ thống đồng thời quản lý và tương thích 100% với cả **3 giao thức thiết bị**:
-1. **`cardreader` (`TV_BOX`, `v1.0.32`, cổng LAN `:8686`)**: Android TV Box Quẹt Thẻ USB Đón Trả / Điểm Danh (`WebSocket /ws/device` + `/api/device/sync`).
-2. **`paluzz` (`PALUZZ_BOX`, `v2.20.1`, cổng LAN `:8080`)**: Android TV Box Cầu Nối Máy Chấm Công Khuôn Mặt Hikvision & Vân Tay FKAttend (`WebSocket /ws/device` + đường hầm `/remote-console/:deviceId/`).
-3. **`cmis-agent` (`CMIS_HEARTBEAT`)**: Android Box gửi nhịp `POST /api/agent/v1/heartbeat` kèm `Authorization: Bearer cmis-...`.
+Hệ thống đồng thời quản lý ở quy mô **`5.000+` thiết bị** và tương thích 100% với cả **3 giao thức thiết bị**:
+1. **`cardreader` (`TV_BOX`, `v3.1.4`, cổng LAN `:8686`)**: Android TV Box Quẹt Thẻ USB Đón Trả / Điểm Danh (`WebSocket /ws/device` + `/api/device/sync` + đường hầm Localhost 1:1 `/box/:slug/`).
+2. **`paluzz` (`PALUZZ_BOX`, `v3.1.4`, cổng LAN `:8080`)**: Android TV Box Cầu Nối Máy Chấm Công Khuôn Mặt Hikvision & Vân Tay FKAttend (`WebSocket /ws/device` + đường hầm Localhost 1:1 `/box/:slug/` & `/remote-console/:deviceId/`).
+3. **`cmis-agent` (`CMIS_HEARTBEAT`)**: Android Box gửi nhịp `POST /api/agent/v1/heartbeat` kèm xác thực Zero-Trust `X-Agent-Key` / `Bearer`.
 
 ---
 
@@ -55,7 +55,12 @@ sudo certbot --nginx -d cmis.io.vn -d www.cmis.io.vn
 
 ---
 
-## 3. Các phân mục hợp nhất trên giao diện `cmis.io.vn` (`v2.0.0`)
+## 3. Các phân mục hợp nhất trên giao diện `cmis.io.vn` (`v3.4.2` — Chuẩn Apple HIG & Google Material 3)
+
+- **Kiến trúc Đơn vị 2 Trục (Trường đa Tỉnh / đa Xã)**: Tách độc lập **Trường chủ quản** khỏi **Địa bàn Phân hiệu (`Tỉnh › Phường/Xã`)** — hỗ trợ đồng thời cây **`Theo Trường (Đa tỉnh/xã)`** và **`Theo Địa bàn (Tỉnh›Xã›PH)`** không nhân bản nút Trường, không lệch thống kê.
+- **Giao diện chuẩn Apple HIG, Google Material 3 & WCAG 2.2 AA**: Tương phản màu toán học `>= 4.5:1` trên cả chế độ Sáng/Tối, chữ `SF Pro / Roboto` số thẳng cột, hiệu ứng kính mờ Vibrancy, vùng chạm `44pt/48dp`, chống phóng to Safari `>= 16px`, `safe-area-inset`, Thanh điều hướng đáy di động và PWA Manifest (`/manifest.webmanifest`).
+- **Màn hình TV theo yêu cầu (On-Demand Screen)**: Mặc định `0` luồng chạy nền để điều khiển siêu nhẹ 5.000+ Box; chỉ truyền hình ảnh khi bấm **Chụp 1 ảnh** hoặc **Mở trực tiếp (90s · tối đa 12 luồng)** và gửi `stop_watch_screen` dừng tức thì trên Box khi tắt.
+- **Bảo mật Zero-Trust & Mã hóa AES-256-GCM**: Mã hóa toàn bộ bí mật trên đĩa và bản sao lưu (`enc:gcm1:`), phiên băm `SHA-256`, xác thực 2 lớp TOTP 2FA + mã khôi phục, chống brute-force đa IP (`429`), tường lửa IP, chống CSRF/CSWSH (`403`), chuỗi băm kiểm toán `SHA-256` và phân quyền RBAC theo Tỉnh.
 
 - **📊 Tổng quan vận hành**: KPI 4 cấp hành chính + 2 dòng Box (`CardReader` & `Paluzz`), tỷ lệ Box bật theo từng Tỉnh/Thành phố, cảnh báo mới, danh sách Box mất tín hiệu và phân bố phiên bản App.
 - **🗺 Sơ đồ kết nối & Bản đồ**: Lọc 4 cấp `Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu`, **Sơ đồ cây đường nối Bezier SVG**, **Bản đồ OpenStreetMap (Leaflet)**, **Sơ đồ mạng LAN tại điểm (`Modem › Switch › Android Box › Máy quét Hikvision / FK / USB`)**, kèm nút nhảy thẳng sang Điều khiển sâu, Web riêng từ xa, Bảo trì và Reset Box.
@@ -65,3 +70,11 @@ sudo certbot --nginx -d cmis.io.vn -d www.cmis.io.vn
 - **🔗 Gán Box cho phân hiệu & 🏫 Đơn vị 4 cấp**: Quy trình gán Box theo MAC (tự đẩy tên `BOX-...` xuống TV Box qua WebSocket), chấm tọa độ GPS trực tiếp trên bản đồ, và nút **1-chạm tự tạo Đơn vị 4 cấp từ Nhóm Trường hiện có**.
 - **👥 Người dùng & Phân quyền (RBAC)**: 3 vai trò (`Quản trị viên`, `Kỹ thuật vận hành`, `Chỉ xem`), giới hạn phạm vi quản lý theo từng Tỉnh/Thành phố + bảng **Nhật ký thao tác (`Audit Log`)**.
 - **🌐 Tên miền `cmis.io.vn` & Hệ thống**: Quản lý Mã kết nối Box (`cmis-...`), tự động OTA GitHub cho cả 3, Lịch trình vận hành tự động 24/7 (`05:45` / `02:30` / `18:00`), và Sao lưu tự động xoay vòng 14 bản kèm khôi phục 1-chạm.
+
+## Kiểm thử & kênh tự cập nhật an toàn (`v4.1.0`)
+
+- Chạy toàn bộ kiểm thử: `npm test` (15 bộ E2E trong `tests/e2e`). Lọc theo tên: `npm test -- v402 v403`.
+- Sau khi sửa `web/modules/*` hoặc `web/styles/*`: chạy `npm run build` để đóng gói vào `cardreader-central-server.js` và cập nhật SHA-256 trong `server-version.json`.
+- Kiểm tra xuyên repo Android (paluzz, cardreader) chỉ chạy khi 2 repo nằm cạnh `Server_TrungTam` (hoặc đặt `CMIS_WORKSPACE_ROOT`). Nếu thiếu sẽ báo `NOT_RUN`, không tính là PASS.
+- Quy trình phát hành: push nhánh `server` → GitHub Actions chạy `npm test` → **chỉ khi đạt** mới đẩy commit sang nhánh `server-stable` → máy chủ tự cập nhật từ `server-stable` (dò mỗi 3 phút hoặc nhận ping tức thì). Bản lỗi bị chặn ở nhánh `server`.
+- Máy chủ cũ đang theo nhánh `server` được tự chuyển sang `server-stable` một lần khi lên v4.1.0.
