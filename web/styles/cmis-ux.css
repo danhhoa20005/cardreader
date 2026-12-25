@@ -4167,19 +4167,95 @@ html.cmis-ux-v4 .cmis-map-layout {
   }
 }
 
-/* ==================== 27. GOOGLE MATERIAL DESIGN 3 UNIFIED SIZING & EQUAL-CARD SYSTEM (v5.7.3) ==================== */
+/* ==================== 27. GOOGLE MATERIAL DESIGN 3 FIXED-DIMENSION, SINGLE-LINE & TYPE-SCALE SYSTEM (v5.7.4) ==================== */
 html.cmis-ux-v4 {
+  /* Official Google Material Design 3 Type Scale (Ordered Small -> Large: 11 -> 12 -> 14 -> 16 -> 22 -> 28) */
+  --m3-type-label-sm: 11px;
+  --m3-type-label-md: 12px;
+  --m3-type-body-md: 14px;
+  --m3-type-label-lg: 14px;
+  --m3-type-title-md: 16px;
+  --m3-type-title-lg: 22px;
+  --m3-type-headline-md: 28px;
+
+  /* Official Google M3 Fixed Component & Card Dimensions (No Text-Shrink, Fixed Slots) */
   --m3-radius-card: 12px;
   --m3-radius-ctrl: 8px;
   --m3-radius-chip: 6px;
-  --m3-ctrl-h: 36px;
-  --m3-form-h: 40px;
   --m3-chip-h: 24px;
+  --m3-chip-min-w: 64px;
+  --m3-ctrl-h: 36px;
+  --m3-btn-min-w: 112px;
+  --m3-top-btn-w: 116px;
+  --m3-form-h: 40px;
+  --m3-kpi-card-h: 108px;
+  --m3-box-card-h: 236px;
   --m3-gap: 12px;
   --m3-pad: 16px;
 }
 
-/* 27.1 Huy hiệu / Trạng thái đồng bộ tuyệt đối chiều cao 24px (M3 Assist/Status Chip) */
+/* 27.1 Thang chữ Google Material Design 3 chuẩn từ Nhỏ -> To (11px -> 12px -> 14px -> 16px -> 22px -> 28px) */
+html.cmis-ux-v4 body {
+  font-size: var(--m3-type-body-md);
+  line-height: 20px;
+}
+html.cmis-ux-v4 .id-pill,
+html.cmis-ux-v4 .hw-id-pill,
+html.cmis-ux-v4 .ux-drop-sec,
+html.cmis-ux-v4 .ux-tab-pill,
+html.cmis-ux-v4 .ux-dossier-doc-kicker {
+  font-size: var(--m3-type-label-sm) !important;
+  line-height: 16px;
+  letter-spacing: 0.03em;
+}
+html.cmis-ux-v4 .tag,
+html.cmis-ux-v4 .sw-pill,
+html.cmis-ux-v4 .ux-chk-pill,
+html.cmis-ux-v4 .cmis-step-state-pill,
+html.cmis-ux-v4 .panel-sub,
+html.cmis-ux-v4 .ux-ov-box-unit,
+html.cmis-ux-v4 .kpi-label,
+html.cmis-ux-v4 .ux-site-kpi-lbl,
+html.cmis-ux-v4 .ux-site-area,
+html.cmis-ux-v4 .ux-inline-fguide-sub,
+html.cmis-ux-v4 .cmis-page-head p {
+  font-size: var(--m3-type-label-md) !important;
+  line-height: 16px;
+}
+html.cmis-ux-v4 .cmis-nav-btn,
+html.cmis-ux-v4 .ux-drop-item,
+html.cmis-ux-v4 .cmis-tbl td,
+html.cmis-ux-v4 .ux-inline-fguide-title {
+  font-size: var(--m3-type-body-md) !important;
+  line-height: 20px;
+}
+html.cmis-ux-v4 .panel-title,
+html.cmis-ux-v4 .ux-ov-box-title,
+html.cmis-ux-v4 .ux-inc-title,
+html.cmis-ux-v4 .ux-site-title,
+html.cmis-ux-v4 h3 {
+  font-size: var(--m3-type-title-md) !important;
+  line-height: 24px;
+  font-weight: 700;
+}
+html.cmis-ux-v4 .cmis-page-head h1,
+html.cmis-ux-v4 .ux-subbar-title h1 {
+  font-size: var(--m3-type-title-lg) !important;
+  line-height: 28px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+html.cmis-ux-v4 .cmis-kpi-val,
+html.cmis-ux-v4 .kpi-val,
+html.cmis-ux-v4 .ux-site-kpi-val {
+  font-size: var(--m3-type-headline-md) !important;
+  line-height: 36px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 27.2 Huy hiệu cố định kích thước 24px & không co hẹp theo chữ / không xuống dòng */
 html.cmis-ux-v4 .tag,
 html.cmis-ux-v4 .sw-pill,
 html.cmis-ux-v4 .id-pill,
@@ -4188,18 +4264,31 @@ html.cmis-ux-v4 .ux-chk-pill,
 html.cmis-ux-v4 .cmis-step-state-pill {
   height: var(--m3-chip-h);
   min-height: var(--m3-chip-h);
+  max-height: var(--m3-chip-h);
+  min-width: var(--m3-chip-min-w);
   padding: 0 8px;
   border-radius: var(--m3-radius-chip);
-  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   box-sizing: border-box;
 }
+html.cmis-ux-v4 .id-pill {
+  min-width: 56px;
+}
 
-/* 27.2 Nút bấm, Dropdown, Thanh tìm kiếm & Bộ lọc đồng bộ tuyệt đối chiều cao 36px trên cùng 1 hàng (M3 Compact Control) */
+/* 27.3 Nút bấm, Dropdown & Ô lọc cố định kích thước (cao 36px, rộng cố định không co theo chữ, 1 dòng không xuống dòng) */
+@media (min-width: 901px) {
+  html.cmis-ux-v4 .cmis-mobile-menu-btn {
+    display: none !important;
+  }
+}
 html.cmis-ux-v4 .cmis-top #cmisGlobalSearch,
 html.cmis-ux-v4 .cmis-top .btn,
 html.cmis-ux-v4 .cmis-top .btn-sm,
@@ -4218,34 +4307,87 @@ html.cmis-ux-v4 .cmis-main select {
   min-height: var(--m3-ctrl-h) !important;
   max-height: var(--m3-ctrl-h);
   border-radius: var(--m3-radius-ctrl) !important;
-  font-size: 0.8125rem;
+  font-size: var(--m3-type-label-lg) !important;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 20px;
   padding-top: 0 !important;
   padding-bottom: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-sizing: border-box;
 }
 html.cmis-ux-v4 .cmis-main .btn-sm,
 html.cmis-ux-v4 .cmis-main .dev-mini-btn,
 html.cmis-ux-v4 .cmis-main details.ux-drop > summary,
-html.cmis-ux-v4 .cmis-top .cmis-bell-btn,
-html.cmis-ux-v4 .cmis-top .cmis-help-btn,
-html.cmis-ux-v4 .cmis-top .cmis-user-btn {
+html.cmis-ux-v4 .cmis-main .ux-subbar .btn,
+html.cmis-ux-v4 .cmis-main #main-tab-overview .btn {
+  min-width: var(--m3-btn-min-w);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding-left: 12px;
   padding-right: 12px;
+  flex-shrink: 0;
 }
-/* Nút hồ sơ Topbar gọn 1 dòng 36px bằng khít mọi nút bên cạnh */
+
+/* Nút Topbar cố định đúng 116x36px bằng nhau tuyệt đối (không co giãn theo chữ) */
 html.cmis-ux-v4 .cmis-top #cmisUserRoleScopeTxt {
   display: none !important;
 }
 html.cmis-ux-v4 .cmis-top .cmis-user-meta {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  overflow: hidden;
 }
-/* Khung chuyển tab phân đoạn (Segmented Control) cao đúng 36px khớp nút & ô lọc bên cạnh */
+html.cmis-ux-v4 .cmis-top .cmis-user-meta b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (min-width: 1241px) {
+  html.cmis-ux-v4 .cmis-gsearch {
+    width: 320px;
+    min-width: 320px;
+    max-width: 320px;
+    flex: 0 0 320px;
+  }
+  html.cmis-ux-v4 .cmis-top .topbar-actions .btn-sm,
+  html.cmis-ux-v4 .cmis-top .cmis-bell-btn,
+  html.cmis-ux-v4 .cmis-top .cmis-help-btn,
+  html.cmis-ux-v4 .cmis-top .cmis-user-btn {
+    width: var(--m3-top-btn-w) !important;
+    min-width: var(--m3-top-btn-w) !important;
+    max-width: var(--m3-top-btn-w) !important;
+    padding-left: 8px;
+    padding-right: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+}
+@media (min-width: 901px) and (max-width: 1240px) {
+  html.cmis-ux-v4 .cmis-top .topbar-actions .btn-sm,
+  html.cmis-ux-v4 .cmis-top .cmis-bell-btn,
+  html.cmis-ux-v4 .cmis-top .cmis-help-btn,
+  html.cmis-ux-v4 .cmis-top .cmis-user-btn {
+    width: 104px !important;
+    min-width: 104px !important;
+    max-width: 104px !important;
+    padding-left: 6px;
+    padding-right: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+}
+
+/* Segmented Control cao đúng 36px, các nút tab con rộng cố định bằng nhau */
 html.cmis-ux-v4 .ux-tabs,
 html.cmis-ux-v4 .ux-dev-tabs,
 html.cmis-ux-v4 .ux-ov-view-seg {
@@ -4255,6 +4397,7 @@ html.cmis-ux-v4 .ux-ov-view-seg {
   border-radius: var(--m3-radius-ctrl) !important;
   display: inline-flex;
   align-items: center;
+  flex-wrap: nowrap !important;
   box-sizing: border-box;
 }
 html.cmis-ux-v4 .ux-tab-btn,
@@ -4262,12 +4405,78 @@ html.cmis-ux-v4 .ux-dev-tab,
 html.cmis-ux-v4 .ux-ov-view-seg button {
   height: 28px !important;
   min-height: 28px !important;
-  padding: 0 11px !important;
+  min-width: 92px;
+  padding: 0 12px !important;
   border-radius: 6px !important;
-  font-size: 0.8rem;
+  font-size: var(--m3-type-label-lg) !important;
+  white-space: nowrap !important;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
 }
+
+/* Thanh tiêu đề Bàn điều hành Tổng quan cố định rộng từng ô & giữ gọn 1 hàng trên Desktop */
+html.cmis-ux-v4 .ux-ov-fleet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+html.cmis-ux-v4 .ux-ov-fleet-head-left,
+html.cmis-ux-v4 .ux-ov-fleet-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+html.cmis-ux-v4 .ux-ov-flt-drop > summary {
+  width: 168px !important;
+  min-width: 168px !important;
+  max-width: 168px !important;
+}
+html.cmis-ux-v4 #uxOvFleetSearch {
+  width: 220px !important;
+  min-width: 220px !important;
+  max-width: 220px !important;
+}
+html.cmis-ux-v4 #uxOverviewFleetDeck .ux-tabs {
+  width: 176px !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html.cmis-ux-v4 #uxOverviewFleetDeck .ux-tab-btn {
+  min-width: 0;
+  width: 100%;
+}
+html.cmis-ux-v4 #uxOvQuickActionsDrop > summary {
+  width: 164px !important;
+  min-width: 164px !important;
+  max-width: 164px !important;
+}
+html.cmis-ux-v4 #btnOvOpenFullDevices {
+  width: 144px !important;
+  min-width: 144px !important;
+  max-width: 144px !important;
+}
+@media (min-width: 1200px) {
+  html.cmis-ux-v4 .ux-ov-fleet-head,
+  html.cmis-ux-v4 .ux-ov-fleet-head-left,
+  html.cmis-ux-v4 .ux-ov-fleet-head-right,
+  html.cmis-ux-v4 .ux-subbar,
+  html.cmis-ux-v4 .cmis-page-head {
+    flex-wrap: nowrap !important;
+  }
+  html.cmis-ux-v4 .ux-ov-fleet-head .panel-title {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 1199px) {
+  html.cmis-ux-v4 .ux-ov-fleet-head,
+  html.cmis-ux-v4 .ux-ov-fleet-head-left,
+  html.cmis-ux-v4 .ux-ov-fleet-head-right {
+    flex-wrap: wrap;
+  }
+}
+
 /* Ô nhập biểu mẫu chính (Đăng nhập / Hộp thoại / Cấu hình) cao đều 40px chuẩn M3 */
 html.cmis-ux-v4 #loginView .input,
 html.cmis-ux-v4 #loginView .btn-primary,
@@ -4280,11 +4489,13 @@ html.cmis-ux-v4 #uxDevInlineConfigForm select {
   min-height: var(--m3-form-h) !important;
   max-height: var(--m3-form-h);
   border-radius: var(--m3-radius-ctrl) !important;
+  font-size: var(--m3-type-body-md) !important;
 }
 
-/* 27.3 Dọn gọn các dải ngang đầu trang — đồng bộ khung M3 Outlined Card 12px, bỏ viền trái dày lệch nhau */
+/* 27.4 Dọn gọn các dải ngang đầu trang — khung M3 Outlined Card 12px cao cố định 52px, 1 dòng */
 html.cmis-ux-v4 .panel,
 html.cmis-ux-v4 .kpi-card,
+html.cmis-ux-v4 .cmis-kpi-box,
 html.cmis-ux-v4 .ux-ov-srv-bar,
 html.cmis-ux-v4 .ux-inline-fguide,
 html.cmis-ux-v4 .ux-smart-health-strip,
@@ -4299,7 +4510,8 @@ html.cmis-ux-v4 .ux-inline-fguide,
 html.cmis-ux-v4 .ux-ov-srv-bar {
   border: 1px solid var(--border) !important;
   background: var(--surface) !important;
-  padding: 8px 14px !important;
+  padding: 8px 16px !important;
+  height: 52px;
   min-height: 52px;
   margin-bottom: var(--m3-gap) !important;
   display: flex;
@@ -4307,20 +4519,23 @@ html.cmis-ux-v4 .ux-ov-srv-bar {
   justify-content: center;
 }
 html.cmis-ux-v4 details.ux-fold-clean {
-  padding: 8px 14px;
+  padding: 8px 16px;
   margin-bottom: var(--m3-gap);
 }
 html.cmis-ux-v4 details.ux-fold-clean > summary.ux-fold-summary {
   min-height: 36px;
+  flex-wrap: nowrap;
 }
 html.cmis-ux-v4 .ux-smart-health-strip {
   padding: 12px 16px !important;
+  min-height: 64px;
   margin-bottom: var(--m3-gap) !important;
 }
 
-/* 27.4 Lưới Thẻ KPI & Lưới Thẻ TV Box có KÍCH CỠ BẰNG NHAU TUYỆT ĐỐI 100% (Equal-Width & Equal-Height Cards) */
+/* 27.5 Lưới Thẻ KPI & Lưới Thẻ TV Box có KÍCH THƯỚC CỐ ĐỊNH TUYỆT ĐỐI & HẠN CHẾ XUỐNG DÒNG */
 html.cmis-ux-v4 .kpi-grid,
-html.cmis-ux-v4 .cmis-kpis-4 {
+html.cmis-ux-v4 .cmis-kpis-4,
+html.cmis-ux-v4 .ux-sites-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--m3-gap) !important;
@@ -4329,18 +4544,33 @@ html.cmis-ux-v4 .cmis-kpis-4 {
 }
 @media (max-width: 1120px) {
   html.cmis-ux-v4 .kpi-grid,
-  html.cmis-ux-v4 .cmis-kpis-4 {
+  html.cmis-ux-v4 .cmis-kpis-4,
+  html.cmis-ux-v4 .ux-sites-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
-html.cmis-ux-v4 .kpi-card {
-  height: 100%;
-  min-height: 104px;
+html.cmis-ux-v4 .kpi-card,
+html.cmis-ux-v4 .cmis-kpi-box,
+html.cmis-ux-v4 .ux-site-kpi-card {
+  height: var(--m3-kpi-card-h) !important;
+  min-height: var(--m3-kpi-card-h) !important;
+  max-height: var(--m3-kpi-card-h) !important;
   padding: var(--m3-pad) !important;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  border-radius: var(--m3-radius-card);
   box-shadow: none;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .cmis-kpi-box > div {
+  min-width: 0;
+  flex: 1;
+}
+html.cmis-ux-v4 .cmis-kpi-box > div > div,
+html.cmis-ux-v4 .kpi-label,
+html.cmis-ux-v4 .ux-site-kpi-lbl {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 html.cmis-ux-v4 .ux-ov-cards-grid {
@@ -4360,15 +4590,17 @@ html.cmis-ux-v4 .ux-ov-cards-grid {
   }
 }
 html.cmis-ux-v4 .ux-ov-box-card {
-  height: 100%;
-  min-height: 216px;
+  height: var(--m3-box-card-h) !important;
+  min-height: var(--m3-box-card-h) !important;
+  max-height: var(--m3-box-card-h) !important;
   padding: var(--m3-pad);
   border-radius: var(--m3-radius-card);
   border: 1px solid var(--border);
   box-shadow: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 8px;
   box-sizing: border-box;
 }
 html.cmis-ux-v4 .ux-ov-box-card.is-off {
@@ -4379,66 +4611,152 @@ html.cmis-ux-v4 .ux-ov-box-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  height: 24px;
   min-height: 24px;
-}
-html.cmis-ux-v4 .ux-ov-box-meta .tag,
-html.cmis-ux-v4 .ux-ov-box-meta .sw-pill,
-html.cmis-ux-v4 .ux-ov-box-meta .id-pill {
-  padding: 0 7px;
-  font-size: 0.72rem;
+  max-height: 24px;
+  overflow: hidden;
 }
 html.cmis-ux-v4 .ux-ov-box-badges {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+html.cmis-ux-v4 .ux-ov-box-meta > .tag {
+  max-width: 140px;
 }
 html.cmis-ux-v4 .ux-ov-box-top {
   display: flex;
   align-items: center;
   gap: 10px;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
   min-width: 0;
+  overflow: hidden;
 }
 html.cmis-ux-v4 .ux-ov-box-head-copy {
   min-width: 0;
   flex: 1;
 }
 html.cmis-ux-v4 .ux-ov-box-title {
+  display: block;
   margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  line-height: 1.35;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 html.cmis-ux-v4 .ux-ov-box-unit {
   margin-top: 2px;
-  font-size: 0.78rem;
-  line-height: 1.35;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 html.cmis-ux-v4 .ux-ov-box-body {
-  flex: 1;
-  min-height: 64px;
-  padding: 10px 12px;
+  height: 68px;
+  min-height: 68px;
+  max-height: 68px;
+  padding: 8px 10px;
   border-radius: var(--m3-radius-ctrl);
   display: flex;
   flex-direction: column;
   justify-content: center;
-}
-html.cmis-ux-v4 .ux-ov-box-checks {
   gap: 6px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .ux-ov-box-chk-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  height: 24px;
+  min-height: 24px;
+  overflow: hidden;
+}
+html.cmis-ux-v4 .ux-ov-box-chk-row .ux-chk-pill {
+  min-width: 0;
+  max-width: 100%;
 }
 html.cmis-ux-v4 .ux-ov-box-actions {
   margin-top: auto;
-  display: flex;
-  align-items: center;
+  height: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  align-items: center;
+}
+html.cmis-ux-v4 .ux-ov-box-actions > .btn,
+html.cmis-ux-v4 .ux-ov-box-actions > .dev-mini-btn,
+html.cmis-ux-v4 .ux-ov-box-actions > details.ux-drop,
+html.cmis-ux-v4 .ux-ov-box-actions > details.ux-drop > summary {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  padding-left: 8px !important;
+  padding-right: 8px !important;
 }
 
-/* Các lưới thẻ khác (Vùng quản lý, Điểm trường, Checklist, Chi tiết 2 cột, Máy chủ Cockpit, TV Wall) kéo cao bằng nhau theo hàng */
-html.cmis-ux-v4 .ux-ov-zone-grid,
-html.cmis-ux-v4 .ux-sites-kpi-grid,
-html.cmis-ux-v4 .ux-sites-grid,
+/* Các lưới thẻ khác (Vùng quản lý, Điểm trường, Checklist, Chi tiết 2 cột, Máy chủ Cockpit, TV Wall) cố định kích thước */
+html.cmis-ux-v4 .ux-ov-zone-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--m3-gap);
+  align-items: stretch;
+}
+@media (max-width: 1120px) {
+  html.cmis-ux-v4 .ux-ov-zone-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  html.cmis-ux-v4 .ux-ov-zone-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+html.cmis-ux-v4 .ux-ov-zone-card {
+  height: 108px !important;
+  min-height: 108px !important;
+  max-height: 108px !important;
+  border-radius: var(--m3-radius-card);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .ux-sites-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--m3-gap);
+  align-items: stretch;
+}
+@media (max-width: 1220px) {
+  html.cmis-ux-v4 .ux-sites-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  html.cmis-ux-v4 .ux-sites-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+html.cmis-ux-v4 .ux-site-card {
+  height: 196px !important;
+  min-height: 196px !important;
+  max-height: 196px !important;
+  border-radius: var(--m3-radius-card);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .ux-site-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 html.cmis-ux-v4 .ux-onbox-ways-grid,
 html.cmis-ux-v4 .ux-onbox-checklist-grid,
 html.cmis-ux-v4 .ux-dev-pane-grid,
@@ -4448,15 +4766,17 @@ html.cmis-ux-v4 .ux-goal-grid {
   gap: var(--m3-gap);
   align-items: stretch;
 }
-html.cmis-ux-v4 .ux-ov-zone-card,
-html.cmis-ux-v4 .ux-site-kpi-card,
-html.cmis-ux-v4 .ux-site-card,
 html.cmis-ux-v4 .ux-onbox-way-card,
-html.cmis-ux-v4 .ux-onbox-chk-item,
+html.cmis-ux-v4 .ux-onbox-chk-item {
+  height: 96px;
+  min-height: 96px;
+  border-radius: var(--m3-radius-card);
+  overflow: hidden;
+  box-sizing: border-box;
+}
 html.cmis-ux-v4 .ux-dev-pane-grid > .panel,
 html.cmis-ux-v4 .ux-srv-grid-3 > .panel,
-html.cmis-ux-v4 .ux-goal-card,
-html.cmis-ux-v4 .cmis-kpi-box {
+html.cmis-ux-v4 .ux-goal-card {
   height: 100%;
   border-radius: var(--m3-radius-card);
   box-sizing: border-box;

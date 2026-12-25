@@ -30,7 +30,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '5.7.3',
+    version: '5.7.4',
     activePillar: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
     deviceDetailTab: 'control',   // control | localhost | config | history
@@ -633,12 +633,14 @@
           '</div>' +
         '</div>' +
         '<div class="ux-ov-box-body">' +
-          '<div class="ux-ov-box-checks">' +
+          '<div class="ux-ov-box-chk-row">' +
             (twoPillarsOk
               ? '<span class="ux-chk-pill is-ok" title="1. Trợ năng: ĐÃ CÀI · 2. Hệ điều hành TV: ĐÃ CÀI">Hệ thống: ĐÃ CÀI 2/2</span>'
               : ('<span class="ux-chk-pill ' + (a11yOk ? 'is-ok' : 'is-err') + '" title="1. Trợ năng: ' + (a11yOk ? 'ĐÃ CÀI' : 'CHƯA CÀI') + '">' + (a11yOk ? '1. Trợ năng: ĐÃ CÀI' : '1. Chưa Trợ năng (Bắt buộc)') + '</span>' +
-                 (!homeOk ? '<span class="ux-chk-pill is-err">2. Hệ điều hành TV: CHƯA CÀI</span>' : ''))) +
-            '<span class="ux-chk-pill ' + (hasAcct && d.branchId ? 'is-ok' : 'is-todo') + '">TK: ' + esc(acctTxt) + '</span>' +
+                 (!homeOk ? '<span class="ux-chk-pill is-err" title="2. Hệ điều hành TV: CHƯA CÀI">2. Hệ điều hành: CHƯA CÀI</span>' : ''))) +
+          '</div>' +
+          '<div class="ux-ov-box-chk-row">' +
+            '<span class="ux-chk-pill ' + (hasAcct && d.branchId ? 'is-ok' : 'is-todo') + '" title="Tài khoản: ' + esc(acctTxt) + '">TK: ' + esc(acctTxt) + '</span>' +
             '<span class="ux-chk-pill mono">' + esc(d.lanIp || d.mac || '—') + '</span>' +
           '</div>' +
         '</div>' +
@@ -646,8 +648,10 @@
           '<button type="button" class="btn btn-sm btn-primary" data-ov-act="control" data-dev="' + esc(d.deviceId) + '">Điều khiển</button>' +
           (canOp && !a11yOk && d.online
             ? ('<button type="button" class="dev-mini-btn ux-a11y-red-btn" data-ov-act="a11y" data-dev="' + esc(d.deviceId) + '">1. Bật Trợ năng</button>')
-            : ((d.online || d.hasScreenshot) ? ('<button type="button" class="dev-mini-btn" data-ov-act="screen" data-dev="' + esc(d.deviceId) + '">Xem màn TV</button>') : '')) +
-          '<details class="ux-drop is-right" style="margin-left:auto">' +
+            : ((d.online || d.hasScreenshot)
+                ? ('<button type="button" class="dev-mini-btn" data-ov-act="screen" data-dev="' + esc(d.deviceId) + '">Xem màn TV</button>')
+                : ('<button type="button" class="dev-mini-btn" data-ov-act="' + (canOp ? 'setup' : 'dossier2d') + '" data-dev="' + esc(d.deviceId) + '">' + (canOp ? 'Cài đặt Box' : 'Nghiệm thu') + '</button>'))) +
+          '<details class="ux-drop is-right ux-ov-card-drop">' +
             '<summary class="dev-mini-btn">Thao tác ▾</summary>' +
             '<div class="ux-drop-menu">' +
               ((d.online || d.hasScreenshot) ? ('<button type="button" class="ux-drop-item" data-ov-act="screen" data-dev="' + esc(d.deviceId) + '">Xem màn TV</button>') : '') +
@@ -714,9 +718,9 @@
       smartHealthHtml +
       '<div id="uxOverviewFleetDeck" class="panel ux-ov-fleet-card">' +
         '<div class="ux-ov-fleet-head">' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+          '<div class="ux-ov-fleet-head-left">' +
             '<h3 class="panel-title">Danh sách TV Box (' + num(filtered.length) + '/' + num(devs.length) + ')</h3>' +
-            '<details class="ux-drop' + (UX.ovDeckFilter !== 'ALL' ? ' has-active' : '') + '">' +
+            '<details class="ux-drop ux-ov-flt-drop' + (UX.ovDeckFilter !== 'ALL' ? ' has-active' : '') + '">' +
               '<summary class="btn btn-sm btn-outline">Lọc: ' + esc(ovFltLabels[UX.ovDeckFilter] || ovFltLabels.ALL) + ' ▾</summary>' +
               '<div class="ux-drop-menu">' +
                 '<div class="ux-drop-sec">Lọc trạng thái nhanh</div>' +
@@ -728,8 +732,8 @@
               '</div>' +
             '</details>' +
           '</div>' +
-          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
-            '<input id="uxOvFleetSearch" type="search" class="input" style="width:210px" placeholder="Tìm ID, tên Box, trường, IP..." value="' + esc(UX.ovDeckQuery) + '">' +
+          '<div class="ux-ov-fleet-head-right">' +
+            '<input id="uxOvFleetSearch" type="search" class="input" placeholder="Tìm ID, tên Box, trường, IP..." value="' + esc(UX.ovDeckQuery) + '">' +
             '<div class="ux-tabs" role="group" aria-label="Kiểu hiển thị danh sách TV Box trên Tổng quan">' +
               '<button type="button" class="ux-tab-btn' + (UX.ovDeckViewMode !== 'table' ? ' is-active' : '') + '" data-ov-viewmode="cards">Thẻ</button>' +
               '<button type="button" class="ux-tab-btn' + (UX.ovDeckViewMode === 'table' ? ' is-active' : '') + '" data-ov-viewmode="table">Bảng gọn</button>' +

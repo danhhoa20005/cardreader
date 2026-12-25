@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.7.3",
+  "version": "5.7.4",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.7.3 — He thong Kich thuoc Dong nhat Google Material Design 3 (4dp/8dp Grid, Nut/Input 36px, Huy hieu 24px, Luoi The TV Box & KPI Bang nhau 100%) tren ca 3 Ung dung, MongoDB + GitHub Auto-OTA 24/7",
+  "description": "CMIS Web Tong Full-Stack Product v5.7.4 — Google Material Design 3 Type Scale (11->12->14->16->22->28px), Fixed Card & Button Dimensions (0 Text-Shrink, Single-Line Ellipsis) across all 3 Apps, MongoDB + GitHub Auto-OTA 24/7",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

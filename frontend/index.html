@@ -17,9 +17,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=5.7.3">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=5.7.3-59c2f25736">
-  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=5.7.3-f7946b75fe">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=5.7.4">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=5.7.4-93bcd536be">
+  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=5.7.4-f7946b75fe">
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
@@ -197,19 +197,19 @@
             <div id="cmisGlobalResults" class="cmis-gresults" role="listbox" hidden></div>
           </div>
           <div style="flex:1"></div>
-          <div class="topbar-actions" style="display:flex;align-items:center;gap:7px;flex-wrap:nowrap;flex-shrink:0">
+          <div class="topbar-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;flex-shrink:0">
             <span id="wsLiveBadge" class="tag tag-ok" hidden>Trực tuyến</span>
             <span id="cmisLivePctPill" class="tag tag-info" hidden>Sẵn sàng</span>
-            <button id="btnTopAlerts" type="button" class="cmis-bell-btn" title="Xem Cảnh báo &amp; Trung tâm Chẩn đoán lỗi">
-              <span style="font-size:0.78rem;font-weight:700">Cảnh báo</span>
-              <span id="topAlertCountTxt" class="mono">0</span>
-            </button>
             <button id="btnCopyRemoteLink" type="button" class="btn btn-sm btn-outline" hidden title="Sao chép link truy cập Web Tổng từ xa">Link từ xa</button>
             <button id="btnOpenBulkExcelTop" type="button" class="btn btn-sm btn-secondary" hidden title="Dán bảng Excel hoặc tải CSV để setup hàng trăm TV Box trong 10 giây">Nhập Excel</button>
-            <button id="btnOpenPairModal" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Setup nhanh TV Box đang kết nối hoặc tạo sẵn cấu hình theo MAC / Mã 6 số">+ Setup Box</button>
             <button id="btnOpenGuideCenter" type="button" class="cmis-help-btn" aria-label="Mở Trung tâm Hướng dẫn &amp; Tour thao tác" title="Trung tâm Hướng dẫn, Tour dẫn đường từng bước &amp; Cẩm nang thực chiến (Phím tắt: ?)">
               <span class="cmis-help-lbl">Hướng dẫn</span>
             </button>
+            <button id="btnTopAlerts" type="button" class="cmis-bell-btn" title="Xem Cảnh báo &amp; Trung tâm Chẩn đoán lỗi">
+              <span>Cảnh báo</span>
+              <span id="topAlertCountTxt" class="mono">0</span>
+            </button>
+            <button id="btnOpenPairModal" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Setup nhanh TV Box đang kết nối hoặc tạo sẵn cấu hình theo MAC / Mã 6 số">+ Setup Box</button>
             <div class="cmis-user-wrap" id="cmisUserMenuWrap">
               <button id="cmisUserMenuBtn" type="button" class="cmis-user-btn" aria-haspopup="menu">
                 <span class="cmis-user-meta">
@@ -1471,7 +1471,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=5.7.3-877441e4e9" defer></script>
-  <script src="/web/cmis-ux.js?v=5.7.3-d8088dc736" defer></script>
+  <script src="/frontend/core/portal-core.js?v=5.7.4-877441e4e9" defer></script>
+  <script src="/web/cmis-ux.js?v=5.7.4-a13505500a" defer></script>
 </body>
 </html>
