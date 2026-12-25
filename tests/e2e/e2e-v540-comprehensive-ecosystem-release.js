@@ -259,8 +259,8 @@ async function startTempServer(tmpDir, adminPassword) {
   UX.modules.bulk.selectIds(['v540-d1', 'v540-d2']);
   const bulkBar = adm.doc.getElementById('cmisContextualBulkBar');
   assert.ok(bulkBar && !bulkBar.hidden);
-  assert.ok(bulkBar.innerHTML.includes('data-ux-bulk-cmd="unlock_system_permissions"'),
-    'Thanh thao tác hàng loạt phải có nút Mở khóa Toàn quyền 24/7');
+  assert.ok(bulkBar.innerHTML.includes('data-ux-bulk-cmd="open_accessibility"') && !bulkBar.innerHTML.includes('data-ux-bulk-cmd="unlock_system_permissions"'),
+    'Thanh thao tác hàng loạt phải gỡ nút cài 1 chạm Root và hỗ trợ Mở trang Trợ năng trên TV cho máy chưa Root');
   const btnBulkDos = adm.doc.getElementById('btnUxBulkDossier2d');
   assert.ok(btnBulkDos, 'Thanh thao tác hàng loạt phải có nút Hồ sơ 2D nhóm chọn');
   btnBulkDos.click();

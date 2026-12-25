@@ -17,9 +17,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=5.6.0">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=5.6.0-faff905042">
-  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=5.6.0-f7946b75fe">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=5.6.1">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=5.6.1-faff905042">
+  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=5.6.1-f7946b75fe">
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
@@ -459,7 +459,7 @@
                     <button type="button" class="btn btn-primary" data-dev-action="connect_now">Mở đón trả trên TV</button>
                     <button type="button" class="btn btn-secondary" data-dev-action="reload">Tải lại trang</button>
                     <button type="button" class="btn btn-secondary" data-dev-action="sync_offline_now">Đẩy bù thẻ Offline</button>
-                    <button type="button" class="btn btn-outline btn-sm" data-dev-action="open_accessibility" title="Mở thẳng hoặc tự bật Trợ năng trong 1 bước (0 cần Root)">Bật Trợ năng (1 bước)</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-dev-action="open_accessibility" title="Mở màn hình Cài đặt Trợ năng trên TV Box để dùng Remote gạt BẬT trên máy">Mở trang Trợ năng trên TV</button>
                   </div>
 
                   <div class="danger-zone-strip">
@@ -558,10 +558,9 @@
                       <span id="detOtaMsg" class="panel-sub" style="margin:0">Tự động cập nhật APK</span>
                       <span id="detOtaTag" class="tag">Sẵn sàng</span>
                     </div>
-                    <div class="btn-grid-3">
+                    <div class="btn-grid-2">
                       <button id="btnRemoteCheckOta" type="button" class="btn btn-secondary btn-sm">Kiểm tra bản mới</button>
                       <button id="btnRemoteInstallOta" type="button" class="btn btn-accent btn-sm">Cập nhật APK</button>
-                      <button type="button" class="btn btn-outline btn-sm" data-dev-action="unlock_system_permissions" title="Mở khóa toàn quyền nguồn &amp; tự cập nhật ngầm trên máy đã Root">Mở khóa Root</button>
                     </div>
                     <form id="remoteTextForm" class="row-form">
                       <input id="remoteTextInput" class="input" type="text" placeholder="Gõ chữ lên TV...">
@@ -624,7 +623,7 @@
 
                   <div class="btn-grid-2" style="margin-bottom:10px">
                     <button id="btnCcStart" type="button" class="btn btn-primary">Bắt đầu trực 24/7</button>
-                    <button type="button" class="btn btn-outline btn-sm" data-cc-sys="open_accessibility" title="Mở thẳng hoặc tự bật Trợ năng trong 1 bước (0 cần Root)">Bật Trợ năng (1 bước)</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-cc-sys="open_accessibility" title="Mở màn hình Cài đặt Trợ năng trên TV Box để dùng Remote gạt BẬT trên máy">Mở trang Trợ năng trên TV</button>
                   </div>
 
                   <div class="danger-zone-strip">
@@ -716,10 +715,9 @@
                       <span id="ccOtaMsg" class="panel-sub" style="margin:0">Tự động cập nhật APK</span>
                       <span id="ccOtaTag" class="tag">Sẵn sàng</span>
                     </div>
-                    <div class="btn-grid-3">
+                    <div class="btn-grid-2">
                       <button id="btnCcCheckOta" type="button" class="btn btn-secondary btn-sm">Kiểm tra bản mới</button>
                       <button id="btnCcInstallOta" type="button" class="btn btn-accent btn-sm">Cập nhật APK</button>
-                      <button type="button" class="btn btn-outline btn-sm" data-cc-sys="unlock_system_permissions" title="Mở khóa toàn quyền nguồn &amp; tự cập nhật ngầm trên máy đã Root">Mở khóa Root</button>
                     </div>
                     <form id="ccAddTerminalForm">
                       <div class="label" style="margin-bottom:5px">Thêm máy theo IP:</div>
@@ -902,7 +900,7 @@
             <button type="button" class="btn btn-sm btn-primary" data-batch-ucmd="start_or_open" data-batch-ulbl="Bật trực & Mở điểm danh">Bật trực / Mở điểm danh</button>
             <button type="button" class="btn btn-sm btn-secondary" data-batch-ucmd="reload_or_scan" data-batch-ulbl="Dò máy LAN & Tải lại">Dò LAN / Tải lại</button>
             <button type="button" class="btn btn-sm btn-secondary" data-batch-ucmd="sync_offline" data-batch-ulbl="Đẩy bù dữ liệu tồn">Đẩy bù dữ liệu</button>
-            <button type="button" class="btn btn-sm btn-outline" data-batch-ucmd="open_accessibility" data-batch-ulbl="Bật Trợ năng TV Box (1 bước)">Bật Trợ năng (1 bước)</button>
+            <button type="button" class="btn btn-sm btn-outline" data-batch-ucmd="open_accessibility" data-batch-ulbl="Mở trang Trợ năng trên màn hình TV Box">Mở trang Trợ năng trên TV</button>
             <button type="button" class="btn btn-sm btn-outline" data-batch-ucmd="install_update" data-batch-ulbl="Cập nhật APK mới nhất">Cập nhật APK</button>
             <button type="button" class="btn btn-sm btn-outline" data-batch-ucmd="screenshot" data-batch-ulbl="Chụp màn hình đồng loạt">Chụp ảnh</button>
             <button type="button" class="btn btn-sm btn-danger" data-batch-ucmd="reset_app" data-batch-ulbl="Khởi động lại phần mềm">Mở lại App</button>
@@ -1473,7 +1471,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=5.6.0-2daf38e42f" defer></script>
-  <script src="/web/cmis-ux.js?v=5.6.0-d422368ee6" defer></script>
+  <script src="/frontend/core/portal-core.js?v=5.6.1-877441e4e9" defer></script>
+  <script src="/web/cmis-ux.js?v=5.6.1-81d862a7b9" defer></script>
 </body>
 </html>

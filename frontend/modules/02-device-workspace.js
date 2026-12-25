@@ -1463,10 +1463,10 @@
           : '') +
         '<span class="ux-qfact' + (!twoPillarsOk ? ' is-a11y-danger' : '') + '"><span>Hệ thống:</span><b style="color:' + (twoPillarsOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + (twoPillarsOk ? 'ĐÃ CÀI ĐỦ 2/2' : ('CHƯA CÀI ĐỦ (' + donePillars + '/2)')) + '</b></span>' +
         '<span class="ux-qfact' + (!a11yOk ? ' is-a11y-danger' : '') + '"><span>1. Trợ năng:</span><b style="color:' + (a11yOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(a11yTxt) + '</b>' +
-          (!a11yOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripEnableA11y">Cài 1 bước</button>' : '') +
+          (!a11yOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripEnableA11y">Mở trên TV</button>' : '') +
         '</span>' +
         '<span class="ux-qfact' + (!homeOsOk ? ' is-a11y-danger' : '') + '"><span>2. Hệ điều hành TV:</span><b style="color:' + (homeOsOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(homeOsTxt) + '</b>' +
-          (!homeOsOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripSetHomeOs">Đặt 1 bước</button>' : '') +
+          (!homeOsOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripSetHomeOs">Mở trên TV</button>' : '') +
         '</span>' +
         '<span class="ux-qfact"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +
         (dev.maintenance ? '<span class="tag tag-warn">Đang bảo trì</span>' : '') +
@@ -1620,7 +1620,7 @@
         statusTxt: hardPowerOk ? 'SẴN SÀNG' : 'CHƯA MỞ KHÓA NGUỒN',
         detail: hardPowerOk
           ? ('Đã mở quyền tắt/bật nguồn từ xa (' + (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Trợ năng nguồn')) + ') và tự mở thẳng vào App khi có điện.')
-          : 'Bật Trợ năng ở Bước 1 hoặc chạy file Cai_Dat_TVBox_1_Lan_Vinh_Vien (10 giây qua mạng LAN) để nạp Device Owner vĩnh viễn.'
+          : 'Máy TV Box chưa Root: cần dùng Remote/Chuột bật Trợ năng ở Bước 1 và đặt Giao diện Hệ thống ở Bước 2 trực tiếp trên TV Box.'
       },
       {
         num: 4,
@@ -1722,23 +1722,20 @@
           '</div>' +
           '<b class="ux-onbox-title">' +
             (!twoPillarsOk
-              ? 'TV Box này chưa hoàn thành đủ 2 yêu cầu hệ thống bắt buộc: (1) Bật Trợ năng TV Box + (2) Đặt App thay thế Giao diện Hệ thống để mở lại máy vào thẳng App'
-              : 'Hướng dẫn thao tác trực tiếp trên TV Box &amp; Checklist 6 bước cài đặt không bỏ sót') +
+              ? 'TV Box chưa Root — phải dùng Remote/Chuột cài trực tiếp trên máy đủ 2 yêu cầu bắt buộc: (1) Bật Trợ năng TV Box + (2) Đặt App thay thế Giao diện Hệ thống để mở lại máy vào thẳng App'
+              : 'Hướng dẫn thao tác trực tiếp trên TV Box (máy chưa Root) &amp; Checklist 6 bước cài đặt không bỏ sót') +
           '</b>' +
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
           (canOp && !a11yOk && dev.online
-            ? '<button type="button" class="btn btn-sm btn-danger" id="btnUxOnBoxOpenA11y">1. Mở ngay trang Trợ năng trên TV</button>'
+            ? '<button type="button" class="btn btn-sm btn-danger" id="btnUxOnBoxOpenA11y">1. Mở trang Trợ năng trên TV</button>'
             : '') +
           (canOp && !homeOsOk && dev.online
-            ? '<button type="button" class="btn btn-sm btn-danger" id="btnUxOnBoxSetHomeOs">2. Đặt làm Giao diện Hệ thống TV</button>'
+            ? '<button type="button" class="btn btn-sm btn-danger" id="btnUxOnBoxSetHomeOs">2. Mở chọn Hệ điều hành trên TV</button>'
             : '') +
           '<details class="ux-drop is-right">' +
             '<summary class="btn btn-sm btn-outline">Tiện ích cài đặt ▾</summary>' +
             '<div class="ux-drop-menu">' +
-              (canOp && (!twoPillarsOk || !fullPermsOk || !hardPowerOk) && dev.online
-                ? '<button type="button" class="ux-drop-item" id="btnUxOnBoxUnlockAll">Mở khóa Toàn quyền 1 chạm (Root/ADB)</button>'
-                : '') +
               (canOp && (!unitOk || !hasAcct)
                 ? '<button type="button" class="ux-drop-item" id="btnUxOnBoxQuickSetup">Setup Đơn vị &amp; Tài khoản</button>'
                 : '') +
@@ -1787,19 +1784,19 @@
         '</summary>' +
         '<div class="ux-fold-body">' +
           '<div class="ux-onbox-direct-steps">' +
-            '<div class="ux-onbox-how-title">Cách bật Trợ năng &amp; Toàn quyền trực tiếp ngay trên màn hình TV Box (chọn 1 trong 3 cách):</div>' +
+            '<div class="ux-onbox-how-title">Toàn bộ TV Box đều chưa Root — bắt buộc cầm Remote/Chuột cài trực tiếp trên máy TV Box theo 3 cách mở màn hình sau:</div>' +
             '<div class="ux-onbox-ways-grid">' +
               '<div class="ux-onbox-way-card">' +
-                '<b>Cách 1 · Bấm 1 bước ngay trên màn hình App của Tivi</b>' +
-                '<span>Trên màn hình TV Box đang hiện cổng bắt buộc (hoặc bấm nút <b>"1. Mở ngay trang Trợ năng trên TV"</b> ở trên) → Dùng Remote TV chọn <b>' + esc(appTitleOnTv) + '</b> → Gạt công tắc sang <b>BẬT (ON)</b> → Chọn <b>Cho phép / OK</b>. Sau đó bấm tiếp nút xanh trên TV để cấp nốt <b>Bỏ giới hạn Pin</b> &amp; <b>Tự mở thẳng khi có điện</b>.</span>' +
+                '<b>Cách 1 · Bật trực tiếp trên cổng khởi động của màn hình Tivi</b>' +
+                '<span>Trên màn hình TV Box đang hiện cổng khóa bắt buộc → Dùng Remote/Chuột TV bấm lần lượt từng mục đang báo đỏ → Chọn <b>' + esc(appTitleOnTv) + '</b> → Gạt công tắc sang <b>BẬT (ON)</b> → Chọn <b>Cho phép / OK</b>, sau đó chọn ứng dụng làm <b>Màn hình chính mặc định</b> và cấp nốt <b>Bỏ giới hạn Pin</b> &amp; <b>Tự cập nhật APK</b> ngay trên máy.</span>' +
               '</div>' +
               '<div class="ux-onbox-way-card">' +
-                '<b>Cách 2 · Mở thủ công từ Cài đặt Android TV (mọi dòng Box)</b>' +
-                '<span>Cầm điều khiển TV Box mở <b>Cài đặt (Settings)</b> › <b>Tùy chọn thiết bị (Device Preferences)</b> › <b>Hỗ trợ tiếp cận / Trợ năng (Accessibility)</b> › <b>Dịch vụ đã tải xuống</b> › Chọn <b>' + esc(appTitleOnTv) + '</b> › Gạt <b>BẬT (ON)</b>. Tiếp theo vào <b>Ứng dụng › Quyền truy cập đặc biệt</b> bật <b>Hiển thị trên ứng dụng khác</b> &amp; <b>Không tối ưu Pin</b>.</span>' +
+                '<b>Cách 2 · Mở thủ công từ Cài đặt Android TV (mọi dòng Box chưa Root)</b>' +
+                '<span>Cầm điều khiển TV Box mở <b>Cài đặt (Settings)</b> › <b>Tùy chọn thiết bị (Device Preferences)</b> › <b>Hỗ trợ tiếp cận / Trợ năng (Accessibility)</b> › <b>Dịch vụ đã tải xuống</b> › Chọn <b>' + esc(appTitleOnTv) + '</b> › Gạt <b>BẬT (ON)</b>. Tiếp theo vào <b>Ứng dụng › Ứng dụng mặc định › Ứng dụng Màn hình chính</b> chọn App làm mặc định.</span>' +
               '</div>' +
               '<div class="ux-onbox-way-card">' +
-                '<b>Cách 3 · Nạp tự động 10 giây qua mạng LAN (khi xuất kho)</b>' +
-                '<span>Trên máy tính cùng mạng LAN với TV Box (' + esc(dev.lanIp || 'IP LAN của Box') + '), chạy tệp <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien.bat</code> (Windows) hoặc <code>.command</code> (Mac) trong thư mục Server → Tự động bật vĩnh viễn <b>Trợ năng + Device Owner + Tự cập nhật APK ngầm + Khởi động lại vào thẳng App</b>.</span>' +
+                '<b>Cách 3 · Gửi lệnh từ Web Tổng mở sẵn đúng trang trên Tivi để bật trên máy</b>' +
+                '<span>Do máy chưa Root nên Web Tổng không tự bật ngầm bằng 1 nút — bạn bấm <b>"1. Mở trang Trợ năng trên TV"</b> hoặc <b>"2. Mở chọn Hệ điều hành trên TV"</b> ở trên để Tivi nhảy sẵn tới đúng màn hình cài đặt, rồi người ở trường dùng Remote gạt <b>BẬT (ON)</b> trực tiếp trên Box.</span>' +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -1830,12 +1827,6 @@
     if (btnSetHomeOs) {
       btnSetHomeOs.onclick = function () {
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
-      };
-    }
-    const btnUnlock = document.getElementById('btnUxOnBoxUnlockAll');
-    if (btnUnlock) {
-      btnUnlock.onclick = function () {
-        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'unlock_system_permissions', payload: {} });
       };
     }
     const btnSetup = document.getElementById('btnUxOnBoxQuickSetup');
@@ -1930,7 +1921,7 @@
               (canOp && (!dev.branchId || !hasAcct || (!a11yOk && dev.online))
                 ? ('<div class="ux-pipe-btns">' +
                     ((!dev.branchId || !hasAcct) ? '<button type="button" class="dev-mini-btn" id="btnUxPipeQuickSetup">Setup ngay</button>' : '') +
-                    ((!a11yOk && dev.online) ? '<button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxPipeEnableA11y">Bật Trợ năng 1 bước</button>' : '') +
+                    ((!a11yOk && dev.online) ? '<button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxPipeEnableA11y">Mở Trợ năng trên TV</button>' : '') +
                   '</div>')
                 : '') +
             '</div>' +
@@ -2068,12 +2059,11 @@
               '</div>' +
               (!allPermsReady
                 ? ('<div id="uxDevConfigPermLockGate" style="padding:12px 14px;border-radius:10px;background:var(--err-bg);border:1.5px solid var(--err-border);color:var(--err-text);font-size:0.81rem;line-height:1.5">' +
-                    '<b style="display:block;margin-bottom:4px">ĐÃ KHÓA TRANG ĐĂNG NHẬP TÀI KHOẢN (' + grantedCnt + '/' + totalCnt + ' ĐÃ BẬT) — PHẢI BẬT HẾT MỚI HIỂN THỊ &amp; CHO ĐĂNG NHẬP</b>' +
-                    '<div style="color:var(--text);margin-bottom:8px">Bắt buộc bật đủ 100% quyền hệ thống trên TV Box (Trợ năng TV Box, Hệ điều hành TV vào thẳng App &amp; Toàn quyền chạy nền 24/7) thì biểu mẫu Đăng nhập tài khoản trường mới hiển thị và mới cho phép đăng nhập.</div>' +
+                    '<b style="display:block;margin-bottom:4px">ĐÃ KHÓA TRANG ĐĂNG NHẬP TÀI KHOẢN (' + grantedCnt + '/' + totalCnt + ' ĐÃ BẬT) — MÁY CHƯA ROOT, PHẢI BẬT HẾT TRỰC TIẾP TRÊN TV BOX</b>' +
+                    '<div style="color:var(--text);margin-bottom:8px">Toàn bộ TV Box chưa Root — phải dùng Remote/Chuột bật trực tiếp đủ 100% quyền hệ thống ngay trên TV Box (Trợ năng TV Box, Hệ điều hành TV vào thẳng App &amp; Quyền chạy nền 24/7) thì biểu mẫu Đăng nhập tài khoản trường mới hiển thị và mới cho phép đăng nhập.</div>' +
                     '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-                      (!dev.accessibilityEnabled ? '<button type="button" class="btn btn-sm ux-a11y-red-btn" id="btnUxCfgLockOpenA11y">1. Bật Trợ năng trên TV</button>' : '') +
-                      (!homeOsReady ? '<button type="button" class="btn btn-sm ux-a11y-red-btn" id="btnUxCfgLockSetHomeOs">2. Đặt làm Hệ điều hành TV</button>' : '') +
-                      '<button type="button" class="btn btn-sm btn-outline" id="btnUxCfgLockUnlockAll">Mở khóa Toàn quyền 1 chạm</button>' +
+                      (!dev.accessibilityEnabled ? '<button type="button" class="btn btn-sm ux-a11y-red-btn" id="btnUxCfgLockOpenA11y">1. Mở trang Trợ năng trên TV</button>' : '') +
+                      (!homeOsReady ? '<button type="button" class="btn btn-sm ux-a11y-red-btn" id="btnUxCfgLockSetHomeOs">2. Mở chọn Hệ điều hành trên TV</button>' : '') +
                     '</div>' +
                   '</div>')
                 : '') +
@@ -2122,8 +2112,8 @@
             ? ('<div class="btn-grid-2" style="margin-bottom:10px">' +
                 '<button type="button" class="btn btn-secondary btn-sm" id="btnUxCfgCheckOta">Kiểm tra bản mới</button>' +
                 '<button type="button" class="btn btn-primary btn-sm" id="btnUxCfgInstallOta">Cập nhật APK ngay</button>' +
-                '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgOpenA11y">Bật Trợ năng (1 bước)</button>' +
-                '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgUnlockRoot">Mở khóa quyền Root/Nguồn</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgOpenA11y">1. Mở Cài đặt Trợ năng trên TV</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgSetHomeOs">2. Mở chọn Hệ điều hành trên TV</button>' +
               '</div>' +
               '<form id="uxDevMaintNotesForm" style="border-top:1px solid var(--border);padding:10px 0;margin-bottom:8px">' +
                 '<label style="display:flex;align-items:center;gap:7px;font-size:0.81rem;font-weight:700;cursor:pointer;margin-bottom:8px">' +
@@ -2179,11 +2169,6 @@
     if (document.getElementById('btnUxCfgLockSetHomeOs')) {
       document.getElementById('btnUxCfgLockSetHomeOs').onclick = function () {
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
-      };
-    }
-    if (document.getElementById('btnUxCfgLockUnlockAll')) {
-      document.getElementById('btnUxCfgLockUnlockAll').onclick = function () {
-        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'unlock_system_permissions', payload: {} });
       };
     }
     if (document.getElementById('uxDevInlineConfigForm')) {
@@ -2253,9 +2238,9 @@
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} });
       };
     }
-    if (document.getElementById('btnUxCfgUnlockRoot')) {
-      document.getElementById('btnUxCfgUnlockRoot').onclick = function () {
-        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'unlock_system_permissions', payload: {} });
+    if (document.getElementById('btnUxCfgSetHomeOs')) {
+      document.getElementById('btnUxCfgSetHomeOs').onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
       };
     }
     if (document.getElementById('btnUxCfgReboot')) {

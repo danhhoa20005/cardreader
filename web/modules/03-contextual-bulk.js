@@ -110,9 +110,8 @@
           '<div class="ux-bulk-more-tray">' +
             '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="screenshot" data-ux-bulk-lbl="Chụp làm mới màn hình TV">Chụp màn TV</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="sync_offline" data-ux-bulk-lbl="Đẩy bù dữ liệu tồn">Đẩy bù dữ liệu</button>' +
-            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="open_accessibility" data-ux-bulk-lbl="Bật Trợ năng 1 bước (Trụ cột 1/2)">1. Bật Trợ năng</button>' +
-            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="set_system_home" data-ux-bulk-lbl="Đặt làm Giao diện Hệ thống TV Box (Trụ cột 2/2)">2. Đặt Hệ điều hành TV</button>' +
-            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="unlock_system_permissions" data-ux-bulk-lbl="Mở khóa Toàn quyền 24/7 từ xa">Mở khóa Toàn quyền 24/7</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="open_accessibility" data-ux-bulk-lbl="Mở trang Cài đặt Trợ năng trên màn hình TV Box (Trụ cột 1/2)">1. Mở trang Trợ năng trên TV</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="set_system_home" data-ux-bulk-lbl="Mở bảng chọn Giao diện Hệ thống trên màn hình TV Box (Trụ cột 2/2)">2. Mở chọn Hệ điều hành trên TV</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="install_update" data-ux-bulk-lbl="Cập nhật APK OTA mới nhất">Cập nhật OTA</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="maintenance_on" data-ux-bulk-lbl="Bật chế độ Bảo trì">Bật Bảo trì</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="maintenance_off" data-ux-bulk-lbl="Tắt chế độ Bảo trì">Tắt Bảo trì</button>' +

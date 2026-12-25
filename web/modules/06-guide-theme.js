@@ -607,16 +607,16 @@
       badge: 'Trên Android TV Box · Bản mới v3.2.0 / v3.3.3',
       roleLabel: 'Kỹ thuật lắp đặt & Nhà trường',
       illu: '/frontend/public/illustrations/tvbox-kiosk.svg',
-      title: '7. Hướng dẫn Bật trực tiếp trên TV Box (5/5 Quyền Bắt buộc + Hệ điều hành TV)',
-      summary: 'Cảnh báo ĐỎ tức thì khi chưa bật Trợ năng, hướng dẫn cầm Remote bật trực tiếp trên Box, Mở khóa 1 chạm và Khởi động lại cứng tự vào thẳng App 24/7.',
+      title: '7. Hướng dẫn Cài đặt trực tiếp trên TV Box chưa Root (5/5 Quyền Bắt buộc + Hệ điều hành TV)',
+      summary: 'Toàn bộ TV Box đều chưa Root — cảnh báo ĐỎ khi thiếu quyền, hướng dẫn cầm Remote/Chuột cài trực tiếp từng mục trên máy và Khởi động lại cứng tự vào thẳng App 24/7.',
       controls: [
-        'Cảnh báo ĐỎ toàn diện khi chưa bật Trợ năng: cả màn hình TV Box, trang Localhost (:8080 / :8686) và Web Tổng đều báo ĐỎ nổi bật cho tới khi Dịch vụ Trợ năng được gạt sang BẬT (ON).',
-        'Hướng dẫn bật trực tiếp trên TV Box (3 cách linh hoạt): (1) Bấm nút trên màn chắn App để mở thẳng trang Trợ năng và gạt BẬT; (2) Vào Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › Dịch vụ đã tải xuống › Bật App; (3) Chạy file Cai_Dat_TVBox_1_Lan_Vinh_Vien (10 giây qua LAN) để mở vĩnh viễn Trợ năng + Device Owner.',
-        'Checklist 6 bước cài đặt không bỏ sót: (1) Bật Trợ năng TV Box · (2) Cấp đủ Toàn quyền 24/7 (Bỏ giới hạn Pin + Hiển thị trên ứng dụng khác / Màn hình chính TV + Tự cập nhật APK + Thông báo) · (3) Mở quyền nguồn cứng · (4) Gán Phân hiệu 4 cấp & Vị trí cổng · (5) Nạp Tài khoản trường · (6) Kiểm tra Đầu đọc thẻ USB / Máy Khuôn mặt - Vân tay LAN.',
+        'Cảnh báo ĐỎ toàn diện khi chưa bật Trợ năng: cả màn hình TV Box, trang Localhost (:8080 / :8686) và Web Tổng đều báo ĐỎ nổi bật cho tới khi Dịch vụ Trợ năng được gạt sang BẬT (ON) trực tiếp trên máy.',
+        'Hướng dẫn bật trực tiếp trên TV Box chưa Root: (1) Dùng Remote/Chuột bấm từng mục trên cổng khởi động bắt buộc của màn hình App; (2) Vào Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › Dịch vụ đã tải xuống › Bật App; (3) Từ Web Tổng có thể bấm Mở trang Trợ năng trên TV để Tivi nhảy sẵn tới đúng mục cho kỹ thuật tại chỗ gạt BẬT trên máy.',
+        'Checklist 6 bước cài đặt không bỏ sót: (1) Bật Trợ năng TV Box · (2) Đặt làm Giao diện Hệ thống TV + cấp đủ quyền chạy nền 24/7 (Bỏ giới hạn Pin + Tự cập nhật APK + Thông báo) · (3) Quyền nguồn qua Trợ năng · (4) Gán Phân hiệu 4 cấp & Vị trí cổng · (5) Nạp Tài khoản trường · (6) Kiểm tra Đầu đọc thẻ USB / Máy Khuôn mặt - Vân tay LAN.',
         'Khởi động lại cứng & Vào thẳng App (0 giây chờ): khi mất điện có lại hoặc nhận lệnh Khởi động lại cứng từ xa, máy tắt/bật nguồn thật và tự mở thẳng màn hình Đón Trả (:8686) hoặc Trạm trực Chấm công (:8080).'
       ],
       steps: [
-        'Bước 1: Cắm điện và dây mạng LAN cho TV Box → trên màn chắn bắt buộc, bấm OK trên Remote để bật đủ Toàn quyền & Trợ năng (hoặc bấm Mở khóa 1 chạm).',
+        'Bước 1: Cắm điện và dây mạng LAN cho TV Box → dùng Remote/Chuột trên TV Box bật trực tiếp đủ 5/5 mục quyền bắt buộc (Trợ năng, Giao diện Hệ thống TV, Pin 24/7, OTA & Thông báo).',
         'Bước 2: Điền đủ Tên đơn vị, Vị trí Box, Tài khoản & Mật khẩu (hoặc đọc Mã ghép 6 số hiển thị ở cuối màn hình để Admin nạp từ Web Tổng).',
         'Bước 3: Cắm đầu đọc thẻ USB (PM Quẹt thẻ) hoặc cắm chung mạng LAN với máy Khuôn mặt/Vân tay (PM Chấm công) — từ lần sau rút điện cắm lại hay khởi động lại từ xa máy đều tự vào thẳng màn hình trực 24/7.'
       ],
@@ -908,8 +908,8 @@
         pillar: 'devices',
         devicesSubView: 'CONSOLE',
         target: '#cmisDevDetailTabs',
-        title: 'Bước 3: Bật Toàn quyền & Trợ năng trên TV Box (v3.2.0)',
-        body: 'Trên TV Box v3.2.0, màn chắn bắt buộc sẽ hướng dẫn bật đủ Toàn quyền & Trợ năng (hoặc bấm Mở khóa 1 chạm / chạy Cai_Dat_TVBox_1_Lan_Vinh_Vien khi xuất kho) để khởi động lại cứng tự vào thẳng App.'
+        title: 'Bước 3: Cài trực tiếp quyền bắt buộc trên TV Box chưa Root',
+        body: 'Toàn bộ TV Box đều chưa Root: dùng Remote/Chuột bật trực tiếp từng mục bắt buộc ngay trên màn hình TV Box (Trợ năng, Giao diện Hệ thống TV, Bỏ giới hạn Pin & OTA) để mở khóa đăng nhập và tự vào thẳng App.'
       },
       {
         pillar: 'overview',
@@ -1011,11 +1011,11 @@
       cat: 'setup',
       tag: 'Bắt buộc · Toàn quyền & Trợ năng',
       keywords: 'bat tro nang 1 buoc toan quyen accessibility khong can root bat buoc remote tv vao thang app',
-      title: '1. Bật Toàn quyền & Trợ năng TV Box (Bắt buộc trên App v3.2.0 — Vào thẳng App 24/7)',
+      title: '1. Cài đặt Quyền bắt buộc trực tiếp trên TV Box chưa Root (Trợ năng & Hệ điều hành TV)',
       html:
         '<ol>' +
-          '<li><b>Ngay trên TV Box (v3.2.0):</b> Khi mở App, màn chắn bắt buộc sẽ yêu cầu bật đủ <b>Trợ năng TV Box (1 bước)</b>, <b>Tự mở thẳng vào App khi bật nguồn</b>, <b>Bỏ giới hạn Pin 24/7</b> và <b>Tự cập nhật OTA</b> (không thể bỏ qua). Chỉ cần bấm <b>OK</b> trên Remote theo nút xanh đang sáng — hoặc bấm <b>Mở khóa Toàn quyền 1 chạm (Root / ADB)</b>.</li>' +
-          '<li><b>Hoặc gửi lệnh từ Web Tổng:</b> Mở Box trong <b>2. Thiết bị → Tab 3. Cấu hình &amp; Cập nhật</b> → bấm <b>Bật Trợ năng (1 bước)</b> hoặc <b>Mở khóa nguồn 1 chạm</b>.</li>' +
+          '<li><b>Thao tác trực tiếp trên máy TV Box (bắt buộc vì máy chưa Root):</b> Khi mở App, màn chắn bắt buộc yêu cầu dùng Remote/Chuột bật lần lượt đủ <b>1. Trợ năng TV Box</b>, <b>2. Đặt làm Giao diện Hệ thống TV (vào thẳng App khi bật nguồn)</b>, <b>Bỏ giới hạn Pin 24/7</b>, <b>Tự cập nhật OTA</b> và <b>Thông báo</b>. Phải bật đủ 100% trên máy thì mới mở trang Đăng nhập.</li>' +
+          '<li><b>Hỗ trợ mở sẵn trang cài đặt từ Web Tổng:</b> Mở Box trong <b>2. Thiết bị → Tab 3. Cấu hình &amp; Cập nhật</b> → bấm <b>1. Mở Cài đặt Trợ năng trên TV</b> hoặc <b>2. Mở chọn Hệ điều hành trên TV</b> để Tivi nhảy tới đúng mục cho kỹ thuật viên tại trường gạt BẬT trên máy.</li>' +
         '</ol>',
       actionLbl: 'Mở mục 2. Thiết bị',
       actionFn: function () { closeGuideModal(); UX.navigate('devices'); }
@@ -1041,13 +1041,12 @@
       cat: 'setup',
       tag: 'Thay Root 100%',
       keywords: 'root device owner mo khoa 1 lan vinh vien cap nhat ngam khong hoi hop thoai tat bat nguon khoi dong lai cung',
-      title: '3. Mở khóa Device Owner 1 lần (Tự cập nhật APK ngầm & Khởi động lại cứng vào thẳng App)',
+      title: '3. Lưu ý vận hành TV Box chưa Root (Cài trực tiếp trên máy, không dùng nút cài 1 chạm)',
       html:
-        '<p>Không cần up ROM Root rủi ro treo logo khi triển khai số lượng lớn:</p>' +
+        '<p>Toàn bộ TV Box triển khai thực tế đều là <b>máy nguyên bản chưa Root</b> để đảm bảo ổn định Wi-Fi/LAN và không lỗi treo logo:</p>' +
         '<ul>' +
-          '<li>Chạy 1 lần file <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien</code> (.bat trên Windows / .command trên Mac) trong thư mục <code>Server_TrungTam/Cong_Cu_Mo_Khoa_TVBox</code> khi xuất kho để cấp quyền <b>Device Owner chính chủ Google</b>.</li>' +
-          '<li><b>Lợi ích vĩnh viễn:</b> Tự cấp đủ Toàn quyền &amp; Trợ năng, tự cập nhật APK mới ngầm 100% không hiện bảng hỏi Cập nhật/Hủy, tắt bật nguồn cứng từ xa tự vào thẳng phần mềm (trạng thái báo <code>Chưa Root · Device Owner</code>).</li>' +
-          '<li>Với Box đã Root sẵn, bấm ngay nút <b>Mở khóa Toàn quyền 1 chạm</b> trên màn hình TV Box hoặc trong <b>Tab 3. Cấu hình &amp; Cập nhật</b>.</li>' +
+          '<li>Không sử dụng cơ chế Root hay nút cài tự động 1 chạm — kỹ thuật viên thực hiện bật đủ 5/5 quyền bắt buộc <b>trực tiếp trên máy TV Box</b> bằng Remote hoặc Chuột trong lần lắp đặt đầu tiên.</li>' +
+          '<li>Sau khi đã gạt BẬT <b>Trợ năng</b> và chọn App làm <b>Ứng dụng Màn hình chính mặc định (Giao diện Hệ thống TV)</b> trên máy, TV Box sẽ giữ cấu hình bền vững: tự vào thẳng App mỗi khi mất điện có lại và hỗ trợ điều khiển / cập nhật từ xa 24/7.</li>' +
         '</ul>'
     },
     {

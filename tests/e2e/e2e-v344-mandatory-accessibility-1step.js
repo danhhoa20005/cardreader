@@ -202,7 +202,7 @@ function connectWs(urlPath) {
       'data-cc-sys="open_accessibility"',
       'data-batch-ucmd="open_accessibility"',
       'pb_accessibility_1step',
-      'Bật Trợ năng (1 bước)'
+      'Mở trang Trợ năng trên TV'
     ];
     for (const marker of requiredMarkers) {
       assert(portalRes.text.includes(marker), 'Missing v3.4.4 marker: ' + marker);

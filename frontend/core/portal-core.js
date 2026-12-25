@@ -1181,8 +1181,7 @@
           (tr.message ? ('<div class="panel-sub" style="font-size:0.74rem;margin-top:5px;color:var(--text);white-space:normal;overflow-wrap:anywhere;word-break:break-word">' + escHtml(tr.message) + '</div>') : '') +
           (isFailed && canOp && d.online
             ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed ' + bdVar + '">' +
-                (!d.accessibilityEnabled ? ('<button type="button" class="btn btn-sm btn-primary" data-reset-fix-a11y="' + escHtml(d.deviceId) + '">1. Bật Trợ năng trên TV</button>') : '') +
-                '<button type="button" class="btn btn-sm btn-secondary" data-reset-fix-unlock="' + escHtml(d.deviceId) + '">Mở khóa quyền nguồn</button>' +
+                (!d.accessibilityEnabled ? ('<button type="button" class="btn btn-sm btn-primary" data-reset-fix-a11y="' + escHtml(d.deviceId) + '">1. Mở trang Trợ năng trên TV</button>') : '') +
                 '<button type="button" class="btn btn-sm btn-outline" data-reset-soft-app="' + escHtml(d.deviceId) + '">Mở lại nhanh phần mềm (3s)</button>' +
               '</div>')
             : '') +
@@ -1235,7 +1234,6 @@
           });
         };
         runQuickBannerCmd('data-reset-fix-a11y', 'open_accessibility');
-        runQuickBannerCmd('data-reset-fix-unlock', 'unlock_system_permissions');
         runQuickBannerCmd('data-reset-soft-app', 'reset_app');
       }
 
@@ -1377,11 +1375,10 @@
           '</div>' +
           (d.online && !hasHwPerm
             ? ('<div style="padding:10px 12px;border-radius:9px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.79rem;margin-bottom:10px;overflow-wrap:anywhere">' +
-                '<b>Lưu ý quan trọng: TV Box này hiện Chưa bật Trợ năng &amp; Chưa mở khóa nguồn (Root / Device Owner).</b>' +
-                '<div style="margin-top:4px">• Nếu chỉ cần làm mới ứng dụng ngay (100% thành công, không cần Trợ năng): bấm <b>Mở lại nhanh phần mềm (3s)</b> bên dưới.<br>• Để mở quyền tắt/bật nguồn cứng từ xa: bấm <b>1. Bật Trợ năng trên TV</b> hoặc <b>2. Mở khóa quyền nguồn 1 chạm</b>.</div>' +
+                '<b>Lưu ý quan trọng: TV Box này chưa Root &amp; hiện Chưa bật Trợ năng trên máy.</b>' +
+                '<div style="margin-top:4px">• Nếu chỉ cần làm mới ứng dụng ngay (100% thành công, không cần Trợ năng): bấm <b>Chỉ mở lại phần mềm (3s)</b> bên dưới.<br>• Để mở quyền tắt/bật nguồn cứng từ xa: bấm nút bên dưới để mở trang Trợ năng trên màn hình Tivi, sau đó dùng Remote gạt <b>BẬT (ON)</b> trực tiếp trên máy TV Box.</div>' +
                 '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' +
-                  '<button type="button" class="btn btn-sm btn-primary" id="btnModalEnableA11yFirst">1. Bật Trợ năng trên TV</button>' +
-                  '<button type="button" class="btn btn-sm btn-secondary" id="btnModalUnlockBoxPerms">2. Mở khóa quyền nguồn 1 chạm</button>' +
+                  '<button type="button" class="btn btn-sm btn-primary" id="btnModalEnableA11yFirst">Mở trang Trợ năng trên TV</button>' +
                 '</div>' +
               '</div>')
             : '') +
@@ -1459,11 +1456,6 @@
         if ($('btnModalDoColdResetApp')) {
           $('btnModalDoColdResetApp').onclick = function () {
             dispatchSystemCmdToTarget('reset_app', { bootStraightToApp: true });
-          };
-        }
-        if ($('btnModalUnlockBoxPerms')) {
-          $('btnModalUnlockBoxPerms').onclick = function () {
-            dispatchSystemCmdToTarget('unlock_system_permissions', { interactiveOnTv: true });
           };
         }
         if ($('btnModalEnableA11yFirst')) {
@@ -15727,7 +15719,7 @@
             title: '1. Quy trình chuẩn 4 bước khi mới cài đặt 1 TV Box (Bắt buộc nhập đầy đủ thông tin)',
             html:
               '<ol>' +
-                '<li><b>Bước 1 — Bật Trợ năng TV Box (1 bước · Bắt buộc, không cần Root):</b> Mở App lần đầu trên TV Box → bấm <b>OK</b> trên Remote vào nút <b>Bật Trợ năng ngay (1 bước)</b> → gạt sang <b>BẬT (ON)</b> (App tự mở lại ngay). Nếu xuất hàng loạt tại kho, có thể chạy thêm <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien</code> để cấp Device Owner.</li>' +
+                '<li><b>Bước 1 — Cài quyền trực tiếp trên TV Box chưa Root (Bắt buộc):</b> Mở App lần đầu trên TV Box → dùng Remote/Chuột bật lần lượt <b>Trợ năng TV Box</b>, <b>Đặt làm Giao diện Hệ thống TV</b>, <b>Bỏ giới hạn Pin</b> &amp; <b>Tự cập nhật OTA</b> trực tiếp trên máy.</li>' +
                 '<li><b>Bước 2 — Chọn đúng Hệ thống phần mềm (*):</b> Chọn <b>Đón Trả</b>, <b>Điểm Danh</b> hoặc <b>PALUZZ</b> khớp với đơn vị sử dụng.</li>' +
                 '<li><b>Bước 3 — Nhập đầy đủ 100% thông tin định danh &amp; tài khoản (*):</b><br>• <b>Nếu nhập trực tiếp trên TV Box:</b> bắt buộc điền đủ <b>Trường / Đơn vị</b>, <b>Tên vị trí TV Box</b> (VD: <i>Cổng Chính</i>), <b>Tài khoản</b> và <b>Mật khẩu</b>.<br>• <b>Nếu cài từ xa trên Web Tổng (+ Setup Box):</b> bắt buộc điền đủ 4 cấp <b>Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu</b> + <b>Tên định danh Box</b> + <b>Vị trí lắp đặt</b> + <b>Hệ thống, Tài khoản &amp; Mật khẩu trường</b>.</li>' +
                 '<li><b>Bước 4 — Kết nối thiết bị quét &amp; Trực 24/7:</b> Cắm đầu đọc thẻ USB (với PM Quẹt thẻ) hoặc cắm mạng LAN cùng lớp với máy Khuôn mặt/Vân tay (với PM Chấm công) → Bấm <b>Hoàn tất</b> để trực tự động 24/7.</li>' +
@@ -15739,13 +15731,12 @@
             id: 'pb_device_owner',
             tag: 'Thay thế Root 100%',
             keywords: 'root device owner mo khoa 1 lan vinh vien cap nhat ngam khong hoi hop thoai tat bat nguon khoi dong lai cung',
-            title: '2. Mở khóa TV Box 1 lần không cần Root (Tự cập nhật APK ngầm & Khởi động lại cứng)',
+            title: '2. Vận hành TV Box nguyên bản chưa Root (Cài trực tiếp trên máy, không dùng nút cài 1 chạm)',
             html:
-              '<p>Không cần mạo hiểm up ROM Root dễ treo logo/liệt Wi-Fi khi triển khai hàng nghìn Box:</p>' +
+              '<p>Toàn bộ TV Box triển khai thực tế đều là máy nguyên bản chưa Root để đảm bảo ổn định tuyệt đối:</p>' +
               '<ul>' +
-                '<li>Chạy 1 lần duy nhất bộ công cụ <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien</code> trong thư mục <code>Server_TrungTam</code> để cấp quyền <b>Device Owner chính chủ Google</b>.</li>' +
-                '<li><b>Lợi ích vĩnh viễn:</b> (1) Tự cập nhật APK mới ngầm 100% <b>không hiện hộp thoại hỏi "Cập nhật / Hủy"</b> trên TV; (2) Tắt/bật nguồn cứng từ xa và bật lại vào thẳng App; (3) Trên Web Tổng báo rõ <code>Chưa Root · Device Owner</code>.</li>' +
-                '<li>Với TV Box đã Root sẵn, bạn chỉ cần bấm nút <b>"Mở khóa 1 chạm"</b> ngay trên Bàn điều khiển Web Tổng.</li>' +
+                '<li>Không sử dụng cơ chế Root hay nút cài tự động 1 chạm — kỹ thuật viên bật trực tiếp <b>Trợ năng</b> và chọn App làm <b>Ứng dụng Màn hình chính mặc định (Giao diện Hệ thống TV)</b> ngay trên TV Box bằng Remote/Chuột.</li>' +
+                '<li>Sau khi bật đủ trên máy 1 lần đầu, TV Box tự vào thẳng App mỗi khi mất điện có lại và hỗ trợ điều khiển từ xa 24/7.</li>' +
               '</ul>'
           },
           {

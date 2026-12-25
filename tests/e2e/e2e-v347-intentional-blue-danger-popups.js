@@ -139,7 +139,7 @@ async function main() {
   assert.ok(lanJs.includes('function openLanDangerConfirm('), 'Missing openLanDangerConfirm in lan_portal/app.js');
   const lanCalls = (lanJs.match(/openLanDangerConfirm\s*\(/g) || []).length;
   assert.ok(lanCalls >= 10, `Expected >= 10 openLanDangerConfirm usages in lan_portal/app.js, got ${lanCalls}`);
-  assert.ok(crMainKt.includes('showDangerUnlockConfirmPopup'), 'Missing showDangerUnlockConfirmPopup in cardreader MainActivity.kt');
+  assert.ok(crMainKt.includes('showDangerRebootConfirmPopup'), 'Missing showDangerRebootConfirmPopup in cardreader MainActivity.kt');
   console.log(`   ✓ cardreader PASS (${lanCalls} lan_portal danger popups, Native TV CheckBox popup, 0 teal, 0 raw confirm())`);
 
   console.log('[4/4] Checking JavaScript syntax of lan_portal/app.js...');
