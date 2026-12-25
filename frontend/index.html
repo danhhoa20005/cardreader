@@ -17,9 +17,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=4.7.0">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=4.7.0-2d24300ccb">
-  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=4.7.0-f7946b75fe">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=4.8.0">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=4.8.0-eb326ade37">
+  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=4.8.0-f7946b75fe">
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
@@ -480,7 +480,15 @@
                   </div>
                   <div id="remotePreviewBox" class="preview-box is-touchable" style="margin:0">
                     <img id="remotePreviewImg" class="preview-img" alt="Màn hình TV Box" hidden draggable="false">
-                    <div id="remotePreviewEmpty" class="preview-empty">Màn hình mặc định tắt để nhẹ mạng — bấm "Chụp 1 ảnh" hoặc "Mở trực tiếp (90s)" khi cần xem TV.</div>
+                    <div id="remotePreviewEmpty" class="preview-empty ux-tv-stage-empty">
+                      <img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Màn hình TV Box" class="ux-tv-stage-illu">
+                      <b class="ux-tv-stage-title">Màn hình TV đang nghỉ tiết kiệm băng thông</b>
+                      <span class="ux-tv-stage-sub">Mặc định tắt luồng ngầm để Server nhẹ khi quản lý 5.000+ máy. Bấm nút bên dưới khi cần kiểm tra trực tiếp màn hình TV:</span>
+                      <div class="ux-tv-stage-btns">
+                        <button type="button" class="btn btn-sm btn-secondary" data-tv-stage-proxy="btnForceShot">Chụp 1 ảnh xem ngay</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-tv-stage-proxy="btnToggleLiveScreen">Mở xem trực tiếp (90s)</button>
+                      </div>
+                    </div>
                     <span id="remotePreviewHud" class="preview-hud" hidden>Trực tiếp</span>
                   </div>
                 </div>
@@ -537,8 +545,8 @@
                   </form>
                 </details>
 
-                <details class="adv-fold">
-                  <summary>Phím TV (D-Pad), Cập nhật APK &amp; Nhật ký</summary>
+                <details class="adv-fold ux-remote-pad-fold">
+                  <summary>Bàn phím Điều khiển TV từ xa (D-Pad · OK · Back · Home · Gõ chữ)</summary>
                   <div class="stack" style="gap:10px;margin-top:8px">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                       <span id="detOtaMsg" class="panel-sub" style="margin:0">Tự động cập nhật APK</span>
@@ -639,7 +647,15 @@
                   </div>
                   <div id="ccPreviewBox" class="preview-box is-touchable" style="margin:0">
                     <img id="ccPreviewImg" class="preview-img" alt="Màn hình TV Box Chấm Công" hidden draggable="false">
-                    <div id="ccPreviewEmpty" class="preview-empty">Màn hình mặc định tắt để nhẹ mạng — bấm "Chụp 1 ảnh" hoặc "Mở trực tiếp (90s)" khi cần xem TV.</div>
+                    <div id="ccPreviewEmpty" class="preview-empty ux-tv-stage-empty">
+                      <img src="/frontend/public/illustrations/scanner-face-fp.svg" alt="Màn hình TV Box Chấm Công" class="ux-tv-stage-illu">
+                      <b class="ux-tv-stage-title">Màn hình TV Chấm công đang nghỉ tiết kiệm băng thông</b>
+                      <span class="ux-tv-stage-sub">Tiến trình chấm công trên Box vẫn chạy 24/7. Bấm nút bên dưới khi cần xem hình ảnh trực tiếp trên TV:</span>
+                      <div class="ux-tv-stage-btns">
+                        <button type="button" class="btn btn-sm btn-secondary" data-tv-stage-proxy="btnCcForceShot">Chụp 1 ảnh xem ngay</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-tv-stage-proxy="btnCcToggleLiveScreen">Mở xem trực tiếp (90s)</button>
+                      </div>
+                    </div>
                     <span id="ccPreviewHud" class="preview-hud" hidden>Trực tiếp</span>
                   </div>
                 </div>
@@ -688,8 +704,8 @@
                   </div>
                 </details>
 
-                <details class="adv-fold">
-                  <summary>Thêm IP Máy quét, Phím TV (D-Pad), Cập nhật APK &amp; Nhật ký</summary>
+                <details class="adv-fold ux-remote-pad-fold">
+                  <summary>Thêm IP Máy quét &amp; Bàn phím Điều khiển TV từ xa (D-Pad · Gõ chữ)</summary>
                   <div class="stack" style="gap:10px;margin-top:8px">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                       <span id="ccOtaMsg" class="panel-sub" style="margin:0">Tự động cập nhật APK</span>
@@ -1322,9 +1338,14 @@
 
   <!-- MODAL GHÉP NỐI TV BOX MỚI BẰNG MÃ 6 SỐ -->
   <div id="pairModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pairModalTitle" hidden>
-    <div class="modal-card" style="max-width:460px">
-      <h2 id="pairModalTitle" class="panel-title">+ Thêm TV Box bằng Mã 6 số</h2>
-      <p class="panel-sub" style="margin-bottom:14px">Nhập Mã 6 số hiện trên màn hình TV Box để thêm vào danh sách quản lý</p>
+    <div class="modal-card" style="max-width:480px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border)">
+        <img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Ghép nối TV Box" class="cmis-illu is-lg">
+        <div style="min-width:0">
+          <h2 id="pairModalTitle" class="panel-title">+ Thêm TV Box bằng Mã 6 số</h2>
+          <p class="panel-sub" style="margin:2px 0 0">Nhập Mã 6 số hiện trên màn hình TV Box để nhận máy và nạp sẵn tài khoản trường</p>
+        </div>
+      </div>
       <form id="pairForm">
         <div class="field">
           <label class="label" for="pairCodeInput">Mã 6 số trên màn hình TV (VD: 482-915)</label>
@@ -1447,7 +1468,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=4.7.0-8ff934791f" defer></script>
-  <script src="/web/cmis-ux.js?v=4.7.0-336931260d" defer></script>
+  <script src="/frontend/core/portal-core.js?v=4.8.0-e12babe723" defer></script>
+  <script src="/web/cmis-ux.js?v=4.8.0-3d1d4a0e0d" defer></script>
 </body>
 </html>

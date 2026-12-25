@@ -153,10 +153,29 @@ function computeLocalProductManifest(rootDir) {
   };
 }
 
+function isDiskSemverHigher(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) > (pb[i] || 0)) return true;
+    if ((pa[i] || 0) < (pb[i] || 0)) return false;
+  }
+  return false;
+}
+
 function hasLocalProductDriftFromManifest(rootDir, remoteManifest) {
   if (!remoteManifest || !Array.isArray(remoteManifest.productFiles) || !remoteManifest.productFiles.length) {
     return false;
   }
+  try {
+    const pkgPath = path.join(rootDir, 'package.json');
+    if (remoteManifest.version && fs.existsSync(pkgPath)) {
+      const diskVer = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version;
+      if (diskVer && isDiskSemverHigher(diskVer, remoteManifest.version)) {
+        return false;
+      }
+    }
+  } catch (_) {}
   for (const item of remoteManifest.productFiles) {
     if (!item || !isSafeProductRelativePath(item.path) || !item.sha256) continue;
     const abs = path.join(rootDir, item.path);

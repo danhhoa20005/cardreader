@@ -221,7 +221,8 @@
     if (!zones.length) {
       mount.innerHTML =
         '<div class="panel ux-rg-empty">' +
-          '<h2 class="panel-title" style="font-size:1.05rem;margin-bottom:6px">Chưa có Vùng quản lý nào</h2>' +
+          '<img src="/frontend/public/illustrations/unit-zone-province.svg" alt="Khởi tạo Vùng quản lý" class="cmis-illu is-xl" style="margin:0 auto 10px;display:block">' +
+          '<h2 class="panel-title" style="font-size:1.08rem;margin-bottom:6px">Chưa có Vùng quản lý nào — Khởi tạo trong 10 giây</h2>' +
           '<p class="panel-sub" style="max-width:66ch;margin:0 auto 12px">Vùng quản lý giúp gom nhiều Tỉnh/Thành hoặc từng Xã/Phường thành một khu vực có tên riêng (VD: <b>Miền Bắc</b>, <b>Cụm Thanh Hóa 1</b>) để theo dõi số liệu, giao Kỹ thuật viên phụ trách và lọc nhanh Thiết bị / Giám sát theo khu vực.</p>' +
           '<div class="ux-rg-rules">' +
             '<div><b>Quy tắc 1:</b> Mỗi Tỉnh và mỗi Xã/Phường chỉ thuộc tối đa 1 Vùng.</div>' +
@@ -391,7 +392,14 @@
         '<td><b>' + esc(b.schoolName || '') + '</b> › ' + esc(b.name) + '</td>' +
         '<td>' + esc([b.wardName, b.provinceName].filter(Boolean).join(', ')) + '</td>' +
         '<td class="mono">' + num(t.boxOn) + '/' + num(t.boxTotal) + '</td>' +
-        '<td>' + statusTag(t.status || 'empty') + '</td></tr>';
+        '<td>' + statusTag(t.status || 'empty') + '</td>' +
+        '<td style="text-align:right;white-space:nowrap">' +
+          '<div style="display:inline-flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">' +
+            '<button type="button" class="dev-mini-btn" data-rg-br-act="devices" data-br="' + esc(b.id) + '">Thiết bị</button>' +
+            '<button type="button" class="dev-mini-btn" data-rg-br-act="lan" data-br="' + esc(b.id) + '">Sơ đồ LAN</button>' +
+            '<button type="button" class="dev-mini-btn" data-rg-br-act="wall" data-br="' + esc(b.id) + '">Màn TV</button>' +
+          '</div>' +
+        '</td></tr>';
     }).join('');
 
     const managers = isUnz ? [] : (z.managers || []);
@@ -477,9 +485,9 @@
       '</div>' +
 
       '<div class="panel" style="margin-top:12px">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 class="panel-title">Phân hiệu trong vùng (' + num(brs.length) + ')</h3><span class="panel-sub">Ưu tiên điểm đang lỗi lên đầu · nhấp để giám sát</span></div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px"><h3 class="panel-title">Phân hiệu trong vùng (' + num(brs.length) + ')</h3><span class="panel-sub">Ưu tiên điểm đang lỗi lên đầu · bấm nhanh Thiết bị, Sơ đồ LAN hoặc Màn TV</span></div>' +
         (brRows
-          ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Trường › Phân hiệu</th><th>Xã/Phường · Tỉnh</th><th>TV Box</th><th>Trạng thái</th></tr></thead><tbody>' + brRows + '</tbody></table></div>' +
+          ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Trường › Phân hiệu</th><th>Xã/Phường · Tỉnh</th><th>TV Box</th><th>Trạng thái</th><th style="text-align:right">Đi nhanh 1 chạm</th></tr></thead><tbody>' + brRows + '</tbody></table></div>' +
              (brs.length > 60 ? '<div class="panel-sub" style="margin-top:6px">Đang hiển thị 60/' + num(brs.length) + ' phân hiệu — dùng nút "Xem thiết bị" để xem đầy đủ.</div>' : ''))
           : '<div class="ux-state-box">Chưa có phân hiệu nào trong vùng.</div>') +
       '</div>';
@@ -539,6 +547,26 @@
         openZoneModal(null, { prefillProvinceIds: provIds });
       };
     }
+    mount.querySelectorAll('[data-rg-br-act]').forEach(function (btn) {
+      btn.onclick = function (ev) {
+        ev.stopPropagation();
+        const act = btn.getAttribute('data-rg-br-act');
+        const bId = btn.getAttribute('data-br') || '';
+        if (!bId) return;
+        if (act === 'devices') {
+          core.state.fleetZoneFilter = '';
+          core.state.fleetProvinceFilter = '';
+          core.state.fleetWardFilter = '';
+          core.state.schoolFilter = '';
+          core.state.fleetBranchFilter = bId;
+          core.state.fleetPage = 1;
+          core.state.renderSigs['deviceList'] = '';
+          UX.navigate('devices', { devicesSubView: 'CONSOLE' });
+        } else if (UX.modules.monitoring && UX.modules.monitoring.setScopeAndOpen) {
+          UX.modules.monitoring.setScopeAndOpen({ view: act === 'wall' ? 'wall' : 'lan', branch: bId });
+        }
+      };
+    });
     mount.querySelectorAll('[data-rg-branch]').forEach(function (tr) {
       tr.onclick = function () {
         if (UX.modules.monitoring && UX.modules.monitoring.setScopeAndOpen) {

@@ -2263,3 +2263,337 @@ html[data-density="compact"] .cmis-kpis-4 {
 html[data-density="compact"] .cmis-kpi-box {
   padding: 11px 13px;
 }
+
+/* ==================== 19. VISUAL INNER WORKSPACES: OVERVIEW CARDS, 3-STAGE PIPELINE, TV STAGE & 1-CLICK FILTERS (v4.8.0) ==================== */
+/* 1. Overview Visual Fleet Card Grid */
+.ux-ov-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 11px;
+  margin-top: 4px;
+}
+.ux-ov-box-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 13px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+.ux-ov-box-card:hover {
+  border-color: var(--primary);
+}
+.ux-ov-box-card.is-off {
+  border-left: 3.5px solid var(--danger);
+}
+.ux-ov-box-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.ux-ov-box-title {
+  display: block;
+  font-size: 0.89rem;
+  color: var(--text);
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ux-ov-box-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ux-ov-box-unit {
+  font-size: 0.78rem;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ux-ov-box-unit span {
+  color: var(--text-muted);
+}
+.ux-ov-box-checks {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.ux-chk-pill {
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.ux-chk-pill.is-ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+.ux-chk-pill.is-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+.ux-chk-pill.is-todo {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
+}
+.ux-ov-box-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+/* 2. Device Detail Tab 1: Live 3-Stage Visual Hardware Pipeline & Prev/Next Switcher */
+.ux-qfact-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 7px;
+  margin-right: 2px;
+  border-right: 1px solid var(--border);
+}
+.ux-dev-pipeline {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+.ux-pipe-stage {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  flex: 1 1 215px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--primary);
+}
+.ux-pipe-stage.is-ok {
+  border-left-color: #16a34a;
+}
+.ux-pipe-stage.is-warn {
+  border-left-color: #d97706;
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+.ux-pipe-stage.is-down {
+  border-left-color: var(--danger);
+  background: var(--err-bg);
+  border-color: var(--err-border);
+}
+.ux-pipe-meta {
+  min-width: 0;
+  flex: 1;
+}
+.ux-pipe-step {
+  display: block;
+  font-size: 0.69rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+.ux-pipe-meta b {
+  display: block;
+  font-size: 0.81rem;
+  color: var(--text);
+  margin: 1px 0;
+}
+.ux-pipe-meta span {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.ux-pipe-btns {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+.ux-pipe-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: var(--primary);
+  font-size: 0.95rem;
+}
+@media (max-width: 920px) {
+  .ux-pipe-arrow {
+    display: none;
+  }
+}
+
+/* Eliminate duplicated Account Config folds inside Tab 1 (cleanly consolidated in Tab 3) */
+html.cmis-ux-v4 #tvAccountConfigFold,
+html.cmis-ux-v4 #ccAccountConfigFold {
+  display: none !important;
+}
+
+/* 3. Interactive TV Screen Empty Stage */
+.ux-tv-stage-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 16px;
+  text-align: center;
+}
+.ux-tv-stage-illu {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+.ux-tv-stage-title {
+  font-size: 0.86rem;
+  color: #f8fafc;
+}
+.ux-tv-stage-sub {
+  font-size: 0.75rem;
+  color: #cbd5e1;
+  max-width: 46ch;
+  line-height: 1.45;
+}
+.ux-tv-stage-btns {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+/* 4. Tab 3 Visual 4-Item Readiness Bar */
+.ux-readiness-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .ux-readiness-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ux-ready-cell {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+}
+.ux-ready-cell.is-ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  border-left-color: #16a34a;
+}
+.ux-ready-cell.is-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  border-left-color: #d97706;
+}
+.ux-ready-cell.is-todo {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  border-left-color: var(--primary);
+}
+.ux-ready-cell b {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text);
+}
+.ux-ready-cell span {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 5. Monitoring Interactive 1-Click KPI Filter Chips & Users 3-Role Visual Cards */
+.ux-mon-kpi-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  min-height: 26px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ux-mon-kpi-chip.is-ok {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+.ux-mon-kpi-chip.is-err {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-text);
+}
+.ux-mon-kpi-chip.is-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+.ux-mon-kpi-chip.is-active {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.ux-role-cards-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 14px;
+}
+@media (max-width: 900px) {
+  .ux-role-cards-3 {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-role-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.ux-role-card b {
+  display: block;
+  font-size: 0.84rem;
+  margin-bottom: 2px;
+}
+.ux-role-card .panel-sub {
+  display: block;
+  font-size: 0.74rem;
+  line-height: 1.42;
+}

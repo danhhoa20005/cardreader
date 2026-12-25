@@ -264,11 +264,21 @@
     }
     const kpiEl = document.getElementById('uxMonKpiStrip');
     if (kpiEl) {
+      const curH = f.health || 'ALL';
       kpiEl.innerHTML =
-        '<span class="tag tag-ok">Bật: ' + core.fmtNumVi(mOn) + '</span>' +
-        '<span class="tag ' + (mOff > 0 ? 'tag-err' : '') + '">Tắt: ' + core.fmtNumVi(mOff) + '</span>' +
-        (mWarn > 0 ? '<span class="tag tag-warn">Cảnh báo: ' + core.fmtNumVi(mWarn) + '</span>' : '') +
+        '<button type="button" class="ux-mon-kpi-chip is-ok' + (curH === 'ONLINE' ? ' is-active' : '') + '" data-mon-qhealth="ONLINE" title="Bấm để lọc riêng TV Box đang bật">Bật: ' + core.fmtNumVi(mOn) + '</button>' +
+        '<button type="button" class="ux-mon-kpi-chip ' + (mOff > 0 ? 'is-err' : '') + (curH === 'OFFLINE' ? ' is-active' : '') + '" data-mon-qhealth="OFFLINE" title="Bấm để lọc riêng TV Box đang tắt / mất tín hiệu">Tắt: ' + core.fmtNumVi(mOff) + '</button>' +
+        (mWarn > 0 || curH === 'ALERT'
+          ? '<button type="button" class="ux-mon-kpi-chip is-warn' + (curH === 'ALERT' ? ' is-active' : '') + '" data-mon-qhealth="ALERT" title="Bấm để lọc riêng TV Box có cảnh báo">Cảnh báo: ' + core.fmtNumVi(mWarn) + '</button>'
+          : '') +
         (mScanTot > 0 ? '<span class="tag tag-info">Máy quét: ' + core.fmtNumVi(mScanOk) + '/' + core.fmtNumVi(mScanTot) + '</span>' : '');
+      kpiEl.querySelectorAll('[data-mon-qhealth]').forEach(function (chip) {
+        chip.onclick = function () {
+          const targetH = chip.getAttribute('data-mon-qhealth') || 'ALL';
+          UX.monFilter.health = (UX.monFilter.health === targetH) ? 'ALL' : targetH;
+          applySharedFiltersAndRender();
+        };
+      });
     }
     const bulkBtn = document.getElementById('btnUxMonBulkFiltered');
     if (bulkBtn) {

@@ -227,7 +227,17 @@
     headerCard.insertAdjacentElement('afterend', quickStrip);
     quickStrip.insertAdjacentElement('afterend', tabsBar);
 
-    // Khung Tab 3 (Cấu hình & Cập nhật tổng hợp) và Tab 4 (Lịch sử lệnh & Kỹ thuật)
+    // Khung Sơ đồ 3 chặng trực quan (Tab 1), Khung thông báo Tab 2 Localhost khi máy tắt, Tab 3 Cấu hình & Tab 4 Lịch sử
+    const pipePane = document.createElement('div');
+    pipePane.id = 'uxDevVisualPipeline';
+    pipePane.className = 'ux-dev-pipeline';
+    pipePane.hidden = true;
+    tabsBar.insertAdjacentElement('afterend', pipePane);
+
+    const lhFallback = document.createElement('div');
+    lhFallback.id = 'uxDevLocalhostFallback';
+    lhFallback.hidden = true;
+
     const cfgPane = document.createElement('div');
     cfgPane.id = 'uxDevConfigPane';
     cfgPane.hidden = true;
@@ -237,13 +247,24 @@
     histPane.hidden = true;
 
     const embedWrap = document.getElementById('liveLocalhostEmbedWrap');
-    if (embedWrap) {
+    if (embedWrap && embedWrap.parentNode) {
+      embedWrap.parentNode.insertBefore(lhFallback, embedWrap);
       embedWrap.insertAdjacentElement('afterend', cfgPane);
       cfgPane.insertAdjacentElement('afterend', histPane);
     } else {
+      detailPanel.appendChild(lhFallback);
       detailPanel.appendChild(cfgPane);
       detailPanel.appendChild(histPane);
     }
+
+    // Bind các nút chụp ảnh / mở trực tiếp ngay trên khung TV Stage
+    detailPanel.querySelectorAll('[data-tv-stage-proxy]').forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        const targetBtn = document.getElementById(b.getAttribute('data-tv-stage-proxy'));
+        if (targetBtn && typeof targetBtn.click === 'function') targetBtn.click();
+      });
+    });
 
     tabsBar.querySelectorAll('[data-dev-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -254,7 +275,11 @@
 
   function getSelectedDeviceObj() {
     if (!core || !core.state.selectedDeviceId) return null;
-    return core.findDeviceFast(core.state.selectedDeviceId);
+    const sid = core.state.selectedDeviceId;
+    return core.findDeviceFast(sid) ||
+      ((core.state.overview && Array.isArray(core.state.overview.devices))
+        ? core.state.overview.devices.find(function (d) { return d.deviceId === sid || d.key === sid; }) || null
+        : null);
   }
 
   function renderDeviceQuickSummaryStrip(dev) {
@@ -282,8 +307,12 @@
     const pwrTxt = dev.rootStatusText || (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Tiêu chuẩn'));
     const boxPath = dev.boxConsolePath || ('/box/' + encodeURIComponent(dev.boxSlug || sid) + '/');
 
+    const allDevs = (core.state.overview && Array.isArray(core.state.overview.devices)) ? core.state.overview.devices : [];
+    const curIdx = allDevs.findIndex(function (x) { return x.deviceId === dev.deviceId; });
+    const hasNeighbors = allDevs.length > 1 && curIdx >= 0;
+
     const sig = JSON.stringify([
-      dev.deviceId, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.hasScreenshot), hwCode, lanTxt,
+      dev.deviceId, curIdx, allDevs.length, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.hasScreenshot), hwCode, lanTxt,
       unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, pwrTxt, boxPath
     ]);
     if (strip._sig === sig) return;
@@ -291,6 +320,13 @@
 
     strip.innerHTML =
       '<div class="ux-dev-qstrip-facts">' +
+        (hasNeighbors
+          ? ('<span class="ux-qfact-nav">' +
+              '<button type="button" class="dev-mini-btn" id="btnUxStripPrevDev" title="Chuyển sang TV Box trước đó">‹ Trước</button>' +
+              '<span class="mono" style="font-size:0.72rem;font-weight:700;padding:0 3px">' + (curIdx + 1) + '/' + allDevs.length + '</span>' +
+              '<button type="button" class="dev-mini-btn" id="btnUxStripNextDev" title="Chuyển sang TV Box kế tiếp">Tiếp ›</button>' +
+            '</span>')
+          : '') +
         '<span class="ux-qfact"><span>Mã cứng:</span><b class="mono">' + esc(hwCode) + '</b></span>' +
         '<span class="ux-qfact"><span>IP LAN:</span><b class="mono">' + esc(lanTxt) + '</b></span>' +
         '<span class="ux-qfact"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +
@@ -344,6 +380,146 @@
         core.openQuickSetupModal({ dev: dev });
       };
     }
+    const jumpNeighbor = function (delta) {
+      if (!hasNeighbors) return;
+      const nextIdx = (curIdx + delta + allDevs.length) % allDevs.length;
+      const target = allDevs[nextIdx];
+      if (target && core.jumpToFleetDevice) core.jumpToFleetDevice(target.deviceId);
+    };
+    const btnPrev = document.getElementById('btnUxStripPrevDev');
+    if (btnPrev) btnPrev.onclick = function () { jumpNeighbor(-1); };
+    const btnNext = document.getElementById('btnUxStripNextDev');
+    if (btnNext) btnNext.onclick = function () { jumpNeighbor(1); };
+  }
+
+  function renderVisualHardwarePipeline(dev) {
+    const mount = document.getElementById('uxDevVisualPipeline');
+    if (!mount || !core) return;
+    if (!dev || UX.deviceDetailTab !== 'control') {
+      mount.hidden = true;
+      return;
+    }
+    mount.hidden = false;
+    const esc = core.escHtml;
+    const num = core.fmtNumVi;
+    const isPz = core.isPaluzzBox(dev);
+    const canOp = core.canUserMinRole('operator');
+    const hasAcct = Boolean(dev.loggedInUser || (dev.config && dev.config.username));
+    const a11yOk = Boolean(dev.accessibilityEnabled);
+    const usbCnt = Number(dev.usbScannersCount != null ? dev.usbScannersCount : (dev.scanOk || 0)) || 0;
+    const termOk = Number(dev.fkTerminalsConnected != null ? dev.fkTerminalsConnected : (dev.scanOk || 0)) || 0;
+    const termTot = Number(dev.fkTerminalsTotal != null ? dev.fkTerminalsTotal : (dev.scanTotal || 0)) || 0;
+    const pendCards = isPz ? (Number(dev.pendingCheckInCount) || 0) : (Number(dev.offlinePendingCards) || 0);
+
+    const sig = JSON.stringify([
+      dev.deviceId, canOp, isPz, dev.online, dev.wsConnected, Boolean(dev.branchId), hasAcct,
+      a11yOk, dev.accessibilityKnown, usbCnt, termOk, termTot, pendCards, dev.totalCheckInsToday || 0, dev.lanIp || ''
+    ]);
+    if (mount._sig === sig) return;
+    mount._sig = sig;
+
+    const st1Tone = dev.online ? (dev.wsConnected ? 'is-ok' : 'is-warn') : 'is-down';
+    const st2Tone = (!dev.online) ? 'is-down' : ((!dev.branchId || !hasAcct || (dev.accessibilityKnown && !a11yOk)) ? 'is-warn' : 'is-ok');
+    const st3Tone = isPz
+      ? (termOk > 0 ? 'is-ok' : (dev.online ? 'is-warn' : 'is-down'))
+      : (usbCnt > 0 ? 'is-ok' : (dev.online ? 'is-info' : 'is-down'));
+
+    mount.innerHTML =
+      '<div class="ux-pipe-stage ' + st1Tone + '">' +
+        '<img src="/frontend/public/illustrations/server-cloud.svg" alt="" class="cmis-illu is-sm">' +
+        '<div class="ux-pipe-meta">' +
+          '<span class="ux-pipe-step">1. Kết nối Server CMIS</span>' +
+          '<b>' + (dev.online ? (dev.wsConnected ? 'WebSocket trực tuyến 2 chiều' : 'Trực tuyến (HTTP đồng bộ)') : 'Mất tín hiệu (' + esc(core.cmisAgo(dev.lastSeenMs)) + ')') + '</b>' +
+          '<span>' + (dev.online ? 'Nhận lệnh từ xa tức thì (< 0.2s)' : 'Lệnh sẽ lưu hàng đợi, tự chạy khi có mạng') + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<span class="ux-pipe-arrow" aria-hidden="true">→</span>' +
+      '<div class="ux-pipe-stage ' + st2Tone + '">' +
+        '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="" class="cmis-illu is-sm">' +
+        '<div class="ux-pipe-meta">' +
+          '<span class="ux-pipe-step">2. Trạm Android TV Box</span>' +
+          '<b>ID ' + esc(core.getDevShortId(dev)) + (dev.lanIp ? (' · ' + esc(dev.lanIp)) : '') + '</b>' +
+          '<span>' + (dev.branchId && hasAcct ? 'Đã đủ Phân hiệu &amp; Tài khoản' : 'Chưa cài xong Đơn vị / Tài khoản') +
+            (dev.accessibilityKnown ? (a11yOk ? ' · Trợ năng: Bật' : ' · Thiếu Trợ năng') : '') + '</span>' +
+          (canOp && (!dev.branchId || !hasAcct || (dev.accessibilityKnown && !a11yOk && dev.online))
+            ? ('<div class="ux-pipe-btns">' +
+                ((!dev.branchId || !hasAcct) ? '<button type="button" class="dev-mini-btn" id="btnUxPipeQuickSetup">Setup ngay</button>' : '') +
+                ((dev.accessibilityKnown && !a11yOk && dev.online) ? '<button type="button" class="dev-mini-btn" id="btnUxPipeEnableA11y">Bật Trợ năng 1 bước</button>' : '') +
+              '</div>')
+            : '') +
+        '</div>' +
+      '</div>' +
+      '<span class="ux-pipe-arrow" aria-hidden="true">→</span>' +
+      '<div class="ux-pipe-stage ' + st3Tone + '">' +
+        '<img src="' + (isPz ? '/frontend/public/illustrations/scanner-face-fp.svg' : '/frontend/public/illustrations/scanner-usb-rfid.svg') + '" alt="" class="cmis-illu is-sm">' +
+        '<div class="ux-pipe-meta">' +
+          '<span class="ux-pipe-step">3. Thiết bị quét tại cổng</span>' +
+          '<b>' + (isPz
+            ? (termTot > 0 ? ('Máy Mặt/Vân tay: ' + num(termOk) + '/' + num(termTot) + ' đang nối') : 'Chưa ghép máy Mặt / Vân tay LAN')
+            : (usbCnt > 0 ? ('Đầu đọc thẻ USB: ' + num(usbCnt) + ' sẵn sàng') : 'Chờ cắm đầu đọc thẻ RFID USB')) + '</b>' +
+          '<span>' + (isPz ? ('Lượt chấm hôm nay: ' + num(dev.totalCheckInsToday || 0)) : 'Cắm cổng USB TV Box là tự nhận') +
+            (pendCards > 0 ? (' · Lưu tạm chờ đẩy: ' + num(pendCards)) : '') + '</span>' +
+          (canOp && dev.online && ((isPz && termOk === 0) || pendCards > 0)
+            ? ('<div class="ux-pipe-btns">' +
+                (isPz && termOk === 0 ? '<button type="button" class="dev-mini-btn" id="btnUxPipeScanLan">Tìm máy LAN</button>' : '') +
+                (pendCards > 0 ? '<button type="button" class="dev-mini-btn" id="btnUxPipeFlushOffline">Đẩy bù ngay</button>' : '') +
+              '</div>')
+            : '') +
+        '</div>' +
+      '</div>';
+
+    const qsB = document.getElementById('btnUxPipeQuickSetup');
+    if (qsB) qsB.onclick = function () { core.openQuickSetupModal({ dev: dev }); };
+    const a11yB = document.getElementById('btnUxPipeEnableA11y');
+    if (a11yB) a11yB.onclick = function () { core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} }); };
+    const scanB = document.getElementById('btnUxPipeScanLan');
+    if (scanB) scanB.onclick = function () { const b = document.getElementById('btnCcScanLan'); if (b) b.click(); };
+    const flushB = document.getElementById('btnUxPipeFlushOffline');
+    if (flushB) {
+      flushB.onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: isPz ? 'push_pending' : 'sync_offline_now', payload: {} });
+      };
+    }
+  }
+
+  function renderLocalhostFallback(dev, show) {
+    const fb = document.getElementById('uxDevLocalhostFallback');
+    if (!fb || !core) return;
+    if (!show || !dev) {
+      fb.hidden = true;
+      return;
+    }
+    fb.hidden = false;
+    const esc = core.escHtml;
+    const lanUrl = dev.lanIp ? ('http://' + dev.lanIp + ':' + (dev.lanPort || (core.isPaluzzBox(dev) ? 8080 : 8686))) : '';
+    fb.innerHTML =
+      '<div class="panel ux-empty-illu-panel" style="margin-bottom:12px;padding:28px;text-align:center">' +
+        '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="TV Box đang ngoại tuyến" class="cmis-illu is-xl" style="margin:0 auto 10px;display:block">' +
+        '<h3 class="panel-title" style="margin-bottom:5px">Chưa thể mở Giao diện gốc 1:1 trực tiếp lúc này</h3>' +
+        '<p class="panel-sub" style="max-width:56ch;margin:0 auto 14px">' +
+          (!dev.online
+            ? 'TV Box hiện đang tắt nguồn điện hoặc mất kết nối Internet nên đường hầm WebSocket 1:1 tạm nghỉ.'
+            : 'TV Box đang đồng bộ qua HTTP và chưa mở kênh WebSocket trực tiếp cho khung Giao diện 1:1.') +
+          ' Bạn vẫn có thể <b>cài sẵn Cấu hình chờ ở Tab 3</b> — ngay khi Box có mạng lại, cấu hình sẽ tự động nạp xuống 100%.' +
+        '</p>' +
+        '<div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-sm btn-primary" id="btnUxLhGoConfigTab">Mở Tab 3: Cài sẵn Cấu hình chờ</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" id="btnUxLhRetryRefresh">Kiểm tra lại kết nối</button>' +
+          (lanUrl ? ('<a href="' + esc(lanUrl) + '" target="_blank" rel="noopener" class="btn btn-sm btn-outline">Mở thẳng IP mạng LAN (' + esc(lanUrl) + ')</a>') : '') +
+        '</div>' +
+      '</div>';
+
+    const goCfg = document.getElementById('btnUxLhGoConfigTab');
+    if (goCfg) goCfg.onclick = function () { setDeviceDetailTab('config'); };
+    const retryB = document.getElementById('btnUxLhRetryRefresh');
+    if (retryB) {
+      retryB.onclick = async function () {
+        retryB.disabled = true;
+        await core.refreshOverview();
+        retryB.disabled = false;
+        setDeviceDetailTab('localhost');
+      };
+    }
   }
 
   function renderConfigTab(dev) {
@@ -359,7 +535,24 @@
     const curVer = dev.appVersion || dev.versionName || '—';
     const latestVer = dev.updateLatestVersion || '';
 
+    const hasAcct = Boolean(dev.loggedInUser || (dev.config && dev.config.username));
+    const hasHardReboot = Boolean(dev.rooted || dev.isDeviceOwner || dev.accessibilityEnabled);
+
     mount.innerHTML =
+      '<div id="uxDevReadinessBar" class="panel ux-readiness-bar" style="margin-bottom:12px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<b style="font-size:0.84rem">Danh mục kiểm tra chuẩn vận hành TV Box (4 tiêu chí)</b>' +
+          '<span class="tag ' + (dev.branchId && hasAcct && dev.accessibilityEnabled ? 'tag-ok' : 'tag-warn') + '">' +
+            ([Boolean(dev.branchId), hasAcct, Boolean(dev.accessibilityEnabled), hasHardReboot].filter(Boolean).length) + '/4 tiêu chí hoàn tất' +
+          '</span>' +
+        '</div>' +
+        '<div class="ux-readiness-grid">' +
+          '<div class="ux-ready-cell ' + (dev.branchId ? 'is-ok' : 'is-todo') + '"><b>1. Phân hiệu 4 cấp</b><span>' + (dev.branchId ? 'Đã gán đúng đơn vị' : 'Chưa gán phân hiệu') + '</span></div>' +
+          '<div class="ux-ready-cell ' + (hasAcct ? 'is-ok' : 'is-todo') + '"><b>2. Tài khoản trường</b><span>' + (hasAcct ? ('Đã nạp: ' + core.escHtml(acctTxt)) : 'Chưa nạp tài khoản') + '</span></div>' +
+          '<div class="ux-ready-cell ' + (dev.accessibilityEnabled ? 'is-ok' : 'is-warn') + '"><b>3. Quyền Trợ năng TV</b><span>' + (dev.accessibilityEnabled ? 'Đã bật sẵn sàng' : 'Cần bật 1 bước trên TV') + '</span></div>' +
+          '<div class="ux-ready-cell ' + (hasHardReboot ? 'is-ok' : 'is-todo') + '"><b>4. Quyền Nguồn từ xa</b><span>' + (hasHardReboot ? 'Khởi động lại cứng OK' : 'Chưa mở khóa nguồn') + '</span></div>' +
+        '</div>' +
+      '</div>' +
       '<div class="ux-dev-pane-grid">' +
         '<div class="panel">' +
           '<h3 class="panel-title" style="margin-bottom:6px">Định danh, Phân hiệu &amp; Tài khoản trường</h3>' +
@@ -717,18 +910,22 @@
       core.state.detailViewMode = 'LOCALHOST';
       if (core.state.liveScreenActive) core.stopSelectedLiveScreen(false);
       core.renderSelectedDevice();
+      renderVisualHardwarePipeline(null);
       if (tvSec) tvSec.hidden = true;
       if (ccSec) ccSec.hidden = true;
       if (cfgPane) cfgPane.hidden = true;
       if (histPane) histPane.hidden = true;
       if (techPanel) techPanel.hidden = true;
       if (addrBar) addrBar.hidden = false;
-      if (lhWrap) lhWrap.hidden = !(dev && dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false);
+      const canTunnel = Boolean(dev && dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false);
+      if (lhWrap) lhWrap.hidden = !canTunnel;
+      renderLocalhostFallback(dev, !canTunnel);
       return;
     }
 
     core.state.detailViewMode = 'QUICK';
     if (lhWrap) lhWrap.hidden = true;
+    renderLocalhostFallback(dev, false);
     if (addrBar) addrBar.hidden = true;
     const reloadLhBtn = document.getElementById('btnReloadLocalhostFrame');
     if (reloadLhBtn) reloadLhBtn.hidden = true;
@@ -739,13 +936,16 @@
       if (histPane) histPane.hidden = true;
       if (tvSec) tvSec.hidden = !dev || isPz;
       if (ccSec) ccSec.hidden = !dev || !isPz;
+      renderVisualHardwarePipeline(dev);
     } else if (tabName === 'config') {
+      renderVisualHardwarePipeline(null);
       if (tvSec) tvSec.hidden = true;
       if (ccSec) ccSec.hidden = true;
       if (histPane) histPane.hidden = true;
       if (cfgPane) cfgPane.hidden = false;
       if (dev) renderConfigTab(dev);
     } else if (tabName === 'history') {
+      renderVisualHardwarePipeline(null);
       if (tvSec) tvSec.hidden = true;
       if (ccSec) ccSec.hidden = true;
       if (cfgPane) cfgPane.hidden = true;
@@ -843,6 +1043,13 @@
       if (UX.activePillar === 'devices' && UX.devicesSubView === 'CONSOLE') {
         const dev = getSelectedDeviceObj();
         renderDeviceQuickSummaryStrip(dev);
+        if (dev && UX.deviceDetailTab === 'control') renderVisualHardwarePipeline(dev);
+        if (dev && UX.deviceDetailTab === 'localhost') {
+          const canTunnel = Boolean(dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false);
+          const lhWrap = document.getElementById('liveLocalhostEmbedWrap');
+          if (lhWrap) lhWrap.hidden = !canTunnel;
+          renderLocalhostFallback(dev, !canTunnel);
+        }
         if (dev && UX.deviceDetailTab === 'config') renderConfigTab(dev);
         if (dev && UX.deviceDetailTab === 'history') renderHistoryHtml(dev);
       }

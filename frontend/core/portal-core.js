@@ -2064,11 +2064,18 @@
         const a11yKnownOn = Boolean(primaryDev && primaryDev.accessibilityEnabled === true);
         const reqStar = '<span style="color:var(--danger,#dc2626);font-weight:800"> *</span>';
 
+        const step1Done = Boolean(!isAddNew || (qState.lookup && qState.lookup.trim().length >= 3));
+        const step2Done = Boolean(qState.p && qState.w && (isNewSchool ? (qState.newSchoolName && qState.newSchoolName.trim()) : qState.s));
+        const step3Done = Boolean(qState.systemMode && (qState.username && qState.username.trim()));
+
         const card = openCmisModal(
           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
-            '<div>' +
-              '<h2 class="panel-title" style="font-size:1.1rem">' + titleHtml + '</h2>' +
-              '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Hướng dẫn chuẩn cài đặt TV Box mới — Bắt buộc điền đầy đủ tất cả các mục có dấu (' + reqStar + ')</div>' +
+            '<div style="display:flex;align-items:center;gap:11px;min-width:0;flex:1">' +
+              '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Setup TV Box" class="cmis-illu is-lg">' +
+              '<div style="min-width:0">' +
+                '<h2 class="panel-title" style="font-size:1.1rem">' + titleHtml + '</h2>' +
+                '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Trình cài đặt trọn gói 3 bước — Điền đầy đủ các mục bắt buộc (' + reqStar + ') để đồng bộ tức thì xuống Box</div>' +
+              '</div>' +
             '</div>' +
             '<div style="display:flex;gap:6px;align-items:center">' +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnQsuSwitchExcel">Nhập bảng Excel / CSV</button>' +
@@ -2077,7 +2084,7 @@
           '</div>' +
 
           '<div id="qsuStepByStepGuide" style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:10px;font-size:0.76rem;line-height:1.45">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
               '<b style="color:var(--text);font-size:0.8rem">Quy trình đầy đủ khi mới lắp đặt 1 TV Box:</b>' +
               (a11yKnownOn
                 ? '<span class="tag tag-ok" style="font-size:0.7rem">TV Box đã bật Trợ năng</span>'
@@ -2086,10 +2093,10 @@
                     : '<span class="tag" style="font-size:0.7rem">Nhớ bật Trợ năng 1 bước trên TV</span>')) +
             '</div>' +
             '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px">' +
-              '<div style="padding:5px 8px;border-radius:7px;background:var(--surface);border:1px solid var(--border)"><b>Tại TV:</b> Bấm <b>OK</b> bật <b>Trợ năng (1 bước)</b></div>' +
-              '<div style="padding:5px 8px;border-radius:7px;background:var(--surface);border:1px solid var(--border)"><b>Bước 1:</b> Chọn đủ <b>Tỉnh › Xã › Trường › PH</b></div>' +
-              '<div style="padding:5px 8px;border-radius:7px;background:var(--surface);border:1px solid var(--border)"><b>Bước 2:</b> Nhập <b>Tên Box &amp; Vị trí cổng</b></div>' +
-              '<div style="padding:5px 8px;border-radius:7px;background:var(--surface);border:1px solid var(--border)"><b>Bước 3:</b> Nhập <b>Hệ thống, TK &amp; Mật khẩu</b></div>' +
+              '<div style="padding:6px 9px;border-radius:8px;background:' + (step1Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step1Done ? 'var(--ok-border)' : 'var(--border)') + '"><b>1. Thiết bị &amp; PM:</b> ' + (step1Done ? 'Đã chọn Box' : 'Nhập Mã / Chọn Box') + '</div>' +
+              '<div style="padding:6px 9px;border-radius:8px;background:' + (step2Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step2Done ? 'var(--ok-border)' : 'var(--border)') + '"><b>2. Đơn vị 4 cấp:</b> ' + (step2Done ? 'Đã chọn Trường/PH' : 'Chọn Tỉnh › Xã › PH') + '</div>' +
+              '<div style="padding:6px 9px;border-radius:8px;background:' + (step3Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step3Done ? 'var(--ok-border)' : 'var(--border)') + '"><b>3. Tài khoản trường:</b> ' + (step3Done ? 'Đã điền TK' : 'Nhập Hệ thống &amp; TK') + '</div>' +
+              '<div style="padding:6px 9px;border-radius:8px;background:' + (a11yKnownOn ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (a11yKnownOn ? 'var(--ok-border)' : 'var(--border)') + '"><b>Tại TV Box:</b> Bấm <b>OK</b> bật <b>Trợ năng</b></div>' +
             '</div>' +
           '</div>' +
 
@@ -4708,10 +4715,14 @@
 
         if (!filtered.length) {
           renderSidebarPager(1, 1, 0, 'máy');
-          const p = document.createElement('p');
-          p.className = 'panel-sub';
-          p.textContent = 'Không có nhánh máy hay phần mềm nào khớp với phân loại / từ khóa đang chọn.';
-          box.appendChild(p);
+          const emptyWrap = document.createElement('div');
+          emptyWrap.className = 'ux-empty-illu-panel';
+          emptyWrap.style.padding = '16px 10px';
+          emptyWrap.style.textAlign = 'center';
+          emptyWrap.innerHTML =
+            '<img src="/frontend/public/illustrations/empty-devices-setup.svg" alt="" style="width:108px;height:auto;display:block;margin:0 auto 8px">' +
+            '<p class="panel-sub" style="margin:0">Không có TV Box nào khớp với bộ lọc hoặc từ khóa đang chọn.</p>';
+          box.appendChild(emptyWrap);
           return;
         }
 
@@ -13727,12 +13738,40 @@
           }).join(', ');
         };
 
+        const uSearch = stripViAccents(state.cmisUsers.userQuery || '');
+        const filteredUsers = uSearch
+          ? users.filter(function (u) {
+              return stripViAccents([u.name, u.username, u.role, u.scopeSummary, provNames(u.provinceIds)].filter(Boolean).join(' ')).includes(uSearch);
+            })
+          : users;
+        const cntAdm = users.filter(function (x) { return x.role === 'admin'; }).length;
+        const cntOp = users.filter(function (x) { return x.role === 'operator'; }).length;
+        const cntVw = users.filter(function (x) { return x.role === 'viewer'; }).length;
+
         el.innerHTML =
           '<div class="cmis-page-head"><div><h1>Người dùng &amp; Phân quyền theo Khu vực (RBAC)</h1><p>Phân cấp tài khoản Quản trị viên, Kỹ thuật vận hành và Chỉ xem — giới hạn phạm vi theo Vùng, Tỉnh, Xã/Phường, Trường hoặc từng Phân hiệu</p></div>' +
           '<button type="button" class="btn btn-sm btn-primary" id="btnAddCmisUser">+ Thêm tài khoản mới</button></div>' +
+          '<div class="ux-role-cards-3" id="uxUsersRoleSummaryStrip">' +
+            '<div class="panel ux-role-card">' +
+              '<img src="/frontend/public/illustrations/security-shield-2fa.svg" alt="" class="cmis-illu is-sm">' +
+              '<div><b>Quản trị viên (' + fmtNumVi(cntAdm) + ')</b><span class="panel-sub">Toàn quyền hệ thống, Vùng quản lý, MongoDB, GitHub OTA &amp; Bảo mật 2FA</span></div>' +
+            '</div>' +
+            '<div class="panel ux-role-card">' +
+              '<img src="/frontend/public/illustrations/unit-zone-province.svg" alt="" class="cmis-illu is-sm">' +
+              '<div><b>Kỹ thuật vận hành (' + fmtNumVi(cntOp) + ')</b><span class="panel-sub">Setup, điều khiển 1:1 &amp; khắc phục TV Box đúng trong Vùng / Tỉnh được giao</span></div>' +
+            '</div>' +
+            '<div class="panel ux-role-card">' +
+              '<img src="/frontend/public/illustrations/overview-command-center.svg" alt="" class="cmis-illu is-sm">' +
+              '<div><b>Giám sát chỉ xem (' + fmtNumVi(cntVw) + ')</b><span class="panel-sub">Theo dõi trực tuyến sơ đồ, cảnh báo &amp; xuất báo cáo an toàn (0 gửi lệnh)</span></div>' +
+            '</div>' +
+          '</div>' +
           '<div class="panel" style="margin-bottom:16px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
+              '<b style="font-size:0.88rem">Danh sách tài khoản (' + fmtNumVi(filteredUsers.length) + '/' + fmtNumVi(users.length) + ')</b>' +
+              '<input id="cmisUsersSearchInp" type="search" class="input" style="max-width:270px;min-height:33px;padding:4px 10px;font-size:0.8rem" placeholder="Tìm tên, @username, vùng phụ trách..." value="' + escHtml(state.cmisUsers.userQuery || '') + '">' +
+            '</div>' +
             '<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Họ tên &amp; Tài khoản</th><th>Vai trò</th><th>Phạm vi phụ trách</th><th>Đăng nhập cuối</th><th>Trạng thái</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>' +
-            users.map(function (u) {
+            filteredUsers.map(function (u) {
               const adminCount = users.filter(function (x) { return x.role === 'admin'; }).length;
               const adminTierTag = (u.role === 'admin' && adminCount > 1)
                 ? (' <span class="tag ' + (u.isPrimaryAdmin ? 'tag-info' : '') + '" style="font-size:0.68rem;padding:1px 6px">' + (u.isPrimaryAdmin ? 'Admin chính' : 'Admin phụ') + '</span>')
@@ -13779,6 +13818,15 @@
         });
 
         if ($('btnAddCmisUser')) $('btnAddCmisUser').onclick = function () { openCmisUserModal(null); };
+        if ($('cmisUsersSearchInp')) {
+          $('cmisUsersSearchInp').oninput = function (ev) {
+            state.cmisUsers.userQuery = ev.target.value || '';
+            const pos = ev.target.selectionStart;
+            renderCmisUsersTab(false);
+            const nxt = $('cmisUsersSearchInp');
+            if (nxt) { nxt.focus(); try { nxt.setSelectionRange(pos, pos); } catch (_) {} }
+          };
+        }
         el.querySelectorAll('[data-usr-edit]').forEach(function (btn) {
           btn.onclick = function () {
             const target = users.find(function (x) { return x.id === btn.getAttribute('data-usr-edit'); });

@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "4.7.0",
+  "version": "4.8.0",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v4.7.0 — Enterprise Design System, Giao dien Dang nhap & Theme Sang/Toi Dong bo, Bo 12 Hinh Minh hoa Vector, So do Mang LAN/Cay Don vi, MongoDB 12 Collections & GitHub Auto-OTA 24/7",
+  "description": "CMIS Web Tong Full-Stack Product v4.8.0 — Nang cap truc quan ben trong cac chuc nang (The TV Box Truc quan tren Tong quan, So do 3 chang ket noi & Checklist 4 muc trong Chi tiet Box, Tab 1:1 thong minh, Chip loc nhanh 1 cham Giam sat, The phan quyen RBAC & Setup 3 buoc) + MongoDB + GitHub Auto-OTA 24/7",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

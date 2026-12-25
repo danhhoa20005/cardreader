@@ -53,7 +53,7 @@ jobs:
       - name: Chạy 7 cổng kiểm định phát hành (release:verify)
         run: npm run release:verify
 
-      - name: Chạy toàn bộ bộ kiểm thử E2E (27 suites)
+      - name: Chạy toàn bộ bộ kiểm thử E2E (28 suites)
         env:
           CR_SKIP_AUTOSTART_TUNNEL: '1'
           CR_DISABLE_UDP_BEACON: '1'

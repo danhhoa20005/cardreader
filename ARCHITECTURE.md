@@ -1,4 +1,4 @@
-# Kiến Trúc Hệ Thống & Design System CMIS Web Tổng (`v4.7.0`)
+# Kiến Trúc Hệ Thống & Design System CMIS Web Tổng (`v4.8.0`)
 
 Tài liệu đặc tả cấu trúc Full-Stack, Design System, quy trình tự cập nhật GitHub OTA và cơ chế vận hành quy mô **5.000+ Android TV Box** cho hệ thống **CMIS Web Tổng**.
 
@@ -8,7 +8,7 @@ Tài liệu đặc tả cấu trúc Full-Stack, Design System, quy trình tự c
 
 ```text
 Server_TrungTam/
-├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & Design System v4.7.0
+├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & Design System v4.8.0
 ├── README.md                             # Hướng dẫn cài đặt, vận hành & phát hành nhanh
 ├── package.json                          # Cấu hình Product, scripts kiểm định & driver MongoDB
 ├── server-version.json                   # Manifest SHA-256 + Git-Blob-SHA1 cho toàn bộ tệp Product
@@ -57,7 +57,7 @@ Server_TrungTam/
 │   ├── install-vps-cmis.sh
 │   └── nginx-cmis.conf
 │
-└── tests/                                # Hệ thống 27 bộ kiểm thử tự động End-to-End (E2E)
+└── tests/                                # Hệ thống 28 bộ kiểm thử tự động End-to-End (E2E)
     ├── run-all.js
     └── e2e/
 ```
@@ -95,5 +95,5 @@ Server_TrungTam/
 
 1. `npm run build` (`node web/build-bundle.js --from-frontend`): Đồng bộ 2 chiều `frontend/` <-> `web/` <-> `cardreader-central-server.js` và ký SHA-256 + Git-Blob-SHA1 cho toàn bộ tệp Product vào `server-version.json`.
 2. `npm run release:verify`: Chạy **7 Cổng Kiểm Định Phát Hành** (cú pháp, đồng bộ phiên bản, toàn vẹn SHA-256, quét rò rỉ bí mật, hợp đồng giao diện Sáng/0-emoji, đóng gói thử ZIP sạch, kiểm tra MongoDB driver).
-3. `npm test`: Thực thi toàn bộ **27 bộ kiểm thử E2E**.
+3. `npm test`: Thực thi toàn bộ **28 bộ kiểm thử E2E**.
 4. Đẩy nhánh `server` lên GitHub -> GitHub Actions kiểm định trên môi trường Ubuntu + MongoDB 7 sạch -> tự động phát hành sang nhánh `server-stable` -> các máy chủ cài từ file ZIP tự động nhận bản mới mà không làm gián đoạn kết nối TV Box 24/7.

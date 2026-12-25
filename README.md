@@ -1,4 +1,4 @@
-# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v4.7.0`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v4.8.0`)
 
 Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 12 Collections` + `CMIS Enterprise Design System` + `Giao diện Sáng/Tối đồng bộ & 12 Hình minh họa Vector` + `Tự động cập nhật GitHub OTA 24/7`), thiết kế chuyên dụng để vận hành **5.000 – 50.000+ Android TV Box** (Phần mềm Quẹt thẻ `CardReader` & Chấm công `Paluzz`) theo mô hình **Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu**.
 
@@ -6,11 +6,11 @@ Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 1
 
 ---
 
-## 1. Cấu Trúc Sản Phẩm Phát Hành (`v4.7.0`)
+## 1. Cấu Trúc Sản Phẩm Phát Hành (`v4.8.0`)
 
 ```text
 Server_TrungTam/
-├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v4.7.0
+├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v4.8.0
 ├── backend/                              # Tầng Backend, MongoDB Storage, GitHub Auto-OTA & Release Gates
 │   ├── server.js                         # Điểm khởi chạy chính (`npm start` / `node backend/server.js`)
 │   ├── mongodb-store.js                  # Lưu trữ chính thức MongoDB (12 Collections + Index + Auto-mongod)
@@ -63,7 +63,7 @@ sudo certbot --nginx -d cmis.io.vn -d www.cmis.io.vn
 Tự động cài đặt Node.js 20, MongoDB 7.0, dịch vụ `systemd` (`cmis.service` có bảo vệ `ProtectSystem=strict`), sinh mật khẩu khởi tạo ngẫu nhiên và cấu hình Nginx Reverse Proxy hỗ trợ đầy đủ WebSocket 2 chiều (`/ws/`, `/box/`, `/remote-console/`).
 
 ### Phương án C — Tự động cập nhật nóng từ GitHub (`Auto-OTA 24/7`)
-- Mọi thay đổi đẩy lên nhánh `server` sẽ được GitHub Actions (`.github/workflows/server-auto-ota.yml`) chạy đủ **7 cổng `npm run release:verify`** và **27 bộ kiểm thử E2E (`npm test`)** trên container `mongo:7` thực tế.
+- Mọi thay đổi đẩy lên nhánh `server` sẽ được GitHub Actions (`.github/workflows/server-auto-ota.yml`) chạy đủ **7 cổng `npm run release:verify`** và **28 bộ kiểm thử E2E (`npm test`)** trên container `mongo:7` thực tế.
 - **Chỉ khi đạt 100%**, commit mới được tự động promote sang nhánh `server-stable` để các máy chủ đang vận hành kéo code mới, kiểm tra cú pháp trong RAM, sao lưu `.bak`/`.ota-backup/` và khởi động nóng `< 0.5 giây` (tự động Rollback nếu `/api/health` không phản hồi).
 
 ---
