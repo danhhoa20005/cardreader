@@ -1,7 +1,7 @@
 {
-  "versionCode": 30202,
-  "versionName": "3.2.2",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.2.2/CardReader_v3.2.2_LAN_8686.apk",
-  "sha256": "7a00dcdb29d94a686f5fee24c065dcbc6ac5a49869f46277b16138adfa1df940",
-  "notes": "PM Quẹt thẻ v3.2.2: Làm mới trực tiếp StartupMandatoryPermissions trong nền & đồng bộ tức thì telemetry Toàn quyền 24/7 (grantedMandatoryPermissions / totalMandatoryPermissions / isDeviceOwner) về Web Tổng CMIS v5.3.0, Báo ĐỎ khi chưa bật Trợ năng, kèm Sơ đồ 2D trên cổng :8686 và Khởi động lại cứng vào thẳng màn Đón Trả."
+  "versionCode": 30203,
+  "versionName": "3.2.3",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.2.3/CardReader_v3.2.3_LAN_8686.apk",
+  "sha256": "85504d3abd3964aa04b28ad2e3aef7c7e7fbeb13462158500b1db4ffd3cc43b7",
+  "notes": "PM Quẹt thẻ v3.2.3: Chuẩn hóa tương thích 100% Android TV Box API 23..36 (0 lỗi lintRelease), làm mới StartupMandatoryPermissions trong nền & đẩy tức thì telemetry Toàn quyền 24/7 về Web Tổng CMIS v5.4.0, Báo ĐỎ khi chưa bật Trợ năng, kèm Sơ đồ 2D trên cổng :8686 và Khởi động lại cứng vào thẳng màn Đón Trả."
 }

@@ -131,10 +131,25 @@ internal object LocalAdbRebootHelper {
         return buf.array()
     }
 
+    private const val B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
     private fun encodeBase64NoWrap(bytes: ByteArray): String {
         val androidEncoded = runCatching { Base64.encodeToString(bytes, Base64.NO_WRAP) }.getOrNull()
         if (!androidEncoded.isNullOrEmpty()) return androidEncoded
-        return java.util.Base64.getEncoder().encodeToString(bytes)
+        val sb = StringBuilder(((bytes.size + 2) / 3) * 4)
+        var i = 0
+        while (i < bytes.size) {
+            val b0 = bytes[i].toInt() and 0xFF
+            val b1 = if (i + 1 < bytes.size) bytes[i + 1].toInt() and 0xFF else 0
+            val b2 = if (i + 2 < bytes.size) bytes[i + 2].toInt() and 0xFF else 0
+            val triple = (b0 shl 16) or (b1 shl 8) or b2
+            sb.append(B64_ALPHABET[(triple ushr 18) and 0x3F])
+            sb.append(B64_ALPHABET[(triple ushr 12) and 0x3F])
+            sb.append(if (i + 1 < bytes.size) B64_ALPHABET[(triple ushr 6) and 0x3F] else '=')
+            sb.append(if (i + 2 < bytes.size) B64_ALPHABET[triple and 0x3F] else '=')
+            i += 3
+        }
+        return sb.toString()
     }
 
     internal fun encodeAndroidRsaPublicKeyLine(pub: RSAPublicKey, comment: String = "cardreader@tvbox"): String {

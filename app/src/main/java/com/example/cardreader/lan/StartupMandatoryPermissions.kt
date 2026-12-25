@@ -94,7 +94,7 @@ object StartupMandatoryPermissions {
         }
         val canResolveBattery = sdk >= Build.VERSION_CODES.M && canResolveBatterySettings(appCtx)
 
-        val installGranted = if (sdk >= Build.VERSION_CODES.O) {
+        val installGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             isDo || runCatching { appCtx.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
         } else {
             true

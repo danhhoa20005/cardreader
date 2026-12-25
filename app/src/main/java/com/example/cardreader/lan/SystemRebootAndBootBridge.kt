@@ -360,9 +360,9 @@ object SystemRebootAndBootBridge {
                 start()
             }
 
-            val finished = proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            val finished = waitForProcessCompat(proc, timeoutMs)
             if (!finished) {
-                runCatching { proc.destroyForcibly() }
+                destroyProcessCompat(proc)
                 return false to true
             }
             runCatching { readerThread.join(350L) }
@@ -373,10 +373,37 @@ object SystemRebootAndBootBridge {
             }
             return (code == 0) to false
         } catch (_: Throwable) {
-            runCatching { proc?.destroyForcibly() }
+            destroyProcessCompat(proc)
             return false to false
         } finally {
             runCatching { proc?.destroy() }
+        }
+    }
+
+    internal fun waitForProcessCompat(proc: Process, timeoutMs: Long): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            return proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+        }
+        val deadlineMs = (System.nanoTime() / 1_000_000L) + timeoutMs.coerceAtLeast(1L)
+        while (true) {
+            try {
+                proc.exitValue()
+                return true
+            } catch (_: IllegalThreadStateException) {
+                if ((System.nanoTime() / 1_000_000L) >= deadlineMs) return false
+                runCatching { Thread.sleep(25L) }
+            }
+        }
+    }
+
+    internal fun destroyProcessCompat(proc: Process?) {
+        if (proc == null) return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                proc.destroyForcibly()
+            } else {
+                proc.destroy()
+            }
         }
     }
 
@@ -1095,10 +1122,10 @@ object SystemRebootAndBootBridge {
             runCatching { Thread.sleep(2_600L) }
         }
 
-        // Tầng 5: PowerManager.reboot
+        // Tầng 5: PowerManager.reboot (trên ROM OEM cài trong /system/priv-app có cấp sẵn quyền hệ thống)
         runCatching {
             val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            pm?.reboot(null)
+            pm?.javaClass?.getMethod("reboot", String::class.java)?.invoke(pm, null)
         }
         runCatching { Thread.sleep(1_000L) }
 

@@ -158,9 +158,11 @@ object TlsCompatHelper {
             try {
                 val f = java.io.File(suPath)
                 if (!f.exists() || !f.canExecute()) continue
-                Runtime.getRuntime()
+                val proc = Runtime.getRuntime()
                     .exec(arrayOf(suPath, "-c", "toybox date -u @$sec >/dev/null 2>&1 || date -u @$sec >/dev/null 2>&1"))
-                    .waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+                if (!SystemRebootAndBootBridge.waitForProcessCompat(proc, 2_000L)) {
+                    SystemRebootAndBootBridge.destroyProcessCompat(proc)
+                }
                 return
             } catch (_: Throwable) {
             }
