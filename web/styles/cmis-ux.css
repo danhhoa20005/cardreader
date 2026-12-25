@@ -1308,8 +1308,8 @@ html.cmis-ux-v4 #topoFullShell #topoHealthChips {
 }
 
 /* 12.9 Di động & khung hẹp (vòng rà soát 2) */
-/* Menu trượt đã đóng: không còn nằm đè / chặn bấm thanh điều hướng đáy */
-@media (max-width: 1120px) {
+/* Menu trượt đã đóng (chỉ áp dụng ở <= 900px khi .cmis-side chuyển sang off-canvas fixed): không đè thanh điều hướng đáy, đồng thời giữ nguyên Sidebar hiển thị ở 901px..1120px */
+@media (max-width: 900px) {
   html.cmis-ux-v4 .cmis-side:not(.is-open) {
     visibility: hidden;
   }
@@ -4046,4 +4046,85 @@ html.cmis-ux-v4 .fleet-sidebar #fleetActiveGeoBar {
 .ux-inc-tbl th,
 .ux-inc-tbl td {
   padding: 6px 9px;
+}
+
+/* ==================== 26. UNIFIED WORKSPACE LAYOUT & GRID HARMONIZATION (v5.7.1) ==================== */
+/* 26.1 Tỷ lệ Khung App Shell (Sidebar + Topbar + Không gian làm việc chính) cân đối từ 320px -> 1920px+ */
+@media (min-width: 901px) and (max-width: 1366px) {
+  html.cmis-ux-v4 .cmis-side {
+    width: 236px;
+    padding: 14px 10px;
+  }
+}
+@media (min-width: 1367px) {
+  html.cmis-ux-v4 .cmis-side {
+    width: 252px;
+  }
+}
+@media (min-width: 901px) {
+  html.cmis-ux-v4 .cmis-top {
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+  html.cmis-ux-v4 .cmis-gsearch {
+    flex: 1 1 220px;
+    min-width: 150px;
+    max-width: 440px;
+  }
+}
+@media (max-width: 900px) {
+  html.cmis-ux-v4 .cmis-main {
+    padding-bottom: max(76px, calc(64px + env(safe-area-inset-bottom, 0px)));
+  }
+}
+
+/* 26.2 Tái cân bằng Bàn điều khiển Thiết bị (.fleet-layout): cột danh sách gọn 276..316px nhường +90px cho Chi tiết TV Box & Localhost Iframe */
+@media (min-width: 1081px) {
+  html.cmis-ux-v4 .fleet-layout {
+    grid-template-columns: minmax(276px, 316px) minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  html.cmis-ux-v4 .fleet-sidebar {
+    position: sticky;
+    top: 72px;
+    max-height: calc(100vh - 88px);
+    overflow-y: auto;
+  }
+}
+@media (max-width: 1080px) {
+  html.cmis-ux-v4 .fleet-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  html.cmis-ux-v4 .fleet-sidebar {
+    position: static;
+    max-height: 290px;
+    overflow-y: auto;
+  }
+}
+
+/* 26.3 Đồng bộ nhịp dọc 12px, bo góc & chống tràn ngang cho cả 6 Phân hệ + Trang Đăng nhập */
+html.cmis-ux-v4 .cmis-login-split {
+  grid-template-columns: minmax(0, 1.08fr) minmax(390px, 0.92fr);
+}
+@media (max-width: 960px) {
+  html.cmis-ux-v4 .cmis-login-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+html.cmis-ux-v4 .ux-subbar {
+  margin-bottom: 12px;
+  padding-bottom: 9px;
+}
+html.cmis-ux-v4 .ux-rg-layout,
+html.cmis-ux-v4 .cmis-map-layout {
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1080px) {
+  html.cmis-ux-v4 .ux-rg-layout,
+  html.cmis-ux-v4 .cmis-map-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
