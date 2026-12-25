@@ -29,6 +29,23 @@
         android:name="android.hardware.usb.host"
         android:required="false" />
 
+    <queries>
+        <package android:name="com.edusing.chamcongtvbox" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.HOME_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.ACCESSIBILITY_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+    </queries>
+
     <application
         android:name=".CardReaderApp"
         android:allowBackup="true"

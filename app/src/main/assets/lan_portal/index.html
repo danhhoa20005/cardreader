@@ -136,8 +136,8 @@
           <span>Kiểm tra Toàn quyền &amp; Trợ năng bắt buộc (v3.2.1), Mở khóa nguồn 1 chạm, cập nhật APK OTA, nối Web Tổng CMIS và Khởi động lại cứng tự vào thẳng màn Đón Trả.</span>
         </div>
         <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
-          <strong style="display:block;margin-bottom:4px">4. Bật trực tiếp trên Box (Không bỏ sót)</strong>
-          <span>Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận (Trợ năng) › BẬT CardReader; tiếp tục cấp Bỏ giới hạn Pin + Hiển thị trên ứng dụng khác + Cho phép tự cập nhật APK.</span>
+          <strong style="display:block;margin-bottom:4px">4. Hai yêu cầu bắt buộc trên Box (v3.3.0)</strong>
+          <span>(1) Bật Trợ năng TV Box + (2) Đặt App thay thế Giao diện Hệ thống (Màn hình chính mặc định) để khi mở lại máy sẽ vào thẳng App ngay lập tức.</span>
         </div>
       </div>
       <div style="margin-top:10px">
@@ -145,17 +145,18 @@
       </div>
     </div>
 
-    <!-- CẢNH BÁO ĐỎ & HƯỚNG DẪN BẬT TRỰC TIẾP TRÊN TV BOX KHI CHƯA BẬT TRỢ NĂNG -->
+    <!-- CẢNH BÁO ĐỎ KHI THIẾU 1 TRONG 2 YÊU CẦU BẮT BUỘC: (1) TRỢ NĂNG TV BOX + (2) THAY THẾ GIAO DIỆN HỆ THỐNG -->
     <div id="lanA11yRedAlertBanner" class="panel" style="margin-bottom:12px;padding:12px 15px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b" hidden>
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-        <strong style="font-size:0.88rem;color:#b91c1c">CẢNH BÁO ĐỎ: TV BOX CHƯA BẬT TRỢ NĂNG — BẮT BUỘC BẬT ĐỂ ĐIỀU KHIỂN &amp; KHỞI ĐỘNG LẠI TỪ XA</strong>
+        <strong id="lanA11yRedAlertTitle" style="font-size:0.88rem;color:#b91c1c">CẢNH BÁO ĐỎ: TV BOX CHƯA ĐỦ 2 YÊU CẦU HỆ THỐNG BẮT BUỘC (TRỢ NĂNG &amp; GIAO DIỆN HỆ THỐNG)</strong>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button id="btnLanBannerOpenA11y" type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#b91c1c;font-weight:700">1. Mở trang Trợ năng trên TV</button>
+          <button id="btnLanBannerSetHomeOs" type="button" class="btn btn-sm" style="background:#b91c1c;color:#fff;border-color:#991b1b;font-weight:700">2. Đặt làm Giao diện Hệ thống TV</button>
           <button id="btnLanBannerUnlockAll" type="button" class="btn btn-sm btn-outline" style="border-color:#ef4444;color:#b91c1c;font-weight:700">Mở khóa Toàn quyền 1 chạm</button>
         </div>
       </div>
       <div style="font-size:0.79rem;line-height:1.5;color:#7f1d1d">
-        <div><strong>Hướng dẫn bấm trực tiếp trên TV Box:</strong> Dùng Remote trên màn hình Tivi bấm nút mở Trợ năng (hoặc vào <strong>Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › Dịch vụ đã tải xuống</strong>) › Chọn <strong>CardReader TV Box</strong> › Gạt <strong>BẬT (ON)</strong> › Bấm <strong>Cho phép / OK</strong>.</div>
+        <div><strong>Hai yêu cầu bắt buộc để cài hoàn thành hệ thống:</strong> (1) Bật <strong>CardReader TV Box</strong> trong <strong>Trợ năng</strong> › Gạt <strong>BẬT (ON)</strong>; (2) Chọn <strong>Quẹt Thẻ Đón Trả</strong> làm <strong>Ứng dụng Màn hình chính mặc định (Giao diện Hệ thống)</strong> để khi khởi động lại máy sẽ vào thẳng App.</div>
         <img id="lanOnBox2dImg" src="onbox-a11y-remote-2d.svg" alt="Sơ đồ 2D bật Trợ năng và Toàn quyền trực tiếp trên TV Box" style="width:100%;height:auto;display:block;border-radius:8px;border:1px solid #fca5a5;margin:7px 0;background:#f8fafc">
         <div id="lanOnBoxChecklistSummary" style="margin-top:4px;font-weight:700"></div>
       </div>
@@ -680,9 +681,11 @@
             </div>
 
             <details class="fold mt-sm">
-              <summary class="fold-title">Công cụ kỹ thuật, Tìm thêm Box LAN &amp; Sao lưu</summary>
+              <summary class="fold-title">Công cụ kỹ thuật, Hệ điều hành TV &amp; Sao lưu</summary>
               <div class="fold-body">
                 <div class="btn-grid-2">
+                  <button id="btnToggleSystemHome" type="button" class="btn btn-primary btn-sm">Đặt làm Hệ điều hành TV</button>
+                  <button id="btnOpenAndroidOsSettings" type="button" class="btn btn-outline btn-sm">Mở Cài đặt Android (Wi-Fi)</button>
                   <button id="btnExportOfflineCsv" type="button" class="btn btn-secondary btn-sm">Tải CSV thẻ Offline</button>
                   <button id="btnClearRamSoft" type="button" class="btn btn-secondary btn-sm">Dọn RAM</button>
                   <button id="btnExportBoxBackup" type="button" class="btn btn-outline btn-sm">Xuất sao lưu (.json)</button>

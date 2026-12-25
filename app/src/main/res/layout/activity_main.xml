@@ -364,12 +364,12 @@
                 android:textColor="#1D4ED8"
                 android:layout_marginBottom="10dp" />
 
-            <!-- Bước 1 -->
+            <!-- Bước 1: 2 Yêu cầu hệ thống bắt buộc (1. Trợ năng + 2. Thay thế Giao diện Hệ thống) -->
             <TextView
                 android:id="@+id/tvAccessibilityStatusBadge"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Bước 1: Bật Trợ năng TV Box (Bắt buộc)"
+                android:text="Bước 1: 2 yêu cầu hệ thống (Trợ năng &amp; Giao diện Hệ thống)"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:textColor="#B91C1C"
@@ -384,11 +384,26 @@
                 android:layout_height="48dp"
                 android:nextFocusLeft="@+id/btnSaveAndConnect"
                 android:layout_marginBottom="6dp"
-                android:text="Bật Trợ năng TV Box (1 bước)"
+                android:text="1. Bật Trợ năng TV Box (1 bước)"
                 android:textAllCaps="false"
                 android:textSize="12.5sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_tv_btn_primary_selector"
+                android:backgroundTint="@null"
+                android:stateListAnimator="@null"
+                android:textColor="#FFFFFF" />
+
+            <Button
+                android:id="@+id/btnSetSystemHomeOs"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:nextFocusLeft="@+id/btnSaveAndConnect"
+                android:layout_marginBottom="6dp"
+                android:text="2. Đặt làm Giao diện Hệ thống TV (Vào thẳng App)"
+                android:textAllCaps="false"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_tv_btn_danger_selector"
                 android:backgroundTint="@null"
                 android:stateListAnimator="@null"
                 android:textColor="#FFFFFF" />
@@ -616,6 +631,21 @@
                     android:layout_marginBottom="8dp" />
 
                 <Button
+                    android:id="@+id/btnOpenAndroidSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:nextFocusLeft="@+id/btnSaveAndConnect"
+                    android:text="Mở Cài đặt Hệ thống Android (Wi-Fi / Mạng)"
+                    android:textAllCaps="false"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/bg_tv_input_selector"
+                    android:backgroundTint="@null"
+                    android:stateListAnimator="@null"
+                    android:textColor="#0F172A"
+                    android:layout_marginBottom="8dp" />
+
+                <Button
                     android:id="@+id/btnHardRebootIntoApp"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
@@ -668,7 +698,7 @@
                     android:background="#FEE2E2"
                     android:paddingHorizontal="14dp"
                     android:paddingVertical="6dp"
-                    android:text="BƯỚC 1 / 3 · TOÀN QUYỀN &amp; TRỢ NĂNG: CHƯA ĐỦ (BẮT BUỘC)"
+                    android:text="BƯỚC 1 / 3 · HAI YÊU CẦU BẮT BUỘC ĐỂ CÀI HOÀN THÀNH HỆ THỐNG: 0/2"
                     android:textColor="#B91C1C"
                     android:textSize="12.5sp"
                     android:textStyle="bold"
@@ -679,7 +709,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="Bước 1: Bắt buộc bật Toàn quyền &amp; Trợ năng TV Box"
+                    android:text="Bước 1: Hoàn thành 2 Yêu cầu Hệ thống Bắt buộc"
                     android:textColor="#0F172A"
                     android:textSize="20sp"
                     android:textStyle="bold"
@@ -689,7 +719,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="Ứng dụng bắt buộc cấp đủ Toàn quyền &amp; Trợ năng để khởi động lại cứng từ xa ổn định và tự động mở thẳng vào App 24/7 (không thể bỏ qua)."
+                    android:text="Bắt buộc bật đủ (1) Trợ năng TV Box và (2) Đặt App thay thế Giao diện Hệ thống để khi khởi động lại máy sẽ vào thẳng App 24/7 (các quyền Pin/OTA/Thông báo tự xin gọn kèm theo)."
                     android:textColor="#475569"
                     android:textSize="13sp"
                     android:lineSpacingExtra="2dp"

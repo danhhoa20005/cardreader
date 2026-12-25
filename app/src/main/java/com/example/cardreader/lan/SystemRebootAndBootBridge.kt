@@ -6,6 +6,7 @@ import android.app.AlarmManager
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -52,7 +53,9 @@ object SystemRebootAndBootBridge {
     private const val KEY_LOCK_SYSTEM_HOME = "lock_system_home_after_boot"
     private const val KEY_REQUESTED_AT_MS = "requested_at_epoch_ms"
     private const val KEY_FIRST_INSTALL_A11Y_OPENED = "first_install_a11y_opened_once"
+    private const val KEY_ADMIN_DISABLED_HOME_OS = "admin_explicitly_disabled_home_os"
     const val TV_HOME_ALIAS_CLASS = "com.example.cardreader.TvHomeLauncherAlias"
+    const val REQ_CODE_ROLE_HOME = 4110
 
     private val unlockMutex = Any()
 
@@ -277,6 +280,60 @@ object SystemRebootAndBootBridge {
         val comp = ComponentName(context.packageName, TV_HOME_ALIAS_CLASS)
         context.packageManager.getComponentEnabledSetting(comp) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
     }.getOrDefault(false)
+
+    fun isAdminExplicitlyDisabledHomeOs(context: Context): Boolean = runCatching {
+        protectedContext(context)
+            .getSharedPreferences(DIRECT_BOOT_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ADMIN_DISABLED_HOME_OS, false)
+    }.getOrDefault(false)
+
+    fun ensureHomeAliasEnabledForRoleIfAllowed(context: Context) {
+        val appCtx = context.applicationContext
+        if (isAdminExplicitlyDisabledHomeOs(appCtx)) return
+        if (!isTvHomeAliasEnabled(appCtx)) {
+            runCatching {
+                val homeComp = ComponentName(appCtx.packageName, TV_HOME_ALIAS_CLASS)
+                appCtx.packageManager.setComponentEnabledSetting(
+                    homeComp,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+        }
+    }
+
+    fun isDefaultHomeApp(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        if (isDeviceOwner(appCtx)) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val heldViaRole = runCatching {
+                val rm = appCtx.getSystemService(RoleManager::class.java)
+                rm != null && rm.isRoleHeld(RoleManager.ROLE_HOME)
+            }.getOrDefault(false)
+            if (heldViaRole) return true
+        }
+        return runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolved = appCtx.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            resolved?.activityInfo?.packageName == appCtx.packageName
+        }.getOrDefault(false)
+    }
+
+    fun openAndroidSystemSettings(context: Context): CommandResult {
+        AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
+        val opened = runCatching {
+            val intent = Intent(Settings.ACTION_SETTINGS).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        return if (opened) {
+            CommandResult(true, "Đã mở Cài đặt Hệ thống Android (Wi-Fi / Mạng / Thiết bị) trên TV Box.")
+        } else {
+            CommandResult(false, "Không mở được màn hình Cài đặt Android trên ROM này.")
+        }
+    }
 
     private fun isDeviceOwner(context: Context): Boolean = runCatching {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
@@ -945,11 +1002,21 @@ object SystemRebootAndBootBridge {
         context: Context,
         enabled: Boolean,
         allowInteractivePrompt: Boolean = false,
+        activity: Activity? = null,
+        skipRoleManager: Boolean = false,
     ): CommandResult {
         val appCtx = context.applicationContext
         val pkg = appCtx.packageName
         val homeComp = ComponentName(pkg, TV_HOME_ALIAS_CLASS)
         val adminComp = ComponentName(pkg, CardReaderDeviceAdminReceiver::class.java.name)
+
+        runCatching {
+            protectedContext(appCtx)
+                .getSharedPreferences(DIRECT_BOOT_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_ADMIN_DISABLED_HOME_OS, !enabled)
+                .apply()
+        }
 
         runCatching {
             val state = if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
@@ -974,9 +1041,10 @@ object SystemRebootAndBootBridge {
                     }
                 }
             }
+            StartupMandatoryPermissions.evaluate(appCtx)
             return CommandResult(
                 ok = true,
-                message = if (enabled) "Đã khóa ứng dụng làm Màn hình chính hệ thống (Device Owner) — bật nguồn sẽ vào thẳng App." else "Đã trả lại Màn hình chính mặc định Android TV.",
+                message = if (enabled) "Đã khóa ứng dụng làm Giao diện Hệ thống TV Box (Device Owner) — mở lại máy sẽ vào thẳng App." else "Đã trả lại Màn hình chính mặc định Android TV.",
             )
         }
 
@@ -988,21 +1056,133 @@ object SystemRebootAndBootBridge {
             }
             runRootCommand(script, timeoutSec = 6L)
             tryEnableSelfAccessibilityViaSecureSettings(appCtx)
+            StartupMandatoryPermissions.evaluate(appCtx)
             return CommandResult(
                 ok = true,
-                message = if (enabled) "Đã đặt App làm Màn hình chính hệ thống TV Box & tắt khóa màn hình — bật nguồn sẽ vào thẳng App." else "Đã trả lại Màn hình chính gốc của TV Box.",
+                message = if (enabled) "Đã đặt App thay thế Giao diện Hệ thống TV Box (Root) — mở lại máy sẽ vào thẳng App." else "Đã trả lại Màn hình chính gốc của TV Box.",
             )
         }
 
-        if (enabled && allowInteractivePrompt) {
-            runCatching {
-                appCtx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (LocalAdbRebootHelper.isPortOpen(timeoutMs = 120)) {
+            val adbCmd = if (enabled) {
+                "pm enable $pkg/$TV_HOME_ALIAS_CLASS >/dev/null 2>&1; (cmd package set-home-activity $pkg/$TV_HOME_ALIAS_CLASS || pm set-home-activity $pkg/$TV_HOME_ALIAS_CLASS) >/dev/null 2>&1"
+            } else {
+                "pm disable $pkg/$TV_HOME_ALIAS_CLASS >/dev/null 2>&1"
             }
-            return CommandResult(ok = true, message = "Đã bật chế độ Màn hình chính TV Box và mở bảng chọn trên TV.")
+            val (adbOk, _) = LocalAdbRebootHelper.tryRunShellCommand(
+                context = appCtx,
+                shellCommand = adbCmd,
+                allowInteractivePrompt = false,
+            )
+            if (adbOk && (!enabled || isDefaultHomeApp(appCtx))) {
+                StartupMandatoryPermissions.evaluate(appCtx)
+                return CommandResult(
+                    ok = true,
+                    message = if (enabled) "Đã đặt App thay thế Giao diện Hệ thống TV Box qua Cầu nối ADB — mở lại máy sẽ vào thẳng App." else "Đã trả lại Màn hình chính gốc của TV Box.",
+                )
+            }
         }
+
+        if (enabled && isDefaultHomeApp(appCtx)) {
+            StartupMandatoryPermissions.evaluate(appCtx)
+            return CommandResult(ok = true, message = "Ứng dụng đã là Giao diện Hệ thống (Màn hình chính mặc định) của TV Box!")
+        }
+
+        if (enabled && allowInteractivePrompt) {
+            AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
+            val hostActivity = activity ?: AppStateHub.getActiveActivity()
+            if (!skipRoleManager && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && hostActivity != null && !hostActivity.isFinishing) {
+                val roleLaunched = runCatching {
+                    val rm = appCtx.getSystemService(RoleManager::class.java)
+                    if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                        val roleIntent = rm.createRequestRoleIntent(RoleManager.ROLE_HOME)
+                        if (Looper.myLooper() == Looper.getMainLooper()) {
+                            hostActivity.startActivityForResult(roleIntent, REQ_CODE_ROLE_HOME)
+                        } else {
+                            mainHandler?.post {
+                                runCatching { hostActivity.startActivityForResult(roleIntent, REQ_CODE_ROLE_HOME) }
+                            }
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }.getOrDefault(false)
+                if (roleLaunched) {
+                    return CommandResult(
+                        ok = true,
+                        message = "Đã mở bảng chọn Giao diện Hệ thống trên TV — hãy chọn 'Quẹt Thẻ Đón Trả' rồi bấm 'Đặt làm mặc định / Luôn chọn'!",
+                    )
+                }
+            }
+            return launchHomeSettingsOrChooserFallback(hostActivity ?: appCtx)
+        }
+        StartupMandatoryPermissions.evaluate(appCtx)
         return CommandResult(
             ok = true,
-            message = if (enabled) "Đã bật cờ ưu tiên tự mở thẳng App ngay khi TV Box lên nguồn." else "Đã tắt chế độ Màn hình chính TV Box.",
+            message = if (enabled) "Đã bật chế độ Giao diện Hệ thống ưu tiên vào thẳng App khi TV Box lên nguồn." else "Đã tắt chế độ Giao diện Hệ thống TV Box.",
+        )
+    }
+
+    fun launchHomeSettingsOrChooserFallback(context: Context): CommandResult {
+        AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
+        val appCtx = context.applicationContext
+        val launchOnUi: (Intent) -> Boolean = { intent ->
+            runCatching {
+                if (context !is Activity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    context.startActivity(intent)
+                } else {
+                    mainHandler?.post {
+                        runCatching {
+                            val target = AppStateHub.getActiveActivity() ?: appCtx
+                            if (target !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            target.startActivity(intent)
+                        }
+                    }
+                }
+                true
+            }.getOrDefault(false)
+        }
+
+        val homeSettingsIntent = Intent(Settings.ACTION_HOME_SETTINGS)
+        if (runCatching { homeSettingsIntent.resolveActivity(appCtx.packageManager) != null }.getOrDefault(false) &&
+            launchOnUi(homeSettingsIntent)
+        ) {
+            return CommandResult(
+                ok = true,
+                message = "Đã mở cài đặt Ứng dụng Màn hình chính trên TV — hãy chọn 'Quẹt Thẻ Đón Trả' để thay thế Giao diện Hệ thống!",
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val defaultAppsIntent = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+            if (runCatching { defaultAppsIntent.resolveActivity(appCtx.packageManager) != null }.getOrDefault(false) &&
+                launchOnUi(defaultAppsIntent)
+            ) {
+                return CommandResult(
+                    ok = true,
+                    message = "Đã mở trang Ứng dụng mặc định — hãy chọn mục 'Ứng dụng Màn hình chính' › Chọn 'Quẹt Thẻ Đón Trả'!",
+                )
+            }
+        }
+
+        val homeChooser = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (launchOnUi(homeChooser)) {
+            return CommandResult(
+                ok = true,
+                message = "Đã kích hoạt bảng chọn Màn hình chính — hãy chọn 'Quẹt Thẻ Đón Trả' và bấm 'Luôn chọn (Always)'!",
+            )
+        }
+
+        return CommandResult(
+            ok = false,
+            message = "ROM TV Box này khóa bảng chọn Màn hình chính — hãy chạy file Cai_Dat_TVBox_1_Lan_Vinh_Vien để khóa Giao diện Hệ thống tự động.",
         )
     }
 

@@ -3051,11 +3051,12 @@ class LanSystemTest {
     }
 
     @Test
-    fun startupMandatoryPermissions_enforcesFullPermissionsAndAccessibilitySequentially() {
+    fun startupMandatoryPermissions_enforcesTwoSystemPillarsAndCompanionPermissions() {
         val blocked = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
-            sdkInt = 33,
+            sdkInt = 35,
             a11yGranted = false,
             canResolveA11y = true,
+            isHomeOsGranted = false,
             canAutoBoot = false,
             canResolveOverlay = true,
             canResolveHome = true,
@@ -3066,17 +3067,64 @@ class LanSystemTest {
             notifGranted = false,
         )
         assertFalse(blocked.allMandatoryGranted)
-        assertEquals(5, blocked.totalMandatoryCount)
+        assertEquals("Chỉ chặn đúng 2 trụ cột hệ thống bắt buộc (Trợ năng + Giao diện Hệ thống)", 2, blocked.totalMandatoryCount)
+        assertEquals(3, blocked.companionEntries.size)
         assertEquals(0, blocked.grantedMandatoryCount)
         assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.ACCESSIBILITY, blocked.nextPending?.kind)
         assertFalse(blocked.isAccessibilityGranted)
+        assertFalse(blocked.isSystemHomeOsGranted)
         assertTrue(blocked.buildChecklistText().contains("[CHƯA BẬT - BÁO ĐỎ BẮT BUỘC]"))
-        assertTrue(blocked.buildChecklistText().contains("[CHƯA BẬT - BẮT BUỘC]"))
+        assertTrue(blocked.buildChecklistText().contains("Thay thế Giao diện Hệ thống"))
+        assertTrue(blocked.buildChecklistText().contains("Quyền nền 24/7 tự xin kèm theo"))
 
-        val step2 = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+        // Đã bật Trợ năng nhưng chỉ mới cấp Overlay (canAutoBoot=true) mà CHƯA đặt làm Giao diện Hệ thống -> VẪN CHẶN BÁO ĐỎ!
+        val pillar2Missing = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+            sdkInt = 35,
+            a11yGranted = true,
+            canResolveA11y = true,
+            isHomeOsGranted = false,
+            canAutoBoot = true,
+            canResolveOverlay = true,
+            canResolveHome = true,
+            ignoringBattery = false,
+            canResolveBattery = true,
+            installGranted = false,
+            canResolveInstall = true,
+            notifGranted = false,
+        )
+        assertFalse(pillar2Missing.allMandatoryGranted)
+        assertEquals(2, pillar2Missing.totalMandatoryCount)
+        assertEquals(1, pillar2Missing.grantedMandatoryCount)
+        assertTrue(pillar2Missing.isAccessibilityGranted)
+        assertFalse(pillar2Missing.isSystemHomeOsGranted)
+        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT, pillar2Missing.nextPending?.kind)
+
+        // Khi đủ cả 2 trụ cột (1. Trợ năng + 2. Thay thế Giao diện Hệ thống), cổng hoàn thành mở ngay kể cả khi quyền nền đang tự xin kèm theo
+        val twoPillarsReady = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+            sdkInt = 35,
+            a11yGranted = true,
+            canResolveA11y = true,
+            isHomeOsGranted = true,
+            canAutoBoot = true,
+            canResolveOverlay = true,
+            canResolveHome = true,
+            ignoringBattery = false,
+            canResolveBattery = true,
+            installGranted = false,
+            canResolveInstall = true,
+            notifGranted = false,
+        )
+        assertTrue(twoPillarsReady.allMandatoryGranted)
+        assertNull(twoPillarsReady.nextPending)
+        assertEquals(2, twoPillarsReady.grantedMandatoryCount)
+        assertTrue(twoPillarsReady.isSystemHomeOsGranted)
+
+        // Dự phòng trên ROM TV Box khóa cứng đổi Launcher (canResolveHome=false): rơi về kiểm tra Overlay tự mở App
+        val strippedRomStep2 = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
             sdkInt = 31,
             a11yGranted = true,
             canResolveA11y = true,
+            isHomeOsGranted = false,
             canAutoBoot = false,
             canResolveOverlay = true,
             canResolveHome = false,
@@ -3086,26 +3134,17 @@ class LanSystemTest {
             canResolveInstall = true,
             notifGranted = true,
         )
-        assertFalse(step2.allMandatoryGranted)
-        assertEquals(4, step2.totalMandatoryCount)
-        assertEquals(3, step2.grantedMandatoryCount)
-        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT, step2.nextPending?.kind)
+        assertFalse(strippedRomStep2.allMandatoryGranted)
+        assertEquals(2, strippedRomStep2.totalMandatoryCount)
+        assertEquals(1, strippedRomStep2.grantedMandatoryCount)
+        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT, strippedRomStep2.nextPending?.kind)
 
-        val ready = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
-            sdkInt = 33,
-            a11yGranted = true,
-            canResolveA11y = true,
-            canAutoBoot = true,
-            canResolveOverlay = true,
-            canResolveHome = true,
-            ignoringBattery = true,
-            canResolveBattery = true,
-            installGranted = true,
-            canResolveInstall = true,
-            notifGranted = true,
-        )
-        assertTrue(ready.allMandatoryGranted)
-        assertNull(ready.nextPending)
-        assertEquals(5, ready.grantedMandatoryCount)
+        // Kiểm chứng đồng bộ telemetry isDefaultHomeLauncher / systemHomeOsEnabled ra /api/status
+        AppStateHub.setSystemHomeState(defaultHome = true, aliasEnabled = true, notify = false)
+        val statusJson = AppStateHub.buildStatusJson(AppConfig(deviceId = "cr330", deviceName = "Box Cổng 1"))
+        assertTrue(statusJson.getBoolean("isDefaultHomeLauncher"))
+        assertTrue(statusJson.getBoolean("systemHomeOsEnabled"))
+        assertTrue(statusJson.getBoolean("tvHomeAliasEnabled"))
+        assertTrue(statusJson.getJSONObject("app").getBoolean("isDefaultHomeLauncher"))
     }
 }

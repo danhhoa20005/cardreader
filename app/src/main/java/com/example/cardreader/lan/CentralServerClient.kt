@@ -887,6 +887,9 @@ class CentralServerClient(
                     put("rootChecked", SystemRebootAndBootBridge.currentRootStatus.checked)
                     put("rootStatusText", SystemRebootAndBootBridge.currentRootStatus.shortLabel)
                     put("accessibilityEnabled", accessibilityEnabledProvider())
+                    put("isDefaultHomeLauncher", AppStateHub.isDefaultHomeLauncher)
+                    put("systemHomeOsEnabled", AppStateHub.isDefaultHomeLauncher)
+                    put("tvHomeAliasEnabled", AppStateHub.tvHomeAliasEnabled)
                     put("allMandatoryPermissionsGranted", AppStateHub.allMandatoryPermissionsGranted)
                     put("grantedMandatoryPermissions", AppStateHub.grantedMandatoryPermissions)
                     put("totalMandatoryPermissions", AppStateHub.totalMandatoryPermissions)
@@ -912,6 +915,9 @@ class CentralServerClient(
                     put("rootChecked", SystemRebootAndBootBridge.currentRootStatus.checked)
                     put("rootStatusText", SystemRebootAndBootBridge.currentRootStatus.shortLabel)
                     put("accessibilityEnabled", accessibilityEnabledProvider())
+                    put("isDefaultHomeLauncher", AppStateHub.isDefaultHomeLauncher)
+                    put("systemHomeOsEnabled", AppStateHub.isDefaultHomeLauncher)
+                    put("tvHomeAliasEnabled", AppStateHub.tvHomeAliasEnabled)
                     put("allMandatoryPermissionsGranted", AppStateHub.allMandatoryPermissionsGranted)
                     put("grantedMandatoryPermissions", AppStateHub.grantedMandatoryPermissions)
                     put("totalMandatoryPermissions", AppStateHub.totalMandatoryPermissions)
@@ -967,7 +973,7 @@ class CentralServerClient(
         val upd = AppStateHub.getUpdateSnapshot()
         val topLogTs = AppStateHub.getLogs().firstOrNull()?.timestampMs ?: 0L
         // Tách trạng thái điều khiển quan trọng (đẩy nhanh 240ms) khỏi biến động bộ đếm/log dồn dập giờ cao điểm (gộp 2.8s)
-        val criticalSig = "${AppStateHub.getScreenType().name}|${web.loginState.name}|${web.currentUrl}|${web.usbScannersCount}|${net.internetConnected}|${upd.status.name}|${upd.downloadProgress / 10}|${upd.latestVersion}|${cfg.deviceName}|${cfg.schoolGroup}|${cfg.username}|${cfg.targetUrl}|${cfg.autoInstallUpdate}|${accessibilityEnabledProvider()}|${AppStateHub.allMandatoryPermissionsGranted}|${AppStateHub.grantedMandatoryPermissions}/${AppStateHub.totalMandatoryPermissions}|${AppStateHub.isDeviceOwner}"
+        val criticalSig = "${AppStateHub.getScreenType().name}|${web.loginState.name}|${web.currentUrl}|${web.usbScannersCount}|${net.internetConnected}|${upd.status.name}|${upd.downloadProgress / 10}|${upd.latestVersion}|${cfg.deviceName}|${cfg.schoolGroup}|${cfg.username}|${cfg.targetUrl}|${cfg.autoInstallUpdate}|${accessibilityEnabledProvider()}|${AppStateHub.isDefaultHomeLauncher}|${AppStateHub.allMandatoryPermissionsGranted}|${AppStateHub.grantedMandatoryPermissions}/${AppStateHub.totalMandatoryPermissions}|${AppStateHub.isDeviceOwner}"
         val highFreqSig = "${web.offlinePendingCards}|$topLogTs"
         val criticalChanged = criticalSig != lastCriticalLiveSig
         val highFreqChanged = highFreqSig != lastHighFreqLiveSig
@@ -1409,7 +1415,7 @@ class CentralServerClient(
                     dispatcher.onActionRequested("key", innerPayload)
                 }
 
-                "ping", "refresh_info", "restart_app", "reset_app", "reboot_device", "set_system_home", "open_accessibility", "unlock_system_permissions", "reset_peripherals", "factory_reset_app" -> {
+                "ping", "refresh_info", "restart_app", "reset_app", "reboot_device", "set_system_home", "open_accessibility", "open_android_settings", "unlock_system_permissions", "reset_peripherals", "factory_reset_app" -> {
                     val innerPayload = payload.optJSONObject("payload") ?: payload
                     dispatcher.onActionRequested(cmdType, innerPayload)
                 }

@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -37,6 +38,9 @@ data class MandatoryPermissionsSnapshot(
     val mandatoryEntries: List<MandatoryPermissionEntry>
         get() = entries.filter { it.required }
 
+    val companionEntries: List<MandatoryPermissionEntry>
+        get() = entries.filter { !it.required }
+
     val totalMandatoryCount: Int
         get() = mandatoryEntries.size
 
@@ -52,26 +56,44 @@ data class MandatoryPermissionsSnapshot(
     val isAccessibilityGranted: Boolean
         get() = mandatoryEntries.firstOrNull { it.kind == MandatoryPermissionKind.ACCESSIBILITY }?.granted != false
 
-    fun buildChecklistText(): String = mandatoryEntries.mapIndexed { index, item ->
-        val tag = if (item.granted) "[ĐÃ BẬT]" else if (item.kind == MandatoryPermissionKind.ACCESSIBILITY) "[CHƯA BẬT - BÁO ĐỎ BẮT BUỘC]" else "[CHƯA BẬT - BẮT BUỘC]"
-        "${index + 1}. $tag ${item.title}"
-    }.joinToString("\n")
+    val isSystemHomeOsGranted: Boolean
+        get() = entries.firstOrNull { it.kind == MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT }?.granted != false
+
+    fun buildChecklistText(): String {
+        val mandatoryLines = mandatoryEntries.mapIndexed { index, item ->
+            val tag = if (item.granted) "[ĐÃ BẬT]" else "[CHƯA BẬT - BÁO ĐỎ BẮT BUỘC]"
+            "${index + 1}. $tag ${item.title}"
+        }
+        val companions = companionEntries
+        if (companions.isEmpty()) return mandatoryLines.joinToString("\n")
+        val doneCompanion = companions.count { it.granted }
+        val companionLine = "Quyền nền 24/7 tự xin kèm theo (Pin / OTA / Thông báo): Đã cấp $doneCompanion/${companions.size}"
+        return (mandatoryLines + companionLine).joinToString("\n")
+    }
 }
 
 /**
- * Cổng kiểm tra & bắt buộc cấp đủ **Toàn quyền + Trợ năng TV Box 24/7** trước khi vận hành:
- * - Không cho phép bỏ qua hay bấm Back thoát cổng khi còn bất kỳ quyền bắt buộc nào chưa bật.
- * - Tự động kiểm tra `resolveActivity` để không bao giờ khóa máy trên các bản ROM TV Box đã lược bỏ màn hình Cài đặt tương ứng.
+ * Cổng kiểm tra **2 Trụ cột Bắt buộc để Cài hoàn thành Hệ thống TV Box (v3.3.0)**:
+ * 1. **Trụ cột 1 (`ACCESSIBILITY`):** Bật Trợ năng TV Box (Điều khiển từ xa, Khởi động lại nguồn & Tự cập nhật OTA).
+ * 2. **Trụ cột 2 (`AUTO_LAUNCH_ON_BOOT` / System Home OS):** Đặt App thay thế Giao diện Hệ thống (Màn hình chính mặc định)
+ *    để khi mở lại máy / mất điện có lại sẽ vào thẳng App ngay lập tức (0 giây).
+ * - Các quyền nền 24/7 (Bỏ giới hạn Pin, Tự cập nhật OTA, Thông báo) được đánh dấu `required = false` và tự động xin gọn kèm theo.
+ * - Tự động kiểm tra `resolveActivity` / `RoleManager` để không bao giờ khóa máy trên các bản ROM TV Box lược bỏ Cài đặt.
  */
 object StartupMandatoryPermissions {
 
     const val REQ_CODE_POST_NOTIFICATIONS = 4109
+    private const val COMPANION_PREFS = "cardreader_companion_perms_v330"
+    private const val KEY_AUTO_REQ_NOTIF_DONE = "auto_req_notif_done"
+    private const val KEY_AUTO_REQ_BATTERY_DONE = "auto_req_battery_done"
 
     fun evaluate(context: Context): MandatoryPermissionsSnapshot {
         val appCtx = context.applicationContext
         val sdk = Build.VERSION.SDK_INT
         val dpm = appCtx.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
         val isDo = runCatching { dpm?.isDeviceOwnerApp(appCtx.packageName) == true }.getOrDefault(false)
+
+        SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(appCtx)
 
         val a11yGranted = SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(appCtx)
         val canResolveA11y = SystemRebootAndBootBridge.canResolveAccessibilitySettings(appCtx)
@@ -81,7 +103,10 @@ object StartupMandatoryPermissions {
         } else {
             true
         }
-        val isHomeEnabled = SystemRebootAndBootBridge.isTvHomeAliasEnabled(appCtx) && isDefaultHomeApp(appCtx)
+        val aliasEnabled = SystemRebootAndBootBridge.isTvHomeAliasEnabled(appCtx)
+        val isHomeEnabled = (aliasEnabled && SystemRebootAndBootBridge.isDefaultHomeApp(appCtx)) || isDo
+        AppStateHub.setSystemHomeState(defaultHome = isHomeEnabled, aliasEnabled = aliasEnabled, notify = false)
+
         val canAutoBoot = sdk < Build.VERSION_CODES.Q || hasOverlay || isHomeEnabled || isDo
         val canResolveOverlay = sdk >= Build.VERSION_CODES.M && canResolveOverlaySettings(appCtx)
         val canResolveHome = canResolveHomeSettings(appCtx)
@@ -111,6 +136,7 @@ object StartupMandatoryPermissions {
             sdkInt = sdk,
             a11yGranted = a11yGranted,
             canResolveA11y = canResolveA11y,
+            isHomeOsGranted = isHomeEnabled,
             canAutoBoot = canAutoBoot,
             canResolveOverlay = canResolveOverlay,
             canResolveHome = canResolveHome,
@@ -129,6 +155,7 @@ object StartupMandatoryPermissions {
         sdkInt: Int,
         a11yGranted: Boolean,
         canResolveA11y: Boolean,
+        isHomeOsGranted: Boolean = false,
         canAutoBoot: Boolean,
         canResolveOverlay: Boolean,
         canResolveHome: Boolean,
@@ -144,23 +171,28 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.ACCESSIBILITY,
                 title = "Trợ năng TV Box (Điều khiển, Nguồn & Tự cập nhật)",
-                guideText = "Bấm nút ĐỎ bên dưới → Chọn mục \"CardReader TV Box (Điều khiển & Tự cập nhật)\" → Gạt sang BẬT (ON) → Bấm OK. (Nếu ROM ẩn trang nhanh: Mở Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › Dịch vụ đã tải xuống › BẬT App).",
+                guideText = "Yêu cầu 1/2: Bấm nút ĐỎ bên dưới → Chọn mục \"CardReader TV Box (Điều khiển & Tự cập nhật)\" → Gạt sang BẬT (ON) → Bấm OK. (Nếu ROM ẩn trang nhanh: Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › BẬT App).",
                 actionButtonText = "Bật Trợ năng TV Box (1 bước)",
                 granted = a11yGranted,
                 required = true,
             )
         }
 
-        if (sdkInt >= Build.VERSION_CODES.Q && (canResolveOverlay || canResolveHome)) {
+        if (canResolveHome) {
+            list += MandatoryPermissionEntry(
+                kind = MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT,
+                title = "Thay thế Giao diện Hệ thống (Mở lại máy vào thẳng App)",
+                guideText = "Yêu cầu 2/2: Bấm nút ĐỎ bên dưới → Chọn \"Quẹt Thẻ Đón Trả\" làm Ứng dụng Màn hình chính mặc định (Đặt làm mặc định / Luôn chọn) để khi bật lại nguồn hoặc bấm Home trên điều khiển, TV Box vào thẳng App như Hệ điều hành.",
+                actionButtonText = "Đặt làm Giao diện Hệ thống TV (1 bước)",
+                granted = isHomeOsGranted,
+                required = true,
+            )
+        } else if (sdkInt >= Build.VERSION_CODES.Q && canResolveOverlay) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT,
                 title = "Tự mở thẳng vào App khi bật nguồn / khởi động lại",
-                guideText = if (canResolveOverlay) {
-                    "Bấm nút xanh bên dưới → Chọn ứng dụng Quẹt Thẻ Đón Trả → Gạt BẬT \"Hiển thị trên ứng dụng khác\" rồi bấm Back quay lại."
-                } else {
-                    "Bấm nút xanh bên dưới → Chọn Quẹt Thẻ Đón Trả làm Màn hình chính TV Box để bật nguồn là vào thẳng App."
-                },
-                actionButtonText = if (canResolveOverlay) "Cấp quyền tự mở thẳng App" else "Đặt làm Màn hình chính TV",
+                guideText = "ROM này khóa đổi Launcher: Bấm nút ĐỎ bên dưới → Chọn Quẹt Thẻ Đón Trả → Gạt BẬT \"Hiển thị trên ứng dụng khác\" rồi bấm Back quay lại.",
+                actionButtonText = "Cấp quyền tự mở thẳng App",
                 granted = canAutoBoot,
                 required = true,
             )
@@ -170,10 +202,10 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.BATTERY_UNRESTRICTED,
                 title = "Chạy nền 24/7 không tắt ngầm (Bỏ giới hạn Pin)",
-                guideText = "Bấm nút xanh bên dưới → Chọn \"Cho phép / Không hạn chế\" để hệ thống không tắt ngầm ứng dụng khi trực 24/7.",
+                guideText = "Quyền nền 24/7 đi kèm: Chọn \"Cho phép / Không hạn chế\" để hệ thống không tắt ngầm ứng dụng.",
                 actionButtonText = "Bỏ giới hạn Pin 24/7",
                 granted = ignoringBattery,
-                required = true,
+                required = false,
             )
         }
 
@@ -181,10 +213,10 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.INSTALL_UPDATES,
                 title = "Tự động cập nhật phần mềm mới (OTA)",
-                guideText = "Bấm nút xanh bên dưới → Gạt BẬT \"Cho phép từ nguồn này\" rồi bấm Back quay lại.",
+                guideText = "Quyền nền 24/7 đi kèm: Gạt BẬT \"Cho phép từ nguồn này\" để tự nâng cấp APK mới.",
                 actionButtonText = "Cho phép tự cập nhật OTA",
                 granted = installGranted,
-                required = true,
+                required = false,
             )
         }
 
@@ -192,14 +224,55 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.NOTIFICATIONS,
                 title = "Thông báo dịch vụ trực 24/7",
-                guideText = "Bấm nút xanh bên dưới → Chọn \"Cho phép\" thông báo để duy trì dịch vụ trạm trực 24/7.",
+                guideText = "Quyền nền 24/7 đi kèm: Chọn \"Cho phép\" thông báo dịch vụ trạm trực 24/7.",
                 actionButtonText = "Cho phép Thông báo 24/7",
                 granted = notifGranted,
-                required = true,
+                required = false,
             )
         }
 
         return MandatoryPermissionsSnapshot(entries = list)
+    }
+
+    /**
+     * Tự động xin gọn 1 chạm các quyền nền đi kèm (Thông báo Android 13+ & Bỏ giới hạn Pin) đúng 1 lần
+     * sau khi kỹ thuật viên đã hoàn thành 2 trụ cột bắt buộc (không chặn màn hình vận hành).
+     */
+    @SuppressLint("BatteryLife")
+    fun autoRequestCompanionPermissionsOnce(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val prefs = activity.applicationContext.getSharedPreferences(COMPANION_PREFS, Context.MODE_PRIVATE)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val notifGranted = ContextCompat.checkSelfPermission(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!notifGranted && !prefs.getBoolean(KEY_AUTO_REQ_NOTIF_DONE, false)) {
+                prefs.edit().putBoolean(KEY_AUTO_REQ_NOTIF_DONE, true).apply()
+                AppStateHub.pauseKioskWatchdogForSystemFlow(120_000L)
+                ActivityCompat.requestPermissions(
+                    activity,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    REQ_CODE_POST_NOTIFICATIONS,
+                )
+                return
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val pm = activity.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val ignoringBattery = runCatching { pm?.isIgnoringBatteryOptimizations(activity.packageName) == true }.getOrDefault(false)
+            val directBatteryIntent = Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${activity.packageName}"),
+            )
+            if (!ignoringBattery && !prefs.getBoolean(KEY_AUTO_REQ_BATTERY_DONE, false) && canResolve(activity, directBatteryIntent)) {
+                prefs.edit().putBoolean(KEY_AUTO_REQ_BATTERY_DONE, true).apply()
+                AppStateHub.pauseKioskWatchdogForSystemFlow(120_000L)
+                startSafe(activity, directBatteryIntent)
+            }
+        }
     }
 
     @SuppressLint("BatteryLife")
@@ -215,16 +288,23 @@ object StartupMandatoryPermissions {
                 SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(activity)
             }
             MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT -> {
-                val opened = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && canResolveOverlaySettings(activity)) {
-                    startSafe(activity, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri)) ||
-                        startSafe(activity, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                if (canResolveHomeSettings(activity)) {
+                    SystemRebootAndBootBridge.setSystemHomeKioskMode(
+                        context = activity,
+                        enabled = true,
+                        allowInteractivePrompt = true,
+                        activity = activity,
+                    )
                 } else {
-                    SystemRebootAndBootBridge.setSystemHomeKioskMode(activity, enabled = true, allowInteractivePrompt = true).ok
-                }
-                if (opened) {
-                    CommandResult(true, "Đã mở trang cấp quyền Tự mở thẳng App khi khởi động lại — hãy gạt BẬT rồi bấm Back quay lại.")
-                } else {
-                    CommandResult(false, "Không mở được trang quyền Hiển thị trên ứng dụng khác trên ROM này.")
+                    val opened = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                        canResolveOverlaySettings(activity) &&
+                        (startSafe(activity, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri)) ||
+                            startSafe(activity, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)))
+                    if (opened) {
+                        CommandResult(true, "Đã mở trang cấp quyền Tự mở thẳng App khi khởi động lại — hãy gạt BẬT rồi bấm Back quay lại.")
+                    } else {
+                        CommandResult(false, "Không mở được bảng chọn Màn hình chính trên ROM này.")
+                    }
                 }
             }
             MandatoryPermissionKind.BATTERY_UNRESTRICTED -> {
@@ -272,20 +352,32 @@ object StartupMandatoryPermissions {
         }
     }
 
-    private fun isDefaultHomeApp(context: Context): Boolean = runCatching {
-        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val resolved = context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
-        resolved?.activityInfo?.packageName == context.packageName
-    }.getOrDefault(false)
-
     private fun canResolveOverlaySettings(context: Context): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && (
             canResolve(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) ||
                 canResolve(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
             )
 
-    private fun canResolveHomeSettings(context: Context): Boolean =
-        canResolve(context, Intent(Settings.ACTION_HOME_SETTINGS))
+    fun canResolveHomeSettings(context: Context): Boolean {
+        if (SystemRebootAndBootBridge.isDefaultHomeApp(context)) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleAvailable = runCatching {
+                val rm = context.getSystemService(RoleManager::class.java)
+                rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)
+            }.getOrDefault(false)
+            if (roleAvailable) return true
+        }
+        if (canResolve(context, Intent(Settings.ACTION_HOME_SETTINGS))) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+            canResolve(context, Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        ) {
+            return true
+        }
+        return runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            context.packageManager.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY).size >= 2
+        }.getOrDefault(false)
+    }
 
     @SuppressLint("BatteryLife")
     private fun canResolveBatterySettings(context: Context): Boolean =

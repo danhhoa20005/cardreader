@@ -84,7 +84,9 @@ class MainActivity : FragmentActivity() {
     private lateinit var tvUpdateStatus: TextView
     private lateinit var btnGithubUpdate: Button
     private lateinit var btnHardRebootIntoApp: Button
+    private lateinit var btnOpenAndroidSettings: Button
     private lateinit var btnEnableAccessibilityOneStep: Button
+    private lateinit var btnSetSystemHomeOs: Button
     private lateinit var btnUnlockBoxOneClick: Button
     private lateinit var btnTvToggleDetails: Button
     private lateinit var layoutTvTechDetails: View
@@ -102,6 +104,7 @@ class MainActivity : FragmentActivity() {
     private var isTvDetailsVisible = false
     private var wasBlockedByMandatoryA11y = false
     private var notificationPermissionRequestedOnce = false
+    private var roleHomeRequestStartedElapsedMs = 0L
 
     private lateinit var configStore: AppConfigStore
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -176,24 +179,21 @@ class MainActivity : FragmentActivity() {
         val done = snap.grantedMandatoryCount
         val total = snap.totalMandatoryCount.coerceAtLeast(1)
         val a11yMissing = !snap.isAccessibilityGranted
-        tvGateAccStatusPill.text = if (a11yMissing) {
-            "CẢNH BÁO ĐỎ · CHƯA BẬT TRỢ NĂNG TV BOX: ĐÃ BẬT $done/$total (BẮT BUỘC)"
-        } else {
-            "BƯỚC 1 / 3 · TOÀN QUYỀN & TRỢ NĂNG: ĐÃ BẬT $done/$total (BẮT BUỘC)"
+        val homeMissing = !snap.isSystemHomeOsGranted
+        tvGateAccStatusPill.text = when {
+            a11yMissing && homeMissing -> "CẢNH BÁO ĐỎ · CHƯA ĐẠT 2 YÊU CẦU HỆ THỐNG BẮT BUỘC ($done/$total)"
+            a11yMissing -> "CẢNH BÁO ĐỎ · YÊU CẦU 1/2: CHƯA BẬT TRỢ NĂNG TV BOX ($done/$total)"
+            homeMissing -> "CẢNH BÁO ĐỎ · YÊU CẦU 2/2: CHƯA ĐẶT LÀM GIAO DIỆN HỆ THỐNG ($done/$total)"
+            else -> "BƯỚC 1 / 3 · HAI YÊU CẦU HỆ THỐNG BẮT BUỘC: ĐÃ ĐẠT $done/$total"
         }
+        val anyPillarMissing = a11yMissing || homeMissing || !snap.allMandatoryGranted
         tvGateChecklist.text = snap.buildChecklistText()
-        tvGateChecklist.setBackgroundColor(if (a11yMissing) 0xFFFEF2F2.toInt() else 0xFFF8FAFC.toInt())
-        tvGateChecklist.setTextColor(if (a11yMissing) 0xFF991B1B.toInt() else 0xFF0F172A.toInt())
+        tvGateChecklist.setBackgroundColor(if (anyPillarMissing) 0xFFFEF2F2.toInt() else 0xFFF8FAFC.toInt())
+        tvGateChecklist.setTextColor(if (anyPillarMissing) 0xFF991B1B.toInt() else 0xFF0F172A.toInt())
         val next = snap.nextPending
         if (next != null) {
             tvGateStepGuide.text = next.guideText
-            btnGateEnableAccessibility.setBackgroundResource(
-                if (next.kind == com.example.cardreader.lan.MandatoryPermissionKind.ACCESSIBILITY) {
-                    R.drawable.bg_tv_btn_danger_selector
-                } else {
-                    R.drawable.bg_tv_btn_primary_selector
-                }
-            )
+            btnGateEnableAccessibility.setBackgroundResource(R.drawable.bg_tv_btn_danger_selector)
             btnGateEnableAccessibility.text = "Bấm OK bật ngay (${done + 1}/$total): ${next.actionButtonText}"
         }
     }
@@ -230,6 +230,7 @@ class MainActivity : FragmentActivity() {
         val justUnblocked = wasBlockedByMandatoryA11y || layoutMandatoryAccessibilityGate.visibility == View.VISIBLE
         wasBlockedByMandatoryA11y = false
         layoutMandatoryAccessibilityGate.visibility = View.GONE
+        com.example.cardreader.lan.StartupMandatoryPermissions.autoRequestCompanionPermissionsOnce(this)
         renderLanAndUpdatePanel()
         if (justUnblocked) {
             isUserInteracting = false
@@ -292,7 +293,10 @@ class MainActivity : FragmentActivity() {
         if (!isMandatoryAccessibilityRequired() && wasBlockedByMandatoryA11y) {
             onMandatoryAccessibilitySatisfied()
         } else {
-            syncMandatoryAccessibilityGateUi()
+            val blocked = syncMandatoryAccessibilityGateUi()
+            if (!blocked) {
+                com.example.cardreader.lan.StartupMandatoryPermissions.autoRequestCompanionPermissionsOnce(this)
+            }
             renderLanAndUpdatePanel()
         }
     }
@@ -334,7 +338,9 @@ class MainActivity : FragmentActivity() {
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         btnGithubUpdate = findViewById(R.id.btnGithubUpdate)
         btnHardRebootIntoApp = findViewById(R.id.btnHardRebootIntoApp)
+        btnOpenAndroidSettings = findViewById(R.id.btnOpenAndroidSettings)
         btnEnableAccessibilityOneStep = findViewById(R.id.btnEnableAccessibilityOneStep)
+        btnSetSystemHomeOs = findViewById(R.id.btnSetSystemHomeOs)
         btnUnlockBoxOneClick = findViewById(R.id.btnUnlockBoxOneClick)
         btnTvToggleDetails = findViewById(R.id.btnTvToggleDetails)
         layoutTvTechDetails = findViewById(R.id.layoutTvTechDetails)
@@ -374,16 +380,21 @@ class MainActivity : FragmentActivity() {
 
     private fun renderSetupStepsChecklist(accEnabled: Boolean) {
         val permSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+        val homeOsEnabled = permSnap.isSystemHomeOsGranted
         if (accEnabled && permSnap.allMandatoryGranted) {
-            tvAccessibilityStatusBadge.text = "Bước 1: Trợ năng & Toàn quyền 24/7 ĐÃ BẬT ĐỦ (${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount})"
+            tvAccessibilityStatusBadge.text = "Bước 1: Đã hoàn thành 2/2 trụ cột (Trợ năng + Giao diện Hệ thống)"
             tvAccessibilityStatusBadge.setBackgroundColor(0xFFDCFCE7.toInt())
             tvAccessibilityStatusBadge.setTextColor(0xFF166534.toInt())
         } else if (!accEnabled) {
-            tvAccessibilityStatusBadge.text = "Bước 1 [BÁO ĐỎ]: CHƯA BẬT TRỢ NĂNG TV BOX (Bắt buộc bật 1 bước trên Box)"
+            tvAccessibilityStatusBadge.text = "Bước 1 [BÁO ĐỎ 1/2]: CHƯA BẬT TRỢ NĂNG TV BOX (Bắt buộc)"
+            tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
+            tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
+        } else if (!homeOsEnabled) {
+            tvAccessibilityStatusBadge.text = "Bước 1 [BÁO ĐỎ 2/2]: CHƯA ĐẶT LÀM GIAO DIỆN HỆ THỐNG (Vào thẳng App)"
             tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
             tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
         } else {
-            tvAccessibilityStatusBadge.text = "Bước 1 [CẦN CẤP ĐỦ]: Toàn quyền 24/7 mới đạt ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount}"
+            tvAccessibilityStatusBadge.text = "Bước 1 [CẦN CẤP ĐỦ]: Yêu cầu hệ thống mới đạt ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount}"
             tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
             tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
         }
@@ -399,7 +410,7 @@ class MainActivity : FragmentActivity() {
             tvStep2InfoBadge.setTextColor(0xFF92400E.toInt())
         }
 
-        val readyAll = accEnabled && missing.isEmpty()
+        val readyAll = accEnabled && permSnap.allMandatoryGranted && missing.isEmpty()
         if (readyAll) {
             tvStep3UsbBadge.text = "Bước 3: Cắm đầu đọc USB & bấm Hoàn tất để trực 24/7"
             tvStep3UsbBadge.setBackgroundColor(0xFFDBEAFE.toInt())
@@ -484,6 +495,9 @@ class MainActivity : FragmentActivity() {
             val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this@MainActivity)
             val next = snap.nextPending
             if (next != null) {
+                if (next.kind == com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT) {
+                    roleHomeRequestStartedElapsedMs = SystemClock.elapsedRealtime()
+                }
                 val res = com.example.cardreader.lan.StartupMandatoryPermissions.requestPermission(
                     activity = this@MainActivity,
                     kind = next.kind,
@@ -522,6 +536,34 @@ class MainActivity : FragmentActivity() {
                 syncMandatoryAccessibilityGateUi()
                 renderLanAndUpdatePanel()
             }
+        }
+        btnSetSystemHomeOs.setOnClickListener {
+            isUserInteracting = true
+            stopCountdown(paused = true)
+            roleHomeRequestStartedElapsedMs = SystemClock.elapsedRealtime()
+            val res = com.example.cardreader.lan.SystemRebootAndBootBridge.setSystemHomeKioskMode(
+                context = this@MainActivity,
+                enabled = true,
+                allowInteractivePrompt = true,
+                activity = this@MainActivity,
+            )
+            tvWarning.text = res.message
+            tvWarning.setTextColor(if (res.ok) 0xFF15803D.toInt() else 0xFFB45309.toInt())
+            tvWarning.visibility = View.VISIBLE
+            if (!isMandatoryAccessibilityRequired()) {
+                onMandatoryAccessibilitySatisfied()
+            } else {
+                syncMandatoryAccessibilityGateUi()
+                renderLanAndUpdatePanel()
+            }
+        }
+        btnOpenAndroidSettings.setOnClickListener {
+            isUserInteracting = true
+            stopCountdown(paused = true)
+            val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openAndroidSystemSettings(this@MainActivity)
+            tvWarning.text = res.message
+            tvWarning.setTextColor(if (res.ok) 0xFF1D4ED8.toInt() else 0xFFB45309.toInt())
+            tvWarning.visibility = View.VISIBLE
         }
         btnGateEnableAccessibility.setOnClickListener { triggerNextMandatoryPermission() }
         btnGateUnlockOneClick.setOnClickListener {
@@ -907,14 +949,20 @@ class MainActivity : FragmentActivity() {
         layoutTvTechDetails.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
         btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
         val accEnabled = AppStateHub.refreshAccessibilityState(this)
-        if (accEnabled) {
+        val homeOsActive = AppStateHub.isDefaultHomeLauncher
+        if (accEnabled && homeOsActive) {
             tvAccessibilityHeaderBadge.visibility = View.GONE
-            tvAccessibilityHeaderBadge.text = "Trợ năng: ĐÃ BẬT"
+            tvAccessibilityHeaderBadge.text = "Hệ thống: ĐỦ 2/2"
             tvAccessibilityHeaderBadge.setBackgroundColor(0xFF15803D.toInt())
+            tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
+        } else if (!accEnabled) {
+            tvAccessibilityHeaderBadge.visibility = View.VISIBLE
+            tvAccessibilityHeaderBadge.text = "Trợ năng: CHƯA BẬT (BẮT BUỘC)"
+            tvAccessibilityHeaderBadge.setBackgroundColor(0xFFDC2626.toInt())
             tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
         } else {
             tvAccessibilityHeaderBadge.visibility = View.VISIBLE
-            tvAccessibilityHeaderBadge.text = "Trợ năng: CHƯA BẬT (BẮT BUỘC)"
+            tvAccessibilityHeaderBadge.text = "Hệ điều hành TV: CHƯA ĐẶT (BẮT BUỘC)"
             tvAccessibilityHeaderBadge.setBackgroundColor(0xFFDC2626.toInt())
             tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
         }
@@ -924,9 +972,18 @@ class MainActivity : FragmentActivity() {
 
         btnEnableAccessibilityOneStep.visibility = if (accEnabled && !isTvDetailsVisible) View.GONE else View.VISIBLE
         btnEnableAccessibilityOneStep.text = if (accEnabled) {
-            "Trợ năng đã BẬT (Bấm mở Cài đặt Trợ năng)"
+            "1. Trợ năng đã BẬT (Bấm mở Cài đặt Trợ năng)"
         } else {
-            "Bật Trợ năng TV Box (1 bước)"
+            "1. Bật Trợ năng TV Box (1 bước)"
+        }
+        btnSetSystemHomeOs.visibility = if (homeOsActive && !isTvDetailsVisible) View.GONE else View.VISIBLE
+        btnSetSystemHomeOs.setBackgroundResource(
+            if (homeOsActive) R.drawable.bg_tv_btn_primary_selector else R.drawable.bg_tv_btn_danger_selector
+        )
+        btnSetSystemHomeOs.text = if (homeOsActive) {
+            "2. Đang làm Giao diện Hệ thống TV (Mở lại máy vào thẳng App)"
+        } else {
+            "2. Đặt làm Giao diện Hệ thống TV (Vào thẳng App)"
         }
         val powerUnlocked = com.example.cardreader.lan.SystemRebootAndBootBridge.isFullRemotePowerAndOtaUnlocked(this)
         if (btnUnlockBoxOneClick.isEnabled) {
@@ -1227,9 +1284,32 @@ class MainActivity : FragmentActivity() {
         return super.onKeyUp(keyCode, event)
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == com.example.cardreader.lan.SystemRebootAndBootBridge.REQ_CODE_ROLE_HOME) {
+            val elapsedMs = SystemClock.elapsedRealtime() - roleHomeRequestStartedElapsedMs
+            val nowSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+            if (!nowSnap.isSystemHomeOsGranted && resultCode != RESULT_OK && elapsedMs in 0L..650L) {
+                val fb = com.example.cardreader.lan.SystemRebootAndBootBridge.launchHomeSettingsOrChooserFallback(this)
+                tvWarning.text = fb.message
+                tvWarning.setTextColor(if (fb.ok) 0xFF1D4ED8.toInt() else 0xFFB45309.toInt())
+                tvWarning.visibility = View.VISIBLE
+            }
+            if (!isMandatoryAccessibilityRequired()) {
+                onMandatoryAccessibilitySatisfied()
+            } else {
+                syncMandatoryAccessibilityGateUi()
+                renderLanAndUpdatePanel()
+            }
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == com.example.cardreader.lan.StartupMandatoryPermissions.REQ_CODE_POST_NOTIFICATIONS) {
+            com.example.cardreader.lan.StartupMandatoryPermissions.autoRequestCompanionPermissionsOnce(this)
             if (!isMandatoryAccessibilityRequired()) {
                 onMandatoryAccessibilitySatisfied()
             } else {

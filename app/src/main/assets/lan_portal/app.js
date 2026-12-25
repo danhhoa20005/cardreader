@@ -644,19 +644,33 @@
       }
     }
     const rootEl = $('headerRootBadge');
+    const isDevOwnerEarly = !!(data.isDeviceOwner || app.isDeviceOwner || /device\s*owner/i.test(String(data.rootStatusLabel || app.rootStatusLabel || '')));
     const a11yNow = !!(data.accessibilityEnabled || app.accessibilityEnabled);
-    const allPermsNow = (data.allMandatoryPermissionsGranted !== false) && (app.allMandatoryPermissionsGranted !== false) && a11yNow;
+    const homeKnown = (data.isDefaultHomeLauncher !== undefined) || (app.isDefaultHomeLauncher !== undefined) || (data.systemHomeOsEnabled !== undefined);
+    const homeOsNow = homeKnown ? !!(data.isDefaultHomeLauncher || app.isDefaultHomeLauncher || data.systemHomeOsEnabled || isDevOwnerEarly) : true;
+    const allPermsNow = (data.allMandatoryPermissionsGranted !== false) && (app.allMandatoryPermissionsGranted !== false) && a11yNow && homeOsNow;
     const redBan = $('lanA11yRedAlertBanner');
     if (redBan) {
-      redBan.hidden = a11yNow;
-      if (!a11yNow) {
+      const missingTwoPillars = !a11yNow || !homeOsNow;
+      redBan.hidden = !missingTwoPillars;
+      const alertTitle = $('lanA11yRedAlertTitle');
+      if (alertTitle) {
+        if (!a11yNow && !homeOsNow) {
+          alertTitle.textContent = 'CẢNH BÁO ĐỎ: TV BOX THIẾU CẢ 2 YÊU CẦU BẮT BUỘC — (1) CHƯA BẬT TRỢ NĂNG & (2) CHƯA ĐẶT LÀM GIAO DIỆN HỆ THỐNG';
+        } else if (!a11yNow) {
+          alertTitle.textContent = 'CẢNH BÁO ĐỎ (1/2): TV BOX CHƯA BẬT TRỢ NĂNG — BẮT BUỘC BẬT ĐỂ ĐIỀU KHIỂN & KHỞI ĐỘNG LẠI TỪ XA';
+        } else if (!homeOsNow) {
+          alertTitle.textContent = 'CẢNH BÁO ĐỎ (2/2): TV BOX CHƯA ĐẶT APP LÀM GIAO DIỆN HỆ THỐNG — BẮT BUỘC ĐẶT ĐỂ MỞ LẠI MÁY VÀO THẲNG APP';
+        }
+      }
+      if (missingTwoPillars) {
         const chkSum = $('lanOnBoxChecklistSummary');
         if (chkSum) {
-          const c1 = '[CHƯA BẬT - ĐỎ] 1. Trợ năng TV Box';
-          const c2 = allPermsNow ? '[ĐÃ ĐỦ] 2. Toàn quyền 24/7' : '[CẦN BẬT TRÊN TV] 2. Toàn quyền 24/7 (Pin + Tự mở App + OTA)';
+          const c1 = a11yNow ? '[ĐÃ BẬT] 1. Trợ năng TV Box' : '[CHƯA BẬT - ĐỎ] 1. Trợ năng TV Box';
+          const c2 = homeOsNow ? '[ĐÃ ĐẶT] 2. Giao diện Hệ thống (Vào thẳng App)' : '[CHƯA ĐẶT - ĐỎ] 2. Giao diện Hệ thống (Vào thẳng App)';
           const c3 = rawSchoolGrp ? '[ĐÃ ĐIỀN] 3. Đơn vị & Vị trí' : '[CHƯA ĐIỀN] 3. Đơn vị & Vị trí';
           const c4 = (cfg.username && cfg.hasPassword) ? '[ĐÃ NẠP] 4. Tài khoản trường' : '[CHƯA NẠP] 4. Tài khoản trường';
-          chkSum.textContent = 'Checklist không bỏ sót: ' + [c1, c2, c3, c4].join(' · ');
+          chkSum.textContent = 'Checklist hoàn thành hệ thống: ' + [c1, c2, c3, c4].join(' · ');
         }
       }
       const btnA11yB = $('btnLanBannerOpenA11y');
@@ -665,6 +679,14 @@
         btnA11yB.addEventListener('click', async function () {
           await apiPost('/api/action', { action: 'open_accessibility', payload: {} });
           showToast('Đã gửi lệnh mở màn hình Cài đặt Trợ năng lên TV Box.', false);
+        });
+      }
+      const btnHomeB = $('btnLanBannerSetHomeOs');
+      if (btnHomeB && !btnHomeB._bound) {
+        btnHomeB._bound = true;
+        btnHomeB.addEventListener('click', async function () {
+          const res = await apiPost('/api/action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
+          showToast((res && res.message) || 'Đã mở bảng chọn đặt App làm Giao diện Hệ thống trên TV Box.', false);
         });
       }
       const btnUnlB = $('btnLanBannerUnlockAll');
@@ -3003,7 +3025,17 @@
       $('btnToggleSystemHome').addEventListener('click', function () {
         const run = async function () {
           const res = await apiPost('/api/action', { action: 'set_system_home', payload: { enabled: true, interactive: true } }, run);
-          if (res) showToast(res.message || 'Đã cập nhật chế độ Màn hình chính hệ thống.', false);
+          if (res) showToast(res.message || 'Đã cập nhật chế độ Giao diện Hệ thống TV Box.', false);
+        };
+        run();
+      });
+    }
+
+    if ($('btnOpenAndroidOsSettings')) {
+      $('btnOpenAndroidOsSettings').addEventListener('click', function () {
+        const run = async function () {
+          const res = await apiPost('/api/action', { action: 'open_android_settings', payload: {} }, run);
+          if (res) showToast(res.message || 'Đã mở Cài đặt Hệ thống Android trên TV Box.', false);
         };
         run();
       });

@@ -760,11 +760,21 @@ class LanControlService : Service(), LanCommandDispatcher {
 
             "set_system_home" -> {
                 val enable = payload.optBoolean("enabled", true)
-                val interactive = payload.optBoolean("interactive", false)
+                val interactive = payload.optBoolean("interactive", true)
                 val res = com.example.cardreader.lan.SystemRebootAndBootBridge.setSystemHomeKioskMode(
                     context = this,
                     enabled = enable,
-                    allowInteractivePrompt = interactive
+                    allowInteractivePrompt = interactive,
+                    activity = AppStateHub.getActiveActivity()
+                )
+                schedulePeerAnnounceSoon()
+                AppStateHub.log("INFO", res.message)
+                res
+            }
+
+            "open_android_settings" -> {
+                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openAndroidSystemSettings(
+                    AppStateHub.getActiveActivity() ?: this
                 )
                 AppStateHub.log("INFO", res.message)
                 res

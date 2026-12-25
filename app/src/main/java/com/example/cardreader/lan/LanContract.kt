@@ -1133,10 +1133,27 @@ object AppStateHub {
     var isDeviceOwner: Boolean = false
         private set
 
+    @Volatile
+    var isDefaultHomeLauncher: Boolean = false
+        private set
+
+    @Volatile
+    var tvHomeAliasEnabled: Boolean = false
+        private set
+
     fun setAccessibilityEnabledState(enabled: Boolean, notify: Boolean = true) {
         val prev = accessibilityEnabled
         accessibilityEnabled = enabled
         if (notify && prev != enabled) {
+            notifyStateChanged()
+        }
+    }
+
+    fun setSystemHomeState(defaultHome: Boolean, aliasEnabled: Boolean, notify: Boolean = true) {
+        val changed = (isDefaultHomeLauncher != defaultHome) || (tvHomeAliasEnabled != aliasEnabled)
+        isDefaultHomeLauncher = defaultHome
+        tvHomeAliasEnabled = aliasEnabled
+        if (notify && changed) {
             notifyStateChanged()
         }
     }
@@ -1581,6 +1598,9 @@ object AppStateHub {
             put("versionName", selfInfo.versionName)
             put("pinRequired", selfInfo.pinRequired)
             put("accessibilityEnabled", accessibilityEnabled)
+            put("isDefaultHomeLauncher", isDefaultHomeLauncher)
+            put("systemHomeOsEnabled", isDefaultHomeLauncher)
+            put("allMandatoryPermissionsGranted", allMandatoryPermissionsGranted)
             put("uptimeSeconds", selfInfo.uptimeSeconds)
         }
     }
@@ -1694,7 +1714,12 @@ object AppStateHub {
             put("isDeviceOwner", isDevOwner)
             put("rootStatusLabel", rootSnap.shortLabel)
             put("accessibilityEnabled", accessibilityEnabled)
+            put("isDefaultHomeLauncher", isDefaultHomeLauncher)
+            put("systemHomeOsEnabled", isDefaultHomeLauncher)
+            put("tvHomeAliasEnabled", tvHomeAliasEnabled)
             put("allMandatoryPermissionsGranted", allMandatoryPermissionsGranted)
+            put("grantedMandatoryPermissions", grantedMandatoryPermissions)
+            put("totalMandatoryPermissions", totalMandatoryPermissions)
             put("hostname", mdnsHostname)
             put("uniqueHostname", selfPeer.uniqueHostname)
             put("uniqueLocalHost", uniqueLocalHost)
@@ -1737,7 +1762,12 @@ object AppStateHub {
                     put("isDeviceOwner", isDevOwner)
                     put("rootStatusLabel", rootSnap.shortLabel)
                     put("accessibilityEnabled", accessibilityEnabled)
+                    put("isDefaultHomeLauncher", isDefaultHomeLauncher)
+                    put("systemHomeOsEnabled", isDefaultHomeLauncher)
+                    put("tvHomeAliasEnabled", tvHomeAliasEnabled)
                     put("allMandatoryPermissionsGranted", allMandatoryPermissionsGranted)
+                    put("grantedMandatoryPermissions", grantedMandatoryPermissions)
+                    put("totalMandatoryPermissions", totalMandatoryPermissions)
                     put("versionName", upd.currentVersion.ifEmpty { LanConstants.APP_VERSION_NAME })
                 }
             )

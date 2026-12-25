@@ -1,7 +1,7 @@
 {
-  "versionCode": 30203,
-  "versionName": "3.2.3",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.2.3/CardReader_v3.2.3_LAN_8686.apk",
-  "sha256": "85504d3abd3964aa04b28ad2e3aef7c7e7fbeb13462158500b1db4ffd3cc43b7",
-  "notes": "PM Quẹt thẻ v3.2.3: Chuẩn hóa tương thích 100% Android TV Box API 23..36 (0 lỗi lintRelease), làm mới StartupMandatoryPermissions trong nền & đẩy tức thì telemetry Toàn quyền 24/7 về Web Tổng CMIS v5.4.0, Báo ĐỎ khi chưa bật Trợ năng, kèm Sơ đồ 2D trên cổng :8686 và Khởi động lại cứng vào thẳng màn Đón Trả."
+  "versionCode": 30300,
+  "versionName": "3.3.0",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.0/CardReader_v3.3.0_LAN_8686.apk",
+  "sha256": "733e23a93f04de272cbddcf1141fa16578a6a4d4114a06b7e64c8a8d3e83c2ba",
+  "notes": "PM Quẹt thẻ v3.3.0: Áp dụng 2 Yêu cầu Bắt buộc để cài hoàn thành hệ thống — (1) Bật Trợ năng TV Box + (2) Đặt App thay thế Giao diện Hệ thống (Màn hình chính mặc định qua RoleManager.ROLE_HOME / Device Owner / Root / ADB) để khi mở lại máy vào thẳng App trong 0 giây; các quyền nền 24/7 tự động xin gọn kèm theo; đồng bộ telemetry Home OS về CMIS Web Tổng v5.5.0."
 }
