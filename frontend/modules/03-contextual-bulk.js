@@ -83,12 +83,20 @@
           '<b id="uxBulkCountTxt">Đã chọn 0 TV Box</b>' +
           '<span id="uxBulkSplitPill" class="tag tag-info"></span>' +
         '</div>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-          '<button type="button" class="dev-mini-btn" id="btnUxBulkSelFiltered">Chọn tất cả khớp lọc</button>' +
-          '<button type="button" class="dev-mini-btn" id="btnUxBulkSelNoPerm">Chọn máy thiếu Quyền/Trợ năng</button>' +
-          '<button type="button" class="dev-mini-btn" id="btnUxBulkSelOnline">Chỉ giữ máy đang bật</button>' +
-          '<button type="button" class="dev-mini-btn" id="btnUxBulkDossier2d">Hồ sơ 2D nhóm chọn</button>' +
-          '<button type="button" class="dev-mini-btn" id="btnUxBulkExportSelectedCsv">Xuất CSV nhóm chọn</button>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+          '<details class="ux-drop is-right">' +
+            '<summary class="dev-mini-btn">Chọn nhanh &amp; Xuất ▾</summary>' +
+            '<div class="ux-drop-menu">' +
+              '<div class="ux-drop-sec">Thu hẹp / Mở rộng danh sách chọn</div>' +
+              '<button type="button" class="ux-drop-item" id="btnUxBulkSelFiltered">Chọn tất cả khớp lọc</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxBulkSelNoPerm">Chọn máy thiếu Quyền/Trợ năng</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxBulkSelOnline">Chỉ giữ máy đang bật</button>' +
+              '<div class="ux-drop-sep"></div>' +
+              '<div class="ux-drop-sec">Hồ sơ &amp; Báo cáo nhóm chọn</div>' +
+              '<button type="button" class="ux-drop-item" id="btnUxBulkDossier2d">Biên bản Nghiệm thu nhóm chọn</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxBulkExportSelectedCsv">Xuất CSV nhóm chọn</button>' +
+            '</div>' +
+          '</details>' +
           '<button type="button" class="dev-mini-btn" id="btnUxBulkClear">Bỏ chọn</button>' +
         '</div>' +
       '</div>' +

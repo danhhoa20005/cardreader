@@ -1446,18 +1446,27 @@
     bar.innerHTML =
       '<div class="ux-inline-fguide-bar">' +
         '<div class="ux-inline-fguide-lead">' +
-          '<span class="tag tag-info">Giới thiệu chức năng</span>' +
+          '<span class="tag tag-info" style="font-size:0.68rem;padding:1px 7px">Màn hình hiện tại</span>' +
           '<b class="ux-inline-fguide-title">' + esc(feat.title) + '</b>' +
           '<span class="ux-inline-fguide-sub">' + esc(feat.summary) + '</span>' +
         '</div>' +
         '<div class="ux-inline-fguide-btns">' +
-          '<button type="button" class="btn btn-sm ' + (expanded ? 'btn-primary' : 'btn-secondary') + '" id="btnUxInlineToggleDetail" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
-            (expanded ? 'Thu gọn hướng dẫn' : 'Hướng dẫn màn hình này') +
-          '</button>' +
-          (feat.tourId
-            ? '<button type="button" class="btn btn-sm btn-outline" id="btnUxInlineRunTour">Chỉ từng nút (Tour)</button>'
+          (expanded
+            ? '<button type="button" class="dev-mini-btn" id="btnUxInlineCollapseDirect">Đóng hướng dẫn</button>'
             : '') +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxInlineOpenAtlas">Tất cả 16 chức năng</button>' +
+          '<details class="ux-drop is-right">' +
+            '<summary class="dev-mini-btn">Hướng dẫn ▾</summary>' +
+            '<div class="ux-drop-menu">' +
+              '<button type="button" class="ux-drop-item" id="btnUxInlineToggleDetail" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
+                (expanded ? 'Thu gọn giải thích màn hình này' : 'Giải thích nút bấm màn hình này') +
+              '</button>' +
+              (feat.tourId
+                ? '<button type="button" class="ux-drop-item" id="btnUxInlineRunTour">Chỉ từng nút trực tiếp (Tour)</button>'
+                : '') +
+              '<div class="ux-drop-sep"></div>' +
+              '<button type="button" class="ux-drop-item" id="btnUxInlineOpenAtlas">Tra cứu tất cả 16 chức năng</button>' +
+            '</div>' +
+          '</details>' +
         '</div>' +
       '</div>' +
       (expanded
@@ -1484,6 +1493,13 @@
     if (toggleBtn) {
       toggleBtn.onclick = function () {
         setInlineGuideExpanded(!isInlineGuideExpanded());
+        syncInlineFeatureGuideBar(true);
+      };
+    }
+    const collapseDirectBtn = document.getElementById('btnUxInlineCollapseDirect');
+    if (collapseDirectBtn) {
+      collapseDirectBtn.onclick = function () {
+        setInlineGuideExpanded(false);
         syncInlineFeatureGuideBar(true);
       };
     }

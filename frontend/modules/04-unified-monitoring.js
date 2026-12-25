@@ -39,55 +39,56 @@
       '</div>' +
 
       '<div id="cmisMonFilterBar" class="ux-mon-bar" aria-label="Bộ lọc chung toàn khu vực Giám sát">' +
-        '<div class="ux-mon-filters-primary">' +
-          '<select id="uxMonZone" class="input" aria-label="Lọc theo Vùng quản lý"><option value="">Tất cả Vùng</option></select>' +
-          '<input id="uxMonQuery" class="input" type="search" placeholder="Tìm ID (001..5000), tên Box, IP...">' +
-          '<select id="uxMonSchool" class="input" aria-label="Lọc theo Trường"><option value="">Tất cả Trường</option></select>' +
-          '<select id="uxMonCat" class="input" aria-label="Lọc theo phần mềm">' +
-            '<option value="ALL">Tất cả phần mềm</option>' +
-            '<option value="TV_BOX">PM Quẹt thẻ</option>' +
-            '<option value="PALUZZ_BOX">PM Chấm công</option>' +
-          '</select>' +
-          '<select id="uxMonHealth" class="input" aria-label="Lọc theo trạng thái">' +
-            '<option value="ALL">Mọi trạng thái</option>' +
-            '<option value="ONLINE">Đang bật (Trực tuyến)</option>' +
-            '<option value="OFFLINE">Đang tắt (Mất tín hiệu)</option>' +
-            '<option value="ALERT">Có cảnh báo / Lỗi</option>' +
-          '</select>' +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxMonToggleGeo" aria-expanded="false">Địa bàn ▾</button>' +
-        '</div>' +
-        '<div id="uxMonGeoRow" class="ux-mon-filters-geo" hidden>' +
-          '<select id="uxMonProv" class="input" aria-label="Lọc theo Tỉnh/Thành phố"><option value="">Tất cả Tỉnh / Thành phố</option></select>' +
-          '<select id="uxMonWard" class="input" aria-label="Lọc theo Xã/Phường"><option value="">Tất cả Xã / Phường</option></select>' +
-          '<select id="uxMonBranch" class="input" aria-label="Lọc theo Phân hiệu"><option value="">Tất cả Phân hiệu</option></select>' +
-        '</div>' +
-        '<div class="ux-mon-meta">' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-            '<span id="uxMonMatchSummary" class="panel-sub" style="font-weight:700">Bộ lọc chung đang áp dụng cho cả Bản đồ, Sơ đồ LAN và TV Wall</span>' +
+        '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:space-between">' +
+          '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:1 1 480px;min-width:0">' +
+            '<input id="uxMonQuery" class="input" type="search" style="min-height:34px;flex:1 1 190px;max-width:280px;font-size:0.79rem;padding:4px 9px" placeholder="Tìm ID (001..), tên Box, IP...">' +
+            '<select id="uxMonZone" class="input" style="min-height:34px;width:auto;max-width:190px;font-size:0.79rem;padding:4px 9px" aria-label="Lọc theo Vùng quản lý"><option value="">Tất cả Vùng</option></select>' +
+            '<select id="uxMonHealth" class="input" style="min-height:34px;width:auto;max-width:175px;font-size:0.79rem;padding:4px 9px" aria-label="Lọc theo trạng thái">' +
+              '<option value="ALL">Mọi trạng thái</option>' +
+              '<option value="ONLINE">Đang bật (Trực tuyến)</option>' +
+              '<option value="OFFLINE">Đang tắt (Mất tín hiệu)</option>' +
+              '<option value="ALERT">Có cảnh báo / Lỗi</option>' +
+            '</select>' +
+            '<details class="ux-drop" id="uxMonGeoDrop">' +
+              '<summary class="btn btn-sm btn-outline" id="btnUxMonToggleGeo">Địa bàn &amp; Trường ▾</summary>' +
+              '<div id="uxMonGeoRow" class="ux-drop-panel">' +
+                '<div class="ux-drop-sec">Lọc theo Trường &amp; Phần mềm</div>' +
+                '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:8px">' +
+                  '<select id="uxMonSchool" class="input" style="min-height:34px;font-size:0.79rem" aria-label="Lọc theo Trường"><option value="">Tất cả Trường</option></select>' +
+                  '<select id="uxMonCat" class="input" style="min-height:34px;font-size:0.79rem" aria-label="Lọc theo phần mềm">' +
+                    '<option value="ALL">Tất cả phần mềm</option>' +
+                    '<option value="TV_BOX">PM Quẹt thẻ</option>' +
+                    '<option value="PALUZZ_BOX">PM Chấm công</option>' +
+                  '</select>' +
+                '</div>' +
+                '<div class="ux-drop-sec">Lọc theo Tỉnh › Xã › Phân hiệu</div>' +
+                '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px">' +
+                  '<select id="uxMonProv" class="input" style="min-height:34px;font-size:0.79rem" aria-label="Lọc theo Tỉnh/Thành phố"><option value="">Tất cả Tỉnh / Thành phố</option></select>' +
+                  '<select id="uxMonWard" class="input" style="min-height:34px;font-size:0.79rem" aria-label="Lọc theo Xã/Phường"><option value="">Tất cả Xã / Phường</option></select>' +
+                  '<select id="uxMonBranch" class="input" style="min-height:34px;font-size:0.79rem" aria-label="Lọc theo Phân hiệu"><option value="">Tất cả Phân hiệu</option></select>' +
+                '</div>' +
+              '</div>' +
+            '</details>' +
             '<span id="uxMonKpiStrip" class="ux-mon-kpis"></span>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
-            '<button type="button" class="dev-mini-btn" id="btnUxMonOpen2dStudio">Quy chuẩn Đấu nối &amp; Cài đặt</button>' +
-            '<button type="button" class="dev-mini-btn" id="btnUxMonDossier2d">Biên bản nhóm lọc</button>' +
-            '<button type="button" class="dev-mini-btn" id="btnUxMonBulkFiltered" data-min-role="operator">Điều khiển hàng loạt nhóm này</button>' +
-            '<button type="button" class="dev-mini-btn" id="btnUxMonOpenDevices">Mở trong mục Thiết bị</button>' +
-            '<button type="button" class="dev-mini-btn" id="btnUxMonClearFilter" hidden>Xóa bộ lọc</button>' +
+            '<span id="uxMonMatchSummary" class="panel-sub" style="font-weight:700;font-size:0.75rem">Đồng bộ 3 chế độ</span>' +
+            '<button type="button" class="dev-mini-btn" id="btnUxMonClearFilter" hidden>Xóa lọc</button>' +
+            '<details class="ux-drop is-right">' +
+              '<summary class="btn btn-sm btn-secondary">Tác vụ nhóm lọc ▾</summary>' +
+              '<div class="ux-drop-menu">' +
+                '<button type="button" class="ux-drop-item" id="btnUxMonBulkFiltered" data-min-role="operator">Điều khiển hàng loạt nhóm này</button>' +
+                '<button type="button" class="ux-drop-item" id="btnUxMonOpenDevices">Mở trong mục 2. Thiết bị</button>' +
+                '<div class="ux-drop-sep"></div>' +
+                '<button type="button" class="ux-drop-item" id="btnUxMonDossier2d">Biên bản Nghiệm thu nhóm lọc</button>' +
+                '<button type="button" class="ux-drop-item" id="btnUxMonOpen2dStudio">Quy chuẩn Đấu nối &amp; Cài đặt</button>' +
+              '</div>' +
+            '</details>' +
           '</div>' +
         '</div>' +
       '</div>';
 
     mapSec.parentNode.insertBefore(wrap, mapSec);
-
-    const toggleGeoBtn = document.getElementById('btnUxMonToggleGeo');
-    const geoRow = document.getElementById('uxMonGeoRow');
-    if (toggleGeoBtn && geoRow) {
-      toggleGeoBtn.addEventListener('click', function () {
-        const nextOpen = geoRow.hidden;
-        geoRow.hidden = !nextOpen;
-        toggleGeoBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
-        toggleGeoBtn.classList.toggle('is-active', nextOpen);
-      });
-    }
 
     wrap.querySelectorAll('[data-mon-view]').forEach(function (btn) {
       btn.addEventListener('click', function () {

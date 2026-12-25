@@ -137,7 +137,7 @@ class MiniElement {
     this._innerHTML = String(html || '');
     // Parse lightweight elements with id / data-* / class / tag from HTML snippets so querySelectorAll & getElementById work!
     this.children = [];
-    const tagRe = /<(button|div|span|input|select|option|form|table|thead|tbody|tr|th|td|label|section|h1|h2|h3|p|a|nav|b|i|strong|em|aside|article|header|footer)\b([^>]*)>/gi;
+    const tagRe = /<(button|div|span|input|select|option|form|table|thead|tbody|tr|th|td|label|section|h1|h2|h3|p|a|nav|b|i|strong|em|aside|article|header|footer|details|summary)\b([^>]*)>/gi;
     let m;
     while ((m = tagRe.exec(this._innerHTML)) !== null) {
       const tag = m[1];

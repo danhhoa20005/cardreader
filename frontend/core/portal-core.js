@@ -7705,47 +7705,50 @@
           '</div>' +
 
           ((!state.guideQuickStartHidden)
-            ? ('<div id="cmisQuickStartBanner" class="cmis-quickstart-card" style="' + (qsDoneCount === 4 ? 'padding:10px 14px' : '') + '">' +
-                '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
-                  '<div>' +
-                    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-                      '<b style="font-size:0.9rem">Lộ trình 4 bước triển khai chuẩn hệ thống</b>' +
-                      cmisStatusTag(qsDoneCount === 4 ? 'ok' : 'info', qsDoneCount === 4 ? 'Đã hoàn tất 4/4 bước' : ('Đã xong ' + qsDoneCount + '/4 bước')) +
+            ? ('<details id="cmisQuickStartBanner" class="cmis-quickstart-card ux-fold-clean"' + (totBoxes === 0 ? ' open' : '') + ' style="padding:10px 14px">' +
+                '<summary class="ux-fold-summary">' +
+                  '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                    '<b style="font-size:0.86rem">Lộ trình 4 bước triển khai chuẩn hệ thống</b>' +
+                    cmisStatusTag(qsDoneCount === 4 ? 'ok' : 'info', qsDoneCount === 4 ? 'Đã hoàn tất 4/4 bước' : ('Đã xong ' + qsDoneCount + '/4 bước')) +
+                  '</div>' +
+                  '<span class="ux-fold-hint">Mở / Thu gọn ▾</span>' +
+                '</summary>' +
+                '<div class="ux-fold-body">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">' +
+                    '<span class="panel-sub" style="font-size:0.75rem">' + (qsDoneCount < 4 ? 'Bấm trực tiếp vào bước đang sáng màu xanh để thực hiện ngay.' : 'Toàn bộ 4 bước khởi tạo hệ thống đã hoàn tất.') + '</span>' +
+                    '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+                      '<button type="button" class="btn btn-sm ' + (qsDoneCount === 4 ? 'btn-outline' : 'btn-primary') + '" id="btnOvStartInteractiveTour">Chỉ từng nút (60s)</button>' +
+                      '<button type="button" class="btn btn-sm btn-outline" id="btnOvOpenGuideHub">Hướng dẫn</button>' +
+                      '<button type="button" class="btn btn-sm btn-outline" id="btnOvDismissQuickStart" title="Ẩn bảng lộ trình này">Ẩn lộ trình</button>' +
                     '</div>' +
-                    (qsDoneCount < 4 ? '<div class="panel-sub" style="font-size:0.75rem;margin-top:2px">Bấm trực tiếp vào bước đang sáng màu xanh để làm ngay.</div>' : '') +
                   '</div>' +
-                  '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
-                    '<button type="button" class="btn btn-sm ' + (qsDoneCount === 4 ? 'btn-outline' : 'btn-primary') + '" id="btnOvStartInteractiveTour">Chỉ từng nút (60s)</button>' +
-                    '<button type="button" class="btn btn-sm btn-outline" id="btnOvOpenGuideHub">Hướng dẫn</button>' +
-                    '<button type="button" class="btn btn-sm btn-outline" id="btnOvDismissQuickStart" title="Ẩn bảng lộ trình này">Ẩn</button>' +
-                  '</div>' +
+                  '<div class="cmis-qs-progress' + (qsDoneCount === 4 ? ' is-complete' : '') + '" aria-hidden="true"><span style="width:' + Math.round((qsDoneCount / 4) * 100) + '%"></span></div>' +
+                  (qsDoneCount < 4
+                    ? ('<div class="cmis-qs-grid">' +
+                        '<button type="button" class="cmis-qs-step' + (qsStep1Done ? ' is-done' : (qsNextIdx === 1 ? ' is-next' : '')) + '" data-qs-action="step1">' +
+                          '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">1</span><b style="font-size:0.81rem">Bước 1: Tạo Trường &amp; Phân hiệu</b><span class="cmis-step-state-pill">' + (qsStep1Done ? 'Đã xong' : (qsNextIdx === 1 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
+                          '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep1Done ? ('Đã có ' + fmtNumVi(uTree.schools.length) + ' trường · ' + fmtNumVi(uTree.branches.length) + ' phân hiệu') : 'Bấm để thêm Trường / Cơ sở') + '</span>' +
+                        '</button>' +
+                        '<button type="button" class="cmis-qs-step' + (qsStep2Done ? ' is-done' : (qsNextIdx === 2 ? ' is-next' : '')) + '" data-qs-action="step2">' +
+                          '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">2</span><b style="font-size:0.81rem">Bước 2: Cắm mạng &amp; Bật Trợ năng TV</b><span class="cmis-step-state-pill">' + (qsStep2Done ? 'Đã xong' : (qsNextIdx === 2 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
+                          '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep2Done ? ('Đã kết nối ' + fmtNumVi(totBoxes) + ' TV Box') : 'Cắm mạng &amp; bật Trợ năng trên TV Box') + '</span>' +
+                        '</button>' +
+                        '<button type="button" class="cmis-qs-step' + (qsStep3Done ? ' is-done' : (qsNextIdx === 3 ? ' is-next' : '')) + '" data-qs-action="step3">' +
+                          '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">3</span><b style="font-size:0.81rem">Bước 3: Setup thông tin cho Box</b><span class="cmis-step-state-pill">' + (qsStep3Done ? 'Đã xong' : (qsNextIdx === 3 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
+                          '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep3Done ? ('Đã cài xong ' + fmtNumVi(fullySetupCnt) + '/' + fmtNumVi(totBoxes) + ' Box') : 'Điền Trường, Vị trí &amp; Tài khoản') + '</span>' +
+                        '</button>' +
+                        '<button type="button" class="cmis-qs-step' + (qsStep4Done ? ' is-done' : (qsNextIdx === 4 ? ' is-next' : '')) + '" data-qs-action="step4">' +
+                          '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">4</span><b style="font-size:0.81rem">Bước 4: Vận hành &amp; Theo dõi 24/7</b><span class="cmis-step-state-pill">' + (qsStep4Done ? 'Đã xong' : (qsNextIdx === 4 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
+                          '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep4Done ? '100% Box đang chạy ổn định' : 'Mở Thiết bị để chạy trực 24/7') + '</span>' +
+                        '</button>' +
+                      '</div>')
+                    : '') +
                 '</div>' +
-                '<div class="cmis-qs-progress' + (qsDoneCount === 4 ? ' is-complete' : '') + '" aria-hidden="true"><span style="width:' + Math.round((qsDoneCount / 4) * 100) + '%"></span></div>' +
-                (qsDoneCount < 4
-                  ? ('<div class="cmis-qs-grid">' +
-                      '<button type="button" class="cmis-qs-step' + (qsStep1Done ? ' is-done' : (qsNextIdx === 1 ? ' is-next' : '')) + '" data-qs-action="step1">' +
-                        '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">1</span><b style="font-size:0.81rem">Bước 1: Tạo Trường &amp; Phân hiệu</b><span class="cmis-step-state-pill">' + (qsStep1Done ? 'Đã xong' : (qsNextIdx === 1 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                        '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep1Done ? ('Đã có ' + fmtNumVi(uTree.schools.length) + ' trường · ' + fmtNumVi(uTree.branches.length) + ' phân hiệu') : 'Bấm để thêm Trường / Cơ sở') + '</span>' +
-                      '</button>' +
-                      '<button type="button" class="cmis-qs-step' + (qsStep2Done ? ' is-done' : (qsNextIdx === 2 ? ' is-next' : '')) + '" data-qs-action="step2">' +
-                        '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">2</span><b style="font-size:0.81rem">Bước 2: Cắm mạng &amp; Bật Trợ năng TV</b><span class="cmis-step-state-pill">' + (qsStep2Done ? 'Đã xong' : (qsNextIdx === 2 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                        '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep2Done ? ('Đã kết nối ' + fmtNumVi(totBoxes) + ' TV Box') : 'Cắm mạng &amp; bật Trợ năng trên TV Box') + '</span>' +
-                      '</button>' +
-                      '<button type="button" class="cmis-qs-step' + (qsStep3Done ? ' is-done' : (qsNextIdx === 3 ? ' is-next' : '')) + '" data-qs-action="step3">' +
-                        '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">3</span><b style="font-size:0.81rem">Bước 3: Setup thông tin cho Box</b><span class="cmis-step-state-pill">' + (qsStep3Done ? 'Đã xong' : (qsNextIdx === 3 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                        '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep3Done ? ('Đã cài xong ' + fmtNumVi(fullySetupCnt) + '/' + fmtNumVi(totBoxes) + ' Box') : 'Điền Trường, Vị trí &amp; Tài khoản') + '</span>' +
-                      '</button>' +
-                      '<button type="button" class="cmis-qs-step' + (qsStep4Done ? ' is-done' : (qsNextIdx === 4 ? ' is-next' : '')) + '" data-qs-action="step4">' +
-                        '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">4</span><b style="font-size:0.81rem">Bước 4: Vận hành &amp; Theo dõi 24/7</b><span class="cmis-step-state-pill">' + (qsStep4Done ? 'Đã xong' : (qsNextIdx === 4 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                        '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep4Done ? '100% Box đang chạy ổn định' : 'Mở Thiết bị để chạy trực 24/7') + '</span>' +
-                      '</button>' +
-                    '</div>')
-                  : '') +
-              '</div>')
+              '</details>')
             : '') +
 
           (canUserMinRole('operator') && (unapprovedCnt || pendCnt || noAccountCnt || stoppedPzIds.length)
-            ? ('<div class="panel" style="padding:11px 14px;margin-bottom:14px;border-left:4px solid var(--primary)">' +
+            ? ('<div class="panel ux-legacy-ov-dup" style="padding:11px 14px;margin-bottom:14px;border-left:4px solid var(--primary)">' +
                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
                   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
                     '<b style="font-size:0.88rem">Việc cần xử lý nhanh</b>' +
@@ -7783,7 +7786,7 @@
           '</div>' +
 
           (offlineList.length
-            ? ('<div class="panel" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">TV Box đang mất tín hiệu (' + offlineList.length + ')</h3><span class="panel-sub">Nhấp vào máy để kiểm tra hoặc đặt cấu hình chờ</span></div>' +
+            ? ('<div class="panel ux-legacy-ov-dup" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">TV Box đang mất tín hiệu (' + offlineList.length + ')</h3><span class="panel-sub">Nhấp vào máy để kiểm tra hoặc đặt cấu hình chờ</span></div>' +
                 '<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Thiết bị</th><th>Đơn vị / Nhóm</th><th>Tín hiệu cuối</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>' +
                 offlineList.map(function (d) {
                   const whereTxt = d.branchId ? (d.schoolName + ' › ' + d.branchName) : (d.schoolGroup || 'Chưa gán');

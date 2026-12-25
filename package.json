@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.5.3",
+  "version": "5.6.0",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.5.3 — Go toan bo hinh minh hoa poster khong chinh xac, chuan hoa Bo 10 Bieu tuong Thuong hieu & Phan cung Vector sac net tren CardReader v3.3.3, Paluzz v3.3.3 & Web Tong CMIS v5.5.3, MongoDB + GitHub Auto-OTA 24/7",
+  "description": "CMIS Web Tong Full-Stack Product v5.6.0 — Toi uu giao dien Progressive Disclosure & He thong Dropdown Menu (Menu tha xuong) chong nham va roi mat tren toan bo 6 phan he Web Tong CMIS v5.6.0 & 2 ung dung TV Box v3.3.4, MongoDB + GitHub Auto-OTA 24/7",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

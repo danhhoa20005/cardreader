@@ -755,18 +755,25 @@
     bar.innerHTML =
       '<div class="ux-ov-srv-main">' +
         '<div class="ux-ov-srv-tags">' +
-          '<span class="tag tag-ok">Máy chủ v' + esc(ov.serverVersion || '4.3.0') + ' · ' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</span>' +
+          '<span class="tag tag-ok">Máy chủ v' + esc(ov.serverVersion || '5.6.0') + ' · ' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</span>' +
           '<span class="tag ' + (mg.connected ? 'tag-ok' : 'tag-info') + '">' + (mg.connected ? ('MongoDB: ' + esc(mg.dbName || 'cmis') + (mg.mongoVersion ? (' v' + esc(mg.mongoVersion)) : '')) : 'DB: JSON dự phòng') + '</span>' +
           '<span class="tag ' + (tun.running ? 'tag-ok' : 'tag-info') + '">' + (tun.running ? ('Internet: ' + esc(pubUrl)) : ('LAN: ' + esc(lanUrl.replace(/^https?:\/\//, '')))) + '</span>' +
-          '<span class="tag ' + (sh.udpBeaconActive !== false ? 'tag-ok' : 'tag-warn') + '">Dò LAN: ' + (sh.udpBeaconActive !== false ? 'Bật' : 'Tắt') + '</span>' +
-          '<span class="tag ' + (as.enabled ? 'tag-ok' : 'tag-warn') + '">24/7: ' + (as.enabled ? 'Đã bật' : 'Chưa bật') + '</span>' +
-          '<span class="tag ' + (ota.updateAvailable ? 'tag-warn' : (ota.autoUpdateEnabled !== false ? 'tag-ok' : 'tag-info')) + '">OTA: ' + esc(ota.branch || 'server-stable') + (ota.updateAvailable ? (' (Có v' + esc(ota.latestVersion || '') + ')') : (ota.autoUpdateEnabled !== false ? ' · Tự động' : ' · Tắt')) + '</span>' +
-          (sh.rssMb ? ('<span class="panel-sub mono" style="white-space:nowrap">RAM ' + esc(String(sh.rssMb)) + ' MB</span>') : '') +
         '</div>' +
         '<div class="ux-ov-srv-btns">' +
           (ota.updateAvailable ? ('<button type="button" class="btn btn-sm btn-primary" id="btnOvApplyOtaNow">Cập nhật Server v' + esc(ota.latestVersion || '') + '</button>') : '') +
-          '<button type="button" class="dev-mini-btn" id="btnOvCopySrvLink">Chép link</button>' +
-          '<button type="button" class="btn btn-sm btn-secondary" id="btnOvOpenSrvCockpit">Bảng điều khiển Máy chủ</button>' +
+          '<details class="ux-drop is-right">' +
+            '<summary class="btn btn-sm btn-outline">Máy chủ ▾</summary>' +
+            '<div class="ux-drop-menu" style="min-width:250px">' +
+              '<div class="ux-drop-sec">Thông số vận hành nền</div>' +
+              '<div class="ux-drop-kv"><span>Dò mạng LAN:</span><b>' + (sh.udpBeaconActive !== false ? 'Đang bật' : 'Đang tắt') + '</b></div>' +
+              '<div class="ux-drop-kv"><span>Tự chạy 24/7:</span><b>' + (as.enabled ? 'Đã bật' : 'Chưa bật') + '</b></div>' +
+              '<div class="ux-drop-kv"><span>Kênh OTA:</span><b>' + esc(ota.branch || 'server-stable') + (ota.autoUpdateEnabled !== false ? ' · Tự động' : ' · Tắt') + '</b></div>' +
+              (sh.rssMb ? ('<div class="ux-drop-kv"><span>Bộ nhớ RAM:</span><b class="mono">' + esc(String(sh.rssMb)) + ' MB</b></div>') : '') +
+              '<div class="ux-drop-sep"></div>' +
+              '<button type="button" class="ux-drop-item" id="btnOvCopySrvLink">Sao chép đường dẫn Server</button>' +
+              '<button type="button" class="ux-drop-item" id="btnOvOpenSrvCockpit">Mở Bảng điều khiển Máy chủ</button>' +
+            '</div>' +
+          '</details>' +
         '</div>' +
       '</div>';
 
@@ -844,17 +851,6 @@
     const lastRun = sch.lastRunByJob || {};
 
     mount.innerHTML =
-      '<div id="uxSrvQuickJumpBar" class="ux-srv-jumpbar" role="navigation" aria-label="Nhảy nhanh tới phân khu cài đặt hệ thống">' +
-        '<span class="ux-srv-jump-lbl">Đi nhanh tới:</span>' +
-        '<button type="button" class="ux-srv-jump-pill" data-srv-jump="uxSrvCardHero">Sức khỏe Server</button>' +
-        '<button type="button" class="ux-srv-jump-pill" data-srv-jump="uxSrvCardNet">1. Mạng &amp; Tên miền</button>' +
-        '<button type="button" class="ux-srv-jump-pill" data-srv-jump="uxSrvCardSched">2. Lịch 24/7</button>' +
-        '<button type="button" class="ux-srv-jump-pill" data-srv-jump="uxSrvCardBackup">3. Sao lưu</button>' +
-        '<button type="button" class="ux-srv-jump-pill" data-srv-jump="uxSrvCardOta">4. GitHub Auto-OTA</button>' +
-        '<button type="button" class="ux-srv-jump-pill" data-srv-jump="uxSrvCardMongo">5. MongoDB</button>' +
-        '<button type="button" class="ux-srv-jump-pill" data-srv-jump="uxCompactAlertFold">6. Email &amp; Telegram</button>' +
-      '</div>' +
-
       '<div id="uxSrvCardHero" class="panel ux-srv-hero">' +
         '<div class="ux-srv-hero-head">' +
           '<div style="display:flex;align-items:center;gap:12px;flex:1 1 420px;min-width:0">' +
@@ -862,19 +858,37 @@
             '<div style="min-width:0">' +
               '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
                 '<h2 class="panel-title" style="font-size:1.06rem;margin:0">Bảng trực quan Trạng thái &amp; Điều khiển Máy chủ 24/7</h2>' +
-                '<span class="tag tag-ok">Đang chạy v' + esc(ov.serverVersion || '4.8.0') + '</span>' +
+                '<span class="tag tag-ok">Đang chạy v' + esc(ov.serverVersion || '5.6.0') + '</span>' +
                 (ov.watchdogActive ? '<span class="tag tag-info">Watchdog tự phục hồi 1.5s</span>' : '<span class="tag">Chế độ trực tiếp</span>') +
               '</div>' +
               '<p class="panel-sub" style="margin:3px 0 0">Máy chủ: <b>' + esc(sh.hostname || 'CMIS-Server') + '</b> · ' + esc(sh.platform || '') + ' · Node ' + esc(sh.nodeVersion || '') + ' · Thời gian chạy liên tục: <b>' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</b></p>' +
             '</div>' +
           '</div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-            (as.supported !== false
-              ? ('<button type="button" class="btn btn-sm ' + (as.enabled ? 'btn-outline' : 'btn-primary') + '" id="btnUxSrvToggleAutostart">' + (as.enabled ? 'Đã bật tự chạy 24/7 (Tắt)' : 'Bật tự chạy cùng máy 24/7') + '</button>')
-              : '') +
-            '<button type="button" class="btn btn-sm btn-outline" id="btnUxSrvExportFleetCsv">Xuất kiểm kê (.csv)</button>' +
-            '<button type="button" class="btn btn-sm btn-secondary" id="btnUxSrvCheckOtaNow">Kiểm tra bản mới</button>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
             (ota.updateAvailable ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxSrvApplyOtaNow">Cập nhật lên v' + esc(ota.latestVersion) + '</button>' : '') +
+            '<details id="uxSrvQuickJumpBar" class="ux-drop is-right" role="navigation" aria-label="Nhảy nhanh tới phân khu cài đặt hệ thống">' +
+              '<summary class="btn btn-sm btn-outline">Đi nhanh phân khu (7) ▾</summary>' +
+              '<div class="ux-drop-menu">' +
+                '<div class="ux-drop-sec">Nhảy nhanh tới phân khu</div>' +
+                '<button type="button" class="ux-drop-item" data-srv-jump="uxSrvCardHero">Sức khỏe Server</button>' +
+                '<button type="button" class="ux-drop-item" data-srv-jump="uxSrvCardNet">1. Mạng &amp; Tên miền</button>' +
+                '<button type="button" class="ux-drop-item" data-srv-jump="uxSrvCardSched">2. Lịch bảo trì 24/7</button>' +
+                '<button type="button" class="ux-drop-item" data-srv-jump="uxSrvCardBackup">3. Sao lưu dữ liệu</button>' +
+                '<button type="button" class="ux-drop-item" data-srv-jump="uxSrvCardOta">4. GitHub Auto-OTA</button>' +
+                '<button type="button" class="ux-drop-item" data-srv-jump="uxSrvCardMongo">5. Quản trị MongoDB</button>' +
+                '<button type="button" class="ux-drop-item" data-srv-jump="uxCompactAlertFold">6. Kênh Email &amp; Telegram</button>' +
+              '</div>' +
+            '</details>' +
+            '<details class="ux-drop is-right">' +
+              '<summary class="btn btn-sm btn-secondary">Tác vụ Máy chủ ▾</summary>' +
+              '<div class="ux-drop-menu">' +
+                '<button type="button" class="ux-drop-item" id="btnUxSrvCheckOtaNow">Kiểm tra bản mới từ GitHub</button>' +
+                '<button type="button" class="ux-drop-item" id="btnUxSrvExportFleetCsv">Xuất kiểm kê thiết bị (.csv)</button>' +
+                (as.supported !== false
+                  ? ('<div class="ux-drop-sep"></div><button type="button" class="ux-drop-item" id="btnUxSrvToggleAutostart">' + (as.enabled ? 'Tắt tự chạy cùng máy 24/7' : 'Bật tự chạy cùng máy 24/7') + '</button>')
+                  : '') +
+              '</div>' +
+            '</details>' +
           '</div>' +
         '</div>' +
 

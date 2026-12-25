@@ -3713,3 +3713,240 @@ html.cmis-ux-v4 #ccAccountConfigFold {
     display: none !important;
   }
 }
+
+/* ==================== 24. ENTERPRISE DROPDOWN MENUS & PROGRESSIVE DISCLOSURE (v5.6.0) ==================== */
+details.ux-drop {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+details.ux-drop > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+details.ux-drop > summary::-webkit-details-marker {
+  display: none;
+}
+details.ux-drop[open] > summary,
+details.ux-drop.has-active > summary {
+  border-color: var(--primary) !important;
+  color: var(--primary-text) !important;
+  background: var(--primary-soft) !important;
+}
+details.ux-drop.has-alert > summary {
+  border-color: var(--err-border) !important;
+  color: var(--err-text) !important;
+  background: var(--err-bg) !important;
+}
+.ux-drop-menu,
+.ux-drop-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 95;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+  text-align: left;
+  white-space: normal;
+}
+.ux-drop-menu {
+  min-width: 235px;
+  max-width: min(330px, 92vw);
+  max-height: min(440px, 76vh);
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ux-drop-panel {
+  width: min(560px, 92vw);
+  max-height: min(480px, 78vh);
+  overflow-y: auto;
+  padding: 12px;
+}
+details.ux-drop.is-right > .ux-drop-menu,
+details.ux-drop.is-right > .ux-drop-panel {
+  left: auto;
+  right: 0;
+}
+@media (max-width: 680px) {
+  .ux-drop-panel {
+    position: fixed;
+    left: 12px !important;
+    right: 12px !important;
+    top: 76px !important;
+    width: auto !important;
+  }
+}
+.ux-drop-sec {
+  font-size: 0.69rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  padding: 5px 9px 3px;
+}
+.ux-drop-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 2px;
+}
+.ux-drop-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.81rem;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  width: 100%;
+  min-height: 35px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+}
+.ux-drop-item:hover {
+  background: var(--surface-hover);
+  color: var(--primary-text);
+}
+.ux-drop-item.is-active {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  font-weight: 700;
+}
+.ux-drop-item.is-danger {
+  color: var(--err-text);
+}
+.ux-drop-item.is-danger:hover {
+  background: var(--err-bg);
+  color: var(--err-text);
+}
+.ux-drop-item[hidden] {
+  display: none !important;
+}
+.ux-drop-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 9px;
+  font-size: 0.76rem;
+}
+.ux-drop-kv > span {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ux-drop-kv > b {
+  color: var(--text);
+  text-align: right;
+  word-break: break-word;
+}
+
+/* Đảm bảo thẻ/hàng đang mở Dropdown luôn nổi lên trên cùng, không bị cắt mép */
+html.cmis-ux-v4 .cmis-tbl tbody tr {
+  content-visibility: visible !important;
+}
+.ux-ov-box-card:has(details.ux-drop[open]),
+.cmis-tbl tbody tr:has(details.ux-drop[open]),
+.panel:has(details.ux-drop[open]),
+.ux-subbar:has(details.ux-drop[open]),
+.ux-mon-bar:has(details.ux-drop[open]),
+.ux-dev-qbar:has(details.ux-drop[open]),
+.ux-dev-qstrip:has(details.ux-drop[open]),
+.ux-inline-fguide:has(details.ux-drop[open]),
+.ux-bulk-bar:has(details.ux-drop[open]) {
+  position: relative;
+  z-index: 50;
+  overflow: visible !important;
+}
+
+/* Khung Thu gọn / Mở rộng gọn 1 dòng (.ux-fold-clean) */
+details.ux-fold-clean {
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 7px 12px;
+}
+details.ux-fold-clean > summary.ux-fold-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  user-select: none;
+}
+details.ux-fold-clean > summary.ux-fold-summary::-webkit-details-marker {
+  display: none;
+}
+.ux-fold-hint {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--primary-text);
+  white-space: nowrap;
+}
+details.ux-fold-clean > .ux-fold-body {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+#uxDevVisualPipeline {
+  display: block !important;
+}
+.ux-pipe-fold-grid {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Tinh giản thanh hướng dẫn ngữ cảnh đầu trang thành 1 dòng gọn nhẹ */
+html.cmis-ux-v4 .ux-inline-fguide {
+  padding: 6px 12px;
+  margin-bottom: 10px;
+  background: var(--surface-2);
+  border-left-width: 3px;
+}
+html.cmis-ux-v4 .ux-inline-fguide-lead {
+  flex-wrap: nowrap;
+}
+html.cmis-ux-v4 .ux-inline-fguide-title {
+  white-space: nowrap;
+  font-size: 0.81rem;
+}
+html.cmis-ux-v4 .ux-inline-fguide-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.76rem;
+}
+@media (max-width: 780px) {
+  html.cmis-ux-v4 .ux-inline-fguide-sub {
+    display: none;
+  }
+}
+
+/* Ẩn các thanh/bộ lọc cũ bị trùng lặp gây rối mắt trên Thiết bị & Tổng quan */
+html.cmis-ux-v4 #fleetHardwareKpiBar,
+html.cmis-ux-v4 .ux-legacy-ov-dup,
+html.cmis-ux-v4 #detViewModeSwitch,
+html.cmis-ux-v4 .fleet-sidebar #searchBoxInput,
+html.cmis-ux-v4 .fleet-sidebar .segmented-3,
+html.cmis-ux-v4 .fleet-sidebar #healthFilterBar,
+html.cmis-ux-v4 .fleet-sidebar #fleetAdvFilterFold,
+html.cmis-ux-v4 .fleet-sidebar #fleetActiveGeoBar {
+  display: none !important;
+}

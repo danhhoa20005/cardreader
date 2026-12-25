@@ -99,10 +99,16 @@
         '<span id="uxUnitsScopeNote" class="panel-sub" style="font-weight:600"></span>' +
         '<div id="uxUnitsHeaderActions" class="ux-units-hdr-btns">' +
           '<button type="button" class="btn btn-sm btn-primary" id="btnUxUnitsNewZone" hidden>+ Tạo Vùng</button>' +
-          '<button type="button" class="btn btn-sm btn-secondary" id="btnUxUnitsNewSchool" hidden>+ Tạo Trường &amp; Phân hiệu</button>' +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxUnitsManageTree">Cây đơn vị 4 cấp</button>' +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxUnitsAutoImport" hidden>Đồng bộ từ Nhóm Trường</button>' +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxUnitsExportCsv">Xuất báo cáo (.csv)</button>' +
+          '<details class="ux-drop is-right">' +
+            '<summary class="btn btn-sm btn-secondary">Tác vụ &amp; Báo cáo ▾</summary>' +
+            '<div class="ux-drop-menu">' +
+              '<button type="button" class="ux-drop-item" id="btnUxUnitsNewSchool" hidden>+ Tạo Trường &amp; Phân hiệu</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxUnitsManageTree">Mở Cây đơn vị 4 cấp</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxUnitsAutoImport" hidden>Đồng bộ từ Nhóm Trường</button>' +
+              '<div class="ux-drop-sep"></div>' +
+              '<button type="button" class="ux-drop-item" id="btnUxUnitsExportCsv">Xuất báo cáo khu vực (.csv)</button>' +
+            '</div>' +
+          '</details>' +
         '</div>' +
       '</div>';
     unitsSec.parentNode.insertBefore(hdr, unitsSec);
@@ -407,27 +413,33 @@
     const schoolCountInZone = new Set(brs.map(function (b) { return b.schoolId; }).filter(Boolean)).size;
 
     const visualFlowHtml =
-      '<div id="uxRgVisualFlowCard" class="panel ux-rg-flow-strip">' +
-        '<div class="ux-rg-flow-step">' +
-          '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/unit-zone-province.svg" alt="">' +
-          '<div><span class="panel-sub">1. Vùng &amp; Địa bàn</span><b>' + esc(isUnz ? 'Chưa gán Vùng' : z.name) + '</b><span>' + esc(isUnz ? 'Cần gom Tỉnh/Xã' : zoneCoverageText(z)) + '</span></div>' +
+      '<details class="ux-fold-clean" style="margin-bottom:12px">' +
+        '<summary class="ux-fold-summary">' +
+          '<span style="font-size:0.8rem"><b>Chuỗi phân cấp 4 tầng trong Vùng:</b> ' + esc(isUnz ? 'Chưa gán Vùng' : z.name) + ' → ' + num(schoolCountInZone) + ' Trường / ' + num(brs.length) + ' PH → ' + num(st.boxOn || 0) + '/' + num(st.boxTotal || 0) + ' Box</span>' +
+          '<span class="ux-fold-hint">Xem sơ đồ luồng ▾</span>' +
+        '</summary>' +
+        '<div id="uxRgVisualFlowCard" class="ux-fold-body ux-rg-flow-strip" style="margin:6px 0 0">' +
+          '<div class="ux-rg-flow-step">' +
+            '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/unit-zone-province.svg" alt="">' +
+            '<div><span class="panel-sub">1. Vùng &amp; Địa bàn</span><b>' + esc(isUnz ? 'Chưa gán Vùng' : z.name) + '</b><span>' + esc(isUnz ? 'Cần gom Tỉnh/Xã' : zoneCoverageText(z)) + '</span></div>' +
+          '</div>' +
+          '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
+          '<div class="ux-rg-flow-step">' +
+            '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/unit-school-campus.svg" alt="">' +
+            '<div><span class="panel-sub">2. Trường &amp; Phân hiệu</span><b>' + num(schoolCountInZone) + ' Trường · ' + num(brs.length) + ' PH</b><span>Đặt đúng tại Xã/Phường thực tế</span></div>' +
+          '</div>' +
+          '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
+          '<div class="ux-rg-flow-step">' +
+            '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="">' +
+            '<div><span class="panel-sub">3. Trạm Android TV Box</span><b>' + num(st.boxOn || 0) + ' / ' + num(st.boxTotal || 0) + ' Box đang bật</b><span>Điều khiển từ xa &amp; Localhost 1:1</span></div>' +
+          '</div>' +
+          '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
+          '<div class="ux-rg-flow-step">' +
+            '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/scanner-face-fp.svg" alt="">' +
+            '<div><span class="panel-sub">4. Máy quét &amp; Phụ trách</span><b>' + num(st.scanOk || 0) + ' / ' + num(st.scanTotal || 0) + ' máy quét</b><span>' + (managers.length ? (num(managers.length) + ' nhân sự phụ trách') : 'Quản trị toàn quốc') + '</span></div>' +
+          '</div>' +
         '</div>' +
-        '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
-        '<div class="ux-rg-flow-step">' +
-          '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/unit-school-campus.svg" alt="">' +
-          '<div><span class="panel-sub">2. Trường &amp; Phân hiệu</span><b>' + num(schoolCountInZone) + ' Trường · ' + num(brs.length) + ' PH</b><span>Đặt đúng tại Xã/Phường thực tế</span></div>' +
-        '</div>' +
-        '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
-        '<div class="ux-rg-flow-step">' +
-          '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="">' +
-          '<div><span class="panel-sub">3. Trạm Android TV Box</span><b>' + num(st.boxOn || 0) + ' / ' + num(st.boxTotal || 0) + ' Box đang bật</b><span>Điều khiển từ xa &amp; Localhost 1:1</span></div>' +
-        '</div>' +
-        '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
-        '<div class="ux-rg-flow-step">' +
-          '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/scanner-face-fp.svg" alt="">' +
-          '<div><span class="panel-sub">4. Máy quét &amp; Phụ trách</span><b>' + num(st.scanOk || 0) + ' / ' + num(st.scanTotal || 0) + ' máy quét</b><span>' + (managers.length ? (num(managers.length) + ' nhân sự phụ trách') : 'Quản trị toàn quốc') + '</span></div>' +
-        '</div>' +
-      '</div>';
+      '</details>';
 
     mount.innerHTML =
       '<div class="panel ux-rg-detail-head" style="--zone-color:' + esc(isUnz ? '#94a3b8' : (z.color || '#2563eb')) + '">' +

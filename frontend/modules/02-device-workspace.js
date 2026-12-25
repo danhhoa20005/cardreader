@@ -974,47 +974,116 @@
           return '<option value="' + esc(z.id) + '"' + (st.zone === z.id ? ' selected' : '') + '>' + esc(z.name) + '</option>';
         }).join(''));
 
-    bar.innerHTML =
-      '<div class="ux-dev-qbar-top">' +
-        '<div class="ux-dev-qbar-filters">' +
-          '<button type="button" class="filter-chip' + (isAllActive ? ' is-active' : '') + '" data-ux-dflt="ALL">Tất cả (' + num(devs.length) + ')</button>' +
-          '<button type="button" class="filter-chip' + (curHealth === 'ONLINE' ? ' is-active' : '') + '" data-ux-dflt="ONLINE">Đang bật (' + num(onCnt) + ')</button>' +
-          '<button type="button" class="filter-chip' + (curHealth === 'OFFLINE' ? ' is-active' : '') + '" data-ux-dflt="OFFLINE">Mất tín hiệu (' + num(offCnt) + ')</button>' +
-          '<button type="button" class="filter-chip' + (curHealth === 'UNSETUP' ? ' is-active' : '') + '" data-ux-dflt="UNSETUP">Chưa cài xong (' + num(unsetupCnt) + ')</button>' +
-          '<button type="button" class="filter-chip' + (curHealth === 'MAINT' ? ' is-active' : '') + '" data-ux-dflt="MAINT">Bảo trì (' + num(maintCnt) + ')</button>' +
-          '<span class="ux-bulk-sep" aria-hidden="true"></span>' +
-          '<button type="button" class="filter-chip' + (curCat === 'TV_BOX' ? ' is-active' : '') + '" data-ux-dcat="TV_BOX">PM Quẹt thẻ (' + num(cardCnt) + ')</button>' +
-          '<button type="button" class="filter-chip' + (curCat === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ux-dcat="PALUZZ_BOX">PM Chấm công (' + num(pzCnt) + ')</button>' +
-        '</div>' +
-        '<div class="ux-dev-qbar-actions">' +
-          (canOp
-            ? ('<button type="button" class="btn btn-sm btn-primary" id="btnUxDevBarQuickSetup">+ Setup trọn gói</button>' +
-               '<button type="button" class="btn btn-sm btn-secondary" id="btnUxDevBarPair">+ Ghép mã 6 số</button>' +
-               '<button type="button" class="btn btn-sm btn-secondary" id="btnUxDevBarExcel">Nhập Excel/CSV</button>')
-            : '') +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxDevBar2dStudio">Quy chuẩn Đấu nối</button>' +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxDevBarExportCsv">Xuất kiểm kê (.csv)</button>' +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxDevBarRefresh">Làm mới</button>' +
-        '</div>' +
-      '</div>' +
+    const locFilterCount = (st.zone ? 1 : 0) + (st.prov ? 1 : 0) + (st.ward ? 1 : 0) + (st.school ? 1 : 0) + (st.branch ? 1 : 0) + (curCat !== 'ALL' ? 1 : 0) + (curHealth === 'UNSETUP' || curHealth === 'MAINT' ? 1 : 0);
+    const techFilterCount = (st.facet !== 'ALL' ? 1 : 0) + (st.sort !== 'default' ? 1 : 0);
+    const hasMissingPermHits = (facetCounts.NO_PERM || 0) > 0;
 
+    bar.innerHTML =
       '<div id="uxDevicesDeepScopeBar" class="ux-deep-scope-bar">' +
-        '<div class="ux-deep-search-row">' +
-          '<div class="ux-deep-search-wrap">' +
-            '<input id="uxDevUnifiedSearchInp" class="input ux-deep-search-inp" type="search" value="' + esc(st.q) + '" ' +
-              'placeholder="Tìm đa từ khóa (VD: ha noi cong chinh), dải ID (1..200), dán nhiều ID/IP (001, 008), hoặc ip: ver: quyen:thieu...">' +
-            (st.q ? '<button type="button" class="dev-mini-btn ux-deep-clear-q" id="btnUxDevClearSearch" title="Xóa từ khóa">Xóa</button>' : '') +
-            '<button type="button" class="dev-mini-btn" id="btnUxDevSearchSyntax">' + (devScope.showSyntaxHelp ? 'Ẩn cú pháp' : 'Cú pháp tìm sâu') + '</button>' +
+        '<div class="ux-dev-qbar-top">' +
+          '<div class="ux-dev-qbar-filters" style="flex:1 1 480px;min-width:0">' +
+            '<div class="ux-deep-search-wrap" style="flex:1 1 230px;max-width:340px">' +
+              '<input id="uxDevUnifiedSearchInp" class="input ux-deep-search-inp" type="search" value="' + esc(st.q) + '" ' +
+                'placeholder="Tìm ID (001..), tên Box, trường, IP...">' +
+              (st.q ? '<button type="button" class="dev-mini-btn ux-deep-clear-q" id="btnUxDevClearSearch" title="Xóa từ khóa">Xóa</button>' : '') +
+            '</div>' +
+            '<button type="button" class="filter-chip' + (isAllActive ? ' is-active' : '') + '" data-ux-dflt="ALL">Tất cả (' + num(devs.length) + ')</button>' +
+            '<button type="button" class="filter-chip' + (curHealth === 'ONLINE' ? ' is-active' : '') + '" data-ux-dflt="ONLINE">Đang bật (' + num(onCnt) + ')</button>' +
+            '<button type="button" class="filter-chip' + (curHealth === 'OFFLINE' ? ' is-active' : '') + '" data-ux-dflt="OFFLINE">Mất tín hiệu (' + num(offCnt) + ')</button>' +
+
+            '<details id="uxDevGeoDrop" class="ux-drop' + (locFilterCount > 0 ? ' has-active' : '') + '">' +
+              '<summary class="btn btn-sm btn-outline">Địa bàn &amp; PM' + (locFilterCount > 0 ? (' (' + locFilterCount + ')') : '') + ' ▾</summary>' +
+              '<div class="ux-drop-panel">' +
+                '<div class="ux-drop-sec">Lọc theo Phần mềm &amp; Trạng thái phụ</div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
+                  '<button type="button" class="filter-chip' + (curCat === 'TV_BOX' ? ' is-active' : '') + '" data-ux-dcat="TV_BOX">PM Quẹt thẻ (' + num(cardCnt) + ')</button>' +
+                  '<button type="button" class="filter-chip' + (curCat === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ux-dcat="PALUZZ_BOX">PM Chấm công (' + num(pzCnt) + ')</button>' +
+                  '<button type="button" class="filter-chip' + (curHealth === 'UNSETUP' ? ' is-active' : '') + '" data-ux-dflt="UNSETUP">Chưa cài xong (' + num(unsetupCnt) + ')</button>' +
+                  '<button type="button" class="filter-chip' + (curHealth === 'MAINT' ? ' is-active' : '') + '" data-ux-dflt="MAINT">Bảo trì (' + num(maintCnt) + ')</button>' +
+                '</div>' +
+                '<div class="ux-drop-sec">Lọc địa bàn 5 cấp liên hoàn</div>' +
+                '<div class="ux-deep-loc-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
+                  '<select id="uxDevScopeZone" class="input ux-deep-select" aria-label="Lọc cấp 1: Vùng quản lý">' + zoneOptionsHtml + '</select>' +
+                  '<select id="uxDevScopeProv" class="input ux-deep-select" aria-label="Lọc cấp 2: Tỉnh/Thành phố">' +
+                    '<option value="">2. Tất cả Tỉnh/Thành (' + num(optsData.provList.length) + ')</option>' +
+                    optsData.provList.map(function (p) {
+                      return '<option value="' + esc(p.id) + '"' + (st.prov === p.id ? ' selected' : '') + '>' + esc(p.name) + ' (' + p.on + '/' + p.tot + ')</option>';
+                    }).join('') +
+                  '</select>' +
+                  '<select id="uxDevScopeWard" class="input ux-deep-select" aria-label="Lọc cấp 3: Phường/Xã">' +
+                    '<option value="">3. Tất cả Phường/Xã (' + num(optsData.wardList.length) + ')</option>' +
+                    optsData.wardList.map(function (w) {
+                      return '<option value="' + esc(w.id) + '"' + (st.ward === w.id ? ' selected' : '') + '>' + esc(w.name) + ' (' + w.on + '/' + w.tot + ')</option>';
+                    }).join('') +
+                  '</select>' +
+                  '<select id="uxDevScopeSchool" class="input ux-deep-select" aria-label="Lọc cấp 4: Trường">' +
+                    '<option value="">4. Tất cả Trường (' + num(optsData.schoolList.length) + ')</option>' +
+                    optsData.schoolList.map(function (sc) {
+                      return '<option value="' + esc(sc.id) + '"' + (st.school === sc.id ? ' selected' : '') + '>' + esc(sc.name) + ' (' + sc.on + '/' + sc.tot + ')</option>';
+                    }).join('') +
+                  '</select>' +
+                  '<select id="uxDevScopeBranch" class="input ux-deep-select" style="grid-column:1 / -1" aria-label="Lọc cấp 5: Điểm / Phân hiệu">' +
+                    '<option value="">5. Tất cả Điểm / Phân hiệu (' + num(optsData.branchList.length) + ')</option>' +
+                    optsData.branchList.map(function (br) {
+                      return '<option value="' + esc(br.id) + '"' + (st.branch === br.id ? ' selected' : '') + '>' + esc(br.name) + ' (' + br.on + '/' + br.tot + ')</option>';
+                    }).join('') +
+                  '</select>' +
+                '</div>' +
+              '</div>' +
+            '</details>' +
+
+            '<details id="uxDevTechDrop" class="ux-drop' + (techFilterCount > 0 ? ' has-active' : (hasMissingPermHits ? ' has-alert' : '')) + '">' +
+              '<summary class="btn btn-sm btn-outline">Lọc kỹ thuật &amp; Sắp xếp' + (techFilterCount > 0 ? (' (' + techFilterCount + ')') : (hasMissingPermHits ? (' · ' + num(facetCounts.NO_PERM) + ' thiếu quyền') : '')) + ' ▾</summary>' +
+              '<div class="ux-drop-panel">' +
+                '<div class="ux-drop-sec">Tiêu chí kiểm soát kỹ thuật</div>' +
+                '<div id="uxDevTechFacetRow" class="ux-tech-facet-row" style="margin-bottom:10px">' +
+                  TECH_FACET_DEFS.map(function (f) {
+                    const cnt = facetCounts[f.key] || 0;
+                    const isAct = st.facet === f.key;
+                    const warnTone = f.key === 'NO_PERM' && cnt > 0
+                      ? ' has-red-hits'
+                      : (f.key !== 'ALL' && cnt > 0 ? ' has-hits' : '');
+                    return '<button type="button" class="filter-chip ux-facet-chip' + (isAct ? ' is-active' : '') + warnTone + '" data-ux-dfacet="' + f.key + '">' +
+                      esc(f.label) + ' <span class="mono">(' + num(cnt) + ')</span></button>';
+                  }).join('') +
+                '</div>' +
+                '<div class="ux-drop-sec">Thứ tự sắp xếp &amp; Cú pháp tìm chuyên sâu</div>' +
+                '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+                  '<select id="uxDevSortOrderSel" class="input ux-deep-select" style="flex:1;min-width:210px" aria-label="Thứ tự ưu tiên hiển thị">' +
+                    '<option value="default"' + (st.sort === 'default' ? ' selected' : '') + '>Sắp xếp: Mặc định theo nhóm</option>' +
+                    '<option value="priority_err"' + (st.sort === 'priority_err' ? ' selected' : '') + '>Ưu tiên: Máy lỗi &amp; Mất mạng lên đầu</option>' +
+                    '<option value="offline_longest"' + (st.sort === 'offline_longest' ? ' selected' : '') + '>Mất tín hiệu lâu nhất trước</option>' +
+                    '<option value="pending_desc"' + (st.sort === 'pending_desc' ? ' selected' : '') + '>Tồn dữ liệu Offline giảm dần</option>' +
+                    '<option value="id_asc"' + (st.sort === 'id_asc' ? ' selected' : '') + '>Mã ID tăng dần (001 -&gt; 5000)</option>' +
+                    '<option value="unit_asc"' + (st.sort === 'unit_asc' ? ' selected' : '') + '>Trường › Phân hiệu (A -&gt; Z)</option>' +
+                    '<option value="ver_asc"' + (st.sort === 'ver_asc' ? ' selected' : '') + '>Phiên bản APK (Cũ -&gt; Mới)</option>' +
+                  '</select>' +
+                  '<button type="button" class="dev-mini-btn" id="btnUxDevSearchSyntax">' + (devScope.showSyntaxHelp ? 'Ẩn cú pháp' : 'Cú pháp tìm sâu') + '</button>' +
+                  '<button type="button" class="dev-mini-btn" id="btnUxToggleSavePreset">' + (devScope.showSavePresetForm ? 'Đóng lưu lọc' : '+ Lưu bộ lọc') + '</button>' +
+                '</div>' +
+              '</div>' +
+            '</details>' +
           '</div>' +
-          '<select id="uxDevSortOrderSel" class="input ux-deep-select" aria-label="Thứ tự ưu tiên hiển thị">' +
-            '<option value="default"' + (st.sort === 'default' ? ' selected' : '') + '>Sắp xếp: Mặc định theo nhóm</option>' +
-            '<option value="priority_err"' + (st.sort === 'priority_err' ? ' selected' : '') + '>Ưu tiên: Máy lỗi &amp; Mất mạng lên đầu</option>' +
-            '<option value="offline_longest"' + (st.sort === 'offline_longest' ? ' selected' : '') + '>Mất tín hiệu lâu nhất trước</option>' +
-            '<option value="pending_desc"' + (st.sort === 'pending_desc' ? ' selected' : '') + '>Tồn dữ liệu Offline giảm dần</option>' +
-            '<option value="id_asc"' + (st.sort === 'id_asc' ? ' selected' : '') + '>Mã ID tăng dần (001 -&gt; 5000)</option>' +
-            '<option value="unit_asc"' + (st.sort === 'unit_asc' ? ' selected' : '') + '>Trường › Phân hiệu (A -&gt; Z)</option>' +
-            '<option value="ver_asc"' + (st.sort === 'ver_asc' ? ' selected' : '') + '>Phiên bản APK (Cũ -&gt; Mới)</option>' +
-          '</select>' +
+
+          '<div class="ux-dev-qbar-actions">' +
+            (canOp ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxDevBarQuickSetup">+ Setup trọn gói</button>' : '') +
+            '<details id="uxDevToolsDrop" class="ux-drop is-right">' +
+              '<summary class="btn btn-sm btn-secondary">Công cụ ▾</summary>' +
+              '<div class="ux-drop-menu">' +
+                (canOp
+                  ? ('<div class="ux-drop-sec">Thêm &amp; Chọn hàng loạt</div>' +
+                     '<button type="button" class="ux-drop-item" id="btnUxDevBarPair">+ Ghép nối bằng mã 6 số</button>' +
+                     '<button type="button" class="ux-drop-item" id="btnUxDevBarExcel">Nhập danh sách Excel / CSV</button>' +
+                     (finalFiltered.length > 0 ? ('<button type="button" class="ux-drop-item" id="btnUxScopeBulkAll">Chọn cả ' + num(finalFiltered.length) + ' máy đang lọc</button>') : '') +
+                     '<div class="ux-drop-sep"></div>')
+                  : '') +
+                '<div class="ux-drop-sec">Tiện ích &amp; Báo cáo</div>' +
+                '<button type="button" class="ux-drop-item" id="btnUxDevBar2dStudio">Quy chuẩn Đấu nối &amp; Cài đặt</button>' +
+                '<button type="button" class="ux-drop-item" id="btnUxDevBarExportCsv">Xuất kiểm kê (.csv)</button>' +
+                '<button type="button" class="ux-drop-item" id="btnUxDevBarRefresh">Làm mới dữ liệu</button>' +
+              '</div>' +
+            '</details>' +
+          '</div>' +
         '</div>' +
 
         (devScope.showSyntaxHelp
@@ -1031,67 +1100,6 @@
             '</div>')
           : '') +
 
-        '<div class="ux-deep-loc-grid">' +
-          '<select id="uxDevScopeZone" class="input ux-deep-select" aria-label="Lọc cấp 1: Vùng quản lý">' + zoneOptionsHtml + '</select>' +
-          '<select id="uxDevScopeProv" class="input ux-deep-select" aria-label="Lọc cấp 2: Tỉnh/Thành phố">' +
-            '<option value="">2. Tất cả Tỉnh/Thành (' + num(optsData.provList.length) + ')</option>' +
-            optsData.provList.map(function (p) {
-              return '<option value="' + esc(p.id) + '"' + (st.prov === p.id ? ' selected' : '') + '>' + esc(p.name) + ' (' + p.on + '/' + p.tot + ')</option>';
-            }).join('') +
-          '</select>' +
-          '<select id="uxDevScopeWard" class="input ux-deep-select" aria-label="Lọc cấp 3: Phường/Xã">' +
-            '<option value="">3. Tất cả Phường/Xã (' + num(optsData.wardList.length) + ')</option>' +
-            optsData.wardList.map(function (w) {
-              return '<option value="' + esc(w.id) + '"' + (st.ward === w.id ? ' selected' : '') + '>' + esc(w.name) + ' (' + w.on + '/' + w.tot + ')</option>';
-            }).join('') +
-          '</select>' +
-          '<select id="uxDevScopeSchool" class="input ux-deep-select" aria-label="Lọc cấp 4: Trường">' +
-            '<option value="">4. Tất cả Trường (' + num(optsData.schoolList.length) + ')</option>' +
-            optsData.schoolList.map(function (sc) {
-              return '<option value="' + esc(sc.id) + '"' + (st.school === sc.id ? ' selected' : '') + '>' + esc(sc.name) + ' (' + sc.on + '/' + sc.tot + ')</option>';
-            }).join('') +
-          '</select>' +
-          '<select id="uxDevScopeBranch" class="input ux-deep-select" aria-label="Lọc cấp 5: Điểm / Phân hiệu">' +
-            '<option value="">5. Tất cả Điểm / Phân hiệu (' + num(optsData.branchList.length) + ')</option>' +
-            optsData.branchList.map(function (br) {
-              return '<option value="' + esc(br.id) + '"' + (st.branch === br.id ? ' selected' : '') + '>' + esc(br.name) + ' (' + br.on + '/' + br.tot + ')</option>';
-            }).join('') +
-          '</select>' +
-        '</div>' +
-
-        '<div id="uxDevTechFacetRow" class="ux-tech-facet-row">' +
-          '<span class="ux-facet-lbl">Kiểm soát kỹ thuật:</span>' +
-          TECH_FACET_DEFS.map(function (f) {
-            const cnt = facetCounts[f.key] || 0;
-            const isAct = st.facet === f.key;
-            const warnTone = f.key === 'NO_PERM' && cnt > 0
-              ? ' has-red-hits'
-              : (f.key !== 'ALL' && cnt > 0 ? ' has-hits' : '');
-            return '<button type="button" class="filter-chip ux-facet-chip' + (isAct ? ' is-active' : '') + warnTone + '" data-ux-dfacet="' + f.key + '">' +
-              esc(f.label) + ' <span class="mono">(' + num(cnt) + ')</span></button>';
-          }).join('') +
-        '</div>' +
-
-        '<div id="uxDevActiveScopeStrip" class="ux-active-scope-strip">' +
-          '<div class="ux-scope-summary-left">' +
-            '<span id="uxDevActiveMatchSummary" class="ux-scope-count">Đang kiểm soát <b>' + num(finalFiltered.length) + '</b> / ' + num(devs.length) +
-              ' thiết bị · tại <b>' + num(siteSet.size) + '</b> Điểm/Phân hiệu</span>' +
-            activePills.map(function (p) {
-              return '<button type="button" class="ux-scope-pill" data-ux-clear-key="' + p.key + '" title="Bấm để gỡ điều kiện lọc này">' +
-                esc(p.label) + ' <span aria-hidden="true">×</span></button>';
-            }).join('') +
-          '</div>' +
-          '<div class="ux-scope-summary-right">' +
-            (canOp && finalFiltered.length > 0
-              ? ('<button type="button" class="dev-mini-btn" id="btnUxScopeBulkAll">Chọn cả ' + num(finalFiltered.length) + ' máy</button>')
-              : '') +
-            '<button type="button" class="dev-mini-btn" id="btnUxToggleSavePreset">' + (devScope.showSavePresetForm ? 'Đóng lưu lọc' : '+ Lưu bộ lọc') + '</button>' +
-            (activePills.length > 0
-              ? '<button type="button" class="dev-mini-btn" id="btnUxClearAllFilters">Xóa tất cả lọc</button>'
-              : '') +
-          '</div>' +
-        '</div>' +
-
         (devScope.showSavePresetForm
           ? ('<div id="uxSavePresetInlineBox" class="ux-save-preset-box">' +
               '<input id="uxSavePresetNameInp" class="input" type="text" maxlength="48" placeholder="Đặt tên bộ lọc thường dùng (VD: Hà Nội - Máy thiếu Trợ năng)" style="max-width:340px;min-height:32px">' +
@@ -1100,17 +1108,34 @@
             '</div>')
           : '') +
 
-        (savedPresets.length > 0
-          ? ('<div id="uxSavedPresetsRow" class="ux-saved-presets-row">' +
-              '<span class="ux-facet-lbl">Bộ lọc đã lưu:</span>' +
-              savedPresets.map(function (sv) {
-                return '<span class="ux-saved-preset-chip">' +
-                  '<button type="button" class="ux-saved-preset-apply" data-ux-apply-preset="' + esc(sv.id) + '">' + esc(sv.name) + '</button>' +
-                  '<button type="button" class="ux-saved-preset-del" data-ux-del-preset="' + esc(sv.id) + '" title="Xóa bộ lọc đã lưu">×</button>' +
-                '</span>';
-              }).join('') +
+        ((activePills.length > 0 || savedPresets.length > 0)
+          ? ('<div id="uxDevActiveScopeStrip" class="ux-active-scope-strip">' +
+              '<div class="ux-scope-summary-left">' +
+                '<span id="uxDevActiveMatchSummary" class="ux-scope-count">Hiển thị <b>' + num(finalFiltered.length) + '</b>/' + num(devs.length) +
+                  ' máy · <b>' + num(siteSet.size) + '</b> điểm</span>' +
+                activePills.map(function (p) {
+                  return '<button type="button" class="ux-scope-pill" data-ux-clear-key="' + p.key + '" title="Bấm để gỡ điều kiện lọc này">' +
+                    esc(p.label) + ' <span aria-hidden="true">×</span></button>';
+                }).join('') +
+                (savedPresets.length > 0
+                  ? ('<span id="uxSavedPresetsRow" style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">' +
+                      '<span class="ux-facet-lbl">Đã lưu:</span>' +
+                      savedPresets.map(function (sv) {
+                        return '<span class="ux-saved-preset-chip">' +
+                          '<button type="button" class="ux-saved-preset-apply" data-ux-apply-preset="' + esc(sv.id) + '">' + esc(sv.name) + '</button>' +
+                          '<button type="button" class="ux-saved-preset-del" data-ux-del-preset="' + esc(sv.id) + '" title="Xóa bộ lọc đã lưu">×</button>' +
+                        '</span>';
+                      }).join('') +
+                    '</span>')
+                  : '') +
+              '</div>' +
+              '<div class="ux-scope-summary-right">' +
+                (activePills.length > 0
+                  ? '<button type="button" class="dev-mini-btn" id="btnUxClearAllFilters">Xóa tất cả lọc</button>'
+                  : '') +
+              '</div>' +
             '</div>')
-          : '') +
+          : ('<span id="uxDevActiveMatchSummary" hidden>' + num(finalFiltered.length) + '/' + num(devs.length) + '</span>')) +
       '</div>';
 
     const zSelEl = document.getElementById('uxDevScopeZone');
@@ -1443,26 +1468,33 @@
         '<span class="ux-qfact' + (!homeOsOk ? ' is-a11y-danger' : '') + '"><span>2. Hệ điều hành TV:</span><b style="color:' + (homeOsOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(homeOsTxt) + '</b>' +
           (!homeOsOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripSetHomeOs">Đặt 1 bước</button>' : '') +
         '</span>' +
-        '<span class="ux-qfact"><span>Mã cứng:</span><b class="mono">' + esc(hwCode) + '</b></span>' +
-        '<span class="ux-qfact"><span>IP LAN:</span><b class="mono">' + esc(lanTxt) + '</b></span>' +
         '<span class="ux-qfact"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +
-        (locTxt ? ('<span class="ux-qfact"><span>Vị trí:</span><b>' + esc(locTxt) + '</b></span>') : '') +
-        '<span class="ux-qfact"><span>Tài khoản:</span><b>' + esc(acctTxt) + '</b></span>' +
-        '<span class="ux-qfact"><span>Quyền nguồn:</span><b>' + esc(pwrTxt) + '</b></span>' +
         (dev.maintenance ? '<span class="tag tag-warn">Đang bảo trì</span>' : '') +
       '</div>' +
       '<div class="ux-dev-qstrip-btns">' +
-        '<button type="button" class="dev-mini-btn' + (!twoPillarsOk ? ' ux-a11y-red-btn' : '') + '" id="btnUxStripOnBoxGuide">' +
-          (!twoPillarsOk ? 'Hướng dẫn cài trên Box' : 'Checklist trên Box') +
-        '</button>' +
         ((dev.online || dev.hasScreenshot) ? '<button type="button" class="dev-mini-btn" id="btnUxStripViewScreen">Xem màn TV</button>' : '') +
-        (canOp
-          ? ('<button type="button" class="dev-mini-btn" id="btnUxStripToggleMaint">' + (dev.maintenance ? 'Tắt Bảo trì' : 'Bật Bảo trì') + '</button>' +
-             '<button type="button" class="dev-mini-btn" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Đổi phân hiệu / TK' : 'Gán phân hiệu &amp; TK') + '</button>' +
-             ((dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false)
-               ? ('<a class="dev-mini-btn" href="' + esc(boxPath) + '" target="_blank" rel="noopener">Mở tab Localhost riêng</a>')
-               : ''))
-          : '') +
+        '<details class="ux-drop is-right">' +
+          '<summary class="dev-mini-btn">Chi tiết &amp; Tác vụ ▾</summary>' +
+          '<div class="ux-drop-menu" style="min-width:265px">' +
+            '<div class="ux-drop-sec">Thông số định danh máy</div>' +
+            '<div class="ux-drop-kv"><span>Mã cứng:</span><b class="mono">' + esc(hwCode) + '</b></div>' +
+            '<div class="ux-drop-kv"><span>IP LAN:</span><b class="mono">' + esc(lanTxt) + '</b></div>' +
+            (locTxt ? ('<div class="ux-drop-kv"><span>Vị trí:</span><b>' + esc(locTxt) + '</b></div>') : '') +
+            '<div class="ux-drop-kv"><span>Tài khoản:</span><b>' + esc(acctTxt) + '</b></div>' +
+            '<div class="ux-drop-kv"><span>Quyền nguồn:</span><b>' + esc(pwrTxt) + '</b></div>' +
+            '<div class="ux-drop-sep"></div>' +
+            '<button type="button" class="ux-drop-item' + (!twoPillarsOk ? ' is-danger' : '') + '" id="btnUxStripOnBoxGuide">' +
+              (!twoPillarsOk ? 'Hướng dẫn cài trên Box' : 'Checklist trên Box') +
+            '</button>' +
+            (canOp
+              ? ('<button type="button" class="ux-drop-item" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Đổi phân hiệu / Tài khoản' : 'Gán phân hiệu &amp; Tài khoản') + '</button>' +
+                 '<button type="button" class="ux-drop-item" id="btnUxStripToggleMaint">' + (dev.maintenance ? 'Tắt chế độ Bảo trì' : 'Bật chế độ Bảo trì') + '</button>' +
+                 ((dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false)
+                   ? ('<a class="ux-drop-item" href="' + esc(boxPath) + '" target="_blank" rel="noopener">Mở tab Localhost riêng</a>')
+                   : ''))
+              : '') +
+          '</div>' +
+        '</details>' +
       '</div>';
 
     const btnA11y = document.getElementById('btnUxStripEnableA11y');
@@ -1701,14 +1733,19 @@
           (canOp && !homeOsOk && dev.online
             ? '<button type="button" class="btn btn-sm btn-danger" id="btnUxOnBoxSetHomeOs">2. Đặt làm Giao diện Hệ thống TV</button>'
             : '') +
-          (canOp && (!twoPillarsOk || !fullPermsOk || !hardPowerOk) && dev.online
-            ? '<button type="button" class="btn btn-sm btn-secondary" id="btnUxOnBoxUnlockAll">Mở khóa Toàn quyền 1 chạm (Root/ADB)</button>'
-            : '') +
-          (canOp && (!unitOk || !hasAcct)
-            ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxOnBoxQuickSetup">Setup Đơn vị &amp; Tài khoản</button>'
-            : '') +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxOnBoxDossier2d">Biên bản Nghiệm thu</button>' +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxOnBoxOpen2dStudio">Quy chuẩn Đấu nối &amp; Cài đặt</button>' +
+          '<details class="ux-drop is-right">' +
+            '<summary class="btn btn-sm btn-outline">Tiện ích cài đặt ▾</summary>' +
+            '<div class="ux-drop-menu">' +
+              (canOp && (!twoPillarsOk || !fullPermsOk || !hardPowerOk) && dev.online
+                ? '<button type="button" class="ux-drop-item" id="btnUxOnBoxUnlockAll">Mở khóa Toàn quyền 1 chạm (Root/ADB)</button>'
+                : '') +
+              (canOp && (!unitOk || !hasAcct)
+                ? '<button type="button" class="ux-drop-item" id="btnUxOnBoxQuickSetup">Setup Đơn vị &amp; Tài khoản</button>'
+                : '') +
+              '<button type="button" class="ux-drop-item" id="btnUxOnBoxDossier2d">Biên bản Nghiệm thu</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxOnBoxOpen2dStudio">Quy chuẩn Đấu nối &amp; Cài đặt</button>' +
+            '</div>' +
+          '</details>' +
           (twoPillarsOk
             ? '<button type="button" class="dev-mini-btn" id="btnUxCollapseOnBoxGuide">Thu gọn</button>'
             : '') +
@@ -1743,37 +1780,45 @@
         '</div>' +
       '</div>' +
 
-      '<div class="ux-onbox-direct-steps">' +
-        '<div class="ux-onbox-how-title">Cách bật Trợ năng &amp; Toàn quyền trực tiếp ngay trên màn hình TV Box (chọn 1 trong 3 cách):</div>' +
-        '<div class="ux-onbox-ways-grid">' +
-          '<div class="ux-onbox-way-card">' +
-            '<b>Cách 1 · Bấm 1 bước ngay trên màn hình App của Tivi</b>' +
-            '<span>Trên màn hình TV Box đang hiện cổng bắt buộc (hoặc bấm nút <b>"1. Mở ngay trang Trợ năng trên TV"</b> ở trên) → Dùng Remote TV chọn <b>' + esc(appTitleOnTv) + '</b> → Gạt công tắc sang <b>BẬT (ON)</b> → Chọn <b>Cho phép / OK</b>. Sau đó bấm tiếp nút xanh trên TV để cấp nốt <b>Bỏ giới hạn Pin</b> &amp; <b>Tự mở thẳng khi có điện</b>.</span>' +
+      '<details class="ux-fold-clean"' + (devScope.forceExpandOnBoxGuide ? ' open' : '') + ' style="margin-top:8px">' +
+        '<summary class="ux-fold-summary">' +
+          '<b>Xem chi tiết 3 cách thao tác trên TV &amp; Checklist 6 bước cài đặt (' + doneCount + '/6 đạt)</b>' +
+          '<span class="ux-fold-hint">Mở / Đóng ▾</span>' +
+        '</summary>' +
+        '<div class="ux-fold-body">' +
+          '<div class="ux-onbox-direct-steps">' +
+            '<div class="ux-onbox-how-title">Cách bật Trợ năng &amp; Toàn quyền trực tiếp ngay trên màn hình TV Box (chọn 1 trong 3 cách):</div>' +
+            '<div class="ux-onbox-ways-grid">' +
+              '<div class="ux-onbox-way-card">' +
+                '<b>Cách 1 · Bấm 1 bước ngay trên màn hình App của Tivi</b>' +
+                '<span>Trên màn hình TV Box đang hiện cổng bắt buộc (hoặc bấm nút <b>"1. Mở ngay trang Trợ năng trên TV"</b> ở trên) → Dùng Remote TV chọn <b>' + esc(appTitleOnTv) + '</b> → Gạt công tắc sang <b>BẬT (ON)</b> → Chọn <b>Cho phép / OK</b>. Sau đó bấm tiếp nút xanh trên TV để cấp nốt <b>Bỏ giới hạn Pin</b> &amp; <b>Tự mở thẳng khi có điện</b>.</span>' +
+              '</div>' +
+              '<div class="ux-onbox-way-card">' +
+                '<b>Cách 2 · Mở thủ công từ Cài đặt Android TV (mọi dòng Box)</b>' +
+                '<span>Cầm điều khiển TV Box mở <b>Cài đặt (Settings)</b> › <b>Tùy chọn thiết bị (Device Preferences)</b> › <b>Hỗ trợ tiếp cận / Trợ năng (Accessibility)</b> › <b>Dịch vụ đã tải xuống</b> › Chọn <b>' + esc(appTitleOnTv) + '</b> › Gạt <b>BẬT (ON)</b>. Tiếp theo vào <b>Ứng dụng › Quyền truy cập đặc biệt</b> bật <b>Hiển thị trên ứng dụng khác</b> &amp; <b>Không tối ưu Pin</b>.</span>' +
+              '</div>' +
+              '<div class="ux-onbox-way-card">' +
+                '<b>Cách 3 · Nạp tự động 10 giây qua mạng LAN (khi xuất kho)</b>' +
+                '<span>Trên máy tính cùng mạng LAN với TV Box (' + esc(dev.lanIp || 'IP LAN của Box') + '), chạy tệp <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien.bat</code> (Windows) hoặc <code>.command</code> (Mac) trong thư mục Server → Tự động bật vĩnh viễn <b>Trợ năng + Device Owner + Tự cập nhật APK ngầm + Khởi động lại vào thẳng App</b>.</span>' +
+              '</div>' +
+            '</div>' +
           '</div>' +
-          '<div class="ux-onbox-way-card">' +
-            '<b>Cách 2 · Mở thủ công từ Cài đặt Android TV (mọi dòng Box)</b>' +
-            '<span>Cầm điều khiển TV Box mở <b>Cài đặt (Settings)</b> › <b>Tùy chọn thiết bị (Device Preferences)</b> › <b>Hỗ trợ tiếp cận / Trợ năng (Accessibility)</b> › <b>Dịch vụ đã tải xuống</b> › Chọn <b>' + esc(appTitleOnTv) + '</b> › Gạt <b>BẬT (ON)</b>. Tiếp theo vào <b>Ứng dụng › Quyền truy cập đặc biệt</b> bật <b>Hiển thị trên ứng dụng khác</b> &amp; <b>Không tối ưu Pin</b>.</span>' +
-          '</div>' +
-          '<div class="ux-onbox-way-card">' +
-            '<b>Cách 3 · Nạp tự động 10 giây qua mạng LAN (khi xuất kho)</b>' +
-            '<span>Trên máy tính cùng mạng LAN với TV Box (' + esc(dev.lanIp || 'IP LAN của Box') + '), chạy tệp <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien.bat</code> (Windows) hoặc <code>.command</code> (Mac) trong thư mục Server → Tự động bật vĩnh viễn <b>Trợ năng + Device Owner + Tự cập nhật APK ngầm + Khởi động lại vào thẳng App</b>.</span>' +
+
+          '<div class="ux-onbox-checklist-grid" style="margin-top:8px">' +
+            checklist.map(function (item) {
+              const cls = item.done ? 'is-ok' : (item.criticalRed ? 'is-red' : 'is-todo');
+              const tagCls = item.done ? 'tag-ok' : (item.criticalRed ? 'tag-err' : 'tag-warn');
+              return '<div class="ux-onbox-chk-item ' + cls + '" data-onbox-chk="' + item.key + '">' +
+                '<div class="ux-onbox-chk-top">' +
+                  '<b>' + esc(item.title) + '</b>' +
+                  '<span class="tag ' + tagCls + '" style="font-size:0.68rem;padding:1px 7px;flex-shrink:0">' + esc(item.statusTxt) + '</span>' +
+                '</div>' +
+                '<div class="ux-onbox-chk-desc">' + esc(item.detail) + '</div>' +
+              '</div>';
+            }).join('') +
           '</div>' +
         '</div>' +
-      '</div>' +
-
-      '<div class="ux-onbox-checklist-grid">' +
-        checklist.map(function (item) {
-          const cls = item.done ? 'is-ok' : (item.criticalRed ? 'is-red' : 'is-todo');
-          const tagCls = item.done ? 'tag-ok' : (item.criticalRed ? 'tag-err' : 'tag-warn');
-          return '<div class="ux-onbox-chk-item ' + cls + '" data-onbox-chk="' + item.key + '">' +
-            '<div class="ux-onbox-chk-top">' +
-              '<b>' + esc(item.title) + '</b>' +
-              '<span class="tag ' + tagCls + '" style="font-size:0.68rem;padding:1px 7px;flex-shrink:0">' + esc(item.statusTxt) + '</span>' +
-            '</div>' +
-            '<div class="ux-onbox-chk-desc">' + esc(item.detail) + '</div>' +
-          '</div>';
-        }).join('') +
-      '</div>';
+      '</details>';
 
     const btnOpenA11y = document.getElementById('btnUxOnBoxOpenA11y');
     if (btnOpenA11y) {
@@ -1853,49 +1898,63 @@
       ? (termOk > 0 ? 'is-ok' : (dev.online ? 'is-warn' : 'is-down'))
       : (usbCnt > 0 ? 'is-ok' : (dev.online ? 'is-info' : 'is-down'));
 
+    const pipeHasIssue = !dev.online || !a11yOk || (isPz && termOk === 0) || pendCards > 0;
     mount.innerHTML =
-      '<div class="ux-pipe-stage ' + st1Tone + '">' +
-        '<img src="/frontend/public/illustrations/server-cloud.svg" alt="" class="cmis-illu is-sm">' +
-        '<div class="ux-pipe-meta">' +
-          '<span class="ux-pipe-step">1. Kết nối Server CMIS</span>' +
-          '<b>' + (dev.online ? (dev.wsConnected ? 'WebSocket trực tuyến 2 chiều' : 'Trực tuyến (HTTP đồng bộ)') : 'Mất tín hiệu (' + esc(core.cmisAgo(dev.lastSeenMs)) + ')') + '</b>' +
-          '<span>' + (dev.online ? 'Nhận lệnh từ xa tức thì (< 0.2s)' : 'Lệnh sẽ lưu hàng đợi, tự chạy khi có mạng') + '</span>' +
+      '<details class="ux-fold-clean ux-pipe-fold"' + (pipeHasIssue ? ' open' : '') + '>' +
+        '<summary class="ux-fold-summary">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<b style="font-size:0.8rem">Chuỗi kết nối 3 chặng (Server ⇄ TV Box ⇄ Máy quét)</b>' +
+            '<span class="tag ' + (pipeHasIssue ? 'tag-warn' : 'tag-ok') + '" style="font-size:0.68rem">' +
+              (pipeHasIssue ? 'Có chặng cần kiểm tra' : '3/3 chặng thông suốt') +
+            '</span>' +
+          '</div>' +
+          '<span class="ux-fold-hint">Chi tiết 3 chặng ▾</span>' +
+        '</summary>' +
+        '<div class="ux-fold-body ux-pipe-fold-grid">' +
+          '<div class="ux-pipe-stage ' + st1Tone + '">' +
+            '<img src="/frontend/public/illustrations/server-cloud.svg" alt="" class="cmis-illu is-sm">' +
+            '<div class="ux-pipe-meta">' +
+              '<span class="ux-pipe-step">1. Kết nối Server CMIS</span>' +
+              '<b>' + (dev.online ? (dev.wsConnected ? 'WebSocket trực tuyến 2 chiều' : 'Trực tuyến (HTTP đồng bộ)') : 'Mất tín hiệu (' + esc(core.cmisAgo(dev.lastSeenMs)) + ')') + '</b>' +
+              '<span>' + (dev.online ? 'Nhận lệnh từ xa tức thì (< 0.2s)' : 'Lệnh sẽ lưu hàng đợi, tự chạy khi có mạng') + '</span>' +
+            '</div>' +
+          '</div>' +
+          '<span class="ux-pipe-arrow" aria-hidden="true">→</span>' +
+          '<div class="ux-pipe-stage ' + st2Tone + '">' +
+            '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="" class="cmis-illu is-sm">' +
+            '<div class="ux-pipe-meta">' +
+              '<span class="ux-pipe-step">2. Trạm Android TV Box</span>' +
+              '<b>ID ' + esc(core.getDevShortId(dev)) + (dev.lanIp ? (' · ' + esc(dev.lanIp)) : '') + '</b>' +
+              '<span>' + (dev.branchId && hasAcct ? 'Đã đủ Phân hiệu &amp; Tài khoản' : 'Chưa cài xong Đơn vị / Tài khoản') +
+                (a11yOk ? ' · Trợ năng: Đã bật' : ' · <b style="color:var(--err-text)">CHƯA BẬT TRỢ NĂNG</b>') + '</span>' +
+              (canOp && (!dev.branchId || !hasAcct || (!a11yOk && dev.online))
+                ? ('<div class="ux-pipe-btns">' +
+                    ((!dev.branchId || !hasAcct) ? '<button type="button" class="dev-mini-btn" id="btnUxPipeQuickSetup">Setup ngay</button>' : '') +
+                    ((!a11yOk && dev.online) ? '<button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxPipeEnableA11y">Bật Trợ năng 1 bước</button>' : '') +
+                  '</div>')
+                : '') +
+            '</div>' +
+          '</div>' +
+          '<span class="ux-pipe-arrow" aria-hidden="true">→</span>' +
+          '<div class="ux-pipe-stage ' + st3Tone + '">' +
+            '<img src="' + (isPz ? '/frontend/public/illustrations/scanner-face-fp.svg' : '/frontend/public/illustrations/scanner-usb-rfid.svg') + '" alt="" class="cmis-illu is-sm">' +
+            '<div class="ux-pipe-meta">' +
+              '<span class="ux-pipe-step">3. Thiết bị quét tại cổng</span>' +
+              '<b>' + (isPz
+                ? (termTot > 0 ? ('Máy Mặt/Vân tay: ' + num(termOk) + '/' + num(termTot) + ' đang nối') : 'Chưa ghép máy Mặt / Vân tay LAN')
+                : (usbCnt > 0 ? ('Đầu đọc thẻ USB: ' + num(usbCnt) + ' sẵn sàng') : 'Chờ cắm đầu đọc thẻ RFID USB')) + '</b>' +
+              '<span>' + (isPz ? ('Lượt chấm hôm nay: ' + num(dev.totalCheckInsToday || 0)) : 'Cắm cổng USB TV Box là tự nhận') +
+                (pendCards > 0 ? (' · Lưu tạm chờ đẩy: ' + num(pendCards)) : '') + '</span>' +
+              (canOp && dev.online && ((isPz && termOk === 0) || pendCards > 0)
+                ? ('<div class="ux-pipe-btns">' +
+                    (isPz && termOk === 0 ? '<button type="button" class="dev-mini-btn" id="btnUxPipeScanLan">Tìm máy LAN</button>' : '') +
+                    (pendCards > 0 ? '<button type="button" class="dev-mini-btn" id="btnUxPipeFlushOffline">Đẩy bù ngay</button>' : '') +
+                  '</div>')
+                : '') +
+            '</div>' +
+          '</div>' +
         '</div>' +
-      '</div>' +
-      '<span class="ux-pipe-arrow" aria-hidden="true">→</span>' +
-      '<div class="ux-pipe-stage ' + st2Tone + '">' +
-        '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="" class="cmis-illu is-sm">' +
-        '<div class="ux-pipe-meta">' +
-          '<span class="ux-pipe-step">2. Trạm Android TV Box</span>' +
-          '<b>ID ' + esc(core.getDevShortId(dev)) + (dev.lanIp ? (' · ' + esc(dev.lanIp)) : '') + '</b>' +
-          '<span>' + (dev.branchId && hasAcct ? 'Đã đủ Phân hiệu &amp; Tài khoản' : 'Chưa cài xong Đơn vị / Tài khoản') +
-            (a11yOk ? ' · Trợ năng: Đã bật' : ' · <b style="color:var(--err-text)">CHƯA BẬT TRỢ NĂNG</b>') + '</span>' +
-          (canOp && (!dev.branchId || !hasAcct || (!a11yOk && dev.online))
-            ? ('<div class="ux-pipe-btns">' +
-                ((!dev.branchId || !hasAcct) ? '<button type="button" class="dev-mini-btn" id="btnUxPipeQuickSetup">Setup ngay</button>' : '') +
-                ((!a11yOk && dev.online) ? '<button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxPipeEnableA11y">Bật Trợ năng 1 bước</button>' : '') +
-              '</div>')
-            : '') +
-        '</div>' +
-      '</div>' +
-      '<span class="ux-pipe-arrow" aria-hidden="true">→</span>' +
-      '<div class="ux-pipe-stage ' + st3Tone + '">' +
-        '<img src="' + (isPz ? '/frontend/public/illustrations/scanner-face-fp.svg' : '/frontend/public/illustrations/scanner-usb-rfid.svg') + '" alt="" class="cmis-illu is-sm">' +
-        '<div class="ux-pipe-meta">' +
-          '<span class="ux-pipe-step">3. Thiết bị quét tại cổng</span>' +
-          '<b>' + (isPz
-            ? (termTot > 0 ? ('Máy Mặt/Vân tay: ' + num(termOk) + '/' + num(termTot) + ' đang nối') : 'Chưa ghép máy Mặt / Vân tay LAN')
-            : (usbCnt > 0 ? ('Đầu đọc thẻ USB: ' + num(usbCnt) + ' sẵn sàng') : 'Chờ cắm đầu đọc thẻ RFID USB')) + '</b>' +
-          '<span>' + (isPz ? ('Lượt chấm hôm nay: ' + num(dev.totalCheckInsToday || 0)) : 'Cắm cổng USB TV Box là tự nhận') +
-            (pendCards > 0 ? (' · Lưu tạm chờ đẩy: ' + num(pendCards)) : '') + '</span>' +
-          (canOp && dev.online && ((isPz && termOk === 0) || pendCards > 0)
-            ? ('<div class="ux-pipe-btns">' +
-                (isPz && termOk === 0 ? '<button type="button" class="dev-mini-btn" id="btnUxPipeScanLan">Tìm máy LAN</button>' : '') +
-                (pendCards > 0 ? '<button type="button" class="dev-mini-btn" id="btnUxPipeFlushOffline">Đẩy bù ngay</button>' : '') +
-              '</div>')
-            : '') +
-        '</div>' +
-      '</div>';
+      '</details>';
 
     const qsB = document.getElementById('btnUxPipeQuickSetup');
     if (qsB) qsB.onclick = function () { core.openQuickSetupModal({ dev: dev }); };
