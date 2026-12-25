@@ -283,6 +283,13 @@ async function startTempServer(tmpDir, adminPassword) {
   assert.ok(qStrip && qStrip.innerHTML.includes('CHƯA CÀI ĐỦ (1/2)') && qStrip.innerHTML.includes('id="btnUxStripSetHomeOs"'),
     'Thanh thông tin nhanh bên trong giao diện Thiết bị phải hiện rõ CHƯA CÀI ĐỦ (1/2) & nút Đặt 1 bước cho Hệ điều hành TV');
 
+  // Tab 3 Cấu hình & Tài khoản phải ẨN KHÓA form đăng nhập tài khoản (#uxDevInlineConfigForm.hidden === true) khi Box chưa bật hết quyền!
+  UX.modules.devices.setDetailTab('config');
+  const lockGateBefore = adm.doc.getElementById('uxDevConfigPermLockGate');
+  const cfgFormBefore = adm.doc.getElementById('uxDevInlineConfigForm');
+  assert.ok(lockGateBefore && cfgFormBefore && cfgFormBefore.hidden === true,
+    'Khi Box chưa bật hết quyền hệ thống, biểu mẫu đăng nhập tài khoản (#uxDevInlineConfigForm) phải bị ẩn khóa hoàn toàn');
+
   // Biên bản Nghiệm thu 2D phải kết luận KHÔNG ĐẠT · BÁO ĐỎ khi chưa đặt Giao diện Hệ thống
   UX.modules.devices.open2dHandoverDossier({ dev: testDev });
   const dosModal = adm.doc.getElementById('ux2dHandoverDossierModal');
@@ -294,8 +301,12 @@ async function startTempServer(tmpDir, adminPassword) {
   testDev.isDefaultHomeLauncher = true;
   testDev.systemHomeOsEnabled = true;
   testDev.allMandatoryPermissionsGranted = true;
-  testDev.grantedMandatoryPermissions = 2;
+  testDev.grantedMandatoryPermissions = 5;
+  testDev.totalMandatoryPermissions = 5;
   adm.core.renderAll();
+  UX.modules.devices.setDetailTab('config');
+  assert.strictEqual(adm.doc.getElementById('uxDevInlineConfigForm').hidden, false,
+    'Sau khi BẬT HẾT quyền trên TV Box, biểu mẫu đăng nhập tài khoản (#uxDevInlineConfigForm) mới được hiển thị');
   assert.ok(onBoxBanner.className.includes('is-all-ok'), 'Khi đủ cả 2 trụ cột & 6/6 mục, banner chuyển sang is-all-ok');
   assert.ok(qStrip.innerHTML.includes('ĐÃ CÀI ĐỦ 2/2'), 'Thanh thông tin nhanh phải chuyển sang ĐÃ CÀI ĐỦ 2/2');
   UX.navigate('overview');
@@ -311,37 +322,51 @@ async function startTempServer(tmpDir, adminPassword) {
     'Giao diện Đăng nhập Web Tổng phải có khối hiển thị trạng thái ĐÃ CÀI / CHƯA CÀI của 2 trụ cột hệ thống');
   console.log('[PASS] 2/3 Frontend UX (Đăng nhập + Bên trong Giao diện) & Biên bản Nghiệm thu 2D đồng bộ 100% chuẩn 2 Trụ cột Hệ thống.');
 
-  // ── 3. HỢP ĐỒNG XUYÊN REPO ANDROID (CardReader v3.3.1 & Paluzz v3.3.1) ──
+  // ── 3. HỢP ĐỒNG XUYÊN REPO ANDROID (CardReader v3.3.2 & Paluzz v3.3.2 — BẬT HẾT MỚI HIỆN & CHO ĐĂNG NHẬP) ──
   const crVerFile = __env.CARDREADER_DIR ? path.join(__env.CARDREADER_DIR, 'version.properties') : '';
   const pzGradleFile = __env.PALUZZ_DIR ? path.join(__env.PALUZZ_DIR, 'app/build.gradle.kts') : '';
   if (!crVerFile || !pzGradleFile || !fs.existsSync(crVerFile) || !fs.existsSync(pzGradleFile)) {
-    console.log('[NOT_RUN] Bỏ qua kiểm tra mã nguồn Android v3.3.1 do chạy trong môi trường CI độc lập không có sibling repos.');
+    console.log('[NOT_RUN] Bỏ qua kiểm tra mã nguồn Android v3.3.2 do chạy trong môi trường CI độc lập không có sibling repos.');
   } else {
     const crVer = fs.readFileSync(crVerFile, 'utf8');
     const crCode = Number((crVer.match(/VERSION_CODE=(\d+)/) || [])[1] || 0);
-    assert.ok(crCode >= 30301, `CardReader VERSION_CODE (${crCode}) phải >= 30301 (v3.3.1)`);
+    assert.ok(crCode >= 30302, `CardReader VERSION_CODE (${crCode}) phải >= 30302 (v3.3.2)`);
     const crPerms = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/lan/StartupMandatoryPermissions.kt'), 'utf8');
     const crMainXml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/res/layout/activity_main.xml'), 'utf8');
+    const crMainKt = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/MainActivity.kt'), 'utf8');
+    const crLanSvc = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/LanControlService.kt'), 'utf8');
+    const crLanHtml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/assets/lan_portal/index.html'), 'utf8');
     const crWebXml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/res/layout/activity_webview.xml'), 'utf8');
-    assert.ok(crPerms.includes('Thay thế Giao diện Hệ thống') && crPerms.includes('RoleManager.ROLE_HOME') && crPerms.includes('autoRequestCompanionPermissionsOnce'),
-      'CardReader StartupMandatoryPermissions.kt phải thực thi 2 trụ cột bắt buộc + RoleManager.ROLE_HOME');
+    assert.ok(!crPerms.includes('required = false'),
+      'CardReader StartupMandatoryPermissions.kt phải bắt buộc BẬT HẾT 100% các mục (0 mục required = false)');
+    assert.ok(crMainXml.includes('scrollMainLoginContainer') && crMainKt.includes('scrollMainLoginContainer.visibility = View.GONE'),
+      'CardReader phải ẩn hoàn toàn trang đăng nhập (scrollMainLoginContainer = GONE) khi chưa bật hết quyền');
+    assert.ok(crLanSvc.includes('phải bật hết mới cho phép đăng nhập') && crLanHtml.includes('id="settingsPermLockGate"'),
+      'CardReader LanControlService & cổng :8686 phải chặn đăng nhập và ẩn form tài khoản khi chưa bật hết quyền');
     assert.ok(crMainXml.includes('tvHomeOsHeaderBadge') && crWebXml.includes('tvSystemInstallStatusPill'),
-      'CardReader phải hiển thị trạng thái ĐÃ CÀI / CHƯA CÀI trên cả màn Đăng nhập (activity_main) và bên trong màn làm việc (activity_webview)');
+      'CardReader phải hiển thị trạng thái ĐÃ CÀI / CHƯA CÀI trên cả màn Đăng nhập và bên trong màn làm việc');
 
     const pzGradle = fs.readFileSync(pzGradleFile, 'utf8');
     const pzCode = Number((pzGradle.match(/versionCode\s*=\s*(\d+)/) || [])[1] || 0);
-    assert.ok(pzCode >= 30301, `Paluzz versionCode (${pzCode}) phải >= 30301 (v3.3.1)`);
+    assert.ok(pzCode >= 30302, `Paluzz versionCode (${pzCode}) phải >= 30302 (v3.3.2)`);
     const pzPerms = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/StartupPermissionsHelper.kt'), 'utf8');
-    const pzHome = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/TvAutoBootHelper.kt'), 'utf8');
+    const pzLoginKt = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/presentation/login/LoginScreen.kt'), 'utf8');
+    const pzLoginVm = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/presentation/login/LoginViewModel.kt'), 'utf8');
+    const pzWebApi = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/web/WebConsoleApiHandler.kt'), 'utf8');
+    const pzWebHtml = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/assets/web_console.html'), 'utf8');
     const pzStrip = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/presentation/components/SystemInstallStatusStrip.kt'), 'utf8');
-    assert.ok(pzPerms.includes('Thay thế Giao diện Hệ thống') && pzPerms.includes('autoRequestCompanionPermissionsOnce') && pzHome.includes('RoleManager.ROLE_HOME'),
-      'Paluzz StartupPermissionsHelper.kt & TvAutoBootHelper.kt phải thực thi 2 trụ cột bắt buộc + RoleManager.ROLE_HOME');
+    assert.ok(!pzPerms.includes('required = false'),
+      'Paluzz StartupPermissionsHelper.kt phải bắt buộc BẬT HẾT 100% các mục (0 mục required = false)');
+    assert.ok(pzLoginKt.includes('if (!permSnap.allMandatoryGranted)') && pzLoginVm.includes('areAllMandatoryPermissionsGranted'),
+      'Paluzz LoginScreen & LoginViewModel phải ẩn trang đăng nhập và chặn đăng nhập khi chưa bật hết quyền');
+    assert.ok(pzWebApi.includes('phải bật hết mới cho phép đăng nhập') && pzWebHtml.includes('id="consoleLoginPermGate"') && pzWebHtml.includes('id="accPermLockGate"'),
+      'Paluzz cổng :8080 phải ẩn trang đăng nhập (#consoleLoginPermGate / #accPermLockGate) và chặn API đăng nhập khi chưa bật hết quyền');
     assert.ok(pzStrip.includes('Hệ điều hành TV: ĐÃ CÀI') && pzStrip.includes('Trợ năng: ĐÃ CÀI'),
       'Paluzz SystemInstallStatusStrip.kt phải hiển thị rõ ĐÃ CÀI / CHƯA CÀI trên cả màn Đăng nhập và bên trong màn làm việc');
-    console.log('[PASS] 3/3 Hợp đồng xuyên repo Android (CardReader v3.3.1 & Paluzz v3.3.1) đạt chuẩn hiển thị ĐÃ CÀI / CHƯA CÀI 100%.');
+    console.log('[PASS] 3/3 Hợp đồng xuyên repo Android (CardReader v3.3.2 & Paluzz v3.3.2) khóa cứng Bật hết mới hiện & cho Đăng nhập 100%.');
   }
 
-  console.log('\nALL v5.5.1 TWO-PILLAR SYSTEM INSTALL STATUS E2E CHECKS PASSED 100%!');
+  console.log('\nALL v5.5.2 STRICT ALL-PERMISSIONS LOGIN GATE E2E CHECKS PASSED 100%!');
 })().catch((err) => {
   console.error('E2E v5.5.0 FAILED:', err);
   process.exit(1);

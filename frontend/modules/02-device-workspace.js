@@ -1978,6 +1978,9 @@
       ? Boolean(dev.isDefaultHomeLauncher || dev.systemHomeOsEnabled || dev.isDeviceOwner)
       : Boolean(dev.accessibilityEnabled && dev.allMandatoryPermissionsGranted !== false);
     const hasHardReboot = Boolean(dev.rooted || dev.isDeviceOwner || dev.accessibilityEnabled);
+    const allPermsReady = Boolean(dev.accessibilityEnabled && homeOsReady && dev.allMandatoryPermissionsGranted !== false);
+    const grantedCnt = Number(dev.grantedMandatoryPermissions) || ((dev.accessibilityEnabled ? 1 : 0) + (homeOsReady ? 1 : 0));
+    const totalCnt = Number(dev.totalMandatoryPermissions) || 2;
     const readyCount = [Boolean(dev.branchId), hasAcct, Boolean(dev.accessibilityEnabled), homeOsReady].filter(Boolean).length;
 
     mount.innerHTML =
@@ -2010,10 +2013,21 @@
           '</div>' +
           (canOp
             ? ('<div class="btn-grid-2" style="margin-bottom:12px">' +
-                '<button type="button" class="btn btn-primary btn-sm" id="btnUxCfgFullSetup">Setup trọn gói (4 cấp + Tài khoản)</button>' +
+                '<button type="button" class="btn btn-primary btn-sm" id="btnUxCfgFullSetup"' + (!allPermsReady ? ' disabled title="Bật hết toàn bộ quyền hệ thống trên TV Box mới cho phép nạp tài khoản đăng nhập"' : '') + '>Setup trọn gói (4 cấp + Tài khoản)</button>' +
                 '<button type="button" class="btn btn-secondary btn-sm" id="btnUxCfgRename">Đổi tên &amp; Nhóm nhanh</button>' +
               '</div>' +
-              '<form id="uxDevInlineConfigForm" style="border-top:1px solid var(--border);padding-top:10px">' +
+              (!allPermsReady
+                ? ('<div id="uxDevConfigPermLockGate" style="padding:12px 14px;border-radius:10px;background:var(--err-bg);border:1.5px solid var(--err-border);color:var(--err-text);font-size:0.81rem;line-height:1.5">' +
+                    '<b style="display:block;margin-bottom:4px">ĐÃ KHÓA TRANG ĐĂNG NHẬP TÀI KHOẢN (' + grantedCnt + '/' + totalCnt + ' ĐÃ BẬT) — PHẢI BẬT HẾT MỚI HIỂN THỊ &amp; CHO ĐĂNG NHẬP</b>' +
+                    '<div style="color:var(--text);margin-bottom:8px">Bắt buộc bật đủ 100% quyền hệ thống trên TV Box (Trợ năng TV Box, Hệ điều hành TV vào thẳng App &amp; Toàn quyền chạy nền 24/7) thì biểu mẫu Đăng nhập tài khoản trường mới hiển thị và mới cho phép đăng nhập.</div>' +
+                    '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                      (!dev.accessibilityEnabled ? '<button type="button" class="btn btn-sm ux-a11y-red-btn" id="btnUxCfgLockOpenA11y">1. Bật Trợ năng trên TV</button>' : '') +
+                      (!homeOsReady ? '<button type="button" class="btn btn-sm ux-a11y-red-btn" id="btnUxCfgLockSetHomeOs">2. Đặt làm Hệ điều hành TV</button>' : '') +
+                      '<button type="button" class="btn btn-sm btn-outline" id="btnUxCfgLockUnlockAll">Mở khóa Toàn quyền 1 chạm</button>' +
+                    '</div>' +
+                  '</div>')
+                : '') +
+              '<form id="uxDevInlineConfigForm" style="border-top:1px solid var(--border);padding-top:10px"' + (!allPermsReady ? ' hidden' : '') + '>' +
                 '<div class="form-grid-2">' +
                   '<div class="field"><label class="label" for="uxCfgSysDomain">' + (isPz ? 'Chế độ hệ thống' : 'Cổng Web đích') + '</label>' +
                     '<select id="uxCfgSysDomain" class="input">' +
@@ -2107,9 +2121,28 @@
         core.openClassifyModal(dev);
       };
     }
+    if (document.getElementById('btnUxCfgLockOpenA11y')) {
+      document.getElementById('btnUxCfgLockOpenA11y').onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} });
+      };
+    }
+    if (document.getElementById('btnUxCfgLockSetHomeOs')) {
+      document.getElementById('btnUxCfgLockSetHomeOs').onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
+      };
+    }
+    if (document.getElementById('btnUxCfgLockUnlockAll')) {
+      document.getElementById('btnUxCfgLockUnlockAll').onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'unlock_system_permissions', payload: {} });
+      };
+    }
     if (document.getElementById('uxDevInlineConfigForm')) {
       document.getElementById('uxDevInlineConfigForm').onsubmit = async function (ev) {
         ev.preventDefault();
+        if (!allPermsReady) {
+          core.toast('Phải bật hết toàn bộ quyền hệ thống trên TV Box mới cho phép đăng nhập tài khoản!', true);
+          return;
+        }
         const sysVal = document.getElementById('uxCfgSysDomain').value;
         const userVal = document.getElementById('uxCfgUsername').value.trim();
         const passVal = document.getElementById('uxCfgPassword').value;
