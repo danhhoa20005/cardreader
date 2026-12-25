@@ -17,103 +17,103 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center"
-        android:paddingHorizontal="22dp"
-        android:paddingVertical="20dp"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="16dp"
         android:baselineAligned="false">
 
-        <!-- Cột trái: Cấu hình Hệ thống, Tài khoản & Tên/Nhóm phân loại TV Box (Tối ưu TV 16:9 + Remote D-Pad) -->
+        <!-- Cột trái: Cấu hình Hệ thống, Tài khoản & Tên/Nhóm phân loại TV Box (Chuẩn Google M3 TV 16:9, cao bằng cột phải) -->
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1.32"
+            android:layout_height="match_parent"
+            android:layout_weight="1.25"
             android:orientation="vertical"
             android:background="@drawable/bg_tv_card"
-            android:padding="24dp"
-            android:layout_marginEnd="18dp"
-            android:elevation="4dp">
+            android:padding="20dp"
+            android:layout_marginEnd="16dp"
+            android:elevation="2dp">
 
-            <!-- Hàng 1: Định danh phần mềm & Trạng thái tổng thể gọn gàng -->
+            <!-- Hàng 1: Định danh phần mềm & Trạng thái tổng thể gọn gàng (cao đều 24dp chuẩn M3 Chip) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginBottom="6dp">
+                android:layout_marginBottom="8dp">
 
                 <TextView
                     android:id="@+id/tvBrandPill"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="24dp"
+                    android:gravity="center_vertical"
                     android:text="PM QUẸT THẺ"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="#1D4ED8"
                     android:background="@drawable/bg_tv_segmented_group"
-                    android:paddingHorizontal="9dp"
-                    android:paddingVertical="3dp"
-                    android:layout_marginEnd="7dp" />
+                    android:paddingHorizontal="8dp"
+                    android:layout_marginEnd="8dp" />
 
                 <TextView
                     android:id="@+id/tvHwBoxBadge"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="24dp"
+                    android:gravity="center_vertical"
                     android:text="ID ---"
                     android:typeface="monospace"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="#F8FAFC"
                     android:background="#0F172A"
-                    android:paddingHorizontal="9dp"
-                    android:paddingVertical="3dp"
-                    android:layout_marginEnd="7dp" />
+                    android:paddingHorizontal="8dp"
+                    android:layout_marginEnd="8dp" />
 
                 <TextView
                     android:id="@+id/tvInstallOverallHeaderBadge"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="24dp"
+                    android:gravity="center_vertical"
                     android:text="Hệ thống: Đang kiểm tra..."
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="#991B1B"
                     android:background="#FEE2E2"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="3dp" />
+                    android:paddingHorizontal="8dp" />
             </LinearLayout>
 
-            <!-- Hàng 2: Hai trụ cột hệ thống bo tròn đồng bộ ngay trên đầu thẻ Đăng nhập -->
+            <!-- Hàng 2: Hai trụ cột hệ thống cao đều 24dp ngay trên đầu thẻ Đăng nhập -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginBottom="10dp">
+                android:layout_marginBottom="12dp">
 
                 <TextView
                     android:id="@+id/tvAccessibilityHeaderBadge"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="24dp"
+                    android:gravity="center_vertical"
                     android:text="1. Trợ năng: Đang kiểm tra..."
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="#FFFFFF"
                     android:background="#DC2626"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
-                    android:layout_marginEnd="7dp"
+                    android:paddingHorizontal="8dp"
+                    android:layout_marginEnd="8dp"
                     android:clickable="true"
                     android:focusable="false" />
 
                 <TextView
                     android:id="@+id/tvHomeOsHeaderBadge"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="24dp"
+                    android:gravity="center_vertical"
                     android:text="2. Hệ điều hành TV: Đang kiểm tra..."
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="#FFFFFF"
                     android:background="#DC2626"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="4dp"
+                    android:paddingHorizontal="8dp"
                     android:clickable="true"
                     android:focusable="false" />
             </LinearLayout>
@@ -361,14 +361,19 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
             <Button
                 android:id="@+id/btnSaveAndConnect"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="48dp"
                 android:nextFocusRight="@+id/btnTvToggleDetails"
                 android:text="Bước 3: Hoàn tất &amp; Mở Đón Trả 24/7"
                 android:textAllCaps="false"
-                android:textSize="15.5sp"
+                android:textSize="14sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_tv_btn_primary_selector"
                 android:backgroundTint="@null"
@@ -377,15 +382,15 @@
 
         </LinearLayout>
 
-        <!-- Cột phải tối giản: Hướng dẫn 3 bước cài đặt Box mới + QR điều khiển -->
+        <!-- Cột phải tối giản: Hướng dẫn 3 bước cài đặt Box mới + QR điều khiển (cao bằng khít cột trái) -->
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="0.95"
+            android:layout_height="match_parent"
+            android:layout_weight="1.0"
             android:orientation="vertical"
             android:background="@drawable/bg_tv_card"
             android:padding="20dp"
-            android:elevation="4dp">
+            android:elevation="2dp">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -534,6 +539,11 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
             <Button
                 android:id="@+id/btnTvToggleDetails"
                 android:layout_width="match_parent"
@@ -541,7 +551,7 @@
                 android:nextFocusLeft="@+id/btnSaveAndConnect"
                 android:text="Xem chi tiết"
                 android:textAllCaps="false"
-                android:textSize="12.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_tv_input_selector"
                 android:backgroundTint="@null"
@@ -847,7 +857,7 @@
                         <Button
                             android:id="@+id/btnGateEnableAccessibility"
                             android:layout_width="match_parent"
-                            android:layout_height="54dp"
+                            android:layout_height="48dp"
                             android:nextFocusDown="@+id/btnGateRecheckAccessibility"
                             android:background="@drawable/bg_tv_btn_primary_selector"
                             android:backgroundTint="@null"
@@ -855,7 +865,7 @@
                             android:text="Bấm OK mở cài đặt trên TV Box"
                             android:textAllCaps="false"
                             android:textColor="#FFFFFF"
-                            android:textSize="14.5sp"
+                            android:textSize="14sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="8dp" />
 
@@ -870,7 +880,7 @@
                             android:text="Đã bật trên máy → Kiểm tra lại"
                             android:textAllCaps="false"
                             android:textColor="#0F172A"
-                            android:textSize="12.5sp"
+                            android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 

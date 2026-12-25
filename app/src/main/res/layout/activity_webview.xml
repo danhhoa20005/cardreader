@@ -122,30 +122,30 @@
     <TextView
         android:id="@+id/tvSystemInstallStatusPill"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_height="28dp"
+        android:gravity="center_vertical"
         android:layout_gravity="bottom|start"
-        android:layout_margin="14dp"
+        android:layout_margin="16dp"
         android:background="@drawable/bg_tv_pill_overlay"
         android:clickable="true"
         android:focusable="false"
         android:focusableInTouchMode="false"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="7dp"
+        android:paddingHorizontal="12dp"
         android:text="Hệ thống 2/2: ĐÃ CÀI (Trợ năng · Hệ điều hành TV)"
         android:textColor="#FFFFFF"
         android:textSize="11sp"
         android:textStyle="bold" />
 
-    <!-- Nhãn nổi góc dưới báo địa chỉ điều khiển LAN & Trạng thái Trợ năng -->
+    <!-- Nhãn nổi góc dưới báo địa chỉ điều khiển LAN & Trạng thái Trợ năng (cao đúng 28dp khớp góc trái) -->
     <TextView
         android:id="@+id/tvLanOverlayHint"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_height="28dp"
+        android:gravity="center_vertical"
         android:layout_gravity="bottom|end"
-        android:layout_margin="14dp"
+        android:layout_margin="16dp"
         android:background="@drawable/bg_tv_pill_overlay"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="7dp"
+        android:paddingHorizontal="12dp"
         android:text="LAN: http://dontra.local:8686"
         android:textColor="#0F172A"
         android:textStyle="bold"
@@ -219,14 +219,14 @@
                 <Button
                     android:id="@+id/btnWebGateEnableAccessibility"
                     android:layout_width="match_parent"
-                    android:layout_height="54dp"
+                    android:layout_height="48dp"
                     android:background="@drawable/bg_tv_btn_primary_selector"
                     android:backgroundTint="@null"
                     android:stateListAnimator="@null"
                     android:text="Bấm OK mở Cài đặt Trợ năng trên TV Box"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
             </LinearLayout>
