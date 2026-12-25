@@ -1,16 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
-  <rect x="6" y="6" width="84" height="84" rx="18" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="2"/>
-  <!-- Biometric Terminal Body -->
-  <rect x="26" y="14" width="44" height="68" rx="9" fill="#0F172A" stroke="#059669" stroke-width="2.2"/>
-  <!-- Dual Camera Lens -->
-  <circle cx="43" cy="22" r="2.6" fill="#38BDF8"/>
-  <circle cx="53" cy="22" r="2.6" fill="#34D399"/>
-  <!-- Face Scan Display -->
-  <rect x="31" y="28" width="34" height="30" rx="4" fill="#1E293B"/>
-  <path d="M36 35V32H39M60 35V32H57M36 51V54H39M60 51V54H57" stroke="#34D399" stroke-width="1.8" stroke-linecap="round"/>
-  <circle cx="48" cy="40" r="5" stroke="#93C5FD" stroke-width="1.8"/>
-  <path d="M40 51C41.5 47.5 44.5 46 48 46C51.5 46 54.5 47.5 56 51" stroke="#93C5FD" stroke-width="1.8" stroke-linecap="round"/>
-  <!-- Fingerprint Sensor Prism -->
-  <rect x="38" y="62" width="20" height="14" rx="4" fill="#064E3B" stroke="#10B981" stroke-width="1.6"/>
-  <circle cx="48" cy="69" r="3.6" stroke="#6EE7B7" stroke-width="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="2"/>
+  <path d="M16 23V17.5C16 16.7 16.7 16 17.5 16H23" stroke="#059669" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M41 16H46.5C47.3 16 48 16.7 48 17.5V23" stroke="#059669" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M16 41V46.5C16 47.3 16.7 48 17.5 48H23" stroke="#059669" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M41 48H46.5C47.3 48 48 47.3 48 46.5V41" stroke="#059669" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="32" cy="27" r="5.6" fill="#047857"/>
+  <path d="M22.5 42.5C23.8 37.8 27.3 35.2 32 35.2C36.7 35.2 40.2 37.8 41.5 42.5" stroke="#047857" stroke-width="3" stroke-linecap="round"/>
 </svg>

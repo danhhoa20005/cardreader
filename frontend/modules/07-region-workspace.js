@@ -221,7 +221,7 @@
     if (!zones.length) {
       mount.innerHTML =
         '<div class="panel ux-rg-empty">' +
-          '<img src="/frontend/public/illustrations/unit-zone-province.svg" alt="Khởi tạo Vùng quản lý" class="cmis-illu is-xl" style="margin:0 auto 10px;display:block">' +
+          '<img src="/frontend/public/illustrations/unit-zone-province.svg" alt="Khởi tạo Vùng quản lý" class="cmis-illu is-sm" style="margin:0 auto 10px;display:block">' +
           '<h2 class="panel-title" style="font-size:1.08rem;margin-bottom:6px">Chưa có Vùng quản lý nào — Khởi tạo trong 10 giây</h2>' +
           '<p class="panel-sub" style="max-width:66ch;margin:0 auto 12px">Vùng quản lý giúp gom nhiều Tỉnh/Thành hoặc từng Xã/Phường thành một khu vực có tên riêng (VD: <b>Miền Bắc</b>, <b>Cụm Thanh Hóa 1</b>) để theo dõi số liệu, giao Kỹ thuật viên phụ trách và lọc nhanh Thiết bị / Giám sát theo khu vực.</p>' +
           '<div class="ux-rg-rules">' +
@@ -433,7 +433,7 @@
       '<div class="panel ux-rg-detail-head" style="--zone-color:' + esc(isUnz ? '#94a3b8' : (z.color || '#2563eb')) + '">' +
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">' +
           '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
-            '<img class="cmis-illu is-lg" src="/frontend/public/illustrations/unit-zone-province.svg" alt="">' +
+            '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/unit-zone-province.svg" alt="">' +
             '<div style="min-width:0">' +
               '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
                 '<h2 class="panel-title" style="font-size:1.12rem;margin:0">' + esc(isUnz ? 'Chưa thuộc Vùng nào' : z.name) + '</h2>' +

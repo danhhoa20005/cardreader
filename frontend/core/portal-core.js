@@ -2249,7 +2249,7 @@
         const card = openCmisModal(
           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
             '<div style="display:flex;align-items:center;gap:11px;min-width:0;flex:1">' +
-              '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Setup TV Box" class="cmis-illu is-lg">' +
+              '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Setup TV Box" class="cmis-illu is-sm">' +
               '<div style="min-width:0">' +
                 '<h2 class="panel-title" style="font-size:1.1rem">' + titleHtml + '</h2>' +
                 '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Trình cài đặt trọn gói 3 bước — Điền đầy đủ các mục bắt buộc (' + reqStar + ') để đồng bộ tức thì xuống Box</div>' +
@@ -2280,10 +2280,9 @@
             '</div>' +
             (!a11yKnownOn
               ? ('<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px dashed var(--err-border);color:var(--text);font-size:0.74rem">' +
-                  '<b style="color:var(--err-text);display:block;margin-bottom:3px">Hướng dẫn &amp; Sơ đồ 2D bật trực tiếp trên màn hình TV Box (không bỏ sót quyền nào):</b>' +
-                  '<img src="/frontend/public/illustrations/onbox-a11y-remote-2d.svg" alt="Sơ đồ 2D bật Trợ năng và Toàn quyền trực tiếp trên TV Box" style="width:100%;height:auto;display:block;border-radius:7px;border:1px solid var(--border);margin:5px 0 6px">' +
+                  '<b style="color:var(--err-text);display:block;margin-bottom:3px">Hướng dẫn bật đủ 2 yêu cầu hệ thống trực tiếp trên màn hình TV Box (không bỏ sót quyền nào):</b>' +
                   '<div>1. Trên Tivi đang mở App, dùng Remote bấm <b>Bật Trợ năng TV Box (1 bước)</b> (hoặc vào <b>Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng</b>) › Chọn ứng dụng › Gạt <b>BẬT (ON)</b> › Bấm <b>Cho phép / OK</b>.</div>' +
-                  '<div>2. Bấm tiếp các mục bắt buộc ngay trên màn hình TV: <b>Bỏ giới hạn Pin 24/7</b> + <b>Hiển thị trên ứng dụng khác / Màn hình chính TV</b> + <b>Cho phép cài cập nhật APK</b> (hoặc bấm <b>Mở khóa Toàn quyền 1 chạm</b> nếu máy đã Root / chạy file <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien</code>).</div>' +
+                  '<div>2. Đặt App làm <b>Giao diện Hệ thống (Ứng dụng Màn hình chính mặc định)</b> + bật nốt <b>Bỏ giới hạn Pin 24/7</b> + <b>Cho phép cài cập nhật APK</b> + <b>Thông báo nền</b> để mở khóa đăng nhập và tự vào thẳng App khi khởi động lại.</div>' +
                 '</div>')
               : '') +
           '</div>' +
@@ -4096,12 +4095,11 @@
         if (!filtered.length) {
           if (pagerBar) pagerBar.hidden = true;
           const empty = document.createElement('div');
-          empty.className = 'panel ux-empty-illu-panel';
+          empty.className = 'panel';
           empty.style.gridColumn = '1 / -1';
           empty.style.textAlign = 'center';
           empty.style.padding = '32px';
           empty.innerHTML =
-            '<img src="/frontend/public/illustrations/empty-devices-setup.svg" alt="Chưa có màn hình khớp bộ lọc" class="ux-empty-illu-img">' +
             '<b style="display:block;font-size:0.95rem;margin-bottom:4px">Chưa có màn hình TV Box trong bộ lọc này</b>' +
             '<span class="panel-sub">' + escHtml(state.wallOnlyOnline
               ? 'Hiện chưa có TV Box nào đang trực tuyến khớp bộ lọc (chuyển bộ lọc Trạng thái sang Tất cả để xem cả máy đang tắt).'
@@ -4927,11 +4925,9 @@
         if (!filtered.length) {
           renderSidebarPager(1, 1, 0, 'máy');
           const emptyWrap = document.createElement('div');
-          emptyWrap.className = 'ux-empty-illu-panel';
           emptyWrap.style.padding = '16px 10px';
           emptyWrap.style.textAlign = 'center';
           emptyWrap.innerHTML =
-            '<img src="/frontend/public/illustrations/empty-devices-setup.svg" alt="" style="width:108px;height:auto;display:block;margin:0 auto 8px">' +
             '<p class="panel-sub" style="margin:0">Không có TV Box nào khớp với bộ lọc hoặc từ khóa đang chọn.</p>';
           box.appendChild(emptyWrap);
           return;
@@ -8032,25 +8028,35 @@
         const BLUEPRINTS_2D = [
           {
             key: 'onbox',
-            tabLabel: '1. Sơ đồ 2D Bật Trợ năng trên Box',
-            title: 'Bản vẽ Sơ đồ 2D · Cổng thân máy, Phím Remote & Bật Trợ năng / Toàn quyền trực tiếp trên TV Box',
-            sub: 'Minh họa chi tiết mặt sau cổng cắm, phím điều khiển TV, màn hình Cài đặt gạt Trợ năng từ ĐỎ sang XANH và 4 quyền trực 24/7 không bỏ sót',
-            src: '/frontend/public/illustrations/onbox-a11y-remote-2d.svg',
-            downloadName: 'cmis_so_do_2d_bat_tro_nang_toan_quyen_tvbox.svg',
+            tabLabel: '1. Quy chuẩn Cài đặt trên Box',
+            title: 'Quy chuẩn Cài đặt 5/5 Quyền Bắt buộc & Giao diện Hệ thống trên Android TV Box',
+            sub: 'Bắt buộc hoàn tất đủ 5/5 quyền hệ thống trước khi ứng dụng hiển thị màn hình Đăng nhập và cho phép vận hành 24/7',
+            icon: '/frontend/public/illustrations/tvbox-kiosk.svg',
+            stages: [
+              ['Bước 1 · Cấp nguồn & Cổng kết nối', 'Cắm nguồn DC chuẩn của Box, cáp HDMI lên màn hình TV, dây mạng LAN RJ45 về Switch và Đầu đọc thẻ RFID USB (hoặc nối chung LAN máy chấm công).', '/frontend/public/illustrations/tvbox-kiosk.svg'],
+              ['Bước 2 · Bật Trợ năng TV Box (1/2)', 'Vào Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận (Trợ năng) › Dịch vụ đã cài › Gạt BẬT (ON) để nhận điều khiển chạm và nguồn từ xa.', '/frontend/public/illustrations/security-shield-2fa.svg'],
+              ['Bước 3 · Đặt làm Hệ điều hành TV (2/2)', 'Chọn ứng dụng làm Màn hình chính mặc định (Home Launcher) để khi mất điện có lại hoặc khởi động lại sẽ vào thẳng App trong 0 giây.', '/frontend/public/illustrations/tvbox-kiosk.svg'],
+              ['Bước 4 · Đủ 5/5 Quyền Mở khóa Đăng nhập', 'Bật nốt Bỏ giới hạn Pin + Cho phép tự cập nhật APK + Thông báo nền → Khung Đăng nhập tự động mở khóa để nạp tài khoản trường.', '/frontend/public/illustrations/server-cloud.svg']
+            ],
             notes: [
-              ['1. Mặt sau Android TV Box', 'Cắm đúng DC 12V, HDMI lên Tivi, dây mạng LAN RJ45 về Switch và Đầu đọc thẻ vào cổng USB chính'],
-              ['2. Bật Trợ năng (Hết Báo Đỏ)', 'Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › Dịch vụ đã cài › Gạt BẬT (ON) › Cho phép / OK'],
-              ['3. Đủ 4 Quyền trực 24/7', 'Bỏ giới hạn Pin (Không hạn chế) + Hiển thị trên App khác / Home TV + Tự cài APK OTA + Thông báo nền'],
-              ['4. Chu trình Vào thẳng App', 'Khi mất điện có lại hoặc nhận lệnh Khởi động lại cứng từ xa, máy tự mở thẳng vào màn hình làm việc (0 giây chờ)']
+              ['1. Cổng phần cứng chuẩn', 'Nguồn DC ổn định, HDMI lên Tivi, dây mạng LAN RJ45 về Switch trường và Đầu đọc thẻ cắm cổng USB chính'],
+              ['2. Trụ cột 1 · Trợ năng TV', 'Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › Dịch vụ đã cài › Gạt BẬT (ON) › Cho phép / OK'],
+              ['3. Trụ cột 2 · Hệ điều hành TV', 'Đặt App làm Giao diện Hệ thống mặc định + Bỏ giới hạn Pin + Tự cài APK OTA + Thông báo nền (đủ 5/5 mới mở Đăng nhập)'],
+              ['4. Khởi động lại vào thẳng App', 'Khi mất điện có lại hoặc nhận lệnh Khởi động lại cứng từ xa, máy tự mở thẳng màn hình làm việc (0 giây chờ)']
             ]
           },
           {
             key: 'campus',
-            tabLabel: '2. Mặt bằng 2D Cổng trường & LAN',
-            title: 'Bản vẽ Mặt bằng 2D · Bố trí Trạm Quẹt thẻ Cổng chính, Sảnh Chấm công, Tủ mạng Switch & Web Tổng',
-            sub: 'Sơ đồ nguyên lý kiến trúc 2D chuẩn triển khai thực tế tại Điểm trường / Phân hiệu đa cổng',
-            src: '/frontend/public/illustrations/campus-gate-2d-blueprint.svg',
-            downloadName: 'cmis_mat_bang_2d_lap_dat_cong_truong.svg',
+            tabLabel: '2. Đấu nối Cổng trường & LAN',
+            title: 'Quy chuẩn Đấu nối Trạm Quẹt thẻ Cổng chính, Sảnh Chấm công, Switch LAN & Web Tổng',
+            sub: 'Kiến trúc kết nối thực tế tại Điểm trường / Phân hiệu đa cổng dùng biểu tượng thiết bị chuẩn',
+            icon: '/frontend/public/illustrations/unit-school-campus.svg',
+            stages: [
+              ['Khu A · Cổng Đón Trả (:8686)', 'TV Box chạy PM Quẹt thẻ nối 1–2 Đầu đọc RFID USB HID cho làn Vào/Ra, xuất hình ảnh & âm thanh lên Tivi HDMI.', '/frontend/public/illustrations/scanner-usb-rfid.svg'],
+              ['Khu B · Sảnh Hiệu Bộ (:8080)', 'TV Box chạy PM Chấm công nối cùng lớp mạng LAN với máy Khuôn mặt Hikvision (:80/:8000) và Vân tay FK (:5005).', '/frontend/public/illustrations/scanner-face-fp.svg'],
+              ['Khu C · Tủ Switch LAN Trường', 'Switch mạng nội bộ nối tới Modem cáp quang (không cần mở Port NAT; đứt Internet vẫn lưu tạm & tự đẩy bù 100%).', '/frontend/public/illustrations/lan-switch.svg'],
+              ['Khu D · Máy chủ Web Tổng CMIS', 'Đồng bộ WebSocket 2 chiều < 0.2s, mở Giao diện gốc 1:1 (/box/001/), lưu trữ MongoDB 12 bảng và kiểm toán SHA-256.', '/frontend/public/illustrations/server-cloud.svg']
+            ],
             notes: [
               ['Khu A · Cổng chính (:8686)', 'TV Box Quẹt thẻ nối 1–2 Đầu đọc RFID USB cho làn Vào/Ra + Màn hình Tivi HDMI hiển thị tín hiệu Đón Trả'],
               ['Khu B · Sảnh hiệu bộ (:8080)', 'TV Box Chấm công nối cùng lớp mạng LAN với máy Khuôn mặt Hikvision (:80/:8000) & Vân tay FK (:5005)'],
@@ -8060,29 +8066,39 @@
           },
           {
             key: 'multisite',
-            tabLabel: '3. Sơ đồ 2D Đa điểm 5 Cấp',
-            title: 'Sơ đồ 2D · Phân cấp Quản lý Đa điểm 5 Tầng & 4 Trạng thái Chẩn đoán Điểm trường (5.000+ Máy)',
-            sub: 'Giúp người vận hành phân biệt ngay Điểm chuẩn 100%, Điểm mất lẻ cổng, Máy Báo Đỏ thiếu Trợ năng và Điểm mất điện toàn trường 0%',
-            src: '/frontend/public/illustrations/multisite-hierarchy-2d.svg',
-            downloadName: 'cmis_so_do_2d_kien_truc_da_diem_5_cap.svg',
+            tabLabel: '3. Phân cấp Đa điểm 5 Tầng',
+            title: 'Quy chuẩn Phân cấp Quản lý Đa điểm 5 Tầng & 4 Mức Chẩn đoán Điểm trường (5.000+ Máy)',
+            sub: 'Phân biệt tức thì Điểm chuẩn 100%, Điểm mất lẻ cổng, Máy Báo Đỏ thiếu quyền hệ thống và Điểm mất điện toàn trường 0%',
+            icon: '/frontend/public/illustrations/unit-zone-province.svg',
+            stages: [
+              ['Tầng 1–3 · Vùng › Tỉnh › Xã', 'Chia địa bàn theo Vùng quản lý (nhiều Tỉnh hoặc Xã/Phường lẻ không trùng lặp) và giao rõ Kỹ thuật viên phụ trách.', '/frontend/public/illustrations/unit-zone-province.svg'],
+              ['Tầng 4–5 · Trường › Phân hiệu', 'Hỗ trợ 1 Trường có nhiều Phân hiệu ở khác Xã/Tỉnh trên cùng một gốc Trường duy nhất, không nhân bản đơn vị.', '/frontend/public/illustrations/unit-school-campus.svg'],
+              ['Chẩn đoán Điểm trường tức thì', 'Xanh 100% = đủ máy bật; Vàng = mất lẻ 1 cổng; Báo Đỏ quyền = thiếu Trợ năng/Home OS; Đỏ 0% = mất điện/mạng cả trường.', '/frontend/public/illustrations/tvbox-kiosk.svg'],
+              ['Điều khiển Hàng loạt Chính xác', 'Chọn cả điểm trường 1 chạm để gửi lệnh đồng bộ, cập nhật APK OTA hoặc xuất Biên bản Nghiệm thu A4.', '/frontend/public/illustrations/security-shield-2fa.svg']
+            ],
             notes: [
               ['Chuỗi 5 cấp linh hoạt', '1. Vùng quản lý › 2. Tỉnh/Thành › 3. Phường/Xã › 4. Trường (hỗ trợ liên xã/tỉnh) › 5. Điểm / Phân hiệu'],
               ['Điểm mất lẻ vs Mất toàn điểm', '1/2 Box bật = kiểm tra riêng cổng mất lẻ; 0/N Box bật (0%) = nghi mất điện hoặc rớt mạng cả điểm trường'],
-              ['Báo Đỏ Chưa bật Trợ năng', 'Gõ toán tử quyen:thieu hoặc bấm Chip Đỏ trên thanh kỹ thuật để lọc toàn bộ máy chưa bật Trợ năng'],
+              ['Báo Đỏ Thiếu Quyền Hệ thống', 'Gõ toán tử quyen:thieu hoặc bấm Chip Đỏ trên thanh kỹ thuật để lọc toàn bộ máy chưa cài đủ Trợ năng & Home OS'],
               ['Thao tác cả điểm 1 chạm', 'Trong chế độ Theo Điểm / Phân hiệu, bấm "Chọn cả điểm (N máy)" để gửi lệnh hàng loạt chính xác']
             ]
           },
           {
             key: 'wiring',
-            tabLabel: '4. Chuỗi Đấu nối 4 Chặng',
-            title: 'Sơ đồ 2D · Chuỗi Đấu nối Vật lý 4 Chặng từ Thiết bị Quét tới Web Tổng CMIS',
-            sub: 'Tóm tắt luồng tín hiệu chuẩn từ ngoại vi cổng trường về cơ sở dữ liệu MongoDB trung tâm',
-            src: '/frontend/public/illustrations/wiring-guide-banner.svg',
-            downloadName: 'cmis_so_do_2d_chuoi_dau_noi_4_chang.svg',
+            tabLabel: '4. Luồng Tín hiệu 4 Chặng',
+            title: 'Quy chuẩn Luồng Dữ liệu & Đồng bộ Bù Offline 4 Chặng từ Thiết bị Quét tới Web Tổng CMIS',
+            sub: 'Đảm bảo 0 thất thoát lượt quẹt thẻ / chấm công ngay cả khi đứt cáp quang Internet tại điểm trường',
+            icon: '/frontend/public/illustrations/lan-switch.svg',
+            stages: [
+              ['Chặng 1 · Thu nhận tại Cổng', 'Đầu đọc thẻ RFID USB HID hoặc Máy chấm Khuôn mặt / Vân tay LAN ghi nhận mã thẻ / sinh trắc học tức thì.', '/frontend/public/illustrations/scanner-usb-rfid.svg'],
+              ['Chặng 2 · Xử lý & Lưu tạm trên Box', 'Android TV Box xác thực, lưu hàng đợi bền vững trên bộ nhớ máy khi rớt mạng và tự động đẩy bù khi có Internet.', '/frontend/public/illustrations/tvbox-kiosk.svg'],
+              ['Chặng 3 · Đường hầm WebSocket', 'Kết nối chủ động chiều đi qua Switch/Modem trường lên CMIS (TLS/WSS, không cần IP tĩnh tại trường).', '/frontend/public/illustrations/lan-switch.svg'],
+              ['Chặng 4 · Lưu trữ & Điều hành', 'Máy chủ CMIS ghi nhận vào MongoDB 12 Collections, cập nhật Sơ đồ LAN / Bản đồ GPS và chữ ký kiểm toán SHA-256.', '/frontend/public/illustrations/server-cloud.svg']
+            ],
             notes: [
               ['1. Đầu đọc thẻ RFID USB', 'Cắm thẳng cổng USB chính trên thân TV Box (tự nhận HID, không cần cài driver)'],
               ['2. Máy Khuôn mặt / Vân tay', 'Cắm chung lớp mạng Switch LAN với TV Box (cổng :80/:8000 Hikvision hoặc :5005 FK)'],
-              ['3. Quyền vận hành 24/7', 'Bật Trợ năng 1 bước trên TV (hoặc nạp Device Owner 1 lần) để tự cập nhật & bật lại từ xa'],
+              ['3. Quyền vận hành 24/7', 'Bật đủ 5/5 quyền hệ thống trên TV (hoặc nạp Device Owner 1 lần) để tự cập nhật & bật lại từ xa'],
               ['4. Mất mạng Internet', 'TV Box tự lưu tạm toàn bộ lượt quẹt vào bộ nhớ và tự đẩy bù ngay khi có mạng lại']
             ]
           }
@@ -8096,13 +8112,14 @@
           if (!mount) return;
           mount.innerHTML =
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
-              '<div style="min-width:0;flex:1">' +
-                '<h2 class="panel-title" style="font-size:1.05rem;margin:0">' + escHtml(item.title) + '</h2>' +
-                '<span class="panel-sub">' + escHtml(item.sub) + '</span>' +
+              '<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">' +
+                '<img src="' + escHtml(item.icon) + '" alt="" class="cmis-illu is-sm">' +
+                '<div style="min-width:0">' +
+                  '<h2 class="panel-title" style="font-size:1.05rem;margin:0">' + escHtml(item.title) + '</h2>' +
+                  '<span class="panel-sub">' + escHtml(item.sub) + '</span>' +
+                '</div>' +
               '</div>' +
               '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
-                '<a id="lnkBlueprint2dFull" class="btn btn-sm btn-secondary" href="' + escHtml(item.src) + '" target="_blank" rel="noopener">Mở ảnh 2D toàn màn hình</a>' +
-                '<a id="btnBlueprint2dDownload" class="btn btn-sm btn-primary" href="' + escHtml(item.src) + '" download="' + escHtml(item.downloadName) + '">Tải bản vẽ 2D (.svg)</a>' +
                 '<button type="button" class="btn btn-sm btn-outline" id="btnCloseWiringModal">Đóng</button>' +
               '</div>' +
             '</div>' +
@@ -8111,8 +8128,16 @@
                 return '<button type="button" class="ux-tab-btn' + (b.key === item.key ? ' is-active' : '') + '" data-bp2d-tab="' + escHtml(b.key) + '">' + escHtml(b.tabLabel) + '</button>';
               }).join('') +
             '</div>' +
-            '<div class="ux-wiring-banner-card" style="padding:10px;background:var(--surface-2);border-radius:12px;border:1px solid var(--border)">' +
-              '<img id="imgActive2dBlueprint" src="' + escHtml(item.src) + '" alt="' + escHtml(item.title) + '" style="width:100%;height:auto;display:block;border-radius:10px;background:#f8fafc">' +
+            '<div id="uxWiringSpecStagesGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px;padding:12px;background:var(--surface-2);border-radius:12px;border:1px solid var(--border)">' +
+              item.stages.map(function (st) {
+                return '<div style="padding:11px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);display:flex;flex-direction:column;gap:6px">' +
+                  '<div style="display:flex;align-items:center;gap:8px">' +
+                    '<img src="' + escHtml(st[2]) + '" alt="" class="cmis-illu is-gnode">' +
+                    '<b style="font-size:0.82rem;color:var(--primary-text)">' + escHtml(st[0]) + '</b>' +
+                  '</div>' +
+                  '<span style="font-size:0.77rem;line-height:1.48;color:var(--text-muted)">' + escHtml(st[1]) + '</span>' +
+                '</div>';
+              }).join('') +
             '</div>' +
             '<div class="cmis-kv-grid" style="margin-top:11px">' +
               item.notes.map(function (pair) {
@@ -8759,9 +8784,6 @@
             '<div class="cmis-page-head">' +
               '<div><h1>Sơ đồ Kiến trúc &amp; Luồng Dữ liệu Hệ sinh thái</h1><p class="panel-sub">Mô hình vận hành thời gian thực 4 tầng từ Cổng trường ⇄ Android TV Box ⇄ Đường hầm Bảo mật Web Tổng ⇄ Hệ thống Nghiệp vụ</p></div>' +
               buildDiagramModeTabsHtml('arch') +
-            '</div>' +
-            '<div class="panel ux-wiring-banner-card" style="margin-bottom:16px;padding:12px 14px">' +
-              '<img src="/frontend/public/illustrations/wiring-guide-banner.svg" alt="Mô hình đấu nối vật lý chuẩn tại cổng trường" style="width:100%;height:auto;display:block;border-radius:10px">' +
             '</div>' +
             '<div class="arch-flow-grid" style="margin-bottom:16px">' +
               '<div class="arch-stage-card" style="border-top-color:#3B82F6">' +
@@ -10386,7 +10408,7 @@
           const provLbl = b.provinceName || 'Tỉnh/Thành phố';
           mount.innerHTML =
             '<div class="cmis-map-empty" style="padding:14px;gap:8px">' +
-              '<img src="/frontend/public/illustrations/wiring-guide-banner.svg" alt="Mô hình điểm trường" style="max-width:100%;max-height:112px;width:auto;border-radius:8px;border:1px solid var(--border)">' +
+              '<img src="/frontend/public/illustrations/unit-zone-province.svg" alt="Vị trí phân hiệu" class="cmis-illu is-sm">' +
               '<b style="color:var(--text)">Phân hiệu chưa ghim tọa độ GPS trên bản đồ</b>' +
               '<span>Ghim nhanh tọa độ trung tâm <b>' + escHtml(provLbl) + '</b> chỉ với 1 chạm để hiển thị trên bản đồ OpenStreetMap.</span>' +
               (canOp && !b.isVirtualUnassigned
@@ -10855,7 +10877,7 @@
           } else {
             resMount.innerHTML =
               '<div class="panel" style="padding:34px 20px;text-align:center">' +
-                '<img src="/frontend/public/illustrations/security-shield-2fa.svg" alt="Hệ thống hoạt động an toàn" class="cmis-illu is-xl" style="margin:0 auto 10px;display:block">' +
+                '<img src="/frontend/public/illustrations/security-shield-2fa.svg" alt="Hệ thống hoạt động an toàn" class="cmis-illu is-sm" style="margin:0 auto 10px;display:block">' +
                 '<h3 class="panel-title" style="font-size:1.1rem">Toàn bộ Server &amp; Dàn thiết bị hoạt động hoàn hảo (0 lỗi phát hiện)</h3>' +
                 '<p class="panel-sub" style="max-width:56ch;margin:6px auto 0">Đã kiểm tra tự động tất cả 6 tầng vận hành của hệ thống CMIS theo thời gian thực:</p>' +
                 '<div class="diag-healthy-grid">' +
@@ -14061,7 +14083,7 @@
               '<div><b>Kỹ thuật vận hành (' + fmtNumVi(cntOp) + ')</b><span class="panel-sub">Setup, điều khiển 1:1 &amp; khắc phục TV Box đúng trong Vùng / Tỉnh được giao</span></div>' +
             '</div>' +
             '<div class="panel ux-role-card">' +
-              '<img src="/frontend/public/illustrations/overview-command-center.svg" alt="" class="cmis-illu is-sm">' +
+              '<img src="/frontend/public/illustrations/server-cloud.svg" alt="" class="cmis-illu is-sm">' +
               '<div><b>Giám sát chỉ xem (' + fmtNumVi(cntVw) + ')</b><span class="panel-sub">Theo dõi trực tuyến sơ đồ, cảnh báo &amp; xuất báo cáo an toàn (0 gửi lệnh)</span></div>' +
             '</div>' +
           '</div>' +

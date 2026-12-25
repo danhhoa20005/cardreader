@@ -50,10 +50,8 @@ const PRODUCT_STATIC_FILES = [
   'frontend/modules/06-guide-theme.js',
   'frontend/modules/07-region-workspace.js',
   'frontend/public/favicon.svg',
+  'frontend/public/apple-touch-icon.svg',
   'frontend/public/manifest.webmanifest',
-  'frontend/public/illustrations/login-campus-hero.svg',
-  'frontend/public/illustrations/overview-command-center.svg',
-  'frontend/public/illustrations/empty-devices-setup.svg',
   'frontend/public/illustrations/security-shield-2fa.svg',
   'frontend/public/illustrations/server-cloud.svg',
   'frontend/public/illustrations/lan-switch.svg',
@@ -62,10 +60,6 @@ const PRODUCT_STATIC_FILES = [
   'frontend/public/illustrations/scanner-face-fp.svg',
   'frontend/public/illustrations/unit-zone-province.svg',
   'frontend/public/illustrations/unit-school-campus.svg',
-  'frontend/public/illustrations/wiring-guide-banner.svg',
-  'frontend/public/illustrations/onbox-a11y-remote-2d.svg',
-  'frontend/public/illustrations/campus-gate-2d-blueprint.svg',
-  'frontend/public/illustrations/multisite-hierarchy-2d.svg',
   'web/build-bundle.js',
   'web/styles/cmis-ux.css',
   'web/modules/01-ia-router.js',
@@ -343,7 +337,22 @@ async function syncProductFilesFromRemote(opts) {
     }
   }
 
+  const pruneObsoleteIllustrations = () => {
+    if (!remoteManifest || !Array.isArray(remoteManifest.productFiles) || !remoteManifest.productFiles.length) return;
+    const allowedRel = new Set(remoteManifest.productFiles.map((f) => f && f.path).filter(Boolean));
+    const illuDir = path.join(rootDir, 'frontend', 'public', 'illustrations');
+    if (!fs.existsSync(illuDir)) return;
+    for (const fn of fs.readdirSync(illuDir)) {
+      if (!fn.endsWith('.svg')) continue;
+      const rel = `frontend/public/illustrations/${fn}`;
+      if (!allowedRel.has(rel)) {
+        try { fs.unlinkSync(path.join(illuDir, fn)); } catch (_) {}
+      }
+    }
+  };
+
   if (!toDownload.length) {
+    pruneObsoleteIllustrations();
     return { ok: true, updatedFiles: [], rebuiltFrontendBundle: false };
   }
 
@@ -402,6 +411,7 @@ async function syncProductFilesFromRemote(opts) {
     fs.renameSync(tmpAbs, dstAbs);
     updatedFiles.push(item.path);
   }
+  pruneObsoleteIllustrations();
 
   return {
     ok: true,

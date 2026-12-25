@@ -27,7 +27,18 @@ const mod = { exports: {} };
 new Function('require', 'module', 'exports', '__dirname', baseSrc + '\nmodule.exports = { createSandbox, MiniElement, buildBundles };')(require, mod, mod.exports, __dirname);
 const { createSandbox, buildBundles } = mod.exports;
 
-const NEW_2D_DIAGRAMS = [
+const STANDARD_ICONS = [
+  'security-shield-2fa.svg',
+  'server-cloud.svg',
+  'lan-switch.svg',
+  'tvbox-kiosk.svg',
+  'scanner-usb-rfid.svg',
+  'scanner-face-fp.svg',
+  'unit-zone-province.svg',
+  'unit-school-campus.svg'
+];
+
+const REMOVED_POSTERS = [
   'onbox-a11y-remote-2d.svg',
   'campus-gate-2d-blueprint.svg',
   'multisite-hierarchy-2d.svg'
@@ -36,20 +47,26 @@ const NEW_2D_DIAGRAMS = [
 (async () => {
   const emojiRe = /[\p{Extended_Pictographic}\u2600-\u27BF]/gu;
 
-  // 1. KIỂM TRA 3 TỆP BẢN VẼ SƠ ĐỒ KỸ THUẬT 2D (.SVG) TRÊN ĐĨA, MANIFEST OTA & DESIGN TOKENS
+  // 1. KIỂM TRA GỠ BỎ POSTER GIẢ & ĐỦ BỘ BIỂU TƯỢNG VECTOR CHUẨN (.SVG) TRÊN ĐĨA, MANIFEST OTA & DESIGN TOKENS
   const tokensObj = JSON.parse(fs.readFileSync(path.join(__env.SERVER_DIR, 'frontend/design-system/tokens.json'), 'utf8'));
-  assert.ok(Array.isArray(tokensObj.diagrams2d) && tokensObj.diagrams2d.length === 3, 'tokens.json phải khai báo đủ 3 bản vẽ diagrams2d');
+  assert.strictEqual(tokensObj.illustrations.length, 10, 'tokens.json phải khai báo chuẩn 10 biểu tượng');
+  assert.strictEqual(tokensObj.diagrams2d, undefined, 'tokens.json phải gỡ bỏ diagrams2d poster không chính xác');
 
-  for (const fn of NEW_2D_DIAGRAMS) {
+  for (const banned of REMOVED_POSTERS) {
+    const rel = 'frontend/public/illustrations/' + banned;
+    assert.ok(!fs.existsSync(path.join(__env.SERVER_DIR, rel)), 'Poster không chính xác phải được xóa: ' + rel);
+    assert.ok(!PRODUCT_STATIC_FILES.includes(rel), 'Poster đã xóa không được còn trong PRODUCT_STATIC_FILES: ' + rel);
+  }
+  for (const fn of STANDARD_ICONS) {
     const rel = 'frontend/public/illustrations/' + fn;
     const abs = path.join(__env.SERVER_DIR, rel);
-    assert.ok(fs.existsSync(abs), 'Thiếu bản vẽ 2D: ' + rel);
-    assert.ok(PRODUCT_STATIC_FILES.includes(rel), 'Chưa đăng ký bản vẽ 2D vào PRODUCT_STATIC_FILES: ' + rel);
+    assert.ok(fs.existsSync(abs), 'Thiếu biểu tượng chuẩn: ' + rel);
+    assert.ok(PRODUCT_STATIC_FILES.includes(rel), 'Chưa đăng ký biểu tượng chuẩn vào PRODUCT_STATIC_FILES: ' + rel);
     const svg = fs.readFileSync(abs, 'utf8');
-    assert.ok(svg.includes('<svg') && svg.includes('xmlns="http://www.w3.org/2000/svg"') && svg.includes('</svg>'), 'Tệp SVG 2D không hợp lệ: ' + fn);
-    assert.strictEqual((svg.match(emojiRe) || []).length, 0, 'Bản vẽ 2D không được chứa emoji: ' + fn);
+    assert.ok(svg.includes('<svg') && svg.includes('xmlns="http://www.w3.org/2000/svg"') && svg.includes('</svg>'), 'Tệp SVG không hợp lệ: ' + fn);
+    assert.strictEqual((svg.match(emojiRe) || []).length, 0, 'Biểu tượng không được chứa emoji: ' + fn);
   }
-  console.log('[PASS] 1/3 Đủ 3 tệp bản vẽ kỹ thuật 2D chuẩn Vector (.svg), 0 emoji, đã đăng ký đầy đủ vào OTA Manifest & Design System.');
+  console.log('[PASS] 1/3 Đã gỡ sạch poster minh họa không chính xác và chuẩn hóa đủ bộ biểu tượng Vector (.svg) 0 emoji.');
 
   // 2. KIỂM TRA HIỂN THỊ SƠ ĐỒ 2D TRỰC TIẾP TRONG CHI TIẾT BOX, MA TRẬN ĐIỂM & GIÁM SÁT
   const { js } = buildBundles();
@@ -76,43 +93,45 @@ const NEW_2D_DIAGRAMS = [
   UX.navigate('devices', { devicesSubView: 'CONSOLE' });
   const onBoxHtml = adm.doc.getElementById('uxDevOnBoxSetupGuideBanner').innerHTML;
   assert.ok(onBoxHtml.includes('id="uxOnBoxLive2dMap"') && onBoxHtml.includes('KHỐI 1 · QUYỀN &amp; TRỢ NĂNG TV'),
-    'Khung hướng dẫn trên Box phải vẽ Sơ đồ 2D Phần cứng & Trợ năng trực tiếp 4 khối (#uxOnBoxLive2dMap)');
-  assert.ok(onBoxHtml.includes('onbox-a11y-remote-2d.svg'),
-    'Khung hướng dẫn trên Box phải nhúng trực tiếp bản vẽ 2D onbox-a11y-remote-2d.svg');
+    'Khung hướng dẫn trên Box phải hiển thị Sơ đồ trạng thái trực tiếp 4 khối (#uxOnBoxLive2dMap)');
+  assert.ok(!onBoxHtml.includes('onbox-a11y-remote-2d.svg'),
+    'Khung hướng dẫn trên Box không được nhúng poster minh họa giả onbox-a11y-remote-2d.svg');
 
   adm.doc.getElementById('btnUxOnBoxOpen2dStudio').click();
-  assert.strictEqual(openedBlueprintTab, 'onbox', 'Nút Phóng to Bộ 4 Sơ đồ 2D phải mở đúng tab onbox');
+  assert.strictEqual(openedBlueprintTab, 'onbox', 'Nút Quy chuẩn Đấu nối & Cài đặt trên Box phải mở đúng tab onbox');
 
   adm.doc.getElementById('btnUxDevBar2dStudio').click();
-  assert.strictEqual(openedBlueprintTab, 'campus', 'Nút Sơ đồ 2D chuẩn trên thanh Thiết bị phải mở bản vẽ Mặt bằng 2D Cổng trường');
+  assert.strictEqual(openedBlueprintTab, 'campus', 'Nút Quy chuẩn Đấu nối trên thanh Thiết bị phải mở đúng tab campus');
 
-  // Chế độ Theo Điểm / Phân hiệu: bật xem trực tiếp 2 sơ đồ 2D
+  // Chế độ Theo Điểm / Phân hiệu: bật xem bảng quy chuẩn 5 tầng kèm icon chuẩn (0 poster giả)
   UX.navigate('devices', { devicesSubView: 'SITES' });
   const tog2dBtn = adm.doc.getElementById('btnUxToggleSites2dImg');
-  assert.ok(tog2dBtn, 'Ma trận Theo Điểm phải có nút Hiện sơ đồ 2D ngay tại trang');
+  assert.ok(tog2dBtn, 'Ma trận Theo Điểm phải có nút Hiện quy chuẩn ngay tại trang');
   tog2dBtn.click();
   const sitesHtml = adm.doc.getElementById('uxDevicesSitesMatrixWrap').innerHTML;
-  assert.ok(sitesHtml.includes('multisite-hierarchy-2d.svg') && sitesHtml.includes('campus-gate-2d-blueprint.svg'),
-    'Bấm Hiện sơ đồ 2D phải hiển thị trực tiếp cả 2 bản vẽ Đa điểm 5 cấp & Mặt bằng Cổng trường');
+  assert.ok(sitesHtml.includes('unit-zone-province.svg') && sitesHtml.includes('unit-school-campus.svg') && !sitesHtml.includes('campus-gate-2d-blueprint.svg'),
+    'Bấm Hiện quy chuẩn phải hiển thị bảng quy chuẩn 5 tầng dùng icon chuẩn, 0 poster giả');
 
-  // Mục 4. Giám sát có nút mở Bản vẽ Sơ đồ 2D
+  // Mục 4. Giám sát có nút mở Quy chuẩn Đấu nối & Cài đặt
   UX.navigate('monitoring');
   const mon2dBtn = adm.doc.getElementById('btnUxMonOpen2dStudio');
-  assert.ok(mon2dBtn, 'Thanh Giám sát phải có nút mở Bản vẽ Sơ đồ 2D (.svg)');
-  console.log('[PASS] 2/3 Tích hợp Sơ đồ 2D vào Chi tiết TV Box, Ma trận Theo Điểm, Giám sát và Thư viện 4 Tab 2D đạt chuẩn 100%.');
+  assert.ok(mon2dBtn, 'Thanh Giám sát phải có nút mở Quy chuẩn Đấu nối & Cài đặt');
+  console.log('[PASS] 2/3 Tích hợp Khung trạng thái 4 khối, Quy chuẩn 5 tầng & Giám sát sạch 100% poster giả.');
 
-  // 3. KIỂM TRA ĐỒNG BỘ SƠ ĐỒ 2D TRÊN CẢ 2 CỔNG LOCALHOST (:8080 & :8686)
+  // 3. KIỂM TRA ĐỒNG BỘ GỠ POSTER GIẢ & CÓ FAVICON CHUẨN TRÊN CẢ 2 CỔNG LOCALHOST (:8080 & :8686)
   if (__env.crossRepo('e2e-v520-2d-technical-blueprints.js')) {
     const pzHtml = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/assets/web_console.html'), 'utf8');
-    assert.ok(pzHtml.includes('id="pzOnBox2dImg"') && pzHtml.includes('id="pzGuide2dImg"'),
-      'Cổng Localhost :8080 (Paluzz) phải nhúng sẵn hình Sơ đồ 2D bật Trợ năng trên Box');
+    const pzFav = path.join(__env.PALUZZ_DIR, 'app/src/main/assets/favicon.svg');
+    assert.ok(!pzHtml.includes('id="pzOnBox2dImg"') && !pzHtml.includes('id="pzGuide2dImg"') && pzHtml.includes('rel="icon"') && fs.existsSync(pzFav),
+      'Cổng Localhost :8080 (Paluzz) phải gỡ sạch poster 2D base64 và tích hợp favicon chuẩn');
 
     const crHtml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/assets/lan_portal/index.html'), 'utf8');
+    const crFav = path.join(__env.CARDREADER_DIR, 'app/src/main/assets/lan_portal/favicon.svg');
     const crSvg1 = path.join(__env.CARDREADER_DIR, 'app/src/main/assets/lan_portal/onbox-a11y-remote-2d.svg');
     const crSvg2 = path.join(__env.CARDREADER_DIR, 'app/src/main/assets/lan_portal/campus-gate-2d-blueprint.svg');
-    assert.ok(crHtml.includes('id="lanOnBox2dImg"') && fs.existsSync(crSvg1) && fs.existsSync(crSvg2),
-      'Cổng Localhost :8686 (CardReader) phải kèm sẵn tệp SVG Sơ đồ 2D và hiển thị trực tiếp');
-    console.log('[PASS] 3/3 Cả 2 cổng Localhost (:8080 & :8686) trên TV Box đều nhúng đầy đủ Bản vẽ Sơ đồ 2D.');
+    assert.ok(!crHtml.includes('id="lanOnBox2dImg"') && !crHtml.includes('id="lanGuide2dImg"') && crHtml.includes('href="./favicon.svg"') && fs.existsSync(crFav) && !fs.existsSync(crSvg1) && !fs.existsSync(crSvg2),
+      'Cổng Localhost :8686 (CardReader) phải xóa tệp poster giả và tích hợp favicon.svg chuẩn');
+    console.log('[PASS] 3/3 Cả 2 cổng Localhost (:8080 & :8686) trên TV Box đã gỡ sạch poster giả và trang bị favicon chuẩn.');
   }
 
   console.log('\nALL v5.2.0 2D TECHNICAL SCHEMATIC BLUEPRINTS E2E CHECKS PASSED 100%!');

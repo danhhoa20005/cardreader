@@ -453,18 +453,12 @@ html.cmis-ux-v4 .cmis-prov-row {
 }
 .ux-inline-fguide-detail {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 14px;
   margin-top: 11px;
   padding-top: 11px;
   border-top: 1px solid var(--border);
   align-items: start;
-}
-.ux-inline-fguide-illu-col {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px;
 }
 .ux-feat-atlas-list {
   display: flex;
@@ -2368,9 +2362,9 @@ html[data-theme="light"][data-sidebar-style="dark"] {
   text-align: center;
 }
 .ux-wall-rest-illu img {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   opacity: 0.92;
 }
 

@@ -31,14 +31,14 @@ new Function('require', 'module', 'exports', '__dirname', baseSrc + '\nmodule.ex
 const { createSandbox, buildBundles } = mod.exports;
 
 const ILLUSTRATIONS = [
+  'security-shield-2fa.svg',
   'server-cloud.svg',
   'lan-switch.svg',
   'tvbox-kiosk.svg',
   'scanner-usb-rfid.svg',
   'scanner-face-fp.svg',
   'unit-zone-province.svg',
-  'unit-school-campus.svg',
-  'wiring-guide-banner.svg'
+  'unit-school-campus.svg'
 ];
 
 function httpGet(port, urlPath) {
@@ -79,7 +79,7 @@ function httpGet(port, urlPath) {
   assert.ok(coreJs.includes('data-export-topo-svg="1"') && coreJs.includes('data-open-wiring-illu="1"'), 'Sơ đồ LAN phải có thanh tải sơ đồ .svg & xem hình đấu nối chuẩn');
   assert.ok(coreJs.includes('data-map-axis="ZONE"') && coreJs.includes('btnGraphExportSvg'), 'Cây Bezier phải hỗ trợ trục Theo Vùng & xuất file .svg');
   assert.ok(coreJs.includes('btnQuickPinBranchProvGps'), 'Bản đồ phân hiệu phải hỗ trợ ghim nhanh tọa độ GPS Tỉnh/Thành 1 chạm');
-  assert.ok(coreJs.includes('wiring-guide-banner.svg') && coreJs.includes('fill="#EFF6FF"'), 'Sơ đồ Kiến trúc phải nhúng hình đấu nối cổng trường và tương thích giao diện Sáng');
+  assert.ok(!coreJs.includes('wiring-guide-banner.svg') && coreJs.includes('fill="#EFF6FF"'), 'Sơ đồ Kiến trúc phải gỡ bỏ poster giả wiring-guide-banner.svg và tương thích giao diện Sáng');
   assert.ok(css.includes('.std-tree-children') && css.includes('.ux-rg-flow-strip'), 'CSS phải có đường gióng cây phân cấp & luồng trực quan Vùng quản lý');
 
   // 3. Kiểm tra hiển thị luồng trực quan 4 bước trên Vùng quản lý (#uxRgVisualFlowCard)

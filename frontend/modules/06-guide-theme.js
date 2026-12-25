@@ -218,7 +218,7 @@
       contextKeys: ['overview'],
       badge: 'Menu 1 · Bảng điều hành',
       roleLabel: 'Mọi vai trò',
-      illu: '/frontend/public/illustrations/overview-command-center.svg',
+      illu: '/frontend/public/illustrations/server-cloud.svg',
       title: '1. Tổng quan điều hành toàn hệ thống',
       summary: 'Nắm trọn sức khỏe Server, tiến độ triển khai, tình trạng từng Vùng quản lý và điều khiển nhanh các TV Box ngay tại một màn hình duy nhất.',
       controls: [
@@ -245,7 +245,7 @@
       contextKeys: ['devices'],
       badge: 'Menu 2 · Quản lý đội máy',
       roleLabel: 'Xem: Mọi vai trò · Lệnh: Kỹ thuật & Admin',
-      illu: '/frontend/public/illustrations/multisite-hierarchy-2d.svg',
+      illu: '/frontend/public/illustrations/unit-school-campus.svg',
       title: '2.1 Quản lý Chuyên sâu Đa điểm, Tìm kiếm Đa toán tử & Bảng 5.000+ máy',
       summary: 'Kiểm soát rõ ràng hàng trăm Trường/Phân hiệu và 5.000+ TV Box với 4 chế độ đồng bộ, tìm kiếm đa từ khóa/danh sách ID, lọc 5 cấp & lưu bộ lọc.',
       controls: [
@@ -323,7 +323,7 @@
       contextKeys: [],
       badge: 'Chi tiết Box · Tab 3 & 4',
       roleLabel: 'Kỹ thuật & Admin',
-      illu: '/frontend/public/illustrations/empty-devices-setup.svg',
+      illu: '/frontend/public/illustrations/security-shield-2fa.svg',
       title: '2.4 Chi tiết TV Box › Tab 3 (Cấu hình & OTA) & Tab 4 (Lịch sử & Kỹ thuật)',
       summary: 'Kiểm tra 4 tiêu chí chuẩn vận hành, sửa tài khoản trường (kể cả khi máy tắt), cập nhật APK OTA, khởi động lại cứng vào thẳng App và tra cứu hồ sơ phần cứng.',
       controls: [
@@ -350,7 +350,7 @@
       contextKeys: ['assign'],
       badge: 'Triển khai nhanh · 1 máy & Hàng trăm máy',
       roleLabel: 'Kỹ thuật & Admin',
-      illu: '/frontend/public/illustrations/campus-gate-2d-blueprint.svg',
+      illu: '/frontend/public/illustrations/scanner-usb-rfid.svg',
       title: '2.5 Setup trọn gói (+ Setup Box), Chờ gán phân hiệu & Nhập Excel/CSV',
       summary: 'Chuẩn hóa thông tin lắp đặt đầy đủ 100% cho 1 TV Box mới hoặc nhập sẵn danh sách hàng trăm TV Box từ bảng Excel trước khi gửi về các trường.',
       controls: [
@@ -453,7 +453,7 @@
       contextKeys: [],
       badge: 'Menu 4.2 · Sơ đồ kỹ thuật & Xuất .SVG',
       roleLabel: 'Mọi vai trò',
-      illu: '/frontend/public/illustrations/wiring-guide-banner.svg',
+      illu: '/frontend/public/illustrations/lan-switch.svg',
       title: '4.2 Giám sát › Sơ đồ mạng LAN, Cây kiến trúc Bezier & Ma trận 5.000+ Box',
       summary: 'Trực quan hóa toàn bộ cấu trúc kết nối từ Server Tổng tới từng TV Box và từng đầu đọc thẻ USB / máy Khuôn mặt / Vân tay, hỗ trợ xuất file Vector .SVG.',
       controls: [
@@ -604,10 +604,10 @@
       id: 'ft_tvbox_apps',
       cat: 'tvbox',
       contextKeys: [],
-      badge: 'Trên Android TV Box · Bản mới v3.2.0 / v3.2.1',
+      badge: 'Trên Android TV Box · Bản mới v3.2.0 / v3.3.3',
       roleLabel: 'Kỹ thuật lắp đặt & Nhà trường',
-      illu: '/frontend/public/illustrations/onbox-a11y-remote-2d.svg',
-      title: '7. Hướng dẫn Bật trực tiếp trên TV Box (Trợ năng Báo Đỏ + Checklist 6 bước không bỏ sót)',
+      illu: '/frontend/public/illustrations/tvbox-kiosk.svg',
+      title: '7. Hướng dẫn Bật trực tiếp trên TV Box (5/5 Quyền Bắt buộc + Hệ điều hành TV)',
       summary: 'Cảnh báo ĐỎ tức thì khi chưa bật Trợ năng, hướng dẫn cầm Remote bật trực tiếp trên Box, Mở khóa 1 chạm và Khởi động lại cứng tự vào thẳng App 24/7.',
       controls: [
         'Cảnh báo ĐỎ toàn diện khi chưa bật Trợ năng: cả màn hình TV Box, trang Localhost (:8080 / :8686) và Web Tổng đều báo ĐỎ nổi bật cho tới khi Dịch vụ Trợ năng được gạt sang BẬT (ON).',
@@ -1353,9 +1353,7 @@
       const isCurrent = loggedIn && f.id === curId;
       return '<div class="ux-feat-card' + (isCurrent ? ' is-current-feat' : '') + '" data-feat-card="' + esc(f.id) + '">' +
         '<div class="ux-feat-card-top">' +
-          '<div class="ux-feat-illu-wrap">' +
-            '<img src="' + esc(f.illu) + '" alt="' + esc(f.title) + '" class="ux-feat-illu" loading="lazy">' +
-          '</div>' +
+          '<img src="' + esc(f.illu) + '" alt="" class="cmis-illu is-sm">' +
           '<div class="ux-feat-head-meta">' +
             '<div class="ux-feat-pills">' +
               '<span class="tag tag-info">' + esc(f.badge) + '</span>' +
@@ -1464,12 +1462,11 @@
       '</div>' +
       (expanded
         ? ('<div id="uxInlineFeatureGuideDetail" class="ux-inline-fguide-detail">' +
-            '<div class="ux-inline-fguide-illu-col">' +
-              '<img src="' + esc(feat.illu) + '" alt="' + esc(feat.title) + '" class="ux-feat-illu">' +
-              '<div class="panel-sub" style="margin-top:6px;font-size:0.74rem"><b>Phân quyền:</b> ' + esc(feat.roleLabel) + '</div>' +
-            '</div>' +
             '<div class="ux-feat-col">' +
-              '<b class="ux-feat-col-h">Giải thích từng khu vực &amp; nút bấm trên màn hình này</b>' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
+                '<div style="display:flex;align-items:center;gap:7px"><img src="' + esc(feat.illu) + '" alt="" class="cmis-illu is-gnode"><b class="ux-feat-col-h" style="margin:0">Giải thích từng khu vực &amp; nút bấm trên màn hình này</b></div>' +
+                '<span class="panel-sub" style="font-size:0.72rem"><b>Phân quyền:</b> ' + esc(feat.roleLabel) + '</span>' +
+              '</div>' +
               '<ul class="ux-feat-ul">' +
                 feat.controls.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') +
               '</ul>' +
@@ -1598,12 +1595,22 @@
       wiringCard.id = 'uxGuideWiringBanner';
       wiringCard.className = 'ux-wiring-banner-card';
       wiringCard.style.marginTop = '12px';
+      wiringCard.style.padding = '10px 12px';
+      wiringCard.style.border = '1px solid var(--border)';
       wiringCard.innerHTML =
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
-          '<b style="font-size:0.83rem">Sơ đồ minh họa đấu nối vật lý chuẩn tại cổng trường &amp; đồng bộ Web Tổng</b>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<b style="font-size:0.83rem">Chuỗi đấu nối chuẩn 4 tầng tại cổng trường &amp; đồng bộ Web Tổng</b>' +
           '<span class="tag tag-info">4 tầng chuẩn CMIS</span>' +
         '</div>' +
-        '<img src="/frontend/public/illustrations/wiring-guide-banner.svg" alt="Sơ đồ đấu nối vật lý chuẩn CMIS" style="width:100%;height:auto;display:block;border-radius:9px;border:1px solid var(--border)">';
+        '<div class="ux-rg-flow-strip" style="margin:0;padding:0;background:transparent">' +
+          '<div class="ux-rg-flow-step"><img class="cmis-illu is-gnode" src="/frontend/public/illustrations/scanner-usb-rfid.svg" alt=""><div><b>1. Thiết bị quét cổng</b><span>Thẻ RFID USB / Mặt &amp; Vân tay LAN</span></div></div>' +
+          '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
+          '<div class="ux-rg-flow-step"><img class="cmis-illu is-gnode" src="/frontend/public/illustrations/tvbox-kiosk.svg" alt=""><div><b>2. Trạm Android TV Box</b><span>Đủ 5/5 quyền &amp; Hệ điều hành TV</span></div></div>' +
+          '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
+          '<div class="ux-rg-flow-step"><img class="cmis-illu is-gnode" src="/frontend/public/illustrations/lan-switch.svg" alt=""><div><b>3. Switch LAN &amp; Internet</b><span>Tự lưu tạm &amp; đẩy bù khi rớt mạng</span></div></div>' +
+          '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
+          '<div class="ux-rg-flow-step"><img class="cmis-illu is-gnode" src="/frontend/public/illustrations/server-cloud.svg" alt=""><div><b>4. Web Tổng CMIS</b><span>WebSocket 2 chiều &amp; MongoDB</span></div></div>' +
+        '</div>';
       paneNow.appendChild(wiringCard);
 
       const btnJumpFeat = document.getElementById('btnUxNowJumpFeatures');

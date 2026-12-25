@@ -67,8 +67,8 @@
             '<span id="uxMonKpiStrip" class="ux-mon-kpis"></span>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
-            '<button type="button" class="dev-mini-btn" id="btnUxMonOpen2dStudio">Bản vẽ Sơ đồ 2D (.svg)</button>' +
-            '<button type="button" class="dev-mini-btn" id="btnUxMonDossier2d">Hồ sơ 2D nhóm lọc</button>' +
+            '<button type="button" class="dev-mini-btn" id="btnUxMonOpen2dStudio">Quy chuẩn Đấu nối &amp; Cài đặt</button>' +
+            '<button type="button" class="dev-mini-btn" id="btnUxMonDossier2d">Biên bản nhóm lọc</button>' +
             '<button type="button" class="dev-mini-btn" id="btnUxMonBulkFiltered" data-min-role="operator">Điều khiển hàng loạt nhóm này</button>' +
             '<button type="button" class="dev-mini-btn" id="btnUxMonOpenDevices">Mở trong mục Thiết bị</button>' +
             '<button type="button" class="dev-mini-btn" id="btnUxMonClearFilter" hidden>Xóa bộ lọc</button>' +

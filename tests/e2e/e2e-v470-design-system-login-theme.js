@@ -36,11 +36,7 @@ const mod = { exports: {} };
 new Function('require', 'module', 'exports', '__dirname', baseSrc + '\nmodule.exports = { createSandbox, MiniElement, buildBundles };')(require, mod, mod.exports, __dirname);
 const { createSandbox, buildBundles } = mod.exports;
 
-const ALL_12_ILLUSTRATIONS = [
-  'login-campus-hero.svg',
-  'wiring-guide-banner.svg',
-  'overview-command-center.svg',
-  'empty-devices-setup.svg',
+const ALL_8_ENTITY_ICONS = [
   'security-shield-2fa.svg',
   'server-cloud.svg',
   'lan-switch.svg',
@@ -49,6 +45,16 @@ const ALL_12_ILLUSTRATIONS = [
   'scanner-face-fp.svg',
   'unit-zone-province.svg',
   'unit-school-campus.svg'
+];
+
+const REMOVED_FAKE_POSTERS = [
+  'login-campus-hero.svg',
+  'wiring-guide-banner.svg',
+  'overview-command-center.svg',
+  'empty-devices-setup.svg',
+  'onbox-a11y-remote-2d.svg',
+  'campus-gate-2d-blueprint.svg',
+  'multisite-hierarchy-2d.svg'
 ];
 
 function httpGet(port, urlPath) {
@@ -84,32 +90,47 @@ function httpGet(port, urlPath) {
 
   const tokensObj = JSON.parse(fs.readFileSync(tokensJsonPath, 'utf8'));
   assert.strictEqual(tokensObj.defaultTheme, 'light');
-  assert.strictEqual(tokensObj.illustrations.length, 12, 'tokens.json phải khai báo đủ 12 hình minh họa');
+  assert.strictEqual(tokensObj.illustrations.length, 10, 'tokens.json phải khai báo chuẩn 10 biểu tượng (2 thương hiệu + 8 thực thể)');
+  assert.strictEqual(tokensObj.diagrams2d, undefined, 'tokens.json không được còn giữ diagrams2d poster giả');
 
   const tokensCss = fs.readFileSync(tokensCssPath, 'utf8');
   assert.ok(tokensCss.includes('--side-bg:') && tokensCss.includes('--login-hero-bg:') && tokensCss.includes('html[data-density="compact"]'));
   assert.strictEqual((tokensCss.match(emojiRe) || []).length, 0);
 
-  for (const fn of ALL_12_ILLUSTRATIONS) {
+  for (const relBrand of ['frontend/public/favicon.svg', 'frontend/public/apple-touch-icon.svg']) {
+    const absB = path.join(SERVER_DIR, relBrand);
+    assert.ok(fs.existsSync(absB), 'Thiếu biểu tượng thương hiệu: ' + relBrand);
+    assert.ok(PRODUCT_STATIC_FILES.includes(relBrand), 'Chưa đăng ký vào PRODUCT_STATIC_FILES: ' + relBrand);
+    const svgB = fs.readFileSync(absB, 'utf8');
+    assert.ok(svgB.includes('<svg') && svgB.includes('xmlns="http://www.w3.org/2000/svg"'));
+    assert.strictEqual((svgB.match(emojiRe) || []).length, 0);
+  }
+
+  for (const fn of ALL_8_ENTITY_ICONS) {
     const rel = 'frontend/public/illustrations/' + fn;
     const abs = path.join(SERVER_DIR, rel);
-    assert.ok(fs.existsSync(abs), 'Thiếu hình minh họa: ' + rel);
+    assert.ok(fs.existsSync(abs), 'Thiếu biểu tượng thực thể: ' + rel);
     assert.ok(PRODUCT_STATIC_FILES.includes(rel), 'Chưa đăng ký vào PRODUCT_STATIC_FILES: ' + rel);
     const svg = fs.readFileSync(abs, 'utf8');
     assert.ok(svg.includes('<svg') && svg.includes('xmlns="http://www.w3.org/2000/svg"'), 'SVG không hợp lệ: ' + fn);
     assert.strictEqual((svg.match(emojiRe) || []).length, 0, 'SVG không được chứa emoji: ' + fn);
   }
-  console.log('[PASS] 1/4 Cấu trúc chuẩn ARCHITECTURE.md, Design System (tokens.json + tokens.css) & 12 hình minh họa vector hợp lệ');
+  for (const banned of REMOVED_FAKE_POSTERS) {
+    const rel = 'frontend/public/illustrations/' + banned;
+    assert.ok(!fs.existsSync(path.join(SERVER_DIR, rel)), 'Poster minh họa không chính xác phải bị xóa: ' + rel);
+    assert.ok(!PRODUCT_STATIC_FILES.includes(rel), 'Poster đã xóa không được còn trong PRODUCT_STATIC_FILES: ' + rel);
+  }
+  console.log('[PASS] 1/4 Cấu trúc chuẩn ARCHITECTURE.md, Design System (tokens.json + tokens.css) & Bộ 10 biểu tượng vector chuẩn hợp lệ');
 
-  // 2. Kiểm tra Giao diện Đăng nhập, Sidebar đồng bộ & Trạng thái rỗng có minh họa
+  // 2. Kiểm tra Giao diện Đăng nhập tinh gọn với icon chuẩn, 0 poster minh họa giả
   const idxHtml = fs.readFileSync(path.join(SERVER_DIR, 'frontend', 'index.html'), 'utf8');
   assert.ok(idxHtml.includes('/frontend/design-system/tokens.css'), 'index.html phải nạp tokens.css');
-  assert.ok(idxHtml.includes('/frontend/public/illustrations/login-campus-hero.svg'), 'Màn hình đăng nhập phải có hình minh họa kiến trúc login-campus-hero.svg');
+  assert.ok(idxHtml.includes('src="/favicon.svg"') && idxHtml.includes('security-shield-2fa.svg'), 'Màn hình đăng nhập phải hiển thị icon thương hiệu /favicon.svg & khiên bảo mật chuẩn');
+  assert.ok(!idxHtml.includes('login-campus-hero.svg') && !idxHtml.includes('empty-devices-setup.svg'), 'Không được còn poster minh họa giả login-campus-hero.svg / empty-devices-setup.svg');
   assert.ok(idxHtml.includes('id="loginServerStatusPill"'), 'Màn hình đăng nhập phải có pill trạng thái máy chủ trực tiếp');
   assert.ok(idxHtml.includes('id="loginThemeBar"') && idxHtml.includes('data-login-theme="dark"'), 'Màn hình đăng nhập phải có thanh chuyển đổi Sáng/Tối/Tự động');
   assert.ok(idxHtml.includes('id="loginCapsWarn"'), 'Màn hình đăng nhập phải có cảnh báo Caps Lock');
   assert.ok(idxHtml.includes('id="loginRoleHintStrip"'), 'Màn hình đăng nhập phải hiển thị rõ thông tin 3 cấp phân quyền & 2FA');
-  assert.ok(idxHtml.includes('/frontend/public/illustrations/empty-devices-setup.svg'), 'Khung chưa chọn TV Box phải có hình minh họa empty-devices-setup.svg');
 
   const coreCss = fs.readFileSync(path.join(SERVER_DIR, 'frontend', 'styles', 'portal-core.css'), 'utf8');
   assert.ok(coreCss.includes('var(--side-bg') && coreCss.includes('var(--login-hero-bg'), 'Sidebar và Login Hero phải dùng token động đồng bộ Sáng/Tối');
@@ -145,10 +166,13 @@ function httpGet(port, urlPath) {
   assert.ok(profEl.innerHTML.includes('data-ux-density-choice="compact"'), 'Thiếu nút chọn mật độ Thu gọn (5.000+ Box)');
   assert.ok(profEl.innerHTML.includes('data-ux-sidebar-choice="dark"'), 'Thiếu nút chọn phong cách thanh Menu trái');
   assert.ok(profEl.innerHTML.includes('/frontend/design-system/tokens.json'), 'Thiếu liên kết tới đặc tả tokens.json');
-  for (const fn of ALL_12_ILLUSTRATIONS) {
-    assert.ok(profEl.innerHTML.includes(fn), 'Thư viện Design System trong Cài đặt thiếu hình minh họa: ' + fn);
+  for (const fn of ['favicon.svg', 'apple-touch-icon.svg', ...ALL_8_ENTITY_ICONS]) {
+    assert.ok(profEl.innerHTML.includes(fn), 'Thư viện Design System trong Cài đặt thiếu biểu tượng chuẩn: ' + fn);
   }
-  console.log('[PASS] 3/4 Runtime Design System Preferences (Theme · Density · Sidebar) & Studio 12 hình minh họa hoạt động chính xác');
+  for (const banned of REMOVED_FAKE_POSTERS) {
+    assert.ok(!profEl.innerHTML.includes(banned), 'Studio Design System không được còn chứa poster cũ: ' + banned);
+  }
+  console.log('[PASS] 3/4 Runtime Design System Preferences (Theme · Density · Sidebar) & Studio 10 biểu tượng chuẩn hoạt động chính xác');
 
   // 4. Khởi chạy Server HTTP thực tế và kiểm tra 200 OK cho toàn bộ tài nguyên Design System + 12 SVG
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmis-e2e-v470-ds-'));
@@ -185,22 +209,30 @@ function httpGet(port, urlPath) {
 
     const rootHtml = await httpGet(port, '/');
     assert.strictEqual(rootHtml.status, 200);
-    assert.ok(rootHtml.text.includes('login-campus-hero.svg') && rootHtml.text.includes('loginThemeBar'));
+    assert.ok(rootHtml.text.includes('/favicon.svg') && !rootHtml.text.includes('login-campus-hero.svg') && rootHtml.text.includes('loginThemeBar'));
+
+    const favRes = await httpGet(port, '/favicon.svg');
+    assert.strictEqual(favRes.status, 200);
+    assert.ok(favRes.text.includes('viewBox="0 0 64 64"'));
+
+    const atiRes = await httpGet(port, '/apple-touch-icon.svg');
+    assert.strictEqual(atiRes.status, 200);
+    assert.ok(atiRes.text.includes('viewBox="0 0 180 180"'));
 
     const tjRes = await httpGet(port, '/frontend/design-system/tokens.json');
     assert.strictEqual(tjRes.status, 200);
-    assert.strictEqual(JSON.parse(tjRes.text).illustrations.length, 12);
+    assert.strictEqual(JSON.parse(tjRes.text).illustrations.length, 10);
 
     const tcRes = await httpGet(port, '/frontend/design-system/tokens.css?v=' + __env.EXPECTED_VERSION);
     assert.strictEqual(tcRes.status, 200);
     assert.ok(String(tcRes.headers['content-type'] || '').includes('text/css'));
 
-    for (const fn of ALL_12_ILLUSTRATIONS) {
+    for (const fn of ALL_8_ENTITY_ICONS) {
       const r = await httpGet(port, '/frontend/public/illustrations/' + fn);
-      assert.strictEqual(r.status, 200, 'HTTP lỗi khi tải hình minh họa: ' + fn);
+      assert.strictEqual(r.status, 200, 'HTTP lỗi khi tải biểu tượng chuẩn: ' + fn);
       assert.ok(String(r.headers['content-type'] || '').includes('image/svg+xml'));
     }
-    console.log('[PASS] 4/4 HTTP Server phục vụ 200 OK cho Login UI, Design System tokens.json/tokens.css và đủ 12/12 hình minh họa SVG');
+    console.log('[PASS] 4/4 HTTP Server phục vụ 200 OK cho Login UI, /favicon.svg, /apple-touch-icon.svg, tokens.json/tokens.css và đủ 8/8 icon thực thể');
     console.log('\nALL 4/4 v4.7.0 ENTERPRISE DESIGN SYSTEM, LOGIN & THEME E2E CHECKS PASSED 100%!');
   } finally {
     await new Promise((resolve) => {

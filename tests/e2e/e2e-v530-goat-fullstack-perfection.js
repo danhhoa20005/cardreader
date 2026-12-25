@@ -134,9 +134,10 @@ async function startTempServer(tmpDir, adminPassword) {
       '/web/cmis-ux.js',
       '/web/cmis-ux.css',
       '/favicon.svg',
+      '/apple-touch-icon.svg',
       '/manifest.webmanifest',
-      '/frontend/public/illustrations/onbox-a11y-remote-2d.svg',
-      '/frontend/public/illustrations/campus-gate-2d-blueprint.svg',
+      '/frontend/public/illustrations/tvbox-kiosk.svg',
+      '/frontend/public/illustrations/security-shield-2fa.svg',
       '/api/health'
     ]) {
       const hRes = await httpReq(srv.port, 'HEAD', p);
@@ -337,8 +338,8 @@ async function startTempServer(tmpDir, adminPassword) {
   assert.ok(modalEl && !modalEl.hidden, 'Hộp thoại Biên bản Nghiệm thu 2D phải hiển thị');
   assert.ok(modalEl.innerHTML.includes('CHƯA ĐẠT NGHIỆM THU') && modalEl.innerHTML.includes('CHƯA BẬT (BÁO ĐỎ)'),
     'Biên bản 2D phải báo ĐỎ rõ ràng khi có máy chưa bật Trợ năng');
-  assert.ok(modalEl.innerHTML.includes('campus-gate-2d-blueprint.svg') && modalEl.innerHTML.includes('onbox-a11y-remote-2d.svg'),
-    'Biên bản 2D phải nhúng đủ 2 bản vẽ kỹ thuật 2D Mặt bằng Cổng trường & Cổng TV Box');
+  assert.ok(modalEl.innerHTML.includes('/favicon.svg') && modalEl.innerHTML.includes('tvbox-kiosk.svg') && !modalEl.innerHTML.includes('campus-gate-2d-blueprint.svg'),
+    'Biên bản Nghiệm thu phải dùng icon thương hiệu & icon phần cứng chuẩn, không chứa poster minh họa giả');
 
   // Sau khi kỹ thuật viên bật đủ Trợ năng & 5/5 quyền trên dos-box-1 -> Mở lại Biên bản phải ĐẠT CHUẨN 100%
   adm.core.state.overview.devices[0].accessibilityEnabled = true;

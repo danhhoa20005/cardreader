@@ -30,7 +30,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '5.5.2',
+    version: '5.5.3',
     activePillar: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
     deviceDetailTab: 'control',   // control | localhost | config | history
@@ -658,7 +658,7 @@
     const smartHealthHtml = devs.length > 0
       ? ('<div id="uxOvSmartHealthStrip" class="ux-smart-health-strip' + (hasHealthTodos ? '' : ' is-clean') + '">' +
           '<div style="display:flex;align-items:center;gap:11px;min-width:0;flex:1 1 320px">' +
-            '<img src="' + (hasHealthTodos ? '/frontend/public/illustrations/overview-command-center.svg' : '/frontend/public/illustrations/security-shield-2fa.svg') + '" alt="" class="cmis-illu is-sm">' +
+            '<img src="' + (hasHealthTodos ? '/frontend/public/illustrations/server-cloud.svg' : '/frontend/public/illustrations/security-shield-2fa.svg') + '" alt="" class="cmis-illu is-sm">' +
             '<div style="min-width:0">' +
               '<b style="font-size:0.86rem;display:block">' +
                 (hasHealthTodos
@@ -741,7 +741,7 @@
           '</div>' +
         '</div>' +
         (devs.length === 0
-          ? '<div class="ux-state-box ux-empty-illu-panel"><img src="/frontend/public/illustrations/empty-devices-setup.svg" alt="" class="ux-empty-illu-img">Chưa có TV Box nào kết nối vào Server. Bấm <b>+ Setup trọn gói Box</b> hoặc <b>+ Ghép mã 6 số</b> để bắt đầu.</div>'
+          ? '<div class="ux-state-box">Chưa có TV Box nào kết nối vào Server. Bấm <b>+ Setup trọn gói Box</b> hoặc <b>+ Ghép mã 6 số</b> để bắt đầu.</div>'
           : (sorted.length === 0
               ? '<div class="ux-state-box">Không có TV Box nào khớp bộ lọc hiện tại.</div>'
               : ((UX.ovDeckViewMode !== 'table'

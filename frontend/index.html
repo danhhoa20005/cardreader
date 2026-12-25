@@ -17,9 +17,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=5.5.2">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=5.5.2-a4afa4d953">
-  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=5.5.2-f7946b75fe">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=5.5.3">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=5.5.3-38dfec3abf">
+  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=5.5.3-f7946b75fe">
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
@@ -28,6 +28,7 @@
     <div class="cmis-login-hero" aria-hidden="false">
       <div class="cmis-login-hero-top">
         <div class="cmis-login-brand-wrap">
+          <img src="/favicon.svg" alt="CMIS" class="cmis-illu is-sm" style="border-radius:9px">
           <b class="cmis-login-brand">CMIS</b>
           <span class="cmis-login-sub">cmis.io.vn · Hệ thống Quản trị Tập trung TV Box</span>
         </div>
@@ -40,10 +41,6 @@
       <div class="cmis-login-hero-body">
         <h1>Giám sát &amp; điều khiển tập trung thiết bị điểm danh, quẹt thẻ trường học</h1>
         <p class="lead">Vận hành đồng nhất Android TV Box (PM Quẹt thẻ &amp; PM Chấm công), đầu đọc thẻ RFID, máy nhận diện khuôn mặt và vân tay theo mô hình Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu ở quy mô 5.000+ thiết bị.</p>
-
-        <figure class="cmis-login-art-frame">
-          <img src="/frontend/public/illustrations/login-campus-hero.svg" alt="Mô hình kiến trúc kết nối Cổng trường học và Web Tổng CMIS 24/7" class="cmis-login-hero-img">
-        </figure>
 
         <div class="cmis-login-facts">
           <div class="cmis-login-fact"><b>Thời gian thực 30s</b><span>WebSocket 2 chiều &amp; tự đẩy bù Offline</span></div>
@@ -71,7 +68,7 @@
 
       <div class="login-card ux-login-card">
         <div class="ux-login-card-head">
-          <img src="/frontend/public/illustrations/security-shield-2fa.svg" alt="Bảo mật xác thực CMIS" class="cmis-illu is-lg">
+          <img src="/frontend/public/illustrations/security-shield-2fa.svg" alt="Bảo mật xác thực CMIS" class="cmis-illu is-sm">
           <div style="min-width:0">
             <h2 class="brand-title" style="font-size:1.38rem;margin:0 0 3px">Đăng nhập hệ thống</h2>
             <div id="loginDomainSubtitle" class="panel-sub" style="font-size:0.82rem">Dùng tài khoản do quản trị viên cấp.</div>
@@ -348,8 +345,7 @@
             <div id="deviceListPagerBar" class="cmis-pager-compact" hidden></div>
           </aside>
 
-          <div id="emptySelectionPanel" class="panel ux-empty-illu-panel" style="padding:32px;text-align:center">
-            <img src="/frontend/public/illustrations/empty-devices-setup.svg" alt="Minh họa kết nối và cài đặt TV Box" class="ux-empty-illu-img">
+          <div id="emptySelectionPanel" class="panel" style="padding:32px;text-align:center">
             <h2 class="panel-title">Chưa chọn hoặc chưa có TV Box trong bộ lọc</h2>
             <p class="panel-sub" style="max-width:48ch;margin:6px auto 12px">
               Cắm điện và dây mạng cho TV Box (PM Quẹt thẻ hoặc PM Chấm công), thiết bị sẽ tự hiện ở cột trái — hoặc bấm <b>+ Setup Box</b> trên thanh trên để khai báo trước theo mã 6 số / MAC.
@@ -492,7 +488,6 @@
                   <div id="remotePreviewBox" class="preview-box is-touchable" style="margin:0">
                     <img id="remotePreviewImg" class="preview-img" alt="Màn hình TV Box" hidden draggable="false">
                     <div id="remotePreviewEmpty" class="preview-empty ux-tv-stage-empty">
-                      <img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Màn hình TV Box" class="ux-tv-stage-illu">
                       <b class="ux-tv-stage-title">Màn hình TV đang nghỉ tiết kiệm băng thông</b>
                       <span class="ux-tv-stage-sub">Mặc định tắt luồng ngầm để Server nhẹ khi quản lý 5.000+ máy. Bấm nút bên dưới khi cần kiểm tra trực tiếp màn hình TV:</span>
                       <div class="ux-tv-stage-btns">
@@ -659,7 +654,6 @@
                   <div id="ccPreviewBox" class="preview-box is-touchable" style="margin:0">
                     <img id="ccPreviewImg" class="preview-img" alt="Màn hình TV Box Chấm Công" hidden draggable="false">
                     <div id="ccPreviewEmpty" class="preview-empty ux-tv-stage-empty">
-                      <img src="/frontend/public/illustrations/scanner-face-fp.svg" alt="Màn hình TV Box Chấm Công" class="ux-tv-stage-illu">
                       <b class="ux-tv-stage-title">Màn hình TV Chấm công đang nghỉ tiết kiệm băng thông</b>
                       <span class="ux-tv-stage-sub">Tiến trình chấm công trên Box vẫn chạy 24/7. Bấm nút bên dưới khi cần xem hình ảnh trực tiếp trên TV:</span>
                       <div class="ux-tv-stage-btns">
@@ -1351,7 +1345,7 @@
   <div id="pairModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pairModalTitle" hidden>
     <div class="modal-card" style="max-width:480px">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border)">
-        <img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Ghép nối TV Box" class="cmis-illu is-lg">
+        <img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Ghép nối TV Box" class="cmis-illu is-sm">
         <div style="min-width:0">
           <h2 id="pairModalTitle" class="panel-title">+ Thêm TV Box bằng Mã 6 số</h2>
           <p class="panel-sub" style="margin:2px 0 0">Nhập Mã 6 số hiện trên màn hình TV Box để nhận máy và nạp sẵn tài khoản trường</p>
@@ -1479,7 +1473,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=5.5.2-5b41e1ad7b" defer></script>
-  <script src="/web/cmis-ux.js?v=5.5.2-249b0193ea" defer></script>
+  <script src="/frontend/core/portal-core.js?v=5.5.3-a89c8ee6fd" defer></script>
+  <script src="/web/cmis-ux.js?v=5.5.3-d4865ee711" defer></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-# Kiến Trúc Hệ Thống & Design System CMIS Web Tổng (`v5.5.2`)
+# Kiến Trúc Hệ Thống & Design System CMIS Web Tổng (`v5.5.3`)
 
 Tài liệu đặc tả cấu trúc Full-Stack, Design System, quy trình tự cập nhật GitHub OTA và cơ chế vận hành quy mô **5.000+ Android TV Box** cho hệ thống **CMIS Web Tổng**.
 
@@ -8,7 +8,7 @@ Tài liệu đặc tả cấu trúc Full-Stack, Design System, quy trình tự c
 
 ```text
 Server_TrungTam/
-├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & Design System v5.5.2
+├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & Design System v5.5.3
 ├── README.md                             # Hướng dẫn cài đặt, vận hành & phát hành nhanh
 ├── package.json                          # Cấu hình Product, scripts kiểm định & driver MongoDB
 ├── server-version.json                   # Manifest SHA-256 + Git-Blob-SHA1 cho toàn bộ tệp Product
@@ -44,8 +44,9 @@ Server_TrungTam/
 │   │   └── 07-region-workspace.js        # Vùng quản lý đa Tỉnh/Xã, Phân quyền kỹ thuật vùng & Báo cáo CSV
 │   └── public/
 │       ├── favicon.svg
+│       ├── apple-touch-icon.svg
 │       ├── manifest.webmanifest
-│       └── illustrations/                # Thư viện 12 hình minh họa vector kiến trúc phần cứng & đơn vị
+│       └── illustrations/                # Bộ 8 biểu tượng thực thể phần cứng & đơn vị chuẩn Vector 64x64
 │
 ├── web/                                  # Bộ đồng bộ 2 chiều Frontend <-> Embedded Brotli Bundle
 │   ├── build-bundle.js                   # Biên dịch, kiểm tra cú pháp vm.Script & ký SHA-256 manifest
@@ -83,8 +84,8 @@ Server_TrungTam/
   - **Xanh lá dịu (`#15803d` / `#10b981`):** Thiết bị trực tuyến, bước hoàn tất, hệ thống an toàn.
   - **Vàng hổ phách (`#b45309` / `#f59e0b`):** Thiết bị bảo trì, thiếu Trợ năng hoặc chờ đồng bộ.
   - **Đỏ tách biệt (`#dc2626`):** Vùng nguy hiểm (`.danger-zone-strip`) kèm hộp thoại xác nhận tích chọn rõ ràng (`openDangerConfirmModal`), tuyệt đối không dùng `window.confirm`.
-- **Thuần chữ & Minh họa kỹ thuật chuẩn xác:**
-  - `0` icon trang trí nhỏ gây nhiễu trên menu/nút bấm, `0` emoji; sử dụng **12 bản vẽ vector kỹ thuật (`.svg`)** rõ ràng cho phần cứng, sơ đồ đấu nối, màn hình đăng nhập và các trạng thái rỗng.
+- **Thuần chữ & Biểu tượng thực thể chuẩn xác:**
+  - `0` hình minh họa poster giả lập không đúng thực tế, `0` icon trang trí nhỏ gây nhiễu trên menu/nút bấm, `0` emoji; chỉ sử dụng **10 biểu tượng Vector hình học chuẩn xác (`.svg`)** tại đúng vị trí nhận diện thương hiệu (`favicon.svg`, `apple-touch-icon.svg`) và nút thực thể phần cứng / đơn vị (`64x64`).
 - **Tương phản & Khả năng tiếp cận:**
   - Đạt chuẩn toán học **WCAG 2.2 AA (`>= 4.5:1`)** và **AAA (`>= 12:1` cho chữ chính)** trên cả hai nền Sáng và Tối.
   - Vùng chạm tối thiểu `44px` (`48px` trên màn cảm ứng), hỗ trợ hai mật độ hiển thị (`Thoáng chuẩn` và `Thu gọn 5.000+ Box`) cùng hai phong cách thanh Menu trái (`Đồng bộ nền Sáng/Tối` và `Tương phản tối`).

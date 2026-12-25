@@ -158,7 +158,7 @@ if (!MiniElement.prototype.cloneNode) {
 
   doc.getElementById('btnUxInlineToggleDetail').click();
   assert.ok(inlineBar.querySelector('#uxInlineFeatureGuideDetail'), 'Bấm Hướng dẫn màn hình này phải bung chi tiết từng nút bấm & các bước');
-  assert.ok(inlineBar.innerHTML.includes('wiring-guide-banner.svg'));
+  assert.ok(inlineBar.innerHTML.includes('lan-switch.svg') && !inlineBar.innerHTML.includes('wiring-guide-banner.svg'));
 
   UX.navigate('zones');
   assert.ok(inlineBar.innerHTML.includes('3.1 Khu vực'), 'Khi đang bung, chuyển sang Vùng quản lý phải cập nhật ngay nội dung Vùng quản lý');

@@ -1,16 +1,16 @@
-# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v5.5.2`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v5.5.3`)
 
-Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 12 Collections` + `CMIS Enterprise Design System` + `Giao diện Sáng/Tối đồng bộ & 12 Hình minh họa Vector` + `Tự động cập nhật GitHub OTA 24/7`), thiết kế chuyên dụng để vận hành **5.000 – 50.000+ Android TV Box** (Phần mềm Quẹt thẻ `CardReader` & Chấm công `Paluzz`) theo mô hình **Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu**.
+Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 12 Collections` + `CMIS Enterprise Design System` + `Giao diện Sáng/Tối đồng bộ & Bộ 10 Biểu tượng Vector Chuẩn` + `Tự động cập nhật GitHub OTA 24/7`), thiết kế chuyên dụng để vận hành **5.000 – 50.000+ Android TV Box** (Phần mềm Quẹt thẻ `CardReader` & Chấm công `Paluzz`) theo mô hình **Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu**.
 
 > Xem tài liệu đặc tả chi tiết cấu trúc dự án & Design System tại `ARCHITECTURE.md`.
 
 ---
 
-## 1. Cấu Trúc Sản Phẩm Phát Hành (`v5.5.2`)
+## 1. Cấu Trúc Sản Phẩm Phát Hành (`v5.5.3`)
 
 ```text
 Server_TrungTam/
-├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v5.5.2
+├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v5.5.3
 ├── backend/                              # Tầng Backend, MongoDB Storage, GitHub Auto-OTA & Release Gates
 │   ├── server.js                         # Điểm khởi chạy chính (`npm start` / `node backend/server.js`)
 │   ├── mongodb-store.js                  # Lưu trữ chính thức MongoDB (12 Collections + Index + Auto-mongod)
@@ -23,7 +23,7 @@ Server_TrungTam/
 │   ├── styles/                           # Bố cục cốt lõi (portal-core.css) & Giao diện 6 trụ cột (cmis-ux.css)
 │   ├── core/portal-core.js               # Đồng bộ WebSocket 2 chiều, Localhost 1:1 Proxy, Bản đồ & Sơ đồ LAN
 │   ├── modules/01..07-*.js               # 7 Module UX (Điều hướng, Thiết bị, Hàng loạt, Giám sát, Cài đặt/OTA, Hướng dẫn, Khu vực)
-│   └── public/                           # Favicon, PWA Web Manifest & Thư viện 12 Hình minh họa Vector (.svg)
+│   └── public/                           # Favicon, Apple Touch Icon, PWA Manifest & Bộ 8 Icon Thực thể Vector (.svg)
 ├── node_modules/                         # Kèm sẵn driver `mongodb` v7 thuần JS (giải nén là chạy ngay)
 ├── web/build-bundle.js                   # Trình đồng bộ 2 chiều Frontend <-> Backend Runtime & SHA-256 Manifest
 ├── deploy/                               # Triển khai Production trên VPS Ubuntu 22.04/24.04 (MongoDB 7 + Nginx + systemd + SSL)

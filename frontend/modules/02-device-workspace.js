@@ -623,19 +623,21 @@
       '<div class="panel ux-sites-2d-bar">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
           '<div style="min-width:0">' +
-            '<b style="font-size:0.83rem">Sơ đồ 2D Kiến trúc Phân cấp 5 Tầng &amp; 4 Trạng thái Chẩn đoán Điểm trường</b>' +
-            '<span class="panel-sub" style="display:block;font-size:0.74rem">Nhận diện tức thì: Điểm chuẩn 100% (Xanh) · Điểm mất lẻ cổng (Vàng) · Máy Báo Đỏ thiếu Trợ năng · Điểm mất điện toàn trường 0% (Đỏ đậm)</span>' +
+            '<b style="font-size:0.83rem">Quy chuẩn Phân cấp 5 Tầng &amp; 4 Trạng thái Chẩn đoán Điểm trường</b>' +
+            '<span class="panel-sub" style="display:block;font-size:0.74rem">Nhận diện tức thì: Điểm chuẩn 100% (Xanh) · Điểm mất lẻ cổng (Vàng) · Máy Báo Đỏ thiếu quyền hệ thống · Điểm mất điện toàn trường 0% (Đỏ đậm)</span>' +
           '</div>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-            '<button type="button" class="dev-mini-btn" id="btnUxToggleSites2dImg">' + (devScope.showSites2dBlueprint ? 'Ẩn sơ đồ 2D' : 'Hiện sơ đồ 2D ngay tại đây') + '</button>' +
-            '<button type="button" class="btn btn-sm btn-secondary" id="btnUxSitesBatchDossier2d">Biên bản Nghiệm thu 2D (' + num(filteredDevs.length) + ' máy)</button>' +
-            '<button type="button" class="btn btn-sm btn-outline" id="btnUxOpenSites2dStudio">Mở Bộ 4 Bản vẽ 2D (.svg)</button>' +
+            '<button type="button" class="dev-mini-btn" id="btnUxToggleSites2dImg">' + (devScope.showSites2dBlueprint ? 'Ẩn quy chuẩn' : 'Hiện quy chuẩn ngay tại đây') + '</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" id="btnUxSitesBatchDossier2d">Biên bản Nghiệm thu (' + num(filteredDevs.length) + ' máy)</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" id="btnUxOpenSites2dStudio">Quy chuẩn Đấu nối &amp; Cài đặt</button>' +
           '</div>' +
         '</div>' +
         (devScope.showSites2dBlueprint
-          ? ('<div id="uxSites2dInlineBox" class="ux-2d-inline-grid" style="margin-top:9px">' +
-              '<img src="/frontend/public/illustrations/multisite-hierarchy-2d.svg" alt="Sơ đồ 2D Phân cấp Đa điểm 5 Tầng & 4 Trạng thái Điểm trường" class="ux-2d-blueprint-img">' +
-              '<img src="/frontend/public/illustrations/campus-gate-2d-blueprint.svg" alt="Bản vẽ Mặt bằng 2D Lắp đặt Cổng trường" class="ux-2d-blueprint-img">' +
+          ? ('<div id="uxSites2dInlineBox" class="cmis-kv-grid" style="margin-top:9px">' +
+              '<div class="cmis-kv-cell"><div style="display:flex;align-items:center;gap:7px;margin-bottom:3px"><img src="/frontend/public/illustrations/unit-zone-province.svg" alt="" class="cmis-illu is-gnode"><b>Tầng 1–3 · Vùng › Tỉnh › Phường/Xã</b></div><span>Gom địa bàn không trùng lặp, giao rõ Kỹ thuật viên phụ trách từng Vùng</span></div>' +
+              '<div class="cmis-kv-cell"><div style="display:flex;align-items:center;gap:7px;margin-bottom:3px"><img src="/frontend/public/illustrations/unit-school-campus.svg" alt="" class="cmis-illu is-gnode"><b>Tầng 4–5 · Trường › Điểm / Phân hiệu</b></div><span>Hỗ trợ 1 Trường có nhiều Phân hiệu liên xã/liên tỉnh trên cùng 1 gốc đơn vị</span></div>' +
+              '<div class="cmis-kv-cell"><div style="display:flex;align-items:center;gap:7px;margin-bottom:3px"><img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="" class="cmis-illu is-gnode"><b>Cổng Đón Trả (:8686) &amp; Chấm Công (:8080)</b></div><span>Bắt buộc đủ 5/5 quyền hệ thống (Trợ năng + Home OS) mới mở khóa Đăng nhập</span></div>' +
+              '<div class="cmis-kv-cell"><div style="display:flex;align-items:center;gap:7px;margin-bottom:3px"><img src="/frontend/public/illustrations/lan-switch.svg" alt="" class="cmis-illu is-gnode"><b>Chẩn đoán 4 Mức &amp; Chọn cả điểm 1 chạm</b></div><span>Phân biệt mất lẻ 1 cổng với mất điện toàn trường (0%) và gửi lệnh hàng loạt</span></div>' +
             '</div>')
           : '') +
       '</div>' +
@@ -990,7 +992,7 @@
                '<button type="button" class="btn btn-sm btn-secondary" id="btnUxDevBarPair">+ Ghép mã 6 số</button>' +
                '<button type="button" class="btn btn-sm btn-secondary" id="btnUxDevBarExcel">Nhập Excel/CSV</button>')
             : '') +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxDevBar2dStudio">Sơ đồ 2D chuẩn</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" id="btnUxDevBar2dStudio">Quy chuẩn Đấu nối</button>' +
           '<button type="button" class="btn btn-sm btn-outline" id="btnUxDevBarExportCsv">Xuất kiểm kê (.csv)</button>' +
           '<button type="button" class="btn btn-sm btn-outline" id="btnUxDevBarRefresh">Làm mới</button>' +
         '</div>' +
@@ -1705,8 +1707,8 @@
           (canOp && (!unitOk || !hasAcct)
             ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxOnBoxQuickSetup">Setup Đơn vị &amp; Tài khoản</button>'
             : '') +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxOnBoxDossier2d">Hồ sơ &amp; Biên bản 2D</button>' +
-          '<button type="button" class="btn btn-sm btn-outline" id="btnUxOnBoxOpen2dStudio">Phóng to Bộ 4 Sơ đồ 2D (.svg)</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" id="btnUxOnBoxDossier2d">Biên bản Nghiệm thu</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" id="btnUxOnBoxOpen2dStudio">Quy chuẩn Đấu nối &amp; Cài đặt</button>' +
           (twoPillarsOk
             ? '<button type="button" class="dev-mini-btn" id="btnUxCollapseOnBoxGuide">Thu gọn</button>'
             : '') +
@@ -1739,10 +1741,6 @@
           '<b>' + esc(unitOk ? (dev.branchName || dev.schoolName || 'Đã gán đơn vị') : 'Chưa gán Phân hiệu') + '</b>' +
           '<span>' + esc(hasAcct ? ('TK: ' + (dev.loggedInUser || (dev.config && dev.config.username))) : 'Chưa nạp Tài khoản trường') + '</span>' +
         '</div>' +
-      '</div>' +
-
-      '<div id="uxOnBox2dBlueprintCard" class="ux-onbox-2d-card">' +
-        '<img id="uxOnBox2dImg" src="/frontend/public/illustrations/onbox-a11y-remote-2d.svg" alt="Bản vẽ Sơ đồ 2D Cổng TV Box, Phím Remote và Cách bật Trợ năng & Toàn quyền trên TV" class="ux-2d-blueprint-img">' +
       '</div>' +
 
       '<div class="ux-onbox-direct-steps">' +
@@ -1810,13 +1808,6 @@
     const btn2dStu = document.getElementById('btnUxOnBoxOpen2dStudio');
     if (btn2dStu) {
       btn2dStu.onclick = function () {
-        if (core.openWiringBlueprintModal) core.openWiringBlueprintModal('onbox');
-      };
-    }
-    const img2d = document.getElementById('uxOnBox2dImg');
-    if (img2d) {
-      img2d.style.cursor = 'zoom-in';
-      img2d.onclick = function () {
         if (core.openWiringBlueprintModal) core.openWiringBlueprintModal('onbox');
       };
     }
@@ -1931,8 +1922,8 @@
     const esc = core.escHtml;
     const lanUrl = dev.lanIp ? ('http://' + dev.lanIp + ':' + (dev.lanPort || (core.isPaluzzBox(dev) ? 8080 : 8686))) : '';
     fb.innerHTML =
-      '<div class="panel ux-empty-illu-panel" style="margin-bottom:12px;padding:28px;text-align:center">' +
-        '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="TV Box đang ngoại tuyến" class="cmis-illu is-xl" style="margin:0 auto 10px;display:block">' +
+      '<div class="panel" style="margin-bottom:12px;padding:28px;text-align:center">' +
+        '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="TV Box đang ngoại tuyến" class="cmis-illu is-sm" style="margin:0 auto 10px;display:block">' +
         '<h3 class="panel-title" style="margin-bottom:5px">Chưa thể mở Giao diện gốc 1:1 trực tiếp lúc này</h3>' +
         '<p class="panel-sub" style="max-width:56ch;margin:0 auto 14px">' +
           (!dev.online
@@ -2573,8 +2564,9 @@
     const originBase = (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null')
       ? window.location.origin
       : '';
-    const campusSvgSrc = originBase + '/frontend/public/illustrations/campus-gate-2d-blueprint.svg';
-    const onboxSvgSrc = originBase + '/frontend/public/illustrations/onbox-a11y-remote-2d.svg';
+    const brandFaviconSrc = originBase + '/favicon.svg';
+    const tvboxIconSrc = originBase + '/frontend/public/illustrations/tvbox-kiosk.svg';
+    const shieldIconSrc = originBase + '/frontend/public/illustrations/security-shield-2fa.svg';
 
     let modal = document.getElementById('ux2dHandoverDossierModal');
     if (!modal) {
@@ -2645,10 +2637,13 @@
 
         '<div id="ux2dDossierPrintableSheet" class="ux-dossier-sheet">' +
           '<div class="ux-dossier-doc-head">' +
-            '<div>' +
-              '<div class="ux-dossier-doc-kicker">HỆ THỐNG QUẢN TRỊ TẬP TRUNG ANDROID TV BOX CMIS (v' + esc(UX.version || '5.3.0') + ')</div>' +
-              '<h2 class="ux-dossier-doc-title">BIÊN BẢN NGHIỆM THU LẮP ĐẶT &amp; SƠ ĐỒ KỸ THUẬT 2D: ' + esc(docTitle) + '</h2>' +
-              '<div class="ux-dossier-doc-sub">Địa bàn / Đơn vị: <b>' + esc(docArea) + '</b> · Thời điểm xuất hồ sơ: <span class="mono">' + esc(nowDateStr) + '</span></div>' +
+            '<div style="display:flex;align-items:flex-start;gap:10px">' +
+              '<img src="' + esc(brandFaviconSrc) + '" alt="CMIS" class="cmis-illu is-sm" style="margin-top:2px">' +
+              '<div>' +
+                '<div class="ux-dossier-doc-kicker">HỆ THỐNG QUẢN TRỊ TẬP TRUNG ANDROID TV BOX CMIS (v' + esc(UX.version || '5.5.3') + ')</div>' +
+                '<h2 class="ux-dossier-doc-title">BIÊN BẢN NGHIỆM THU LẮP ĐẶT &amp; HỒ SƠ KỸ THUẬT: ' + esc(docTitle) + '</h2>' +
+                '<div class="ux-dossier-doc-sub">Địa bàn / Đơn vị: <b>' + esc(docArea) + '</b> · Thời điểm xuất hồ sơ: <span class="mono">' + esc(nowDateStr) + '</span></div>' +
+              '</div>' +
             '</div>' +
             '<div class="ux-dossier-kpi-box">' +
               '<div><span>Tổng số trạm</span><b class="mono">' + num(targetDevs.length) + ' Box</b></div>' +
@@ -2660,12 +2655,12 @@
 
           '<div class="ux-dossier-2d-pair">' +
             '<div class="ux-dossier-2d-box">' +
-              '<div class="ux-dossier-sec-lbl">BẢN VẼ 2D SỐ 1 · MẶT BẰNG ĐẤU NỐI CỔNG TRƯỜNG, SẢNH HIỆU BỘ &amp; TỦ MẠNG SWITCH LAN</div>' +
-              '<img src="' + esc(campusSvgSrc) + '" alt="Bản vẽ 2D Mặt bằng Đấu nối Cổng trường và Tủ Switch LAN" class="ux-2d-blueprint-img">' +
+              '<div class="ux-dossier-sec-lbl" style="display:flex;align-items:center;gap:6px"><img src="' + esc(tvboxIconSrc) + '" alt="" class="cmis-illu is-gnode"><span>QUY CHUẨN 1 · ĐẤU NỐI PHẦN CỨNG &amp; MẠNG LAN TẠI ĐIỂM TRƯỜNG</span></div>' +
+              '<div style="font-size:0.77rem;line-height:1.5;color:var(--text-muted)">Cổng Đón Trả (:8686) nối Đầu đọc thẻ RFID USB HID; Sảnh Chấm Công (:8080) nối cùng lớp mạng Switch LAN với Máy Khuôn mặt (:80/:8000) &amp; Vân tay (:5005); tự lưu tạm Offline &amp; đẩy bù 100% lên Web Tổng CMIS.</div>' +
             '</div>' +
             '<div class="ux-dossier-2d-box">' +
-              '<div class="ux-dossier-sec-lbl">BẢN VẼ 2D SỐ 2 · CỔNG THÂN MÁY TV BOX, PHÍM REMOTE &amp; BẬT TRỢ NĂNG / TOÀN QUYỀN 24/7</div>' +
-              '<img src="' + esc(onboxSvgSrc) + '" alt="Bản vẽ 2D Thân máy TV Box và Bật Trợ năng trực tiếp trên Tivi" class="ux-2d-blueprint-img">' +
+              '<div class="ux-dossier-sec-lbl" style="display:flex;align-items:center;gap:6px"><img src="' + esc(shieldIconSrc) + '" alt="" class="cmis-illu is-gnode"><span>QUY CHUẨN 2 · ĐỦ 5/5 QUYỀN HỆ THỐNG &amp; HỆ ĐIỀU HÀNH TV (24/7)</span></div>' +
+              '<div style="font-size:0.77rem;line-height:1.5;color:var(--text-muted)">(1) Bật Dịch vụ Trợ năng TV Box (ON) + (2) Đặt App làm Màn hình chính mặc định (Hệ điều hành TV) + Bỏ giới hạn Pin + Tự cập nhật APK + Thông báo nền trước khi mở khóa Đăng nhập và bàn giao.</div>' +
             '</div>' +
           '</div>' +
 
@@ -2753,7 +2748,7 @@
             '.ux-dossier-2d-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}' +
             '.ux-dossier-2d-box{border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#f8fafc}' +
             '.ux-dossier-sec-lbl{font-size:11px;font-weight:800;color:#1e293b;margin-bottom:5px;letter-spacing:.02em}' +
-            '.ux-2d-blueprint-img{width:100%;height:auto;display:block;border-radius:6px;border:1px solid #cbd5e1;background:#fff}' +
+            '.cmis-illu{width:26px;height:26px;border-radius:6px;vertical-align:middle;flex-shrink:0}' +
             '.ux-dossier-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:10px}' +
             '.ux-dossier-tbl th,.ux-dossier-tbl td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top}' +
             '.ux-dossier-tbl th{background:#eff6ff;font-weight:800}' +

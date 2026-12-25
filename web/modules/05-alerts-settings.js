@@ -478,10 +478,8 @@
     const curDensity = guideMod.getDensityMode ? guideMod.getDensityMode() : 'comfortable';
     const curSideStyle = guideMod.getSidebarStyle ? guideMod.getSidebarStyle() : 'adaptive';
     const dsIllustrations = [
-      { title: 'Màn hình Đăng nhập', sub: 'login-campus-hero.svg', src: '/frontend/public/illustrations/login-campus-hero.svg' },
-      { title: 'Bản vẽ đấu nối 4 tầng', sub: 'wiring-guide-banner.svg', src: '/frontend/public/illustrations/wiring-guide-banner.svg' },
-      { title: 'Bàn điều hành 24/7', sub: 'overview-command-center.svg', src: '/frontend/public/illustrations/overview-command-center.svg' },
-      { title: 'Chờ kết nối / Setup', sub: 'empty-devices-setup.svg', src: '/frontend/public/illustrations/empty-devices-setup.svg' },
+      { title: 'Thương hiệu CMIS (64x64)', sub: 'favicon.svg', src: '/favicon.svg' },
+      { title: 'Biểu tượng PWA / iOS (180x180)', sub: 'apple-touch-icon.svg', src: '/apple-touch-icon.svg' },
       { title: 'Bảo mật 2FA & RBAC', sub: 'security-shield-2fa.svg', src: '/frontend/public/illustrations/security-shield-2fa.svg' },
       { title: 'Máy chủ & MongoDB', sub: 'server-cloud.svg', src: '/frontend/public/illustrations/server-cloud.svg' },
       { title: 'Switch LAN trường', sub: 'lan-switch.svg', src: '/frontend/public/illustrations/lan-switch.svg' },
@@ -542,9 +540,9 @@
               '<span class="ux-step-legend-pill is-danger">Cảnh báo / Nguy hiểm (Đỏ)</span>' +
             '</div>' +
             '<details id="uxDesignSystemCatalogFold" class="adv-fold" style="margin-top:10px;padding:8px 11px">' +
-              '<summary style="font-size:0.8rem;font-weight:700">Thư viện 12 Hình minh họa kỹ thuật &amp; Đặc tả Design Tokens (.json)</summary>' +
+              '<summary style="font-size:0.8rem;font-weight:700">Bộ 10 Biểu tượng Vector Chuẩn &amp; Đặc tả Design Tokens (.json)</summary>' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">' +
-                '<span class="panel-sub" style="font-size:0.74rem">Bộ minh họa vector chuẩn kiến trúc phần cứng &amp; đơn vị (nhẹ, sắc nét ở mọi độ phóng đại, đóng gói offline 100%).</span>' +
+                '<span class="panel-sub" style="font-size:0.74rem">Bộ biểu tượng thương hiệu &amp; thực thể phần cứng chuẩn hình học (64x64 / 180x180, sắc nét ở mọi độ phóng đại, đóng gói offline 100%).</span>' +
                 '<a href="/frontend/design-system/tokens.json" target="_blank" rel="noopener" class="btn btn-sm btn-outline">Mở tokens.json</a>' +
               '</div>' +
               '<div class="ux-ds-illu-grid">' +
@@ -860,7 +858,7 @@
       '<div id="uxSrvCardHero" class="panel ux-srv-hero">' +
         '<div class="ux-srv-hero-head">' +
           '<div style="display:flex;align-items:center;gap:12px;flex:1 1 420px;min-width:0">' +
-            '<img src="/frontend/public/illustrations/overview-command-center.svg" alt="Bảng điều khiển Máy chủ 24/7" class="cmis-illu is-lg">' +
+            '<img src="/frontend/public/illustrations/server-cloud.svg" alt="Bảng điều khiển Máy chủ 24/7" class="cmis-illu is-sm">' +
             '<div style="min-width:0">' +
               '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
                 '<h2 class="panel-title" style="font-size:1.06rem;margin:0">Bảng trực quan Trạng thái &amp; Điều khiển Máy chủ 24/7</h2>' +
