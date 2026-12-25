@@ -3939,14 +3939,111 @@ html.cmis-ux-v4 .ux-inline-fguide-sub {
   }
 }
 
-/* Ẩn các thanh/bộ lọc cũ bị trùng lặp gây rối mắt trên Thiết bị & Tổng quan */
+/* Ẩn các thanh/bộ lọc cũ bị trùng lặp gây rối mắt trên Thiết bị, Tổng quan & Cảnh báo */
 html.cmis-ux-v4 #fleetHardwareKpiBar,
 html.cmis-ux-v4 .ux-legacy-ov-dup,
 html.cmis-ux-v4 #detViewModeSwitch,
+html.cmis-ux-v4 #diagPageShell,
 html.cmis-ux-v4 .fleet-sidebar #searchBoxInput,
 html.cmis-ux-v4 .fleet-sidebar .segmented-3,
 html.cmis-ux-v4 .fleet-sidebar #healthFilterBar,
 html.cmis-ux-v4 .fleet-sidebar #fleetAdvFilterFold,
 html.cmis-ux-v4 .fleet-sidebar #fleetActiveGeoBar {
   display: none !important;
+}
+
+/* ==================== BÀN PHÂN LOẠI & GOM NHÓM CẢNH BÁO THÔNG MINH (v5.7.0) ==================== */
+.ux-smart-triage-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ux-triage-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 13px;
+}
+.ux-triage-left,
+.ux-triage-right,
+.ux-triage-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ux-triage-empty {
+  padding: 28px 20px;
+  text-align: center;
+}
+.ux-inc-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ux-inc-group {
+  padding: 12px 14px;
+  border-left: 4px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ux-inc-group.is-critical {
+  border-left-color: var(--err-text);
+}
+.ux-inc-group.is-warning {
+  border-left-color: var(--warn-text);
+}
+.ux-inc-group.is-info {
+  border-left-color: var(--primary);
+}
+.ux-inc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ux-inc-title-col {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.ux-inc-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.ux-inc-title {
+  margin: 0;
+  font-size: 0.93rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.ux-inc-hint {
+  margin-top: 3px;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.ux-inc-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.ux-inc-fold {
+  margin-top: 2px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ux-inc-tbl th,
+.ux-inc-tbl td {
+  padding: 6px 9px;
 }

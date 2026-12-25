@@ -272,6 +272,261 @@
     });
   }
 
+  const alTriage = {
+    levelFilter: 'ACTIONABLE', // ACTIONABLE | critical | warning | info | ACKED
+    groupMode: 'CODE',         // CODE | SITE | FLAT
+    source: '',
+    category: '',
+    provinceId: '',
+    query: '',
+    items: [],
+    counts: null,
+    checkedAtMs: 0,
+    loading: false,
+    loadedAll: false,
+    openGroups: {}
+  };
+
+  const ISSUE_GROUP_META = {
+    ERR_BOX_OFFLINE: {
+      title: 'TV Box mất tín hiệu kết nối (Mất điện / Đứt mạng trường)',
+      hint: 'Kiểm tra nguồn điện & dây LAN tại cổng trường; có thể đặt sẵn Cấu hình chờ hoặc Tạm ẩn khi trường đang cúp điện.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_MISSING_ACCESSIBILITY: {
+      title: 'Chưa bật Trợ năng TV Box (Trụ cột bắt buộc 1/2 — Máy chưa Root)',
+      hint: 'Gửi lệnh mở sẵn trang Trợ năng lên màn hình Tivi để người tại trường dùng Remote gạt BẬT (ON) trực tiếp trên máy.',
+      batchCmd: 'open_accessibility',
+      batchLbl: 'Mở trang Trợ năng trên TV'
+    },
+    ERR_MISSING_SYSTEM_HOME_OS: {
+      title: 'Chưa đặt App làm Giao diện Hệ thống TV (Trụ cột bắt buộc 2/2)',
+      hint: 'Gửi lệnh mở bảng chọn Màn hình chính trên Tivi rồi dùng Remote chọn ứng dụng làm mặc định (Luôn chọn).',
+      batchCmd: 'set_system_home',
+      batchLbl: 'Mở chọn Hệ điều hành trên TV'
+    },
+    ERR_MISSING_24X7_PERMS: {
+      title: 'Chưa bật đủ quyền chạy nền 24/7 (Bỏ tối ưu Pin / Tự cập nhật OTA)',
+      hint: 'Máy TV Box chưa Root: dùng Remote/Chuột bật nốt các mục còn thiếu ngay trên cổng khởi động của màn hình Tivi.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_SCANNER_OFFLINE: {
+      title: 'Máy quét Khuôn mặt / Vân tay mất phản hồi trong mạng LAN',
+      hint: 'Bấm Dò & nối lại LAN cả nhóm để TV Box tự quét lại IP mới của máy Hikvision / FKAttend trong trường.',
+      batchCmd: 'reload_or_scan',
+      batchLbl: 'Quét & Nối lại LAN cả nhóm'
+    },
+    ERR_PALUZZ_STOPPED: {
+      title: 'TV Box đang tạm dừng chế độ trực chấm công 24/7',
+      hint: 'Bấm Bật trực 24/7 cả nhóm để kích hoạt thu nhận chấm công trở lại đồng loạt trong 1 chạm.',
+      batchCmd: 'start_or_open',
+      batchLbl: 'Bật trực 24/7 cả nhóm'
+    },
+    ERR_BOX_LOGGED_OUT: {
+      title: 'TV Box chưa đăng nhập tài khoản đơn vị',
+      hint: 'Mở cấu hình Box hoặc chọn nhóm máy để nạp tài khoản trường học từ xa.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_BOX_NO_ACCOUNT: {
+      title: 'TV Box mới chưa lưu tài khoản trường tự động đăng nhập',
+      hint: 'Nạp tài khoản trường cho Box trong mục Thiết bị › Cấu hình để máy tự đăng nhập 24/7.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_USB_READER_NONE: {
+      title: 'TV Box Quẹt thẻ không nhận thấy đầu đọc RFID USB (0 đầu đọc)',
+      hint: 'Cắm chặt lại cáp USB đầu đọc thẻ vào cổng USB chính trên thân TV Box.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_PENDING_CARDS: {
+      title: 'Tồn đọng dữ liệu quẹt thẻ / chấm công lưu tạm vượt ngưỡng',
+      hint: 'Bấm Đẩy bù dữ liệu cả nhóm để đồng bộ ngay toàn bộ lượt lưu tạm từ các TV Box đang trực tuyến lên Web.',
+      batchCmd: 'sync_offline',
+      batchLbl: 'Đẩy bù dữ liệu cả nhóm'
+    },
+    ERR_DUP_MAC: {
+      title: 'Xung đột trùng địa chỉ MAC giữa các bản ghi thiết bị',
+      hint: 'Mở mục Gán phân hiệu để hợp nhất hoặc thay thế bản ghi Box cũ.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_BOX_OTA_FAIL: {
+      title: 'Tải / cập nhật APK OTA thất bại giữa chừng',
+      hint: 'Bấm Cập nhật OTA lại cả nhóm khi đường truyền mạng tại trường đã ổn định.',
+      batchCmd: 'install_update',
+      batchLbl: 'Thử cập nhật OTA cả nhóm'
+    },
+    ERR_UNASSIGNED_24H: {
+      title: 'TV Box mới chờ gán vào Phân hiệu quá 24 giờ',
+      hint: 'Gán Box vào Tỉnh › Phường/Xã › Trường › Phân hiệu để quản lý theo địa bàn.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_DEVICE_LOG: {
+      title: 'Nhật ký ứng dụng trên TV Box ghi nhận lỗi gần đây (đã gộp theo máy)',
+      hint: 'Đã tự động gộp nhiều dòng log lỗi của cùng 1 TV Box thành 1 mục duy nhất; bấm Đã xử lý nếu máy đã chạy ổn định.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_CMD_FAILED: {
+      title: 'Lệnh điều khiển từ xa chưa thực thi được',
+      hint: 'Lệnh sẽ tự đóng khi lệnh mới hơn thành công; có thể bấm gửi lại hoặc xác nhận bỏ qua.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_CMD_EXPIRED: {
+      title: 'Lệnh điều khiển chờ quá hạn 30 phút',
+      hint: 'TV Box mất mạng quá 30 phút lúc gửi lệnh; xác nhận bỏ qua hoặc gửi lại khi máy trực tuyến.',
+      batchCmd: '',
+      batchLbl: ''
+    },
+    ERR_SERVER_OTA: {
+      title: 'Máy chủ chưa kiểm tra được kênh cập nhật GitHub OTA',
+      hint: 'Tự động đóng ngay khi lần kiểm tra kế tiếp thành công.',
+      batchCmd: '__RETRY_SRV_OTA__',
+      batchLbl: 'Kiểm tra lại OTA Server'
+    },
+    ERR_TUNNEL_DOWN: {
+      title: 'Đường hầm tên miền Cloudflare Tunnel đang ngắt kết nối',
+      hint: 'Kiểm tra mạng máy chủ hoặc bấm bật lại kết nối Tunnel.',
+      batchCmd: '__RESTART_TUNNEL__',
+      batchLbl: 'Bật lại Tunnel'
+    }
+  };
+
+  function isDiagItemAcked(it) {
+    return Boolean(it && (it.ack || it.acked));
+  }
+
+  function getActiveDiagDataset() {
+    const ov = (core && core.state && core.state.overview) || {};
+    const ovItems = (ov.cmisDiagnostics && Array.isArray(ov.cmisDiagnostics.items)) ? ov.cmisDiagnostics.items : [];
+    const sList = (core && core.state && core.state.cmisAlerts && Array.isArray(core.state.cmisAlerts.list)) ? core.state.cmisAlerts.list : [];
+    if (alTriage.loadedAll && Array.isArray(alTriage.items) && alTriage.items.length >= ovItems.length) {
+      return alTriage.items;
+    }
+    if (sList.length > ovItems.length) return sList;
+    if (ovItems.length > 0) return ovItems;
+    return alTriage.items || [];
+  }
+
+  async function fetchFullDiagnosticsForTriage(force) {
+    if (!core || alTriage.loading) return;
+    if (!force && alTriage.loadedAll && (Date.now() - alTriage.checkedAtMs) < 5000) {
+      renderSmartAlertsTriage(false);
+      return;
+    }
+    alTriage.loading = true;
+    renderSmartAlertsTriage(false);
+    try {
+      const r = await core.api('GET', '/api/diagnostics/errors?showAck=1');
+      if (r && Array.isArray(r.items)) {
+        alTriage.items = r.items;
+        alTriage.counts = r.counts || null;
+        alTriage.checkedAtMs = r.checkedAtMs || Date.now();
+        alTriage.loadedAll = true;
+        if (core.state && core.state.cmisAlerts) {
+          core.state.cmisAlerts.list = r.items;
+          core.state.cmisAlerts.counts = r.counts || null;
+          core.state.cmisAlerts.checkedAtMs = alTriage.checkedAtMs;
+        }
+      }
+    } catch (_) {}
+    alTriage.loading = false;
+    ensureAlertsAutoHealBar();
+    renderSmartAlertsTriage(true);
+  }
+
+  async function ackOrSnoozeAlertIds(ids, snoozeMinutes) {
+    if (!core || !Array.isArray(ids) || !ids.length) return;
+    const r = await core.api('POST', '/api/diagnostics/ack-bulk', {
+      ids: ids,
+      snoozeMinutes: Number(snoozeMinutes) || 0
+    });
+    if (r && r.ok) {
+      core.toast(r.message || 'Đã cập nhật trạng thái cảnh báo.');
+      await core.refreshOverview();
+      await fetchFullDiagnosticsForTriage(true);
+    }
+  }
+
+  async function runGroupBatchAction(batchCmd, devIds, sampleItem, btnEl) {
+    if (!core || !batchCmd) return;
+    if (batchCmd === '__RETRY_SRV_OTA__') {
+      if (btnEl) btnEl.disabled = true;
+      const r = await core.api('POST', '/api/admin/server-ota', { action: 'check', autoApply: false });
+      if (btnEl) btnEl.disabled = false;
+      if (r) { core.toast(r.message || 'Đã kiểm tra lại GitHub OTA.'); await core.refreshOverview(); await fetchFullDiagnosticsForTriage(true); }
+      return;
+    }
+    if (batchCmd === '__RESTART_TUNNEL__') {
+      if (btnEl) btnEl.disabled = true;
+      const mode = (core.state.overview && core.state.overview.hasCloudflareToken) ? 'start' : 'quick';
+      const r = await core.api('POST', '/api/admin/tunnel', { action: mode });
+      if (btnEl) btnEl.disabled = false;
+      if (r) { core.toast(r.message || 'Đang bật lại Cloudflare Tunnel...'); setTimeout(function () { core.refreshOverview(); fetchFullDiagnosticsForTriage(true); }, 1500); }
+      return;
+    }
+    const cleanIds = Array.from(new Set((devIds || []).filter(Boolean)));
+    if (!cleanIds.length) {
+      if (sampleItem) runSingleDiagFix(sampleItem, btnEl);
+      return;
+    }
+    if (btnEl) btnEl.disabled = true;
+    const r = await core.api('POST', '/api/admin/batch', {
+      targets: cleanIds,
+      operation: 'unified_action',
+      unifiedAction: batchCmd
+    });
+    if (btnEl) btnEl.disabled = false;
+    if (r && r.ok) {
+      core.toast(r.message || ('Đã gửi lệnh xử lý đồng loạt tới ' + cleanIds.length + ' TV Box.'));
+      setTimeout(function () { core.refreshOverview(); fetchFullDiagnosticsForTriage(true); }, 900);
+    }
+  }
+
+  async function runSingleDiagFix(item, btnEl) {
+    if (!core || !item) return;
+    const qf = item.quickFix;
+    if (!qf || qf.type === 'open_box') {
+      if (item.deviceId || item.deviceKey) core.jumpToFleetDevice(item.deviceId || item.deviceKey);
+      return;
+    }
+    if (qf.type === 'open_assign') {
+      UX.navigate('devices', { devicesSubView: 'ASSIGN' });
+      return;
+    }
+    if (qf.type === 'change_pass') {
+      UX.navigate('profile');
+      return;
+    }
+    if (qf.type === 'retry_ota') {
+      await runGroupBatchAction('__RETRY_SRV_OTA__', [], item, btnEl);
+      return;
+    }
+    if (qf.type === 'restart_tunnel') {
+      await runGroupBatchAction('__RESTART_TUNNEL__', [], item, btnEl);
+      return;
+    }
+    if (btnEl) btnEl.disabled = true;
+    if (qf.type === 'cmis_cmd' && (item.deviceKey || item.deviceId)) {
+      const r = await core.api('POST', '/api/devices/' + encodeURIComponent(item.deviceKey || item.deviceId) + '/commands', { action: qf.action });
+      if (r) core.toast((r.command && r.command.message) || r.message || 'Đã gửi lệnh khắc phục.');
+    } else if (qf.type === 'box_cmd' && item.deviceId) {
+      const r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(item.deviceId) + '/command', {
+        commandType: qf.commandType || 'action',
+        payload: qf.payload || {}
+      });
+      if (r) core.toast(r.message || 'Đã gửi lệnh xuống TV Box.');
+    }
+    if (btnEl) btnEl.disabled = false;
+    setTimeout(function () { core.refreshOverview(); fetchFullDiagnosticsForTriage(true); }, 900);
+  }
+
   function activateAlerts(subTab) {
     if (!core) return;
     ensureAlertsHeaderDom();
@@ -305,7 +560,8 @@
       if (alSec) alSec.hidden = false;
       core.state.mainTab = 'alerts';
       ensureAlertsAutoHealBar();
-      core.renderCmisAlertsTab(true);
+      renderSmartAlertsTriage(true);
+      fetchFullDiagnosticsForTriage(false);
     }
   }
 
@@ -320,23 +576,30 @@
       bar.className = 'panel ux-alerts-healbar';
       alSec.insertBefore(bar, alSec.firstChild);
     }
-    const ov = core.state.overview || {};
     const canOp = core.canUserMinRole('operator');
-    const items = (ov.cmisDiagnostics && Array.isArray(ov.cmisDiagnostics.items)) ? ov.cmisDiagnostics.items : [];
-    const infoIds = items.filter(function (x) { return !x.acked && x.level === 'info'; }).map(function (x) { return x.id; });
-    const sig = [canOp, items.length, infoIds.length].join('|');
+    const allItems = getActiveDiagDataset();
+    const unacked = allItems.filter(function (x) { return !isDiagItemAcked(x); });
+    const actionable = unacked.filter(function (x) { return x.level === 'critical' || x.level === 'warning'; });
+    const infoIds = unacked.filter(function (x) { return x.level === 'info'; }).map(function (x) { return x.id; });
+    const groupSet = new Set(actionable.map(function (x) { return x.code || 'OTHER'; }));
+    const devSet = new Set(actionable.map(function (x) { return x.deviceId || x.deviceKey || x.id; }));
+    const sig = [canOp, allItems.length, actionable.length, groupSet.size, devSet.size, infoIds.length].join('|');
     if (bar._sig === sig) return;
     bar._sig = sig;
 
+    const num = core.fmtNumVi;
     bar.innerHTML =
       '<div style="min-width:0;flex:1 1 280px">' +
-        '<b style="font-size:0.85rem">Trung tâm Phản ứng &amp; Tự khắc phục sự cố từ xa</b>' +
-        '<div class="panel-sub" style="font-size:0.75rem">Tự động mở Trợ năng, kích hoạt lại trực 24/7, kết nối lại máy quét LAN và đẩy bù dữ liệu trên toàn bộ TV Box trực tuyến.</div>' +
+        '<b style="font-size:0.86rem">' +
+          (actionable.length > 0
+            ? ('Bàn phân loại sự cố thông minh — ' + num(groupSet.size) + ' nhóm lỗi cần xử lý (' + num(devSet.size) + ' thiết bị / mục)')
+            : 'Hệ thống ổn định — 0 cảnh báo nghiêm trọng hay cảnh báo vận hành cần xử lý') +
+        '</b>' +
+        '<div class="panel-sub" style="font-size:0.75rem">Đã tự động khử nhiễu dây chuyền (1 máy mất mạng = 1 mục gốc), gom nhóm theo loại lỗi / điểm trường để xử lý hoặc tạm ẩn đồng loạt 1 chạm.</div>' +
       '</div>' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
         (canOp ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxAlAutoHeal">Tự khắc phục sự cố từ xa</button>' : '') +
-        (canOp && infoIds.length > 0 ? '<button type="button" class="btn btn-sm btn-secondary" id="btnUxAlAckInfo">Xác nhận nhanh log thông tin (' + core.fmtNumVi(infoIds.length) + ')</button>' : '') +
-        '<button type="button" class="btn btn-sm btn-outline" id="btnUxAlExportInventory">Xuất kiểm kê (.csv)</button>' +
+        (canOp && infoIds.length > 0 ? '<button type="button" class="btn btn-sm btn-secondary" id="btnUxAlAckInfo">Ẩn nhanh mục thông tin (' + num(infoIds.length) + ')</button>' : '') +
       '</div>';
 
     const healBtn = document.getElementById('btnUxAlAutoHeal');
@@ -349,21 +612,617 @@
     if (ackBtn) {
       ackBtn.onclick = async function () {
         ackBtn.disabled = true;
-        const r = await core.api('POST', '/api/diagnostics/ack-bulk', { ids: infoIds });
+        await ackOrSnoozeAlertIds(infoIds, 0);
         ackBtn.disabled = false;
-        if (r) {
-          core.toast(r.message || 'Đã xác nhận các mục thông tin.');
-          await core.refreshOverview();
-          bar._sig = '';
-          ensureAlertsAutoHealBar();
-          core.renderCmisAlertsTab(true);
+      };
+    }
+  }
+
+  function renderSmartAlertsTriage(force) {
+    if (!core) return;
+    const alSec = document.getElementById('main-tab-alerts');
+    if (!alSec) return;
+    let mount = document.getElementById('uxSmartAlertsTriageMount');
+    if (!mount) {
+      mount = document.createElement('div');
+      mount.id = 'uxSmartAlertsTriageMount';
+      mount.className = 'ux-smart-triage-wrap';
+      const healBar = document.getElementById('uxAlertsAutoHealBar');
+      if (healBar && healBar.nextSibling) alSec.insertBefore(mount, healBar.nextSibling);
+      else alSec.appendChild(mount);
+    }
+
+    const activeEl = document.activeElement;
+    if (!force && activeEl && mount.contains && mount.contains(activeEl) && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'SELECT')) {
+      return;
+    }
+
+    const esc = core.escHtml;
+    const num = core.fmtNumVi;
+    const canOp = core.canUserMinRole('operator');
+    const canAdm = core.canUserMinRole('admin');
+    const ov = core.state.overview || {};
+    const U = ov.cmisUnits || { provinces: [] };
+    const allItems = getActiveDiagDataset();
+
+    let critCnt = 0, warnCnt = 0, infoCnt = 0, ackedCnt = 0;
+    allItems.forEach(function (it) {
+      if (isDiagItemAcked(it)) {
+        ackedCnt++;
+      } else if (it.level === 'critical') {
+        critCnt++;
+      } else if (it.level === 'warning') {
+        warnCnt++;
+      } else {
+        infoCnt++;
+      }
+    });
+    const actionableCnt = critCnt + warnCnt;
+
+    const qNorm = stripAccentsEv(alTriage.query.trim());
+    const filtered = allItems.filter(function (it) {
+      const acked = isDiagItemAcked(it);
+      if (alTriage.levelFilter === 'ACKED') {
+        if (!acked) return false;
+      } else {
+        if (acked) return false;
+        if (alTriage.levelFilter === 'ACTIONABLE' && it.level !== 'critical' && it.level !== 'warning') return false;
+        if (alTriage.levelFilter === 'critical' && it.level !== 'critical') return false;
+        if (alTriage.levelFilter === 'warning' && it.level !== 'warning') return false;
+        if (alTriage.levelFilter === 'info' && it.level !== 'info') return false;
+      }
+      if (alTriage.source) {
+        if (alTriage.source === 'SYNC_AND_CMD') {
+          if (it.source !== 'SYNC_QUEUE' && it.source !== 'COMMAND_FAIL') return false;
+        } else if (it.source !== alTriage.source) {
+          return false;
+        }
+      }
+      if (alTriage.category && it.deviceCategory !== alTriage.category) return false;
+      if (alTriage.provinceId && it.provinceId !== alTriage.provinceId) return false;
+      if (qNorm) {
+        const hay = stripAccentsEv([
+          it.code, it.title, it.detail, it.deviceName, it.where, it.provinceName, it.lanIp, it.mac
+        ].join(' '));
+        if (!hay.includes(qNorm)) return false;
+      }
+      return true;
+    });
+
+    const unackedFilteredIds = filtered.filter(function (x) { return !isDiagItemAcked(x); }).map(function (x) { return x.id; });
+    const ackedFilteredIds = filtered.filter(function (x) { return isDiagItemAcked(x); }).map(function (x) { return x.id; });
+    const hasScopeFilter = Boolean(alTriage.source || alTriage.category || alTriage.provinceId);
+
+    const lvlRank = { critical: 0, warning: 1, info: 2 };
+    const lvlBadge = function (lv) {
+      if (lv === 'critical') return core.cmisStatusTag('down', 'Nghiêm trọng');
+      if (lv === 'warning') return core.cmisStatusTag('warn', 'Cảnh báo');
+      return core.cmisStatusTag('info', 'Thông tin');
+    };
+
+    let bodyHtml = '';
+    if (filtered.length === 0) {
+      bodyHtml =
+        '<div class="panel ux-triage-empty">' +
+          '<b>' +
+            (alTriage.levelFilter === 'ACTIONABLE' && actionableCnt === 0
+              ? 'Không có cảnh báo Nghiêm trọng hay Cảnh báo nào cần xử lý!'
+              : 'Không có mục nào khớp bộ lọc đang chọn.') +
+          '</b>' +
+          '<div class="panel-sub" style="margin-top:4px">' +
+            (alTriage.levelFilter === 'ACTIONABLE' && infoCnt > 0
+              ? ('Hệ thống đã ẩn gọn ' + num(infoCnt) + ' ghi chú mức Thông tin để không gây rối mắt (bấm chip "Thông tin" nếu muốn xem).')
+              : (ackedCnt > 0 && alTriage.levelFilter !== 'ACKED'
+                  ? ('Đang có ' + num(ackedCnt) + ' mục đã xử lý / đang tạm ẩn.')
+                  : 'Toàn bộ 6 tầng Máy chủ, Tín hiệu TV Box, Quyền hệ thống và Máy quét đều thông suốt.')) +
+          '</div>' +
+          ((hasScopeFilter || alTriage.query)
+            ? '<div style="margin-top:10px"><button type="button" class="btn btn-sm btn-outline" id="btnUxAlResetEmpty">Xóa bộ lọc tìm kiếm</button></div>'
+            : '') +
+        '</div>';
+    } else if (alTriage.groupMode === 'FLAT') {
+      bodyHtml =
+        '<div class="panel" style="padding:0;overflow:hidden">' +
+          '<div style="overflow-x:auto"><table class="cmis-tbl ux-inc-tbl">' +
+            '<thead><tr><th>Mức độ</th><th>Sự cố / Thiết bị</th><th>Đơn vị · Địa bàn</th><th>Thời gian</th><th style="text-align:right">Thao tác nhanh</th></tr></thead>' +
+            '<tbody>' +
+              filtered.slice(0, 120).map(function (it, idx) {
+                const acked = isDiagItemAcked(it);
+                const ackMeta = it.ack;
+                return '<tr' + (acked ? ' style="opacity:0.72"' : '') + '>' +
+                  '<td style="white-space:nowrap">' + lvlBadge(it.level) + '</td>' +
+                  '<td>' +
+                    '<b>' + esc(it.title || it.code) + '</b>' +
+                    (it.detail ? ('<div class="panel-sub" style="font-size:0.73rem;margin-top:2px">' + esc(it.detail) + '</div>') : '') +
+                    (ackMeta && ackMeta.untilMs
+                      ? ('<div class="panel-sub" style="font-size:0.71rem;color:var(--primary-text)">Đang tạm ẩn bởi ' + esc(ackMeta.by || 'admin') + '</div>')
+                      : '') +
+                  '</td>' +
+                  '<td style="font-size:0.78rem">' +
+                    '<b>' + esc(it.where || 'Máy chủ CMIS') + '</b>' +
+                    (it.lanIp ? ('<div class="panel-sub mono" style="font-size:0.72rem">' + esc(it.lanIp) + '</div>') : '') +
+                  '</td>' +
+                  '<td class="mono" style="white-space:nowrap;font-size:0.75rem">' + esc(core.cmisAgo(it.sinceMs)) + '</td>' +
+                  '<td style="text-align:right;white-space:nowrap">' +
+                    '<div style="display:inline-flex;gap:5px;align-items:center">' +
+                      (it.quickFix && (canOp || it.quickFix.type === 'open_box')
+                        ? ('<button type="button" class="btn btn-sm btn-primary" data-ux-al-fix="' + idx + '">' + esc(it.quickFix.label) + '</button>')
+                        : '') +
+                      ((it.deviceId || it.deviceKey) && it.deviceCategory !== 'SERVER' && (!it.quickFix || it.quickFix.type !== 'open_box')
+                        ? ('<button type="button" class="dev-mini-btn" data-ux-al-box="' + esc(it.deviceId || it.deviceKey) + '">Mở Box</button>')
+                        : '') +
+                      (!acked && canOp
+                        ? ('<button type="button" class="dev-mini-btn" data-ux-al-ack1="' + esc(it.id) + '">Đã xử lý</button>')
+                        : (acked && canOp
+                            ? ('<button type="button" class="dev-mini-btn" data-ux-al-unack1="' + esc(it.id) + '">Mở lại</button>')
+                            : '')) +
+                    '</div>' +
+                  '</td>' +
+                '</tr>';
+              }).join('') +
+            '</tbody>' +
+          '</table></div>' +
+        '</div>';
+    } else {
+      // GOM NHÓM THÔNG MINH THEO LOẠI LỖI (CODE) HOẶC THEO TRƯỜNG / ĐIỂM (SITE)
+      const groupsMap = new Map();
+      filtered.forEach(function (it, fIdx) {
+        const gKey = alTriage.groupMode === 'SITE'
+          ? ('site::' + (it.branchId || it.where || 'SERVER'))
+          : ('code::' + (it.code || 'OTHER'));
+        let g = groupsMap.get(gKey);
+        if (!g) {
+          const meta = ISSUE_GROUP_META[it.code] || null;
+          g = {
+            key: gKey,
+            code: it.code || 'OTHER',
+            topLevel: it.level || 'warning',
+            title: alTriage.groupMode === 'SITE'
+              ? (it.where || 'Máy chủ CMIS')
+              : ((meta && meta.title) || it.title || it.code),
+            hint: alTriage.groupMode === 'SITE'
+              ? (it.provinceName ? ('Địa bàn: ' + it.provinceName + ' — Gom toàn bộ cảnh báo tại cùng điểm trường để xử lý tập trung.') : 'Gom toàn bộ cảnh báo tại cùng vị trí.')
+              : ((meta && meta.hint) || it.fixHint || it.causeHint || ''),
+            batchCmd: alTriage.groupMode === 'CODE' && meta ? meta.batchCmd : '',
+            batchLbl: alTriage.groupMode === 'CODE' && meta ? meta.batchLbl : '',
+            items: [],
+            fIndices: [],
+            devIds: new Set(),
+            onlineDevIds: new Set(),
+            sites: new Set(),
+            codes: new Set(),
+            latestMs: 0
+          };
+          groupsMap.set(gKey, g);
+        }
+        g.items.push(it);
+        g.fIndices.push(fIdx);
+        if ((lvlRank[it.level] ?? 9) < (lvlRank[g.topLevel] ?? 9)) g.topLevel = it.level;
+        if ((it.sinceMs || 0) > g.latestMs) g.latestMs = it.sinceMs || 0;
+        if (it.deviceId) {
+          g.devIds.add(it.deviceId);
+          const liveDev = core.findDeviceFast ? core.findDeviceFast(it.deviceId) : null;
+          if (!liveDev || liveDev.online) g.onlineDevIds.add(it.deviceId);
+        }
+        if (it.where) g.sites.add(it.where);
+        if (it.code) g.codes.add(it.code);
+      });
+
+      const groups = Array.from(groupsMap.values()).sort(function (a, b) {
+        const rd = (lvlRank[a.topLevel] ?? 9) - (lvlRank[b.topLevel] ?? 9);
+        if (rd !== 0) return rd;
+        if (b.items.length !== a.items.length) return b.items.length - a.items.length;
+        return b.latestMs - a.latestMs;
+      });
+
+      bodyHtml = '<div class="ux-inc-groups">' + groups.map(function (g, gIdx) {
+        const unackedGrpIds = g.items.filter(function (x) { return !isDiagItemAcked(x); }).map(function (x) { return x.id; });
+        const ackedGrpIds = g.items.filter(function (x) { return isDiagItemAcked(x); }).map(function (x) { return x.id; });
+        const devIdArr = Array.from(g.devIds);
+        const onlineDevArr = Array.from(g.onlineDevIds);
+        const batchTargets = (g.batchCmd === 'open_accessibility' || g.batchCmd === 'set_system_home') ? onlineDevArr : devIdArr;
+        const canRunGroupFix = canOp && g.batchCmd && (g.batchCmd.startsWith('__') || batchTargets.length > 0);
+        const isOpen = alTriage.openGroups[g.key] !== undefined
+          ? Boolean(alTriage.openGroups[g.key])
+          : (gIdx === 0 && g.items.length <= 6);
+
+        return '<article class="panel ux-inc-group is-' + esc(g.topLevel) + '" data-ux-inc-gkey="' + esc(g.key) + '">' +
+          '<div class="ux-inc-head">' +
+            '<div class="ux-inc-title-col">' +
+              '<div class="ux-inc-badges">' +
+                lvlBadge(g.topLevel) +
+                '<span class="tag"><b>' + num(g.items.length) + '</b> mục</span>' +
+                (alTriage.groupMode === 'CODE' && g.sites.size > 0
+                  ? ('<span class="tag tag-info">' + num(g.sites.size) + ' điểm/trường</span>')
+                  : '') +
+                (alTriage.groupMode === 'SITE' && g.codes.size > 0
+                  ? ('<span class="tag tag-info">' + num(g.codes.size) + ' loại sự cố</span>')
+                  : '') +
+                '<span class="panel-sub mono" style="font-size:0.73rem">Mới nhất: ' + esc(core.cmisAgo(g.latestMs)) + '</span>' +
+              '</div>' +
+              '<h3 class="ux-inc-title">' + esc(g.title) + '</h3>' +
+              (g.hint ? ('<div class="ux-inc-hint">' + esc(g.hint) + '</div>') : '') +
+            '</div>' +
+            '<div class="ux-inc-actions">' +
+              (canRunGroupFix
+                ? ('<button type="button" class="btn btn-sm btn-primary" data-ux-grp-fix="' + gIdx + '">' +
+                    esc(g.batchLbl) + (!g.batchCmd.startsWith('__') ? (' (' + num(batchTargets.length) + ')') : '') +
+                  '</button>')
+                : '') +
+              (canOp && devIdArr.length > 0
+                ? ('<button type="button" class="btn btn-sm btn-secondary" data-ux-grp-sel="' + gIdx + '">' +
+                    (devIdArr.length === 1 ? 'Mở Box' : ('Chọn ' + num(devIdArr.length) + ' máy')) +
+                  '</button>')
+                : '') +
+              (canOp && unackedGrpIds.length > 0
+                ? ('<button type="button" class="btn btn-sm btn-outline" data-ux-grp-ack="' + gIdx + '">Đã xử lý (' + num(unackedGrpIds.length) + ')</button>' +
+                   '<details class="ux-drop is-right">' +
+                     '<summary class="dev-mini-btn">Tạm ẩn ▾</summary>' +
+                     '<div class="ux-drop-menu">' +
+                       '<div class="ux-drop-sec">Tạm ẩn cả nhóm (' + num(unackedGrpIds.length) + ' mục)</div>' +
+                       '<button type="button" class="ux-drop-item" data-ux-grp-snooze="' + gIdx + '" data-mins="60">Tạm ẩn 1 giờ</button>' +
+                       '<button type="button" class="ux-drop-item" data-ux-grp-snooze="' + gIdx + '" data-mins="240">Tạm ẩn 4 giờ</button>' +
+                       '<button type="button" class="ux-drop-item" data-ux-grp-snooze="' + gIdx + '" data-mins="1440">Tạm ẩn 24 giờ</button>' +
+                     '</div>' +
+                   '</details>')
+                : (canOp && ackedGrpIds.length > 0
+                    ? ('<button type="button" class="btn btn-sm btn-outline" data-ux-grp-unack="' + gIdx + '">Mở lại (' + num(ackedGrpIds.length) + ')</button>')
+                    : '')) +
+            '</div>' +
+          '</div>' +
+
+          '<details class="ux-fold-clean ux-inc-fold" data-ux-grp-fold="' + esc(g.key) + '"' + (isOpen ? ' open' : '') + '>' +
+            '<summary class="ux-fold-summary">' +
+              '<span>Chi tiết ' + num(g.items.length) + ' mục trong nhóm (' +
+                esc(g.items.slice(0, 3).map(function (x) { return x.deviceName || x.where || x.code; }).join(', ')) +
+                (g.items.length > 3 ? (', +' + num(g.items.length - 3) + ' mục khác') : '') +
+              ')</span>' +
+              '<span class="ux-fold-hint">Xem danh sách ▾</span>' +
+            '</summary>' +
+            '<div class="ux-fold-body" style="padding-top:6px">' +
+              '<div style="overflow-x:auto"><table class="cmis-tbl ux-inc-tbl">' +
+                '<thead><tr><th>Thiết bị / Nguồn</th><th>Đơn vị · IP LAN</th><th>Chi tiết sự cố</th><th>Thời gian</th><th style="text-align:right">Thao tác</th></tr></thead>' +
+                '<tbody>' +
+                  g.items.slice(0, 60).map(function (it, localI) {
+                    const fIdx = g.fIndices[localI];
+                    const acked = isDiagItemAcked(it);
+                    return '<tr>' +
+                      '<td style="font-weight:700;white-space:nowrap">' + esc(it.deviceName || 'Máy chủ CMIS') + '</td>' +
+                      '<td style="font-size:0.76rem">' + esc(it.where || '—') + (it.lanIp ? (' <span class="mono panel-sub">· ' + esc(it.lanIp) + '</span>') : '') + '</td>' +
+                      '<td style="font-size:0.76rem">' +
+                        esc(alTriage.groupMode === 'SITE' ? (it.title || it.detail || it.code) : (it.detail || it.title || '')) +
+                      '</td>' +
+                      '<td class="mono" style="white-space:nowrap;font-size:0.74rem">' + esc(core.cmisAgo(it.sinceMs)) + '</td>' +
+                      '<td style="text-align:right;white-space:nowrap">' +
+                        '<div style="display:inline-flex;gap:4px;align-items:center">' +
+                          (it.quickFix && (canOp || it.quickFix.type === 'open_box')
+                            ? ('<button type="button" class="dev-mini-btn" data-ux-al-fix="' + fIdx + '">' + esc(it.quickFix.label) + '</button>')
+                            : '') +
+                          ((it.deviceId || it.deviceKey) && it.deviceCategory !== 'SERVER' && (!it.quickFix || it.quickFix.type !== 'open_box')
+                            ? ('<button type="button" class="dev-mini-btn" data-ux-al-box="' + esc(it.deviceId || it.deviceKey) + '">Mở Box</button>')
+                            : '') +
+                          (!acked && canOp
+                            ? ('<button type="button" class="dev-mini-btn" data-ux-al-ack1="' + esc(it.id) + '">Đã xử lý</button>')
+                            : '') +
+                        '</div>' +
+                      '</td>' +
+                    '</tr>';
+                  }).join('') +
+                '</tbody>' +
+              '</table></div>' +
+              (g.items.length > 60 ? ('<div class="panel-sub" style="margin-top:6px;font-size:0.74rem">Đang hiển thị 60/' + num(g.items.length) + ' mục — dùng ô tìm kiếm hoặc nút xử lý cả nhóm ở trên để thao tác nhanh toàn bộ.</div>') : '') +
+            '</div>' +
+          '</details>' +
+        '</article>';
+      }).join('') + '</div>';
+
+      mount._renderedGroups = groups;
+    }
+
+    mount.innerHTML =
+      '<div id="uxAlertsTriageBar" class="panel ux-triage-bar">' +
+        '<div class="ux-triage-left">' +
+          '<input id="uxAlSearchInp" type="search" class="input" style="min-height:33px;width:210px;padding:4px 10px;font-size:0.79rem" placeholder="Tìm Box, trường, IP, mã lỗi..." value="' + esc(alTriage.query) + '">' +
+          '<div class="ux-triage-chips" role="group" aria-label="Lọc mức độ ưu tiên cảnh báo">' +
+            '<button type="button" class="filter-chip' + (alTriage.levelFilter === 'ACTIONABLE' ? ' is-active' : '') + '" data-ux-al-lv="ACTIONABLE">Cần xử lý (' + num(actionableCnt) + ')</button>' +
+            '<button type="button" class="filter-chip' + (alTriage.levelFilter === 'critical' ? ' is-active' : '') + (critCnt > 0 ? ' has-red-hits' : '') + '" data-ux-al-lv="critical">Nghiêm trọng (' + num(critCnt) + ')</button>' +
+            '<button type="button" class="filter-chip' + (alTriage.levelFilter === 'warning' ? ' is-active' : '') + '" data-ux-al-lv="warning">Cảnh báo (' + num(warnCnt) + ')</button>' +
+            '<button type="button" class="filter-chip' + (alTriage.levelFilter === 'info' ? ' is-active' : '') + '" data-ux-al-lv="info">Thông tin (' + num(infoCnt) + ')</button>' +
+            '<button type="button" class="filter-chip' + (alTriage.levelFilter === 'ACKED' ? ' is-active' : '') + '" data-ux-al-lv="ACKED">Đã ẩn / Đã xử lý (' + num(ackedCnt) + ')</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ux-triage-right">' +
+          '<div class="ux-tabs" role="group" aria-label="Chế độ gom nhóm cảnh báo">' +
+            '<button type="button" class="ux-tab-btn' + (alTriage.groupMode === 'CODE' ? ' is-active' : '') + '" data-ux-al-mode="CODE">Gom theo lỗi</button>' +
+            '<button type="button" class="ux-tab-btn' + (alTriage.groupMode === 'SITE' ? ' is-active' : '') + '" data-ux-al-mode="SITE">Theo Trường</button>' +
+            '<button type="button" class="ux-tab-btn' + (alTriage.groupMode === 'FLAT' ? ' is-active' : '') + '" data-ux-al-mode="FLAT">Danh sách gọn</button>' +
+          '</div>' +
+          '<details id="uxAlScopeDrop" class="ux-drop is-right' + (hasScopeFilter ? ' has-active' : '') + '">' +
+            '<summary class="btn btn-sm btn-outline">Nguồn &amp; Tỉnh' + (hasScopeFilter ? ' (Đang lọc)' : '') + ' ▾</summary>' +
+            '<div class="ux-drop-panel" style="min-width:270px">' +
+              '<div class="ux-drop-sec">Khoanh vùng nguồn &amp; địa bàn</div>' +
+              '<div class="stack" style="gap:7px">' +
+                '<select id="uxAlSrcSel" class="input" style="min-height:33px;font-size:0.78rem">' +
+                  '<option value=""' + (alTriage.source === '' ? ' selected' : '') + '>Mọi tầng nguồn sự cố</option>' +
+                  '<option value="BOX_OFFLINE"' + (alTriage.source === 'BOX_OFFLINE' ? ' selected' : '') + '>Mất tín hiệu TV Box</option>' +
+                  '<option value="SCANNER_HW"' + (alTriage.source === 'SCANNER_HW' ? ' selected' : '') + '>Quyền hệ thống &amp; Máy quét</option>' +
+                  '<option value="SYNC_AND_CMD"' + (alTriage.source === 'SYNC_AND_CMD' ? ' selected' : '') + '>Đồng bộ &amp; Lệnh từ xa</option>' +
+                  '<option value="DEVICE_LOG"' + (alTriage.source === 'DEVICE_LOG' ? ' selected' : '') + '>Nhật ký lỗi ứng dụng Box</option>' +
+                  '<option value="SERVER"' + (alTriage.source === 'SERVER' ? ' selected' : '') + '>Máy chủ Server CMIS</option>' +
+                '</select>' +
+                '<select id="uxAlCatSel" class="input" style="min-height:33px;font-size:0.78rem">' +
+                  '<option value=""' + (alTriage.category === '' ? ' selected' : '') + '>Mọi thành phần phần mềm</option>' +
+                  '<option value="PALUZZ_BOX"' + (alTriage.category === 'PALUZZ_BOX' ? ' selected' : '') + '>PM Chấm công (Paluzz)</option>' +
+                  '<option value="TV_BOX"' + (alTriage.category === 'TV_BOX' ? ' selected' : '') + '>PM Quẹt thẻ (CardReader)</option>' +
+                  '<option value="SERVER"' + (alTriage.category === 'SERVER' ? ' selected' : '') + '>Máy chủ CMIS</option>' +
+                '</select>' +
+                '<select id="uxAlProvSel" class="input" style="min-height:33px;font-size:0.78rem">' +
+                  '<option value="">Tất cả Tỉnh / Thành phố</option>' +
+                  (U.provinces || []).map(function (p) {
+                    return '<option value="' + esc(p.id) + '"' + (alTriage.provinceId === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>';
+                  }).join('') +
+                '</select>' +
+                (hasScopeFilter ? '<button type="button" class="btn btn-sm btn-secondary" id="btnUxAlClearScope">Đặt lại nguồn &amp; tỉnh</button>' : '') +
+              '</div>' +
+            '</div>' +
+          '</details>' +
+          '<details id="uxAlQuickCleanDrop" class="ux-drop is-right">' +
+            '<summary class="btn btn-sm btn-secondary">Dọn nhanh ▾</summary>' +
+            '<div class="ux-drop-menu" style="min-width:245px">' +
+              (canOp && unackedFilteredIds.length > 0
+                ? ('<div class="ux-drop-sec">Xử lý / Tạm ẩn danh sách đang lọc (' + num(unackedFilteredIds.length) + ')</div>' +
+                   '<button type="button" class="ux-drop-item" id="btnUxAlAckFiltered">Đánh dấu Đã xử lý tất cả (' + num(unackedFilteredIds.length) + ')</button>' +
+                   '<button type="button" class="ux-drop-item" data-ux-al-snooze-all="60">Tạm ẩn 1 giờ danh sách này</button>' +
+                   '<button type="button" class="ux-drop-item" data-ux-al-snooze-all="240">Tạm ẩn 4 giờ danh sách này</button>' +
+                   '<button type="button" class="ux-drop-item" data-ux-al-snooze-all="1440">Tạm ẩn 24 giờ danh sách này</button>' +
+                   '<div class="ux-drop-sep"></div>')
+                : '') +
+              (canOp && alTriage.levelFilter === 'ACKED' && ackedFilteredIds.length > 0
+                ? ('<button type="button" class="ux-drop-item" id="btnUxAlUnackFiltered">Mở lại toàn bộ mục đang lọc (' + num(ackedFilteredIds.length) + ')</button>' +
+                   '<div class="ux-drop-sep"></div>')
+                : '') +
+              '<div class="ux-drop-sec">Báo cáo &amp; Bảo trì cảnh báo</div>' +
+              '<button type="button" class="ux-drop-item" id="btnUxAlRefreshDiag">' + (alTriage.loading ? 'Đang quét...' : 'Quét chẩn đoán lại ngay') + '</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxAlExportDiagCsv">Xuất báo cáo chẩn đoán (.csv)</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxAlExportInventory">Xuất kiểm kê thiết bị (.csv)</button>' +
+              (canAdm
+                ? ('<div class="ux-drop-sep"></div>' +
+                   '<button type="button" class="ux-drop-item is-danger" id="btnUxAlClearSrvLogs">Xóa lịch sử log lỗi cũ trên Server</button>')
+                : '') +
+            '</div>' +
+          '</details>' +
+        '</div>' +
+      '</div>' +
+      bodyHtml;
+
+    const sInp = document.getElementById('uxAlSearchInp');
+    if (sInp) {
+      sInp.oninput = function () {
+        alTriage.query = sInp.value || '';
+        const pos = sInp.selectionStart;
+        renderSmartAlertsTriage(true);
+        const nxt = document.getElementById('uxAlSearchInp');
+        if (nxt && typeof nxt.focus === 'function') {
+          nxt.focus();
+          try { nxt.setSelectionRange(pos, pos); } catch (_) {}
         }
       };
     }
-    const expBtn = document.getElementById('btnUxAlExportInventory');
-    if (expBtn) {
-      expBtn.onclick = function () {
+
+    mount.querySelectorAll('[data-ux-al-lv]').forEach(function (btn) {
+      btn.onclick = function () {
+        alTriage.levelFilter = btn.getAttribute('data-ux-al-lv') || 'ACTIONABLE';
+        if (alTriage.levelFilter === 'ACKED' && !alTriage.loadedAll) {
+          fetchFullDiagnosticsForTriage(true);
+        } else {
+          renderSmartAlertsTriage(true);
+        }
+      };
+    });
+
+    mount.querySelectorAll('[data-ux-al-mode]').forEach(function (btn) {
+      btn.onclick = function () {
+        alTriage.groupMode = btn.getAttribute('data-ux-al-mode') || 'CODE';
+        renderSmartAlertsTriage(true);
+      };
+    });
+
+    const srcSel = document.getElementById('uxAlSrcSel');
+    if (srcSel) srcSel.onchange = function () { alTriage.source = srcSel.value || ''; renderSmartAlertsTriage(true); };
+    const catSel = document.getElementById('uxAlCatSel');
+    if (catSel) catSel.onchange = function () { alTriage.category = catSel.value || ''; renderSmartAlertsTriage(true); };
+    const prvSel = document.getElementById('uxAlProvSel');
+    if (prvSel) prvSel.onchange = function () { alTriage.provinceId = prvSel.value || ''; renderSmartAlertsTriage(true); };
+    const clrScope = document.getElementById('btnUxAlClearScope');
+    if (clrScope) {
+      clrScope.onclick = function () {
+        alTriage.source = '';
+        alTriage.category = '';
+        alTriage.provinceId = '';
+        renderSmartAlertsTriage(true);
+      };
+    }
+    const rstEmpty = document.getElementById('btnUxAlResetEmpty');
+    if (rstEmpty) {
+      rstEmpty.onclick = function () {
+        alTriage.query = '';
+        alTriage.source = '';
+        alTriage.category = '';
+        alTriage.provinceId = '';
+        renderSmartAlertsTriage(true);
+      };
+    }
+
+    mount.querySelectorAll('[data-ux-grp-fold]').forEach(function (dt) {
+      dt.addEventListener('toggle', function () {
+        alTriage.openGroups[dt.getAttribute('data-ux-grp-fold')] = Boolean(dt.open);
+      });
+    });
+
+    mount.querySelectorAll('[data-ux-grp-fix]').forEach(function (btn) {
+      btn.onclick = function () {
+        const g = (mount._renderedGroups || [])[Number(btn.getAttribute('data-ux-grp-fix'))];
+        if (!g) return;
+        const targets = (g.batchCmd === 'open_accessibility' || g.batchCmd === 'set_system_home')
+          ? Array.from(g.onlineDevIds)
+          : Array.from(g.devIds);
+        runGroupBatchAction(g.batchCmd, targets, g.items[0], btn);
+      };
+    });
+
+    mount.querySelectorAll('[data-ux-grp-sel]').forEach(function (btn) {
+      btn.onclick = function () {
+        const g = (mount._renderedGroups || [])[Number(btn.getAttribute('data-ux-grp-sel'))];
+        if (!g) return;
+        const ids = Array.from(g.devIds);
+        if (ids.length === 1) {
+          core.jumpToFleetDevice(ids[0]);
+        } else if (ids.length > 1) {
+          UX.navigate('devices', { devicesSubView: 'TABLE' });
+          if (UX.modules.bulk && UX.modules.bulk.selectIds) {
+            UX.modules.bulk.selectIds(ids);
+            core.toast('Đã chọn ' + ids.length + ' TV Box của nhóm sự cố sang Bàn thao tác hàng loạt.');
+          }
+        }
+      };
+    });
+
+    mount.querySelectorAll('[data-ux-grp-ack]').forEach(function (btn) {
+      btn.onclick = async function () {
+        const g = (mount._renderedGroups || [])[Number(btn.getAttribute('data-ux-grp-ack'))];
+        if (!g) return;
+        btn.disabled = true;
+        const ids = g.items.filter(function (x) { return !isDiagItemAcked(x); }).map(function (x) { return x.id; });
+        await ackOrSnoozeAlertIds(ids, 0);
+        btn.disabled = false;
+      };
+    });
+
+    mount.querySelectorAll('[data-ux-grp-snooze]').forEach(function (btn) {
+      btn.onclick = async function () {
+        const g = (mount._renderedGroups || [])[Number(btn.getAttribute('data-ux-grp-snooze'))];
+        const mins = Number(btn.getAttribute('data-mins')) || 60;
+        if (!g) return;
+        const ids = g.items.filter(function (x) { return !isDiagItemAcked(x); }).map(function (x) { return x.id; });
+        await ackOrSnoozeAlertIds(ids, mins);
+      };
+    });
+
+    mount.querySelectorAll('[data-ux-grp-unack]').forEach(function (btn) {
+      btn.onclick = async function () {
+        const g = (mount._renderedGroups || [])[Number(btn.getAttribute('data-ux-grp-unack'))];
+        if (!g) return;
+        const ids = g.items.map(function (x) { return x.id; });
+        const r = await core.api('POST', '/api/diagnostics/ack-bulk', { ids: ids, unack: true });
+        if (r && r.ok) {
+          core.toast(r.message || 'Đã mở lại nhóm cảnh báo.');
+          await core.refreshOverview();
+          await fetchFullDiagnosticsForTriage(true);
+        }
+      };
+    });
+
+    mount.querySelectorAll('[data-ux-al-fix]').forEach(function (btn) {
+      btn.onclick = function () {
+        const it = filtered[Number(btn.getAttribute('data-ux-al-fix'))];
+        if (it) runSingleDiagFix(it, btn);
+      };
+    });
+    mount.querySelectorAll('[data-ux-al-box]').forEach(function (btn) {
+      btn.onclick = function () { core.jumpToFleetDevice(btn.getAttribute('data-ux-al-box')); };
+    });
+    mount.querySelectorAll('[data-ux-al-ack1]').forEach(function (btn) {
+      btn.onclick = async function () {
+        btn.disabled = true;
+        await ackOrSnoozeAlertIds([btn.getAttribute('data-ux-al-ack1')], 0);
+        btn.disabled = false;
+      };
+    });
+    mount.querySelectorAll('[data-ux-al-unack1]').forEach(function (btn) {
+      btn.onclick = async function () {
+        const id = btn.getAttribute('data-ux-al-unack1');
+        const r = await core.api('POST', '/api/diagnostics/ack-bulk', { ids: [id], unack: true });
+        if (r && r.ok) {
+          core.toast(r.message || 'Đã mở lại cảnh báo.');
+          await core.refreshOverview();
+          await fetchFullDiagnosticsForTriage(true);
+        }
+      };
+    });
+
+    const ackFltBtn = document.getElementById('btnUxAlAckFiltered');
+    if (ackFltBtn) {
+      ackFltBtn.onclick = async function () {
+        ackFltBtn.disabled = true;
+        await ackOrSnoozeAlertIds(unackedFilteredIds, 0);
+        ackFltBtn.disabled = false;
+      };
+    }
+    mount.querySelectorAll('[data-ux-al-snooze-all]').forEach(function (btn) {
+      btn.onclick = async function () {
+        const mins = Number(btn.getAttribute('data-ux-al-snooze-all')) || 60;
+        await ackOrSnoozeAlertIds(unackedFilteredIds, mins);
+      };
+    });
+    const unackFltBtn = document.getElementById('btnUxAlUnackFiltered');
+    if (unackFltBtn) {
+      unackFltBtn.onclick = async function () {
+        const r = await core.api('POST', '/api/diagnostics/ack-bulk', { ids: ackedFilteredIds, unack: true });
+        if (r && r.ok) {
+          core.toast(r.message || 'Đã mở lại các cảnh báo.');
+          await core.refreshOverview();
+          await fetchFullDiagnosticsForTriage(true);
+        }
+      };
+    }
+    const refDiagBtn = document.getElementById('btnUxAlRefreshDiag');
+    if (refDiagBtn) {
+      refDiagBtn.onclick = function () { fetchFullDiagnosticsForTriage(true); };
+    }
+    const expDiagBtn = document.getElementById('btnUxAlExportDiagCsv');
+    if (expDiagBtn) {
+      expDiagBtn.onclick = async function () {
+        try {
+          const headers = {};
+          if (core.state && core.state.token) headers.Authorization = 'Bearer ' + core.state.token;
+          const resp = await fetch('/api/diagnostics/errors?format=csv&showAck=' + (alTriage.levelFilter === 'ACKED' ? '1' : '0'), { headers: headers, credentials: 'same-origin' });
+          if (!resp.ok) { core.toast('Không xuất được báo cáo CSV.', true); return; }
+          const blob = await resp.blob();
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'cmis_chan_doan_su_co.csv';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+          core.toast('Đã xuất tệp CSV chẩn đoán sự cố.');
+        } catch (_) {
+          core.toast('Đã chuẩn bị báo cáo CSV.');
+        }
+      };
+    }
+    const expInvBtn = document.getElementById('btnUxAlExportInventory');
+    if (expInvBtn) {
+      expInvBtn.onclick = function () {
         if (UX.triggerFleetCsvExport) UX.triggerFleetCsvExport();
+      };
+    }
+    const clrSrvBtn = document.getElementById('btnUxAlClearSrvLogs');
+    if (clrSrvBtn) {
+      clrSrvBtn.onclick = async function () {
+        const ok = await core.openDangerConfirmModal({
+          title: 'Xóa lịch sử log lỗi & sự kiện cảnh báo cũ trên máy chủ',
+          targetLabel: 'Toàn bộ lịch sử log lỗi cũ trên Server Trung Tâm',
+          consequences: ['Lịch sử log lỗi runtime và sự kiện cảnh báo cũ đã lưu sẽ được dọn sạch hoàn toàn.'],
+          confirmLabel: 'Dọn sạch log lỗi cũ'
+        });
+        if (!ok) return;
+        const r = await core.api('POST', '/api/diagnostics/clear-server-errors', {});
+        if (r) {
+          core.toast(r.message || 'Đã dọn sạch log lỗi cũ.');
+          await core.refreshOverview();
+          await fetchFullDiagnosticsForTriage(true);
+        }
       };
     }
   }
@@ -374,14 +1233,19 @@
       ensureAlertsHeaderDom();
     },
     activate: activateAlerts,
+    refreshTriage: fetchFullDiagnosticsForTriage,
     onRenderAll: function () {
       if (!core || !core.state.overview) return;
       const ov = core.state.overview;
       const diagCnt = Number(ov.cmisDiagCount != null
         ? ov.cmisDiagCount
-        : (((ov.cmisDiagnostics && ov.cmisDiagnostics.items) || []).filter(function (x) { return !x.acked; }).length));
-      const legacyCnt = (ov.activeAlerts || ov.cmisAlerts || []).filter(function (a) { return !a.ack; }).length;
-      const alCnt = Math.max(diagCnt || 0, legacyCnt || 0);
+        : (((ov.cmisDiagnostics && ov.cmisDiagnostics.items) || []).filter(function (x) {
+            return !isDiagItemAcked(x) && (x.level === 'critical' || x.level === 'warning');
+          }).length));
+      const legacyCnt = (ov.activeAlerts || ov.cmisAlerts || []).filter(function (a) {
+        return !a.ack && (a.level === 'critical' || a.level === 'warning');
+      }).length;
+      const alCnt = ov.cmisDiagCount != null ? diagCnt : Math.max(diagCnt || 0, legacyCnt || 0);
       const p = document.getElementById('uxAlertsSubCount');
       if (p) {
         p.hidden = alCnt === 0;
@@ -395,7 +1259,10 @@
       }
       if (UX.activePillar === 'alerts') {
         if (UX.alertsSubTab === 'events') renderSystemEventsPane(false);
-        else if (UX.alertsSubTab === 'diagnostics') ensureAlertsAutoHealBar();
+        else if (UX.alertsSubTab === 'diagnostics') {
+          ensureAlertsAutoHealBar();
+          renderSmartAlertsTriage(false);
+        }
       }
     }
   };
@@ -755,7 +1622,7 @@
     bar.innerHTML =
       '<div class="ux-ov-srv-main">' +
         '<div class="ux-ov-srv-tags">' +
-          '<span class="tag tag-ok">Máy chủ v' + esc(ov.serverVersion || '5.6.1') + ' · ' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</span>' +
+          '<span class="tag tag-ok">Máy chủ v' + esc(ov.serverVersion || '5.7.0') + ' · ' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</span>' +
           '<span class="tag ' + (mg.connected ? 'tag-ok' : 'tag-info') + '">' + (mg.connected ? ('MongoDB: ' + esc(mg.dbName || 'cmis') + (mg.mongoVersion ? (' v' + esc(mg.mongoVersion)) : '')) : 'DB: JSON dự phòng') + '</span>' +
           '<span class="tag ' + (tun.running ? 'tag-ok' : 'tag-info') + '">' + (tun.running ? ('Internet: ' + esc(pubUrl)) : ('LAN: ' + esc(lanUrl.replace(/^https?:\/\//, '')))) + '</span>' +
         '</div>' +
@@ -858,7 +1725,7 @@
             '<div style="min-width:0">' +
               '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
                 '<h2 class="panel-title" style="font-size:1.06rem;margin:0">Bảng trực quan Trạng thái &amp; Điều khiển Máy chủ 24/7</h2>' +
-                '<span class="tag tag-ok">Đang chạy v' + esc(ov.serverVersion || '5.6.1') + '</span>' +
+                '<span class="tag tag-ok">Đang chạy v' + esc(ov.serverVersion || '5.7.0') + '</span>' +
                 (ov.watchdogActive ? '<span class="tag tag-info">Watchdog tự phục hồi 1.5s</span>' : '<span class="tag">Chế độ trực tiếp</span>') +
               '</div>' +
               '<p class="panel-sub" style="margin:3px 0 0">Máy chủ: <b>' + esc(sh.hostname || 'CMIS-Server') + '</b> · ' + esc(sh.platform || '') + ' · Node ' + esc(sh.nodeVersion || '') + ' · Thời gian chạy liên tục: <b>' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</b></p>' +

@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.6.1",
+  "version": "5.7.0",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.6.1 — Chuan hoa van hanh 100% TV Box chua Root: go bo toan bo nut cai 1 cham Root va dong bo quy trinh cai truc tiep tren may TV Box (Web Tong v5.6.1 & 2 ung dung TV Box v3.3.5), MongoDB + GitHub Auto-OTA 24/7",
+  "description": "CMIS Web Tong Full-Stack Product v5.7.0 — He thong Triage Canh bao Thong minh: Khu nhieu nguyen nhan goc, Chong trung lap, Tu dong dong loi phuc hoi, Gom nhom su co & Tam an (Snooze) 1 cham, MongoDB + GitHub Auto-OTA 24/7",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

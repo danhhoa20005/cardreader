@@ -1749,40 +1749,39 @@
         '</div>' +
       '</div>' +
 
-      '<div id="uxOnBoxLive2dMap" class="ux-live-2d-map">' +
-        '<div class="ux-live-2d-node ' + (twoPillarsOk ? 'is-ok' : 'is-red') + '">' +
-          '<span class="ux-live-2d-step">KHỐI 1 · QUYỀN &amp; TRỢ NĂNG TV (2 TRỤ CỘT)</span>' +
-          '<b>' + (!a11yOk ? '1/2 CHƯA BẬT TRỢ NĂNG (ĐỎ)' : (!homeOsOk ? '2/2 CHƯA ĐẶT HOME OS (ĐỎ)' : 'ĐỦ 2/2: TRỢ NĂNG + HOME OS')) + '</b>' +
-          '<span>' + (homeOsOk ? 'Mở lại máy vào thẳng App (0s)' : 'Cần đặt làm Màn hình chính mặc định') + '</span>' +
-        '</div>' +
-        '<div class="ux-live-2d-wire ' + (twoPillarsOk ? 'is-ok' : 'is-red') + '"><span>HDMI / Home OS</span><b>──►</b></div>' +
-        '<div class="ux-live-2d-node ' + (dev.online ? 'is-ok' : 'is-red') + '">' +
-          '<span class="ux-live-2d-step">KHỐI 2 · TRẠM ANDROID TV BOX</span>' +
-          '<b>ID ' + esc(core.getDevShortId(dev)) + ' · ' + esc(isPz ? 'Chấm công :8080' : 'Quẹt thẻ :8686') + '</b>' +
-          '<span class="mono">' + esc(dev.lanIp || dev.ip || 'Chưa có IP') + (hardPowerOk ? ' · Nguồn cứng OK' : ' · Chưa mở nguồn') + '</span>' +
-        '</div>' +
-        '<div class="ux-live-2d-wire ' + (scannerOk ? 'is-ok' : 'is-warn') + '"><span>' + (isPz ? 'Switch LAN' : 'Cổng USB') + '</span><b>──►</b></div>' +
-        '<div class="ux-live-2d-node ' + (scannerOk ? 'is-ok' : 'is-warn') + '">' +
-          '<span class="ux-live-2d-step">KHỐI 3 · THIẾT BỊ QUÉT CỔNG</span>' +
-          '<b>' + (isPz
-            ? (termTot > 0 ? ('Máy Mặt/Vân tay: ' + termOk + '/' + termTot) : '0 Máy chấm LAN')
-            : (usbCnt > 0 ? ('Đầu đọc RFID USB: ' + usbCnt) : 'Chờ cắm Đầu đọc USB')) + '</b>' +
-          '<span>' + (isPz ? 'Cổng :80/:8000 · :5005' : 'Tự nhận USB HID 24/7') + '</span>' +
-        '</div>' +
-        '<div class="ux-live-2d-wire ' + (unitOk && hasAcct ? 'is-ok' : 'is-warn') + '"><span>WS 2 chiều</span><b>──►</b></div>' +
-        '<div class="ux-live-2d-node ' + (unitOk && hasAcct ? 'is-ok' : 'is-warn') + '">' +
-          '<span class="ux-live-2d-step">KHỐI 4 · PHÂN HIỆU &amp; TÀI KHOẢN</span>' +
-          '<b>' + esc(unitOk ? (dev.branchName || dev.schoolName || 'Đã gán đơn vị') : 'Chưa gán Phân hiệu') + '</b>' +
-          '<span>' + esc(hasAcct ? ('TK: ' + (dev.loggedInUser || (dev.config && dev.config.username))) : 'Chưa nạp Tài khoản trường') + '</span>' +
-        '</div>' +
-      '</div>' +
-
       '<details class="ux-fold-clean"' + (devScope.forceExpandOnBoxGuide ? ' open' : '') + ' style="margin-top:8px">' +
         '<summary class="ux-fold-summary">' +
-          '<b>Xem chi tiết 3 cách thao tác trên TV &amp; Checklist 6 bước cài đặt (' + doneCount + '/6 đạt)</b>' +
+          '<b>Xem sơ đồ 4 khối, 3 cách thao tác trên TV &amp; Checklist 6 bước cài đặt (' + doneCount + '/6 đạt)</b>' +
           '<span class="ux-fold-hint">Mở / Đóng ▾</span>' +
         '</summary>' +
         '<div class="ux-fold-body">' +
+          '<div id="uxOnBoxLive2dMap" class="ux-live-2d-map" style="margin-bottom:8px">' +
+            '<div class="ux-live-2d-node ' + (twoPillarsOk ? 'is-ok' : 'is-red') + '">' +
+              '<span class="ux-live-2d-step">KHỐI 1 · QUYỀN &amp; TRỢ NĂNG TV (2 TRỤ CỘT)</span>' +
+              '<b>' + (!a11yOk ? '1/2 CHƯA BẬT TRỢ NĂNG (ĐỎ)' : (!homeOsOk ? '2/2 CHƯA ĐẶT HOME OS (ĐỎ)' : 'ĐỦ 2/2: TRỢ NĂNG + HOME OS')) + '</b>' +
+              '<span>' + (homeOsOk ? 'Mở lại máy vào thẳng App (0s)' : 'Cần đặt làm Màn hình chính mặc định') + '</span>' +
+            '</div>' +
+            '<div class="ux-live-2d-wire ' + (twoPillarsOk ? 'is-ok' : 'is-red') + '"><span>HDMI / Home OS</span><b>──►</b></div>' +
+            '<div class="ux-live-2d-node ' + (dev.online ? 'is-ok' : 'is-red') + '">' +
+              '<span class="ux-live-2d-step">KHỐI 2 · TRẠM ANDROID TV BOX</span>' +
+              '<b>ID ' + esc(core.getDevShortId(dev)) + ' · ' + esc(isPz ? 'Chấm công :8080' : 'Quẹt thẻ :8686') + '</b>' +
+              '<span class="mono">' + esc(dev.lanIp || dev.ip || 'Chưa có IP') + (hardPowerOk ? ' · Nguồn cứng OK' : ' · Chưa mở nguồn') + '</span>' +
+            '</div>' +
+            '<div class="ux-live-2d-wire ' + (scannerOk ? 'is-ok' : 'is-warn') + '"><span>' + (isPz ? 'Switch LAN' : 'Cổng USB') + '</span><b>──►</b></div>' +
+            '<div class="ux-live-2d-node ' + (scannerOk ? 'is-ok' : 'is-warn') + '">' +
+              '<span class="ux-live-2d-step">KHỐI 3 · THIẾT BỊ QUÉT CỔNG</span>' +
+              '<b>' + (isPz
+                ? (termTot > 0 ? ('Máy Mặt/Vân tay: ' + termOk + '/' + termTot) : '0 Máy chấm LAN')
+                : (usbCnt > 0 ? ('Đầu đọc RFID USB: ' + usbCnt) : 'Chờ cắm Đầu đọc USB')) + '</b>' +
+              '<span>' + (isPz ? 'Cổng :80/:8000 · :5005' : 'Tự nhận USB HID 24/7') + '</span>' +
+            '</div>' +
+            '<div class="ux-live-2d-wire ' + (unitOk && hasAcct ? 'is-ok' : 'is-warn') + '"><span>WS 2 chiều</span><b>──►</b></div>' +
+            '<div class="ux-live-2d-node ' + (unitOk && hasAcct ? 'is-ok' : 'is-warn') + '">' +
+              '<span class="ux-live-2d-step">KHỐI 4 · PHÂN HIỆU &amp; TÀI KHOẢN</span>' +
+              '<b>' + esc(unitOk ? (dev.branchName || dev.schoolName || 'Đã gán đơn vị') : 'Chưa gán Phân hiệu') + '</b>' +
+              '<span>' + esc(hasAcct ? ('TK: ' + (dev.loggedInUser || (dev.config && dev.config.username))) : 'Chưa nạp Tài khoản trường') + '</span>' +
+            '</div>' +
+          '</div>' +
           '<div class="ux-onbox-direct-steps">' +
             '<div class="ux-onbox-how-title">Toàn bộ TV Box đều chưa Root — bắt buộc cầm Remote/Chuột cài trực tiếp trên máy TV Box theo 3 cách mở màn hình sau:</div>' +
             '<div class="ux-onbox-ways-grid">' +
