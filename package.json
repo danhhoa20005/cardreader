@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.7.1",
+  "version": "5.7.2",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.7.1 — Chuan hoa Bo cuc Giao dien Dong bo 3 Ung dung (CMIS Web Tong + PM Quet the + PM Cham cong), Fix Sidebar Responsive 901-1120px, Triage Canh bao Thong minh, MongoDB + GitHub Auto-OTA 24/7",
+  "description": "CMIS Web Tong Full-Stack Product v5.7.2 — Chuan hoa Bo cuc Giao dien & Responsive Topbar/Mobile Dong bo 3 Ung dung (CMIS Web Tong + PM Quet the + PM Cham cong), Triage Canh bao Thong minh, MongoDB + GitHub Auto-OTA 24/7",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

@@ -45,9 +45,9 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
   const serverSrc = fs.readFileSync(path.join(ROOT_DIR, 'cardreader-central-server.js'), 'utf8');
   const uxCss = fs.readFileSync(path.join(ROOT_DIR, 'frontend/styles/cmis-ux.css'), 'utf8');
 
-  assert.strictEqual(pkg.version, '5.7.1', 'package.json phải ở phiên bản 5.7.1');
-  assert.strictEqual(tokens.version, '5.7.1', 'tokens.json phải ở phiên bản 5.7.1');
-  assert.ok(serverSrc.includes("const SERVER_VERSION = '5.7.1';"), 'SERVER_VERSION phải là 5.7.1');
+  assert.strictEqual(pkg.version, __env.EXPECTED_VERSION, 'package.json phải khớp phiên bản hiện hành');
+  assert.strictEqual(tokens.version, __env.EXPECTED_VERSION, 'tokens.json phải khớp phiên bản hiện hành');
+  assert.ok(serverSrc.includes(`const SERVER_VERSION = '${__env.EXPECTED_VERSION}';`), 'SERVER_VERSION phải khớp phiên bản hiện hành');
 
   assert.ok(
     !/@media\s*\(\s*max-width:\s*1120px\s*\)\s*\{\s*html\.cmis-ux-v4\s+\.cmis-side:not\(\.is-open\)/m.test(uxCss),
@@ -62,8 +62,10 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
     'Thiếu bố cục cân đối .fleet-layout minmax(276px, 316px) minmax(0, 1fr) cho Bàn điều khiển Thiết bị'
   );
   assert.ok(
-    uxCss.includes('@media (min-width: 901px)') && uxCss.includes('padding-bottom: max(76px'),
-    'Thiếu quy tắc giữ Topbar 1 hàng ở >= 901px và đệm đáy an toàn 76px ở <= 900px'
+    uxCss.includes('@media (min-width: 901px)') &&
+    uxCss.includes('@media (min-width: 901px) and (max-width: 1240px)') &&
+    uxCss.includes('padding-bottom: max(76px'),
+    'Thiếu quy tắc co gọn Topbar chống cắt nút ở 901px..1240px và đệm đáy an toàn 76px ở <= 900px'
   );
 
   const bundles = buildBundles();
@@ -83,7 +85,7 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
 
   const ux = adm.sandbox.window.__CMIS_UX__;
   assert.ok(ux && ux.ready, 'CMIS UX runtime phải khởi tạo thành công');
-  assert.strictEqual(ux.version, '5.7.1', 'window.__CMIS_UX__.version phải là 5.7.1');
+  assert.strictEqual(ux.version, __env.EXPECTED_VERSION, 'window.__CMIS_UX__.version phải khớp phiên bản hiện hành');
 
   for (const pillar of ['overview', 'devices', 'units', 'monitoring', 'alerts', 'settings']) {
     ux.navigate(pillar);
@@ -127,6 +129,10 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
     const crLanCss = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/assets/lan_portal/styles.css'), 'utf8');
     assert.ok(crLanHtml.includes('class="brand-meta-row"'), 'lan_portal/index.html thiếu tầng phụ .brand-meta-row trên Topbar');
     assert.ok(crLanHtml.includes('class="grid-2 grid-control-flow"') && crLanCss.includes('.grid-2.grid-control-flow'), 'Thiếu lưới .grid-control-flow trên :8686');
+    assert.ok(
+      /@media\s*\(\s*max-width:\s*860px\s*\)[\s\S]*?\.grid-2\.grid-control-flow/.test(crLanCss),
+      'styles.css trên :8686 phải gộp .grid-2.grid-control-flow vào @media (max-width: 860px) để xếp dọc 1 cột trên di động'
+    );
     assert.ok(!/\.panel-sub\s*\{\s*display:\s*none/i.test(crLanHtml), 'Không được ẩn cứng toàn bộ .panel-sub trong lan_portal/index.html');
 
     const idxStep1 = crLanHtml.indexOf('Bước 1: Chọn Trang Hiển Thị Trên TV');

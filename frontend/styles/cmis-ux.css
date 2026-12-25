@@ -4048,9 +4048,15 @@ html.cmis-ux-v4 .fleet-sidebar #fleetActiveGeoBar {
   padding: 6px 9px;
 }
 
-/* ==================== 26. UNIFIED WORKSPACE LAYOUT & GRID HARMONIZATION (v5.7.1) ==================== */
+/* ==================== 26. UNIFIED WORKSPACE LAYOUT & GRID HARMONIZATION (v5.7.2) ==================== */
 /* 26.1 Tỷ lệ Khung App Shell (Sidebar + Topbar + Không gian làm việc chính) cân đối từ 320px -> 1920px+ */
-@media (min-width: 901px) and (max-width: 1366px) {
+@media (min-width: 901px) and (max-width: 1120px) {
+  html.cmis-ux-v4 .cmis-side {
+    width: 224px;
+    padding: 12px 9px;
+  }
+}
+@media (min-width: 1121px) and (max-width: 1366px) {
   html.cmis-ux-v4 .cmis-side {
     width: 236px;
     padding: 14px 10px;
@@ -4068,8 +4074,40 @@ html.cmis-ux-v4 .fleet-sidebar #fleetActiveGeoBar {
   }
   html.cmis-ux-v4 .cmis-gsearch {
     flex: 1 1 220px;
-    min-width: 150px;
+    min-width: 130px;
     max-width: 440px;
+  }
+}
+@media (min-width: 901px) and (max-width: 1240px) {
+  html.cmis-ux-v4 .cmis-top {
+    padding-left: 14px;
+    padding-right: 14px;
+    gap: 7px;
+  }
+  html.cmis-ux-v4 .cmis-gsearch {
+    flex: 0 1 200px;
+    min-width: 120px;
+    max-width: 230px;
+  }
+  html.cmis-ux-v4 .topbar-actions {
+    gap: 5px !important;
+  }
+  html.cmis-ux-v4 #btnCopyRemoteLink,
+  html.cmis-ux-v4 #wsLiveBadge,
+  html.cmis-ux-v4 #cmisLivePctPill,
+  html.cmis-ux-v4 #cmisGsearchKbd,
+  html.cmis-ux-v4 #cmisUserRoleScopeTxt {
+    display: none !important;
+  }
+  html.cmis-ux-v4 #cmisGlobalSearch {
+    padding-right: 12px;
+  }
+  html.cmis-ux-v4 .topbar-actions .btn-sm,
+  html.cmis-ux-v4 .cmis-help-btn,
+  html.cmis-ux-v4 .cmis-bell-btn,
+  html.cmis-ux-v4 .cmis-user-btn {
+    padding-left: 9px;
+    padding-right: 9px;
   }
 }
 @media (max-width: 900px) {
