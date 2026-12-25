@@ -1,19 +1,28 @@
 {
   "name": "cmis-central-server",
-  "version": "4.1.0",
+  "version": "4.7.0",
   "private": true,
-  "description": "CMIS Web Tong v4.1.0 — Vung quan ly & phan quyen theo khu vuc (Vung/Tinh/Xa/Truong/Phan hieu), bao cao khu vuc, 6 menu IA, kenh tu cap nhat on dinh server-stable chi nhan ban da qua CI",
-  "main": "cardreader-central-server.js",
+  "description": "CMIS Web Tong Full-Stack Product v4.7.0 — Enterprise Design System, Giao dien Dang nhap & Theme Sang/Toi Dong bo, Bo 12 Hinh Minh hoa Vector, So do Mang LAN/Cay Don vi, MongoDB 12 Collections & GitHub Auto-OTA 24/7",
+  "main": "backend/server.js",
   "engines": {
     "node": ">=18"
   },
   "scripts": {
     "prestart": "node -e \"const fs=require('fs'),p=require('path'),s=p.join(__dirname,'.cloudflared'),d=p.join(require('os').homedir(),'.cloudflared');try{if(fs.existsSync(s)){fs.mkdirSync(d,{recursive:true});for(const f of fs.readdirSync(s)){const t=p.join(d,f);if(!fs.existsSync(t))fs.copyFileSync(s+'/'+f,t)}}}catch(_){}\"",
-    "start": "node cardreader-central-server.js",
-    "check": "node --check cardreader-central-server.js",
+    "start": "node backend/server.js",
+    "start:core": "node cardreader-central-server.js",
+    "build": "node web/build-bundle.js",
+    "pack:zip": "node backend/pack-release-zip.js",
+    "pack:zip:local": "node backend/pack-release-zip.js --with-local-secrets",
+    "release:verify": "node backend/verify-release.js",
+    "product:info": "node backend/server.js --product-info",
+    "check": "node --check cardreader-central-server.js && node --check backend/server.js && node --check backend/mongodb-store.js && node --check backend/github-product-ota.js && node --check backend/pack-release-zip.js && node --check backend/verify-release.js",
     "autostart:install": "node cardreader-central-server.js --install-autostart",
     "autostart:uninstall": "node cardreader-central-server.js --uninstall-autostart",
-    "test": "node tests/run-all.js",
-    "build": "node web/build-bundle.js"
+    "cloudflared:ensure": "node cardreader-central-server.js --ensure-cloudflared",
+    "test": "node tests/run-all.js"
+  },
+  "dependencies": {
+    "mongodb": "^7.10.1"
   }
 }

@@ -942,3 +942,1324 @@ html.cmis-ux-v4 #main-tab-remote .ux-legacy-dup-sec {
 .ux-ov-zone-card .panel-sub {
   font-size: 0.72rem;
 }
+
+/* 12. Tinh chỉnh bố cục v4.1.1 — chống bóp cột, chống xuống dòng từng chữ, bớt trùng lặp, di động gọn */
+
+/* 12.1 Nhãn, thẻ, tab, nút trong bảng: không bẻ chữ giữa từ */
+html.cmis-ux-v4 .tag,
+html.cmis-ux-v4 .ux-tab-pill,
+html.cmis-ux-v4 .cmis-step-state-pill,
+html.cmis-ux-v4 .hw-id-pill,
+html.cmis-ux-v4 .cmis-tbl th,
+html.cmis-ux-v4 .cmis-tbl td .btn,
+html.cmis-ux-v4 .cmis-tbl td .dev-mini-btn,
+html.cmis-ux-v4 #btnCloseGuideModal,
+html.cmis-ux-v4 .ux-dev-tab {
+  white-space: nowrap;
+}
+html.cmis-ux-v4 .ux-tabs,
+html.cmis-ux-v4 .ux-dev-tabs {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html.cmis-ux-v4 .ux-tabs::-webkit-scrollbar,
+html.cmis-ux-v4 .ux-dev-tabs::-webkit-scrollbar {
+  display: none;
+}
+html.cmis-ux-v4 .ux-tab-btn,
+html.cmis-ux-v4 .ux-dev-tab {
+  flex: 0 0 auto;
+}
+
+/* 12.2 Tiêu đề trùng: thanh phân mục Cảnh báo / Cài đặt chỉ giữ tab, tiêu đề trang do từng phân mục hiển thị */
+html.cmis-ux-v4 #uxSettingsHeader .ux-subbar-title h1,
+html.cmis-ux-v4 #uxAlertsHeader .ux-subbar-title h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+html.cmis-ux-v4 #uxSettingsHeader,
+html.cmis-ux-v4 #uxAlertsHeader {
+  padding-bottom: 8px;
+}
+/* Thanh 3 bước cũ (Đơn vị / Gán / Thiết bị) đã được 6 menu thay thế */
+html.cmis-ux-v4 .ops-wf-bar {
+  display: none !important;
+}
+
+/* 12.3 Ô thống kê thiết bị: chỉ hiện ở mục Thiết bị (các mục khác đã có số liệu riêng) */
+html.cmis-ux-v4[data-ux-pillar]:not([data-ux-pillar="devices"]) #fleetHardwareKpiBar {
+  display: none !important;
+}
+
+/* 12.4 Chi tiết thiết bị: co giãn theo bề rộng khung thực tế (container query) thay vì bề rộng màn hình */
+html.cmis-ux-v4 #deviceDetailPanel {
+  container-type: inline-size;
+  container-name: devdet;
+  min-width: 0;
+}
+html.cmis-ux-v4 .box-step-card {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+html.cmis-ux-v4 .cmis-kv-cell b,
+html.cmis-ux-v4 .cmis-kv-cell span {
+  overflow-wrap: anywhere;
+}
+@container devdet (max-width: 860px) {
+  .detail-grid,
+  .ux-dev-pane-grid,
+  .box-step-strip {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .cmis-kv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@container devdet (max-width: 520px) {
+  .cmis-kv-grid,
+  .form-grid-2,
+  .btn-grid-2 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* 12.5 Vùng quản lý: chi tiết co theo khung, bảng địa bàn không bị cắt cột */
+html.cmis-ux-v4 #uxRgDetail {
+  container-type: inline-size;
+  container-name: rgdet;
+  min-width: 0;
+}
+@container rgdet (max-width: 900px) {
+  .ux-rg-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+html.cmis-ux-v4 .ux-rg-detail .cmis-tbl td,
+html.cmis-ux-v4 #uxZoneReportPane .cmis-tbl td {
+  vertical-align: middle;
+}
+html.cmis-ux-v4 .ux-rg-bar {
+  min-width: 64px;
+}
+html.cmis-ux-v4 .ux-ov-zone-grid {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+/* 12.6 Ô tìm kiếm toàn hệ thống: chừa chỗ cho phím tắt */
+html.cmis-ux-v4 #cmisGlobalSearch {
+  padding-right: 64px;
+  text-overflow: ellipsis;
+}
+
+/* 12.7 Di động (<= 640px): thanh đỉnh 1 hàng, bớt nút phụ, thống kê 2 cột, thanh điều hướng đáy không xuống dòng */
+@media (max-width: 640px) {
+  html.cmis-ux-v4 .topbar-actions {
+    flex-wrap: nowrap !important;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  html.cmis-ux-v4 .topbar-actions::-webkit-scrollbar {
+    display: none;
+  }
+  html.cmis-ux-v4 #btnCopyRemoteLink,
+  html.cmis-ux-v4 #btnOpenPairModal,
+  html.cmis-ux-v4 #btnTheme,
+  html.cmis-ux-v4 #cmisLivePctPill,
+  html.cmis-ux-v4 #cmisUserRoleScopeTxt {
+    display: none !important;
+  }
+  html.cmis-ux-v4 .cmis-help-lbl {
+    display: inline;
+  }
+  html.cmis-ux-v4 .cmis-help-btn {
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+  html.cmis-ux-v4 .topbar-actions > *,
+  html.cmis-ux-v4 .cmis-user-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  html.cmis-ux-v4 #fleetHardwareKpiBar,
+  html.cmis-ux-v4 .cmis-kpis-4,
+  html.cmis-ux-v4 .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+  html.cmis-ux-v4 .cmis-bnav-btn {
+    white-space: nowrap;
+    font-size: 0.66rem;
+    min-width: 0;
+  }
+  html.cmis-ux-v4 .ux-subbar {
+    gap: 8px;
+  }
+  html.cmis-ux-v4 .ux-subbar-title {
+    min-width: 0;
+    max-width: 100%;
+  }
+  html.cmis-ux-v4 .ux-subbar-title h1 {
+    font-size: 1.02rem;
+    white-space: nowrap;
+  }
+}
+
+/* 12.8 Giám sát › Sơ đồ LAN: bộ lọc cũ trùng với Bộ lọc chung (Vùng/Tỉnh/Xã/Trường/ID/Phần mềm/Trạng thái) — chỉ giữ Loại máy + Mở/Thu gọn */
+html.cmis-ux-v4 #topoFullShell #topoProvSelect,
+html.cmis-ux-v4 #topoFullShell #topoWardSelect,
+html.cmis-ux-v4 #topoFullShell #topoSchoolSelect,
+html.cmis-ux-v4 #topoFullShell #topoSearchInput,
+html.cmis-ux-v4 #topoFullShell #topoSwChips,
+html.cmis-ux-v4 #topoFullShell #topoHealthChips {
+  display: none !important;
+}
+
+/* 12.9 Di động & khung hẹp (vòng rà soát 2) */
+/* Menu trượt đã đóng: không còn nằm đè / chặn bấm thanh điều hướng đáy */
+@media (max-width: 1120px) {
+  html.cmis-ux-v4 .cmis-side:not(.is-open) {
+    visibility: hidden;
+  }
+}
+/* Chống "nổ" lưới khi nội dung không xuống dòng (ô tìm kiếm, bảng tràn khỏi màn hình) */
+html.cmis-ux-v4 .fleet-layout > *,
+html.cmis-ux-v4 .cmis-map-layout > *,
+html.cmis-ux-v4 .ux-rg-layout > *,
+html.cmis-ux-v4 #uxZoneReportPane .panel {
+  min-width: 0;
+}
+html.cmis-ux-v4 .fleet-sidebar .input {
+  max-width: 100%;
+}
+html.cmis-ux-v4 .cmis-bell-btn,
+html.cmis-ux-v4 .box-mode-btn {
+  white-space: nowrap;
+}
+/* 4 tab Chi tiết thiết bị vừa 1 hàng ở khung ~700px */
+html.cmis-ux-v4 .ux-dev-tab {
+  padding: 7px 10px;
+}
+@container devdet (max-width: 720px) {
+  .ux-dev-tab {
+    font-size: 0.74rem;
+    padding: 6px 8px;
+  }
+}
+/* Cây đơn vị: tiêu đề phân mục cũ nhỏ lại, không cạnh tranh với tiêu đề "Khu vực & Đơn vị" */
+html.cmis-ux-v4 #main-tab-units h1 {
+  font-size: 1.02rem;
+}
+@media (max-width: 640px) {
+  html.cmis-ux-v4 .box-mode-switch {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  html.cmis-ux-v4 .box-mode-btn {
+    flex: 0 0 auto;
+  }
+}
+/* Bộ lọc 3 phần mềm (Tất cả / PM Quẹt thẻ / PM Chấm công) giữ 1 hàng gọn trên di động */
+@media (max-width: 640px) {
+  html.cmis-ux-v4 .segmented-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  html.cmis-ux-v4 .segmented-3 .seg-btn {
+    min-width: 0;
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 0.74rem;
+  }
+}
+
+/* 13. Bảng trực quan Trạng thái & Điều khiển Máy chủ 24/7 (#uxServerVisualCockpit & #uxOverviewServerBar) */
+.ux-ov-srv-bar {
+  padding: 9px 13px;
+  margin-bottom: 12px;
+  border-left: 4px solid var(--primary);
+  background: var(--surface);
+}
+.ux-ov-srv-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ux-ov-srv-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.ux-ov-srv-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ux-srv-cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.ux-srv-hero {
+  border-top: 3px solid var(--primary);
+}
+.ux-srv-hero-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ux-srv-meter {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin: 5px 0 4px;
+}
+.ux-srv-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+.ux-srv-meter.is-ok > span {
+  background: var(--ok-text);
+}
+.ux-srv-meter.is-warn > span {
+  background: var(--warn-text);
+}
+.ux-srv-meter.is-err > span {
+  background: var(--err-text);
+}
+.ux-srv-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.ux-srv-span-2 {
+  grid-column: 1 / -1;
+}
+@media (max-width: 960px) {
+  .ux-srv-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ux-srv-url-list,
+.ux-srv-sched-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ux-srv-bk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ux-srv-ota-meta {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+.ux-srv-url-row {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+}
+.ux-srv-url-row span {
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ux-srv-url-row code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--text);
+}
+.ux-srv-sched-row,
+.ux-srv-bk-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+}
+.ux-srv-sched-row label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+/* ==================== 14. LIGHT THEME DEFAULT: COHESIVE LIGHT SIDEBAR & LOGIN HERO ==================== */
+.cmis-login-brand {
+  font-size: 1.18rem;
+  color: #ffffff;
+  letter-spacing: 0.05em;
+  display: block;
+}
+.cmis-login-sub {
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+.cmis-login-foot {
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-top: 28px;
+}
+
+html[data-theme="light"] .cmis-login-hero {
+  background: radial-gradient(1200px 600px at 10% 0%, #dbeafe 0%, #eff6ff 52%, #f8fafc 100%);
+  color: #1e293b;
+  border-right: 1px solid var(--border);
+}
+html[data-theme="light"] .cmis-login-brand {
+  color: #1d4ed8;
+}
+html[data-theme="light"] .cmis-login-sub {
+  color: #475569;
+}
+html[data-theme="light"] .cmis-login-hero h1 {
+  color: #0f172a;
+}
+html[data-theme="light"] .cmis-login-hero p.lead {
+  color: #334155;
+}
+html[data-theme="light"] .cmis-login-fact {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: #cbd5e1;
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="light"] .cmis-login-fact b {
+  color: #1d4ed8;
+}
+html[data-theme="light"] .cmis-login-fact span {
+  color: #475569;
+}
+html[data-theme="light"] .cmis-login-foot {
+  color: #475569;
+}
+
+html[data-theme="light"] .cmis-side {
+  background: #ffffff;
+  color: #334155;
+  border-right: 1px solid var(--border);
+}
+html[data-theme="light"] .cmis-side-brand {
+  border-bottom-color: var(--border);
+}
+html[data-theme="light"] .cmis-side-brand b {
+  color: #0f172a;
+}
+html[data-theme="light"] .cmis-side-brand span {
+  color: #475569;
+}
+html[data-theme="light"] .cmis-nav-sec {
+  color: #64748b;
+}
+html[data-theme="light"] .cmis-nav-btn {
+  color: #334155;
+}
+html[data-theme="light"] .cmis-nav-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+html[data-theme="light"] .cmis-nav-btn.is-active {
+  background: linear-gradient(90deg, #eff6ff, #f8fafc);
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+  box-shadow: inset 3px 0 0 #1d5fe0;
+}
+html[data-theme="light"] .cmis-side-foot {
+  background: #f8fafc;
+  border-color: var(--border);
+  color: #475569;
+}
+html[data-theme="light"] .cmis-side-foot b {
+  color: #0f172a;
+}
+
+/* ==================== 15. COMPLETE & EFFORTLESS MANAGEMENT UI (v4.4.0) + ZERO HORIZONTAL OVERFLOW ==================== */
+html.cmis-ux-v4,
+html.cmis-ux-v4 body,
+html.cmis-ux-v4 .cmis-shell,
+html.cmis-ux-v4 .cmis-main {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* Sidebar Live Counts & Indented Contextual Sub-Navigation */
+.ux-side-count {
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  color: inherit;
+  opacity: 0.92;
+}
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .ux-side-count {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+.ux-side-subnav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 6px 14px;
+  padding-left: 10px;
+  border-left: 2px solid var(--side-subnav-border, var(--border-strong));
+}
+.ux-side-subbtn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--side-subnav-text, #94a3b8);
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 600;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ux-side-subbtn:hover {
+  background: var(--side-nav-hover-bg, rgba(255, 255, 255, 0.06));
+  color: var(--side-nav-hover-text, #f8fafc);
+}
+.ux-side-subbtn.is-active {
+  background: var(--side-subnav-active-bg, rgba(37, 99, 235, 0.2));
+  color: var(--side-subnav-active-text, #93c5fd);
+  font-weight: 700;
+}
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .ux-side-subbtn.is-active {
+  border-color: #bfdbfe;
+}
+
+/* Overview System Quick Actions & Live Fleet Control Deck */
+.ux-ov-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.ux-ov-quick-actions {
+  padding: 12px 15px;
+}
+.ux-ov-qa-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.ux-ov-qa-groups {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.ux-ov-fleet-card {
+  padding: 13px 15px;
+}
+.ux-ov-fleet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+/* Global Search Quick-Command Suggestions */
+.ux-gsearch-cmds {
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+  margin-top: 2px;
+}
+.ux-gsearch-cmds:first-child {
+  border-top: none;
+  padding-top: 0;
+  margin-top: 0;
+}
+.ux-gsearch-sec {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  padding: 6px 10px 4px;
+}
+
+/* Devices Top Quick-Filter & Management Bar + Selected Box Quick Summary Strip */
+.ux-dev-qbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+}
+.ux-dev-qbar-filters,
+.ux-dev-qbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ux-dev-qstrip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.77rem;
+}
+.ux-dev-qstrip-facts {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.ux-qfact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.ux-qfact > span {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ux-dev-qstrip-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* Units Header Right Actions, System Events Filter Bar & Server Cockpit Quick-Jump Bar */
+.ux-units-hdr-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ux-units-hdr-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ux-events-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+}
+.ux-srv-jumpbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.ux-srv-jump-lbl {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-right: 2px;
+  white-space: nowrap;
+}
+.ux-srv-jump-pill {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 700;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ux-srv-jump-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary-text);
+  background: var(--primary-soft);
+}
+
+/* Eliminate duplicate top buttons on Devices tab (already inside #uxDevicesQuickToolbar) & style Login Theme Toggle */
+html.cmis-ux-v4 #btnFleetBulkExcelTop,
+html.cmis-ux-v4 #btnFleetExportCsvTop {
+  display: none !important;
+}
+.ux-login-theme-btn {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  min-height: 32px;
+  padding: 4px 11px;
+  font-size: 0.76rem;
+}
+
+/* ==================== 16. COMPLETE FUNCTIONAL OVERHAUL & ZERO HORIZONTAL OVERFLOW HARDENING (v4.5.0) ==================== */
+html.cmis-ux-v4 .detail-grid,
+html.cmis-ux-v4 .cmis-grid-3-1,
+html.cmis-ux-v4 .cmis-grid-2 {
+  min-width: 0;
+  max-width: 100%;
+}
+html.cmis-ux-v4 .detail-grid > *,
+html.cmis-ux-v4 .cmis-grid-3-1 > *,
+html.cmis-ux-v4 .cmis-grid-2 > *,
+html.cmis-ux-v4 .stack > *,
+html.cmis-ux-v4 #detHeaderCard,
+html.cmis-ux-v4 #detHeaderCard > *,
+html.cmis-ux-v4 #detLiveResetTrackerMount,
+html.cmis-ux-v4 .reset-live-banner {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .reset-live-banner,
+html.cmis-ux-v4 .reset-live-banner .panel-sub,
+html.cmis-ux-v4 .reset-live-banner b,
+html.cmis-ux-v4 .reset-live-banner div {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+html.cmis-ux-v4 #detHeaderCard .tag,
+html.cmis-ux-v4 #detSchoolInlineTag {
+  max-width: min(360px, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+html.cmis-ux-v4 .modal-backdrop:not([hidden]) {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+}
+html.cmis-ux-v4 .modal-card {
+  max-width: min(680px, calc(100vw - 28px));
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+/* Loại bỏ hai khung cũ trùng lặp ở cuối Tổng quan (đã hợp nhất vào Bảng điều hành & Trạng thái trực tiếp) */
+html.cmis-ux-v4 #main-tab-overview > .cmis-grid-3-1 {
+  display: none !important;
+}
+
+/* Smart Health & 1-Click Remote Auto-Heal Banner */
+.ux-smart-health-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--warn-border);
+  border-left: 4px solid var(--warn-text);
+  background: var(--warn-bg);
+}
+.ux-smart-health-strip.is-clean {
+  border-color: var(--ok-border);
+  border-left-color: var(--ok-text);
+  background: var(--ok-bg);
+}
+.ux-smart-health-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+.ux-alerts-healbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-left: 4px solid var(--primary);
+}
+.ux-mon-kpis {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ux-tv-lightbox-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0b1120;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ux-tv-lightbox-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* ==================== 17. ILLUSTRATED DIAGRAMS, VISUAL UNIT TREES & ZONE TOPOLOGY FLOW (v4.6.0) ==================== */
+.cmis-illu {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  object-fit: cover;
+  display: inline-block;
+  vertical-align: middle;
+}
+.cmis-illu.is-node {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+}
+.cmis-illu.is-node.is-shot {
+  width: 48px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: #0f172a;
+}
+.cmis-illu.is-gnode {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+.cmis-illu.is-sm {
+  width: 36px;
+  height: 36px;
+}
+.cmis-illu.is-lg {
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+}
+.ux-topo-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ux-wiring-banner-card {
+  background: var(--surface);
+  border-radius: 12px;
+}
+/* Đường gióng nhánh cây phân cấp rõ nét trên Cây đơn vị chuẩn */
+html.cmis-ux-v4 .std-tree-children {
+  position: relative;
+  margin-left: 11px;
+  padding-left: 10px;
+  border-left: 1.5px dashed var(--border-strong);
+}
+html.cmis-ux-v4 .std-tree-children > .std-tree-branch-wrap,
+html.cmis-ux-v4 .std-tree-children > .std-tree-item {
+  position: relative;
+}
+html.cmis-ux-v4 .std-tree-children > .std-tree-branch-wrap::before,
+html.cmis-ux-v4 .std-tree-children > .std-tree-item::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 15px;
+  width: 8px;
+  height: 1.5px;
+  background: var(--border-strong);
+}
+/* Sơ đồ luồng trực quan 4 bước trong Vùng quản lý */
+.ux-rg-flow-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  margin-bottom: 12px;
+  background: var(--surface);
+}
+.ux-rg-flow-step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1 1 175px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ux-rg-flow-step b {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--text);
+}
+.ux-rg-flow-step span {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.ux-rg-flow-arrow {
+  font-weight: 800;
+  color: var(--primary);
+  font-size: 0.95rem;
+}
+@media (max-width: 860px) {
+  .ux-rg-flow-arrow {
+    display: none;
+  }
+}
+
+/* ==================== 18. ENTERPRISE DESIGN SYSTEM, LOGIN EXPERIENCE & ILLUSTRATION STUDIO (v4.7.0) ==================== */
+:root {
+  --side-bg: #0b1220;
+  --side-border: #1e293b;
+  --side-brand-title: #f8fafc;
+  --side-brand-sub: #94a3b8;
+  --side-sec-label: #64748b;
+  --side-nav-text: #cbd5e1;
+  --side-nav-hover-bg: rgba(255, 255, 255, 0.06);
+  --side-nav-hover-text: #ffffff;
+  --side-nav-active-bg: linear-gradient(90deg, rgba(37, 99, 235, 0.24), rgba(37, 99, 235, 0.08));
+  --side-nav-active-border: rgba(59, 130, 246, 0.34);
+  --side-nav-active-text: #ffffff;
+  --side-nav-active-bar: #3b82f6;
+  --side-subnav-border: rgba(148, 163, 184, 0.24);
+  --side-subnav-text: #cbd5e1;
+  --side-subnav-active-bg: rgba(59, 130, 246, 0.20);
+  --side-subnav-active-text: #ffffff;
+  --side-foot-bg: #111a2e;
+  --side-foot-border: #1e293b;
+  --side-foot-title: #e2e8f0;
+  --side-foot-text: #94a3b8;
+  --login-hero-bg: radial-gradient(1200px 640px at 10% 0%, #1e3a8a 0%, #0b1220 62%);
+  --login-hero-border: #1e293b;
+  --login-hero-title: #ffffff;
+  --login-hero-lead: #cbd5e1;
+  --login-hero-muted: #94a3b8;
+  --login-hero-badge-bg: rgba(37, 99, 235, 0.24);
+  --login-hero-badge-border: rgba(96, 165, 250, 0.38);
+  --login-hero-badge-text: #93c5fd;
+  --login-hero-card-bg: rgba(15, 23, 42, 0.62);
+  --login-hero-card-border: rgba(148, 163, 184, 0.20);
+}
+html[data-theme="light"] {
+  --side-bg: #ffffff;
+  --side-border: #dce3ee;
+  --side-brand-title: #0f172a;
+  --side-brand-sub: #475569;
+  --side-sec-label: #64748b;
+  --side-nav-text: #334155;
+  --side-nav-hover-bg: #f1f5f9;
+  --side-nav-hover-text: #0f172a;
+  --side-nav-active-bg: linear-gradient(90deg, #e8f0fe 0%, #f4f8ff 100%);
+  --side-nav-active-border: #bfdbfe;
+  --side-nav-active-text: #1d4ed8;
+  --side-nav-active-bar: #1d5fe0;
+  --side-subnav-border: #cbd5e1;
+  --side-subnav-text: #475569;
+  --side-subnav-active-bg: #e8f0fe;
+  --side-subnav-active-text: #1d4ed8;
+  --side-foot-bg: #f8fafc;
+  --side-foot-border: #dce3ee;
+  --side-foot-title: #0f172a;
+  --side-foot-text: #475569;
+  --login-hero-bg: linear-gradient(145deg, #e9f1ff 0%, #f4f8ff 52%, #edf3fb 100%);
+  --login-hero-border: #d5e0f2;
+  --login-hero-title: #0f172a;
+  --login-hero-lead: #334155;
+  --login-hero-muted: #475569;
+  --login-hero-badge-bg: #dbeafe;
+  --login-hero-badge-border: #93c5fd;
+  --login-hero-badge-text: #1e40af;
+  --login-hero-card-bg: rgba(255, 255, 255, 0.90);
+  --login-hero-card-border: #cbd8ec;
+}
+html[data-theme="light"][data-sidebar-style="dark"] {
+  --side-bg: #0b1220;
+  --side-border: #1e293b;
+  --side-brand-title: #f8fafc;
+  --side-brand-sub: #94a3b8;
+  --side-sec-label: #64748b;
+  --side-nav-text: #cbd5e1;
+  --side-nav-hover-bg: rgba(255, 255, 255, 0.06);
+  --side-nav-hover-text: #ffffff;
+  --side-nav-active-bg: linear-gradient(90deg, rgba(37, 99, 235, 0.24), rgba(37, 99, 235, 0.08));
+  --side-nav-active-border: rgba(59, 130, 246, 0.34);
+  --side-nav-active-text: #ffffff;
+  --side-nav-active-bar: #3b82f6;
+  --side-subnav-border: rgba(148, 163, 184, 0.24);
+  --side-subnav-text: #cbd5e1;
+  --side-subnav-active-bg: rgba(59, 130, 246, 0.20);
+  --side-subnav-active-text: #ffffff;
+  --side-foot-bg: #111a2e;
+  --side-foot-border: #1e293b;
+  --side-foot-title: #e2e8f0;
+  --side-foot-text: #94a3b8;
+}
+
+/* Enterprise Split Login Layout & Adaptive Hero */
+.cmis-login-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cmis-login-brand-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cmis-login-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  border-radius: 9px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 12px rgba(29, 95, 224, 0.26);
+}
+.cmis-login-sub {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--login-hero-muted);
+}
+.cmis-login-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--login-hero-badge-bg);
+  border: 1px solid var(--login-hero-badge-border);
+  color: var(--login-hero-badge-text);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.cmis-login-hero-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin: auto 0;
+}
+.cmis-login-art-frame {
+  margin: 0 0 16px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--login-hero-card-bg);
+  border: 1px solid var(--login-hero-card-border);
+  box-shadow: var(--shadow-card);
+  max-width: 640px;
+}
+.cmis-login-hero-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.cmis-login-foot {
+  font-size: 0.76rem;
+  color: var(--login-hero-muted);
+}
+
+/* Right Login Pane, Top Theme Segmented Switcher & Card */
+.ux-login-topbar {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ux-login-mobile-brand {
+  display: none;
+  margin-right: auto;
+}
+.ux-login-mobile-brand b {
+  display: block;
+  font-size: 0.92rem;
+  color: var(--primary-text);
+}
+.ux-login-mobile-brand span {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--text-muted);
+}
+.ux-login-theme-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ux-login-theme-opt {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 4px 11px;
+  min-height: 28px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ux-login-theme-opt:hover {
+  color: var(--text);
+}
+.ux-login-theme-opt.is-active {
+  background: var(--surface);
+  color: var(--primary-text);
+  box-shadow: var(--seg-pill-shadow);
+}
+.ux-login-card {
+  max-width: 420px !important;
+  width: 100%;
+  padding: 26px 26px 22px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-elevated);
+}
+.ux-login-card-head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.ux-login-caps-hint {
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.ux-login-role-foot {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  line-height: 1.48;
+  text-align: center;
+}
+@media (max-width: 980px) {
+  .cmis-login-split {
+    grid-template-columns: 1fr;
+  }
+  .cmis-login-hero {
+    display: none;
+  }
+  .ux-login-mobile-brand {
+    display: block;
+  }
+  .cmis-login-pane {
+    padding: 76px 18px 28px;
+  }
+}
+
+/* Illustrated Empty States & Hardware Previews */
+.cmis-illu.is-xl {
+  width: 68px;
+  height: 68px;
+  border-radius: 16px;
+}
+.ux-empty-illu-img {
+  display: block;
+  width: 144px;
+  height: auto;
+  margin: 0 auto 10px;
+}
+.ux-wall-rest-illu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px;
+  text-align: center;
+}
+.ux-wall-rest-illu img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  opacity: 0.92;
+}
+
+/* Design System Studio & 12-Illustration Gallery in Settings */
+.ux-ds-pref-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+@media (max-width: 680px) {
+  .ux-ds-pref-row {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-ds-pref-box {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ux-ds-pref-lbl {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.ux-ds-illu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.ux-ds-illu-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+.ux-ds-illu-card img {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.ux-ds-illu-card b {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ux-ds-illu-card span {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* High-Density Mode for 5,000+ Fleet Control Rooms */
+html[data-density="compact"] .workspace {
+  padding: 13px 16px 26px;
+}
+html[data-density="compact"] .panel {
+  padding: 11px 13px;
+}
+html[data-density="compact"] table.cmis-tbl th,
+html[data-density="compact"] table.cmis-tbl td {
+  padding: 7px 8px;
+}
+html[data-density="compact"] .dev-item {
+  padding: 8px 10px;
+}
+html[data-density="compact"] .cmis-kpis-4 {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+html[data-density="compact"] .cmis-kpi-box {
+  padding: 11px 13px;
+}

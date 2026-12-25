@@ -95,7 +95,16 @@
           '<button type="button" role="tab" class="ux-tab-btn" data-units-sub="report">3. Báo cáo khu vực</button>' +
         '</div>' +
       '</div>' +
-      '<span id="uxUnitsScopeNote" class="panel-sub" style="font-weight:600"></span>';
+      '<div class="ux-units-hdr-right">' +
+        '<span id="uxUnitsScopeNote" class="panel-sub" style="font-weight:600"></span>' +
+        '<div id="uxUnitsHeaderActions" class="ux-units-hdr-btns">' +
+          '<button type="button" class="btn btn-sm btn-primary" id="btnUxUnitsNewZone" hidden>+ Tạo Vùng</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" id="btnUxUnitsNewSchool" hidden>+ Tạo Trường &amp; Phân hiệu</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" id="btnUxUnitsManageTree">Cây đơn vị 4 cấp</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" id="btnUxUnitsAutoImport" hidden>Đồng bộ từ Nhóm Trường</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" id="btnUxUnitsExportCsv">Xuất báo cáo (.csv)</button>' +
+        '</div>' +
+      '</div>';
     unitsSec.parentNode.insertBefore(hdr, unitsSec);
 
     const zonesPane = document.createElement('section');
@@ -112,6 +121,48 @@
         activate(btn.getAttribute('data-units-sub'));
       });
     });
+
+    const btnNz = document.getElementById('btnUxUnitsNewZone');
+    if (btnNz) btnNz.onclick = function () { openZoneModal(null); };
+    const btnNs = document.getElementById('btnUxUnitsNewSchool');
+    if (btnNs) {
+      btnNs.onclick = function () {
+        if (core && core.openCmisBulkBranchesModal) core.openCmisBulkBranchesModal({ id: '__NEW__' });
+        else activate('tree');
+      };
+    }
+    const btnTree = document.getElementById('btnUxUnitsManageTree');
+    if (btnTree) btnTree.onclick = function () { activate('tree'); };
+    const btnAuto = document.getElementById('btnUxUnitsAutoImport');
+    if (btnAuto) {
+      btnAuto.onclick = async function () {
+        btnAuto.disabled = true;
+        const res = await core.api('POST', '/api/units/auto-import-groups', { autoAssign: true });
+        btnAuto.disabled = false;
+        if (res) {
+          core.toast(res.message || 'Đã tự động đồng bộ Trường & Phân hiệu từ Nhóm Trường hiện có.');
+          await core.refreshOverview();
+          activate(UX.unitsSubView || 'tree');
+        }
+      };
+    }
+    const btnCsv = document.getElementById('btnUxUnitsExportCsv');
+    if (btnCsv) btnCsv.onclick = function () { downloadReportCsv(); };
+  }
+
+  function syncUnitsHeaderActions() {
+    if (!core) return;
+    const isAdm = core.canUserMinRole('admin');
+    const canOp = core.canUserMinRole('operator');
+    const canZn = canManageZones();
+    const btnNz = document.getElementById('btnUxUnitsNewZone');
+    if (btnNz) btnNz.hidden = !canZn;
+    const btnNs = document.getElementById('btnUxUnitsNewSchool');
+    if (btnNs) btnNs.hidden = !canOp;
+    const btnAuto = document.getElementById('btnUxUnitsAutoImport');
+    if (btnAuto) btnAuto.hidden = !isAdm;
+    const btnTree = document.getElementById('btnUxUnitsManageTree');
+    if (btnTree) btnTree.hidden = UX.unitsSubView === 'tree';
   }
 
   function activate(sub) {
@@ -119,6 +170,7 @@
     ensureUnitsHeader();
     const s = ['zones', 'tree', 'report'].includes(sub) ? sub : 'zones';
     UX.unitsSubView = s;
+    syncUnitsHeaderActions();
     const hdr = document.getElementById('uxUnitsHeader');
     const zPane = document.getElementById('uxZonesPane');
     const rPane = document.getElementById('uxZoneReportPane');
@@ -178,12 +230,41 @@
           '</div>' +
           '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px">' +
             (canManage ? '<button type="button" class="btn btn-primary btn-sm" id="btnRgCreateFirst">Tạo Vùng đầu tiên</button>' : '') +
+            (canManage && (U.provinces || []).length > 0 ? '<button type="button" class="btn btn-secondary btn-sm" id="btnRgAutoGenProvinces">Tự tạo Vùng theo Tỉnh đang có (' + (U.provinces || []).length + ')</button>' : '') +
             '<button type="button" class="btn btn-outline btn-sm" id="btnRgGoTree">Mở Cây đơn vị</button>' +
           '</div>' +
           (unz.branches ? ('<p class="panel-sub" style="margin-top:12px">Hiện có <b>' + num(unz.branches) + '</b> phân hiệu · <b>' + num(unz.boxTotal) + '</b> TV Box chưa thuộc Vùng nào.</p>') : '') +
         '</div>';
       const cf = document.getElementById('btnRgCreateFirst');
       if (cf) cf.onclick = function () { openZoneModal(null); };
+      const ag = document.getElementById('btnRgAutoGenProvinces');
+      if (ag) {
+        ag.onclick = async function () {
+          const provs = (U.provinces || []).filter(function (p) { return p && p.id && p.name; });
+          if (!provs.length) return;
+          ag.disabled = true;
+          let created = 0;
+          const colors = ['#2563eb', '#0891b2', '#059669', '#7c3aed', '#d97706', '#dc2626'];
+          for (let i = 0; i < provs.length; i++) {
+            const p = provs[i];
+            const res = await core.api('POST', '/api/zones', {
+              name: 'Vùng ' + p.name,
+              code: ('V' + (i + 1)),
+              color: colors[i % colors.length],
+              provinceIds: [p.id],
+              wardIds: [],
+              note: 'Khởi tạo tự động theo Tỉnh/Thành đang có Phân hiệu & TV Box'
+            });
+            if (res && res.ok) created++;
+          }
+          ag.disabled = false;
+          if (created > 0) {
+            core.toast('Đã tự động khởi tạo ' + created + ' Vùng quản lý theo Tỉnh/Thành!');
+            await core.refreshOverview();
+            renderZonesPane();
+          }
+        };
+      }
       document.getElementById('btnRgGoTree').onclick = function () { activate('tree'); };
       return;
     }
@@ -315,17 +396,44 @@
 
     const managers = isUnz ? [] : (z.managers || []);
     const roleLbl = { operator: 'Kỹ thuật vận hành', viewer: 'Chỉ xem', admin: 'Quản trị viên' };
+    const schoolCountInZone = new Set(brs.map(function (b) { return b.schoolId; }).filter(Boolean)).size;
+
+    const visualFlowHtml =
+      '<div id="uxRgVisualFlowCard" class="panel ux-rg-flow-strip">' +
+        '<div class="ux-rg-flow-step">' +
+          '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/unit-zone-province.svg" alt="">' +
+          '<div><span class="panel-sub">1. Vùng &amp; Địa bàn</span><b>' + esc(isUnz ? 'Chưa gán Vùng' : z.name) + '</b><span>' + esc(isUnz ? 'Cần gom Tỉnh/Xã' : zoneCoverageText(z)) + '</span></div>' +
+        '</div>' +
+        '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
+        '<div class="ux-rg-flow-step">' +
+          '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/unit-school-campus.svg" alt="">' +
+          '<div><span class="panel-sub">2. Trường &amp; Phân hiệu</span><b>' + num(schoolCountInZone) + ' Trường · ' + num(brs.length) + ' PH</b><span>Đặt đúng tại Xã/Phường thực tế</span></div>' +
+        '</div>' +
+        '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
+        '<div class="ux-rg-flow-step">' +
+          '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="">' +
+          '<div><span class="panel-sub">3. Trạm Android TV Box</span><b>' + num(st.boxOn || 0) + ' / ' + num(st.boxTotal || 0) + ' Box đang bật</b><span>Điều khiển từ xa &amp; Localhost 1:1</span></div>' +
+        '</div>' +
+        '<span class="ux-rg-flow-arrow" aria-hidden="true">→</span>' +
+        '<div class="ux-rg-flow-step">' +
+          '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/scanner-face-fp.svg" alt="">' +
+          '<div><span class="panel-sub">4. Máy quét &amp; Phụ trách</span><b>' + num(st.scanOk || 0) + ' / ' + num(st.scanTotal || 0) + ' máy quét</b><span>' + (managers.length ? (num(managers.length) + ' nhân sự phụ trách') : 'Quản trị toàn quốc') + '</span></div>' +
+        '</div>' +
+      '</div>';
 
     mount.innerHTML =
       '<div class="panel ux-rg-detail-head" style="--zone-color:' + esc(isUnz ? '#94a3b8' : (z.color || '#2563eb')) + '">' +
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">' +
-          '<div style="min-width:0">' +
-            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-              '<h2 class="panel-title" style="font-size:1.12rem;margin:0">' + esc(isUnz ? 'Chưa thuộc Vùng nào' : z.name) + '</h2>' +
-              (!isUnz && z.code ? '<span class="tag mono">' + esc(z.code) + '</span>' : '') +
-              statusTag(st.status || 'empty') +
+          '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
+            '<img class="cmis-illu is-lg" src="/frontend/public/illustrations/unit-zone-province.svg" alt="">' +
+            '<div style="min-width:0">' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                '<h2 class="panel-title" style="font-size:1.12rem;margin:0">' + esc(isUnz ? 'Chưa thuộc Vùng nào' : z.name) + '</h2>' +
+                (!isUnz && z.code ? '<span class="tag mono">' + esc(z.code) + '</span>' : '') +
+                statusTag(st.status || 'empty') +
+              '</div>' +
+              '<p class="panel-sub" style="margin:4px 0 0">' + esc(isUnz ? 'Các phân hiệu đặt tại Tỉnh/Xã chưa được gán vào Vùng quản lý nào.' : (zoneCoverageText(z) + (z.note ? (' · ' + z.note) : ''))) + '</p>' +
             '</div>' +
-            '<p class="panel-sub" style="margin:4px 0 0">' + esc(isUnz ? 'Các phân hiệu đặt tại Tỉnh/Xã chưa được gán vào Vùng quản lý nào.' : (zoneCoverageText(z) + (z.note ? (' · ' + z.note) : ''))) + '</p>' +
           '</div>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnRgOpenDevices">Xem thiết bị</button>' +
@@ -336,6 +444,7 @@
           '</div>' +
         '</div>' +
       '</div>' +
+      visualFlowHtml +
 
       '<div class="cmis-kpis-4" style="margin-bottom:12px">' +
         '<div class="cmis-kpi-box"><div><div class="kpi-label">Trường · Phân hiệu</div><div class="cmis-kpi-val">' + num(st.schools) + ' · ' + num(st.branches) + '</div><div class="panel-sub">trong khu vực</div></div></div>' +
@@ -1038,6 +1147,7 @@
     onRenderAll: function () {
       syncFleetZoneSelect();
       syncOverviewZoneStrip();
+      syncUnitsHeaderActions();
       if (UX.activePillar === 'units' && UX.unitsSubView === 'zones') {
         const zPane = document.getElementById('uxZonesPane');
         const active = document.activeElement;

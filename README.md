@@ -1,80 +1,87 @@
-# CMIS (`cmis.io.vn`) — Hệ Thống Web Giám Sát & Điều Khiển Tập Trung (`v4.1.0`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v4.7.0`)
 
-Phiên bản **`v3.4.2`** hợp nhất hoàn chỉnh dự án **`cmis-web` (`cmis.io.vn`)** với **`Server_TrungTam` (`chamcongBox`)** trong **1 file Node.js thuần độc lập duy nhất** (`cardreader-central-server.js` — `0` thư viện ngoài, không cần `npm install`), được quản trị đặc tả theo chuẩn **GitHub Spec Kit (`specify` v1.4.8 — `.specify/` & `specs/001-cmis-tvbox-ecosystem/`)**.
+Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 12 Collections` + `CMIS Enterprise Design System` + `Giao diện Sáng/Tối đồng bộ & 12 Hình minh họa Vector` + `Tự động cập nhật GitHub OTA 24/7`), thiết kế chuyên dụng để vận hành **5.000 – 50.000+ Android TV Box** (Phần mềm Quẹt thẻ `CardReader` & Chấm công `Paluzz`) theo mô hình **Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu**.
 
-Hệ thống đồng thời quản lý ở quy mô **`5.000+` thiết bị** và tương thích 100% với cả **3 giao thức thiết bị**:
-1. **`cardreader` (`TV_BOX`, `v3.1.4`, cổng LAN `:8686`)**: Android TV Box Quẹt Thẻ USB Đón Trả / Điểm Danh (`WebSocket /ws/device` + `/api/device/sync` + đường hầm Localhost 1:1 `/box/:slug/`).
-2. **`paluzz` (`PALUZZ_BOX`, `v3.1.4`, cổng LAN `:8080`)**: Android TV Box Cầu Nối Máy Chấm Công Khuôn Mặt Hikvision & Vân Tay FKAttend (`WebSocket /ws/device` + đường hầm Localhost 1:1 `/box/:slug/` & `/remote-console/:deviceId/`).
-3. **`cmis-agent` (`CMIS_HEARTBEAT`)**: Android Box gửi nhịp `POST /api/agent/v1/heartbeat` kèm xác thực Zero-Trust `X-Agent-Key` / `Bearer`.
+> Xem tài liệu đặc tả chi tiết cấu trúc dự án & Design System tại `ARCHITECTURE.md`.
 
 ---
 
-## 1. Bấm chạy 1 lần biến Máy tính bất kỳ thành Server chạy ngầm 24/24 (Khuyên dùng)
+## 1. Cấu Trúc Sản Phẩm Phát Hành (`v4.7.0`)
 
-Không cần biết câu lệnh hay tự cài đặt phần mềm, chỉ cần chép thư mục `Server_TrungTam` vào máy tính bỏ không (cắm dây mạng LAN) và **nhấp đúp chạy 1 lần duy nhất**:
-
-- **Trên máy tính Windows 10 / 11 (PC hoặc Laptop bỏ không):**
-  👉 Nhấp đúp **`CAI_DAT_SERVER_24x7_WINDOWS.bat`**
-  *(Tự xin quyền Admin -> Tự tải Node.js 20 LTS nếu máy chưa có -> Tắt Sleep/Hibernate & tắt ngủ khi gập màn hình Laptop + tắt ngủ Card mạng LAN -> Tự mở Tường lửa cổng `9090` / `53541` / `5353` -> Đăng ký dịch vụ chạy ngầm 24/24 tự bật ngay khi có điện kể cả chưa đăng nhập Windows -> Tạo biểu tượng ngoài Desktop & mở sẵn `http://localhost:9090` — đóng cửa sổ Server vẫn chạy mãi mãi!)*
-
-- **Trên máy tính macOS (Mac Mini / iMac / MacBook) hoặc Linux (Ubuntu Mini-PC):**
-  👉 Nhấp đúp **`CAI_DAT_SERVER_24x7_MAC_LINUX.command`**
-  *(Tự tải Node.js 20 LTS nếu chưa có -> Bật chống ngủ `caffeinate -isu` -> Đăng ký dịch vụ ngầm `LaunchAgent KeepAlive` / `systemd` tự chạy lại sau 2s & tự bật cùng nguồn điện -> Tạo lối tắt ngoài Desktop & mở `http://localhost:9090`!)*
-
-```bash
-# Chạy thực tế (tự động nạp file .env nếu có; mặc định cổng 9090 hoặc theo PORT trong .env):
-node cardreader-central-server.js
-
-# Hoặc chạy kèm dữ liệu mẫu 6 tỉnh/thành để trải nghiệm Sơ đồ Bezier & Bản đồ OpenStreetMap:
-SEED_DEMO=1 node cardreader-central-server.js
+```text
+Server_TrungTam/
+├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v4.7.0
+├── backend/                              # Tầng Backend, MongoDB Storage, GitHub Auto-OTA & Release Gates
+│   ├── server.js                         # Điểm khởi chạy chính (`npm start` / `node backend/server.js`)
+│   ├── mongodb-store.js                  # Lưu trữ chính thức MongoDB (12 Collections + Index + Auto-mongod)
+│   ├── github-product-ota.js             # Tự động đồng bộ Backend + Frontend từ GitHub (`server-stable`)
+│   ├── pack-release-zip.js               # Đóng gói ZIP phát hành sạch (`npm run pack:zip`)
+│   └── verify-release.js                 # 7 cổng kiểm định phát hành (`npm run release:verify`)
+├── frontend/                             # Tầng Frontend Web Tổng CMIS (mặc định giao diện Sáng, WCAG 2.2 AA)
+│   ├── index.html                        # Khung ứng dụng & Màn hình Đăng nhập minh họa chuẩn Enterprise
+│   ├── design-system/                    # Hệ thống Token màu/chữ/lưới 4pt (`tokens.json` & `tokens.css`)
+│   ├── styles/                           # Bố cục cốt lõi (portal-core.css) & Giao diện 6 trụ cột (cmis-ux.css)
+│   ├── core/portal-core.js               # Đồng bộ WebSocket 2 chiều, Localhost 1:1 Proxy, Bản đồ & Sơ đồ LAN
+│   ├── modules/01..07-*.js               # 7 Module UX (Điều hướng, Thiết bị, Hàng loạt, Giám sát, Cài đặt/OTA, Hướng dẫn, Khu vực)
+│   └── public/                           # Favicon, PWA Web Manifest & Thư viện 12 Hình minh họa Vector (.svg)
+├── node_modules/                         # Kèm sẵn driver `mongodb` v7 thuần JS (giải nén là chạy ngay)
+├── web/build-bundle.js                   # Trình đồng bộ 2 chiều Frontend <-> Backend Runtime & SHA-256 Manifest
+├── deploy/                               # Triển khai Production trên VPS Ubuntu 22.04/24.04 (MongoDB 7 + Nginx + systemd + SSL)
+├── Cong_Cu_Mo_Khoa_TVBox/                # Công cụ nạp quyền Device Owner 1 lần cho TV Box lúc xuất kho
+├── server.bat                            # Bấm đúp chạy ngay Server 24/7 & mở Web Tổng trên Windows
+├── CAI_DAT_SERVER_24x7_WINDOWS.bat       # Bộ cài đặt hệ thống trọn gói A–Z chạy ngầm 24/7 trên Windows
+└── CAI_DAT_SERVER_24x7_MAC_LINUX.command # Bấm đúp 1 lần cài đặt & chạy ngầm 24/7 trên macOS / Linux
 ```
 
-- **Truy cập mạng nội bộ không lo đổi IP**: `http://cmis.local:9090` (hoặc `http://webtong.local:9090`).
-- **Tài khoản quản trị lần đầu**: `admin` / `admin123` (hoặc giá trị `ADMIN_PASSWORD` đặt trong `.env`).
+---
+
+## 2. Giao Diện Quản Trị 6 Trụ Cột Đầy Đủ & Dễ Vận Hành
+
+1. **`1. Tổng quan`:** Thanh sức khỏe Máy chủ trực tiếp, Trung tâm thao tác nhanh toàn hệ thống, Lộ trình 4 bước triển khai, Dải tình trạng theo Vùng và Bảng điều khiển nhanh danh sách TV Box ngay trên trang đầu.
+2. **`2. Thiết bị`:** Hợp nhất `Danh sách & Điều khiển`, `Bảng 5.000+ máy` và `Chờ gán phân hiệu`; thanh lọc nhanh 1 chạm; thanh thao tác hàng loạt theo ngữ cảnh chọn nhiều máy; không gian chi tiết 1 Box gồm Dải tóm tắt thiết yếu + 4 tab (`1. Điều khiển`, `2. Giao diện gốc 1:1`, `3. Cấu hình & Cập nhật`, `4. Lịch sử & Kỹ thuật`).
+3. **`3. Khu vực & Đơn vị`:** Quản lý `1. Vùng quản lý` (gom Tỉnh trọn vẹn hoặc Xã/Phường riêng lẻ không trùng lặp, giao Kỹ thuật viên phụ trách), `2. Cây đơn vị 4 cấp` (hỗ trợ 1 trường có phân hiệu ở nhiều xã/tỉnh khác nhau) và `3. Báo cáo khu vực` xuất Excel (`.csv`).
+4. **`4. Giám sát`:** Dùng chung một bộ lọc địa bàn cho `1. Bản đồ vị trí`, `2. Sơ đồ mạng LAN` và `3. Màn hình trực tiếp (TV Wall)` theo cơ chế bật hình theo yêu cầu (on-demand) tiết kiệm băng thông.
+5. **`5. Cảnh báo`:** Gồm `1. Cảnh báo & Chẩn đoán`, `2. Lịch sử lệnh & Hoạt động` và `3. Nhật ký hệ thống & Kiểm toán` (hợp nhất sự kiện thiết bị, cảnh báo máy chủ và chuỗi kiểm toán bảo mật SHA-256).
+6. **`6. Cài đặt`:** Phân quyền chặt theo vai trò (`Admin`, `Operator`, `Viewer`) với `1. Tài khoản của tôi` (Mật khẩu, 2FA OTP, Sáng/Tối), `2. Hệ thống & OTA` (thanh nhảy nhanh 7 phân khu: Sức khỏe Server, Mạng & Tên miền, Lịch 24/7, Sao lưu, GitHub Auto-OTA, MongoDB 12 Collections, Email/Telegram), `3. Người dùng & Phân quyền` và `4. Bảo mật & Phiên`.
+- **Tìm kiếm & Lệnh nhanh (`Ctrl+K` / `Cmd+K`):** Tìm tức thì TV Box theo mã ID/MAC/IP/Trường hoặc nhảy thẳng tới bất kỳ chức năng quản trị nào.
 
 ---
 
-## 2. Cách triển khai chuẩn lên VPS Ubuntu cho tên miền chính thức `https://cmis.io.vn`
+## 3. Ba Phương Án Triển Khai Phát Hành
 
-1. Trỏ 2 bản ghi DNS loại `A` của **`cmis.io.vn`** và **`www.cmis.io.vn`** về IP công cộng của VPS Ubuntu 22.04 / 24.04.
-2. Sao chép thư mục này lên VPS và chạy **1 lệnh cài đặt tự động**:
+### Phương án A — Cài 1 chạm trên Máy chủ Windows / macOS / Linux tại Đơn vị
+1. Giải nén `Server_TrungTam.zip`.
+2. Trên **Windows**: nhấp đúp `CAI_DAT_SERVER_24x7_WINDOWS.bat`.  
+   Trên **macOS / Linux**: nhấp đúp `CAI_DAT_SERVER_24x7_MAC_LINUX.command`.
+3. Bộ cài tự động chuẩn bị Node.js 20 LTS, MongoDB, công cụ Cloudflare Tunnel, mở tường lửa LAN (`5008/tcp`, `53541/udp`, `5353/udp`), đăng ký dịch vụ chạy ngầm 24/7 tự bật lại khi có điện và mở trình duyệt tại `http://localhost:5008`.
 
+### Phương án B — Triển khai Production trên VPS Ubuntu 22.04 / 24.04 (`https://cmis.io.vn`)
 ```bash
 sudo bash deploy/install-vps-cmis.sh cmis.io.vn
-```
-
-Script tự động cài Node.js 20, tạo user hệ thống `cmis`, kích hoạt dịch vụ `systemd` (`deploy/cmis.service`, lưu dữ liệu bền vững tại `/var/lib/cmis`), và cấu hình **Nginx Reverse Proxy** (`deploy/nginx-cmis.conf`) hỗ trợ đầy đủ **HTTP + WebSocket 2 chiều (`/ws/device`, `/ws/admin`, `/remote-console/`)**.
-
-3. Bật chứng chỉ HTTPS miễn phí tự gia hạn với Let's Encrypt:
-
-```bash
 sudo certbot --nginx -d cmis.io.vn -d www.cmis.io.vn
 ```
+Tự động cài đặt Node.js 20, MongoDB 7.0, dịch vụ `systemd` (`cmis.service` có bảo vệ `ProtectSystem=strict`), sinh mật khẩu khởi tạo ngẫu nhiên và cấu hình Nginx Reverse Proxy hỗ trợ đầy đủ WebSocket 2 chiều (`/ws/`, `/box/`, `/remote-console/`).
 
-*(Ngoài ra, nếu không thuê VPS mà đặt máy tính Server cắm dây LAN tại văn phòng/trường, bạn chỉ cần mở mục **🌐 Tên miền cmis.io.vn & Cài đặt** trên giao diện Web và dán **Cloudflare Named Tunnel Token** của tên miền `cmis.io.vn` — hệ thống tự tải `cloudflared` và kết nối `https://cmis.io.vn` về thẳng máy tính LAN không cần mở port modem).*
+### Phương án C — Tự động cập nhật nóng từ GitHub (`Auto-OTA 24/7`)
+- Mọi thay đổi đẩy lên nhánh `server` sẽ được GitHub Actions (`.github/workflows/server-auto-ota.yml`) chạy đủ **7 cổng `npm run release:verify`** và **27 bộ kiểm thử E2E (`npm test`)** trên container `mongo:7` thực tế.
+- **Chỉ khi đạt 100%**, commit mới được tự động promote sang nhánh `server-stable` để các máy chủ đang vận hành kéo code mới, kiểm tra cú pháp trong RAM, sao lưu `.bak`/`.ota-backup/` và khởi động nóng `< 0.5 giây` (tự động Rollback nếu `/api/health` không phản hồi).
 
 ---
 
-## 3. Các phân mục hợp nhất trên giao diện `cmis.io.vn` (`v3.4.2` — Chuẩn Apple HIG & Google Material 3)
+## 4. Lệnh Kiểm Định, Kiểm Thử & Đóng Gói Phát Hành
 
-- **Kiến trúc Đơn vị 2 Trục (Trường đa Tỉnh / đa Xã)**: Tách độc lập **Trường chủ quản** khỏi **Địa bàn Phân hiệu (`Tỉnh › Phường/Xã`)** — hỗ trợ đồng thời cây **`Theo Trường (Đa tỉnh/xã)`** và **`Theo Địa bàn (Tỉnh›Xã›PH)`** không nhân bản nút Trường, không lệch thống kê.
-- **Giao diện chuẩn Apple HIG, Google Material 3 & WCAG 2.2 AA**: Tương phản màu toán học `>= 4.5:1` trên cả chế độ Sáng/Tối, chữ `SF Pro / Roboto` số thẳng cột, hiệu ứng kính mờ Vibrancy, vùng chạm `44pt/48dp`, chống phóng to Safari `>= 16px`, `safe-area-inset`, Thanh điều hướng đáy di động và PWA Manifest (`/manifest.webmanifest`).
-- **Màn hình TV theo yêu cầu (On-Demand Screen)**: Mặc định `0` luồng chạy nền để điều khiển siêu nhẹ 5.000+ Box; chỉ truyền hình ảnh khi bấm **Chụp 1 ảnh** hoặc **Mở trực tiếp (90s · tối đa 12 luồng)** và gửi `stop_watch_screen` dừng tức thì trên Box khi tắt.
-- **Bảo mật Zero-Trust & Mã hóa AES-256-GCM**: Mã hóa toàn bộ bí mật trên đĩa và bản sao lưu (`enc:gcm1:`), phiên băm `SHA-256`, xác thực 2 lớp TOTP 2FA + mã khôi phục, chống brute-force đa IP (`429`), tường lửa IP, chống CSRF/CSWSH (`403`), chuỗi băm kiểm toán `SHA-256` và phân quyền RBAC theo Tỉnh.
+```bash
+npm run build            # Đồng bộ 2 chiều frontend/ <-> web/ <-> runtime & cập nhật SHA-256 manifest
+npm run release:verify   # Chạy 7 cổng kiểm định phát hành (cú pháp, phiên bản, SHA-256, quét secret, ZIP sạch)
+npm test                 # Chạy trọn bộ 24 bài kiểm thử E2E (bao gồm MongoDB 7.0, Auto-OTA, RBAC, UI v4.4.0)
+npm run pack:zip         # Xuất gói phát hành sạch ra ~/Downloads/Server_TrungTam.zip
+npm start                # Khởi chạy Server Full-Stack + MongoDB + Watchdog 24/7
+```
 
-- **📊 Tổng quan vận hành**: KPI 4 cấp hành chính + 2 dòng Box (`CardReader` & `Paluzz`), tỷ lệ Box bật theo từng Tỉnh/Thành phố, cảnh báo mới, danh sách Box mất tín hiệu và phân bố phiên bản App.
-- **🗺 Sơ đồ kết nối & Bản đồ**: Lọc 4 cấp `Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu`, **Sơ đồ cây đường nối Bezier SVG**, **Bản đồ OpenStreetMap (Leaflet)**, **Sơ đồ mạng LAN tại điểm (`Modem › Switch › Android Box › Máy quét Hikvision / FK / USB`)**, kèm nút nhảy thẳng sang Điều khiển sâu, Web riêng từ xa, Bảo trì và Reset Box.
-- **📺 Tường màn hình (TV Wall)**: Quan sát trực tiếp màn hình của hàng chục TV Box các trường cùng lúc theo thời gian thực.
-- **🔔 Cảnh báo sự cố**: Tự phát hiện Box mất tín hiệu, máy chấm công LAN mất kết nối, trùng MAC, tồn thẻ chờ bù; hỗ trợ xác nhận **Đã nắm thông tin** + gửi tin báo động **Telegram / Webhook**.
-- **🎛 Điều khiển từng TV Box & ☑ Điều khiển nhiều máy**: Xem & chạm click trực tiếp màn hình TV, phím D-Pad, gõ chữ từ xa, mở nguyên vẹn giao diện Localhost 5 phân khu từ xa, cấu hình chờ khi Box tắt điện.
-- **🔗 Gán Box cho phân hiệu & 🏫 Đơn vị 4 cấp**: Quy trình gán Box theo MAC (tự đẩy tên `BOX-...` xuống TV Box qua WebSocket), chấm tọa độ GPS trực tiếp trên bản đồ, và nút **1-chạm tự tạo Đơn vị 4 cấp từ Nhóm Trường hiện có**.
-- **👥 Người dùng & Phân quyền (RBAC)**: 3 vai trò (`Quản trị viên`, `Kỹ thuật vận hành`, `Chỉ xem`), giới hạn phạm vi quản lý theo từng Tỉnh/Thành phố + bảng **Nhật ký thao tác (`Audit Log`)**.
-- **🌐 Tên miền `cmis.io.vn` & Hệ thống**: Quản lý Mã kết nối Box (`cmis-...`), tự động OTA GitHub cho cả 3, Lịch trình vận hành tự động 24/7 (`05:45` / `02:30` / `18:00`), và Sao lưu tự động xoay vòng 14 bản kèm khôi phục 1-chạm.
+---
 
-## Kiểm thử & kênh tự cập nhật an toàn (`v4.1.0`)
+## 5. Checklist Bảo Mật Trước Khi Đưa Vào Vận Hành Chính Thức
 
-- Chạy toàn bộ kiểm thử: `npm test` (15 bộ E2E trong `tests/e2e`). Lọc theo tên: `npm test -- v402 v403`.
-- Sau khi sửa `web/modules/*` hoặc `web/styles/*`: chạy `npm run build` để đóng gói vào `cardreader-central-server.js` và cập nhật SHA-256 trong `server-version.json`.
-- Kiểm tra xuyên repo Android (paluzz, cardreader) chỉ chạy khi 2 repo nằm cạnh `Server_TrungTam` (hoặc đặt `CMIS_WORKSPACE_ROOT`). Nếu thiếu sẽ báo `NOT_RUN`, không tính là PASS.
-- Quy trình phát hành: push nhánh `server` → GitHub Actions chạy `npm test` → **chỉ khi đạt** mới đẩy commit sang nhánh `server-stable` → máy chủ tự cập nhật từ `server-stable` (dò mỗi 3 phút hoặc nhận ping tức thì). Bản lỗi bị chặn ở nhánh `server`.
-- Máy chủ cũ đang theo nhánh `server` được tự chuyển sang `server-stable` một lần khi lên v4.1.0.
+1. **Đổi mật khẩu quản trị & Bật xác thực 2 lớp (2FA):** Đăng nhập Web Tổng → `6. Cài đặt → Tài khoản của tôi` → đổi mật khẩu mạnh và bật mã OTP 2 lớp cho cả `admin` và `admin_phu`.
+2. **Không dùng chung 1 Cloudflare Tunnel Token trên nhiều máy:** Chỉ nạp `Cloudflare Tunnel Token` của tên miền chính thức trên **duy nhất 1 máy chủ chính** (các máy thử nghiệm dùng mạng LAN hoặc nút `Link từ xa nhanh` `trycloudflare.com` để không tranh chấp lưu lượng tên miền).
+3. **Bật kênh cảnh báo tự động & Sao lưu:** Mở `6. Cài đặt → Hệ thống & OTA` để bật cảnh báo Email/Telegram khi có TV Box mất kết nối và tải định kỳ bản sao lưu mã hóa `AES-256-GCM (.enc.json)` ra ngoài máy chủ.

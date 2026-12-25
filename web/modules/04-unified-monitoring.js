@@ -62,8 +62,12 @@
           '<select id="uxMonBranch" class="input" aria-label="Lọc theo Phân hiệu"><option value="">Tất cả Phân hiệu</option></select>' +
         '</div>' +
         '<div class="ux-mon-meta">' +
-          '<span id="uxMonMatchSummary" class="panel-sub" style="font-weight:700">Bộ lọc chung đang áp dụng cho cả Bản đồ, Sơ đồ LAN và TV Wall</span>' +
-          '<div style="display:flex;gap:6px;align-items:center">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<span id="uxMonMatchSummary" class="panel-sub" style="font-weight:700">Bộ lọc chung đang áp dụng cho cả Bản đồ, Sơ đồ LAN và TV Wall</span>' +
+            '<span id="uxMonKpiStrip" class="ux-mon-kpis"></span>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+            '<button type="button" class="dev-mini-btn" id="btnUxMonBulkFiltered" data-min-role="operator">Điều khiển hàng loạt nhóm này</button>' +
             '<button type="button" class="dev-mini-btn" id="btnUxMonOpenDevices">Mở trong mục Thiết bị</button>' +
             '<button type="button" class="dev-mini-btn" id="btnUxMonClearFilter" hidden>Xóa bộ lọc</button>' +
           '</div>' +
@@ -244,6 +248,38 @@
     if (document.getElementById('uxMonMatchSummary')) {
       document.getElementById('uxMonMatchSummary').textContent =
         'Đang giám sát ' + core.fmtNumVi(matched.length) + ' / ' + core.fmtNumVi(allDevs.length) + ' TV Box (bộ lọc dùng chung cả 3 chế độ)';
+    }
+    let mOn = 0;
+    let mOff = 0;
+    let mWarn = 0;
+    let mScanOk = 0;
+    let mScanTot = 0;
+    for (let i = 0; i < matched.length; i++) {
+      const md = matched[i];
+      if (md.online) mOn++;
+      else mOff++;
+      if (md.status === 'down' || md.status === 'warn') mWarn++;
+      mScanOk += Number(md.scanOk) || 0;
+      mScanTot += Number(md.scanTotal) || 0;
+    }
+    const kpiEl = document.getElementById('uxMonKpiStrip');
+    if (kpiEl) {
+      kpiEl.innerHTML =
+        '<span class="tag tag-ok">Bật: ' + core.fmtNumVi(mOn) + '</span>' +
+        '<span class="tag ' + (mOff > 0 ? 'tag-err' : '') + '">Tắt: ' + core.fmtNumVi(mOff) + '</span>' +
+        (mWarn > 0 ? '<span class="tag tag-warn">Cảnh báo: ' + core.fmtNumVi(mWarn) + '</span>' : '') +
+        (mScanTot > 0 ? '<span class="tag tag-info">Máy quét: ' + core.fmtNumVi(mScanOk) + '/' + core.fmtNumVi(mScanTot) + '</span>' : '');
+    }
+    const bulkBtn = document.getElementById('btnUxMonBulkFiltered');
+    if (bulkBtn) {
+      bulkBtn.hidden = !core.canUserMinRole('operator') || matched.length === 0;
+      bulkBtn.onclick = function () {
+        const ids = matched.map(function (d) { return d.deviceId; });
+        if (UX.modules.bulk && UX.modules.bulk.selectIdsAndOpen) {
+          UX.modules.bulk.selectIdsAndOpen(ids);
+          core.toast('Đã chuyển ' + ids.length + ' TV Box đang giám sát sang Điều khiển hàng loạt.');
+        }
+      };
     }
   }
 

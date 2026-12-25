@@ -29,7 +29,13 @@ for (const f of files) {
   const r = spawnSync(process.execPath, [path.join(E2E_DIR, f)], {
     cwd: path.resolve(__dirname, '..'),
     encoding: 'utf8',
-    env: { ...process.env, CR_SKIP_AUTOSTART_TUNNEL: '1' },
+    env: {
+      ...process.env,
+      HOST: '127.0.0.1',
+      CR_SKIP_AUTOSTART_TUNNEL: '1',
+      CR_DISABLE_UDP_BEACON: '1',
+      CR_DISABLE_MDNS: '1'
+    },
     timeout: 6 * 60 * 1000,
     maxBuffer: 64 * 1024 * 1024
   });

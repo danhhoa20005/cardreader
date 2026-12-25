@@ -1,5 +1,6 @@
 /* ============================================================================
- * MODULE 1: IA ROUTER — 6-Pillar Navigation, Legacy Aliases, Unified RBAC & Rollback
+ * MODULE 1: IA ROUTER — 6-Pillar Navigation, Contextual Sub-Menu, Command Search,
+ *                       Overview Live Fleet Control Deck, Unified RBAC & Rollback
  * ============================================================================ */
 (function () {
   'use strict';
@@ -29,15 +30,17 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '4.1.0',
+    version: '4.7.0',
     activePillar: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | TABLE | ASSIGN
     deviceDetailTab: 'control',   // control | localhost | config | history
     monitoringView: 'geo',        // geo | lan | wall
     monitoringLanSub: 'topo',     // topo | matrix | arch
-    alertsSubTab: 'diagnostics',  // diagnostics | commands
+    alertsSubTab: 'diagnostics',  // diagnostics | commands | events
     settingsSubTab: 'profile',    // profile | system | users | security
     unitsSubView: 'zones',        // zones | tree | report
+    ovDeckFilter: 'ALL',          // ALL | ONLINE | OFFLINE | UNSETUP
+    ovDeckQuery: '',
     monFilter: {
       zone: '',
       prov: '',
@@ -53,12 +56,12 @@
   });
 
   const PILLARS = [
-    { id: 'overview',   label: 'Tổng quan',  mobileLabel: 'Tổng quan', minRole: 'viewer' },
-    { id: 'devices',    label: 'Thiết bị',   mobileLabel: 'Thiết bị',  minRole: 'viewer', badgeId: 'uxNavBadgeDevices' },
-    { id: 'units',      label: 'Khu vực & Đơn vị', mobileLabel: 'Khu vực', minRole: 'viewer' },
-    { id: 'monitoring', label: 'Giám sát',   mobileLabel: 'Giám sát',  minRole: 'viewer' },
-    { id: 'alerts',     label: 'Cảnh báo',   mobileLabel: 'Cảnh báo',  minRole: 'viewer', badgeId: 'uxNavBadgeAlerts' },
-    { id: 'settings',   label: 'Cài đặt',    mobileLabel: 'Cài đặt',   minRole: 'viewer' }
+    { id: 'overview',   label: 'Tổng quan',        mobileLabel: 'Tổng quan', minRole: 'viewer' },
+    { id: 'devices',    label: 'Thiết bị',         mobileLabel: 'Thiết bị',  minRole: 'viewer', badgeId: 'uxNavBadgeDevices' },
+    { id: 'units',      label: 'Khu vực & Đơn vị', mobileLabel: 'Khu vực',   minRole: 'viewer', badgeId: 'uxNavBadgeUnits' },
+    { id: 'monitoring', label: 'Giám sát',         mobileLabel: 'Giám sát',  minRole: 'viewer' },
+    { id: 'alerts',     label: 'Cảnh báo',         mobileLabel: 'Cảnh báo',  minRole: 'viewer', badgeId: 'uxNavBadgeAlerts' },
+    { id: 'settings',   label: 'Cài đặt',          mobileLabel: 'Cài đặt',   minRole: 'viewer' }
   ];
 
   // Ánh xạ 100% route cũ -> (Pillar mới, sub-mode tương ứng) để 0 có liên kết chết
@@ -78,6 +81,7 @@
     wall:       { pillar: 'monitoring', monitoringView: 'wall' },
     alerts:     { pillar: 'alerts', alertsSubTab: 'diagnostics' },
     commands:   { pillar: 'alerts', alertsSubTab: 'commands' },
+    events:     { pillar: 'alerts', alertsSubTab: 'events' },
     settings:   { pillar: 'settings' },
     profile:    { pillar: 'settings', settingsSubTab: 'profile' },
     remote:     { pillar: 'settings', settingsSubTab: 'system' },
@@ -85,17 +89,274 @@
     security:   { pillar: 'settings', settingsSubTab: 'security' }
   };
 
+  function removeNodeSafe(el) {
+    if (!el) return;
+    if (typeof el.remove === 'function') el.remove();
+    else if (el.parentNode && typeof el.parentNode.removeChild === 'function') el.parentNode.removeChild(el);
+  }
+
+  function stripAccentsLocal(s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+  }
+
+  function openPairBoxModal(core) {
+    const pm = document.getElementById('pairModal');
+    if (pm) {
+      pm.hidden = false;
+      const inp = document.getElementById('pairCodeInput');
+      if (inp && typeof inp.focus === 'function') inp.focus();
+    } else if (core && core.openQuickSetupModal) {
+      core.openQuickSetupModal({ addNew: true });
+    }
+  }
+
+  function triggerFleetCsvExport(core) {
+    try {
+      const a = document.createElement('a');
+      a.href = '/api/admin/reports/fleet-summary?format=csv';
+      a.download = 'cmis_kiem_ke_toan_he_thong.csv';
+      if (document.body) document.body.appendChild(a);
+      if (typeof a.click === 'function') a.click();
+      removeNodeSafe(a);
+      if (core && core.toast) core.toast('Đang tải báo cáo kiểm kê toàn hệ thống (.csv)...');
+      return;
+    } catch (_) {}
+    const btn = document.getElementById('btnExportFleetCsv') || document.getElementById('btnFleetExportCsvTop');
+    if (btn && typeof btn.click === 'function') {
+      btn.click();
+    } else if (core) {
+      core.toast('Đang chuẩn bị tệp CSV danh sách TV Box...');
+    }
+  }
+
+  async function runFleetAutoHeal(core, scope, triggerBtn) {
+    if (!core || !core.canUserMinRole('operator')) return;
+    if (triggerBtn) triggerBtn.disabled = true;
+    const res = await core.api('POST', '/api/admin/diagnostics/auto-heal', { scope: scope || 'all' });
+    if (triggerBtn) triggerBtn.disabled = false;
+    if (res) {
+      core.toast(res.message || 'Đã kích hoạt tự khắc phục sự cố từ xa.', res.ok === false);
+      await core.refreshOverview();
+      renderOverviewCommandDeck(core, true);
+    }
+  }
+
+  function openLiveTvLightboxModal(core, devId) {
+    if (!core) return;
+    const d = (devId && typeof devId === 'object') ? devId : core.findDeviceFast(devId);
+    if (!d) return;
+    const esc = core.escHtml;
+    const sid = core.getDevShortId(d);
+    const isPz = core.isPaluzzBox(d);
+    const canOp = core.canUserMinRole('operator');
+    const devKey = d.key || d.deviceId;
+    const stamp = Date.now();
+
+    core.openCmisModal(
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+        '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
+          '<span class="id-pill">ID ' + esc(sid) + '</span>' +
+          '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
+          '<h2 class="panel-title" style="font-size:1.03rem;margin:0">' + esc(d.name || d.deviceName || 'Màn hình TV Box') + '</h2>' +
+        '</div>' +
+        (d.online ? core.cmisStatusTag('ok', 'Đang trực tuyến') : core.cmisStatusTag('down', 'Mất tín hiệu')) +
+      '</div>' +
+      '<div class="ux-tv-lightbox-frame" id="uxTvLightboxFrame">' +
+        (d.online || d.hasScreenshot
+          ? ('<img id="uxTvLightboxImg" alt="Ảnh chụp màn hình TV Box" src="/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + stamp + '">')
+          : '<div class="panel-sub" style="color:#cbd5e1;padding:20px;text-align:center">TV Box hiện đang mất tín hiệu và chưa có ảnh chụp lưu tạm.</div>') +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+          (d.online ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxTvLbCapture">Chụp ảnh mới ngay</button>' : '') +
+          (canOp && d.online && d.wsConnected ? '<button type="button" class="btn btn-sm btn-secondary" id="btnUxTvLbLocalhost">Mở Giao diện 1:1</button>' : '') +
+          '<button type="button" class="btn btn-sm btn-outline" id="btnUxTvLbControl">Mở Điều khiển đầy đủ</button>' +
+        '</div>' +
+        '<button type="button" class="btn btn-sm btn-outline" id="btnUxTvLbClose">Đóng</button>' +
+      '</div>',
+      680
+    );
+
+    if (d.online) {
+      core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/watch', { singleShot: true }).then(function () {
+        setTimeout(function () {
+          const img = document.getElementById('uxTvLightboxImg');
+          if (img) img.src = '/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + Date.now();
+        }, 700);
+      }).catch(function () {});
+    }
+
+    const capBtn = document.getElementById('btnUxTvLbCapture');
+    if (capBtn) {
+      capBtn.onclick = async function () {
+        capBtn.disabled = true;
+        await core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/watch', { singleShot: true });
+        setTimeout(function () {
+          const img = document.getElementById('uxTvLightboxImg');
+          if (img) img.src = '/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + Date.now();
+          capBtn.disabled = false;
+          core.toast('Đã chụp làm mới ảnh màn hình TV Box.');
+        }, 750);
+      };
+    }
+    const lhBtn = document.getElementById('btnUxTvLbLocalhost');
+    if (lhBtn) {
+      lhBtn.onclick = function () {
+        core.closeCmisModal();
+        UX.deviceDetailTab = 'localhost';
+        core.jumpToFleetDevice(d.deviceId);
+        if (UX.modules.devices && UX.modules.devices.setDetailTab) UX.modules.devices.setDetailTab('localhost');
+      };
+    }
+    const ctlBtn = document.getElementById('btnUxTvLbControl');
+    if (ctlBtn) {
+      ctlBtn.onclick = function () {
+        core.closeCmisModal();
+        UX.deviceDetailTab = 'control';
+        core.jumpToFleetDevice(d.deviceId);
+      };
+    }
+    const clsBtn = document.getElementById('btnUxTvLbClose');
+    if (clsBtn) clsBtn.onclick = core.closeCmisModal;
+  }
+
+  // ==================== DANH MỤC MENU PHỤ THEO NGỮ CẢNH MỤC ĐANG MỞ ====================
+  function getPillarSubItems(pillar, core) {
+    const canOp = core ? core.canUserMinRole('operator') : false;
+    const canAdm = core ? core.canUserMinRole('admin') : false;
+    if (pillar === 'overview') {
+      const items = [
+        { key: 'ov-main', label: 'Bảng điều hành chung', active: true, run: function () { UX.navigate('overview'); } },
+        { key: 'ov-deck', label: 'Danh sách TV Box nhanh', active: false, run: function () {
+          UX.navigate('overview');
+          const deck = document.getElementById('uxOverviewFleetDeck');
+          if (deck && typeof deck.scrollIntoView === 'function') deck.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } }
+      ];
+      if (canOp) {
+        items.push({ key: 'ov-setup', label: '+ Setup trọn gói Box', active: false, run: function () { core.openQuickSetupModal({ addNew: true }); } });
+      }
+      items.push({ key: 'ov-guide', label: 'Hướng dẫn vận hành', active: false, run: function () {
+        const gBtn = document.getElementById('btnOpenGuideCenter') || document.getElementById('btnOvOpenGuideHub');
+        if (gBtn) gBtn.click();
+      } });
+      return items;
+    }
+    if (pillar === 'devices') {
+      const items = [
+        { key: 'dev-console', label: 'Danh sách & Điều khiển', active: UX.devicesSubView === 'CONSOLE', run: function () { UX.navigate('devices', { devicesSubView: 'CONSOLE' }); } },
+        { key: 'dev-table', label: 'Bảng 5.000+ máy', active: UX.devicesSubView === 'TABLE', run: function () { UX.navigate('devices', { devicesSubView: 'TABLE' }); } }
+      ];
+      if (canOp) {
+        items.push({ key: 'dev-assign', label: 'Chờ gán phân hiệu', active: UX.devicesSubView === 'ASSIGN', run: function () { UX.navigate('devices', { devicesSubView: 'ASSIGN' }); } });
+        items.push({ key: 'dev-excel', label: 'Nhập hàng loạt Excel', active: false, run: function () { core.openBulkExcelSetupModal(); } });
+      }
+      return items;
+    }
+    if (pillar === 'units') {
+      return [
+        { key: 'un-zones', label: '1. Vùng quản lý', active: UX.unitsSubView === 'zones', run: function () { UX.navigate('zones'); } },
+        { key: 'un-tree', label: '2. Cây đơn vị 4 cấp', active: UX.unitsSubView === 'tree', run: function () { UX.navigate('unitsTree'); } },
+        { key: 'un-report', label: '3. Báo cáo khu vực', active: UX.unitsSubView === 'report', run: function () { UX.navigate('zoneReport'); } }
+      ];
+    }
+    if (pillar === 'monitoring') {
+      return [
+        { key: 'mon-geo', label: '1. Bản đồ vị trí', active: UX.monitoringView === 'geo', run: function () { UX.navigate('map'); } },
+        { key: 'mon-lan', label: '2. Sơ đồ mạng LAN', active: UX.monitoringView === 'lan', run: function () { UX.navigate('topo'); } },
+        { key: 'mon-wall', label: '3. Màn hình TV Wall', active: UX.monitoringView === 'wall', run: function () { UX.navigate('wall'); } }
+      ];
+    }
+    if (pillar === 'alerts') {
+      return [
+        { key: 'al-diag', label: '1. Cảnh báo & Chẩn đoán', active: UX.alertsSubTab === 'diagnostics', run: function () { UX.navigate('alerts'); } },
+        { key: 'al-cmd', label: '2. Lịch sử lệnh', active: UX.alertsSubTab === 'commands', run: function () { UX.navigate('commands'); } },
+        { key: 'al-ev', label: '3. Nhật ký hệ thống', active: UX.alertsSubTab === 'events', run: function () { UX.navigate('events'); } }
+      ];
+    }
+    if (pillar === 'settings') {
+      const items = [
+        { key: 'set-prof', label: '1. Tài khoản của tôi', active: UX.settingsSubTab === 'profile', run: function () { UX.navigate('profile'); } }
+      ];
+      if (canAdm) {
+        items.push({ key: 'set-sys', label: '2. Hệ thống, MongoDB & OTA', active: UX.settingsSubTab === 'system', run: function () { UX.navigate('remote'); } });
+        items.push({ key: 'set-usr', label: '3. Người dùng & Phân quyền', active: UX.settingsSubTab === 'users', run: function () { UX.navigate('users'); } });
+        items.push({ key: 'set-sec', label: '4. Bảo mật & Phiên', active: UX.settingsSubTab === 'security', run: function () { UX.navigate('security'); } });
+      }
+      return items;
+    }
+    return [];
+  }
+
+  function syncSidebarCountsAndSubNav(core) {
+    const sideNav = document.querySelector('#cmisSidebar nav');
+    if (!sideNav) return;
+
+    // 1. Cập nhật số liệu trực tiếp trên menu bên trái
+    const ov = core && core.state && core.state.overview;
+    if (ov) {
+      const sum = ov.summary || {};
+      const totDev = Number(sum.totalDevices != null ? sum.totalDevices : (ov.devices || []).length) || 0;
+      const onDev = Number(sum.onlineDevices != null ? sum.onlineDevices : (ov.devices || []).filter(function (d) { return d.online; }).length) || 0;
+      const devCntEl = document.getElementById('uxSideCountDevices');
+      if (devCntEl) {
+        devCntEl.hidden = totDev === 0;
+        devCntEl.textContent = onDev + '/' + totDev;
+      }
+      const brCnt = Number(((ov.cmisUnits || {}).branches || []).length) || 0;
+      const unCntEl = document.getElementById('uxSideCountUnits');
+      if (unCntEl) {
+        unCntEl.hidden = brCnt === 0;
+        unCntEl.textContent = String(brCnt);
+      }
+    }
+
+    // 2. Gắn nhánh menu phụ ngay bên dưới Mục chính đang mở
+    const oldSub = document.getElementById('uxSideSubNav');
+    removeNodeSafe(oldSub);
+
+    const activeBtn = sideNav.querySelector('[data-ux-pillar="' + UX.activePillar + '"]');
+    if (!activeBtn) return;
+    const subItems = getPillarSubItems(UX.activePillar, core);
+    if (!subItems.length) return;
+
+    const subWrap = document.createElement('div');
+    subWrap.id = 'uxSideSubNav';
+    subWrap.className = 'ux-side-subnav';
+    subWrap.setAttribute('role', 'group');
+    subWrap.setAttribute('aria-label', 'Phân mục con');
+    subWrap.innerHTML = subItems.map(function (it, idx) {
+      return '<button type="button" class="ux-side-subbtn' + (it.active ? ' is-active' : '') + '" data-ux-subidx="' + idx + '" data-ux-subkey="' + it.key + '">' +
+        '<span>' + it.label + '</span>' +
+      '</button>';
+    }).join('');
+
+    activeBtn.insertAdjacentElement('afterend', subWrap);
+    subWrap.querySelectorAll('[data-ux-subidx]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const item = subItems[Number(btn.getAttribute('data-ux-subidx'))];
+        if (item && typeof item.run === 'function') item.run();
+      });
+    });
+  }
+
   function buildSixPillarNavigation(core) {
     const sideNav = document.querySelector('#cmisSidebar nav');
     if (sideNav) {
       sideNav.innerHTML =
         '<div class="cmis-nav-sec">ĐIỀU HƯỚNG CHÍNH</div>' +
         PILLARS.map(function (p, idx) {
-          const badgeHtml = p.badgeId === 'uxNavBadgeAlerts'
-            ? '<span id="navBadgeAlerts" class="cmis-badge" hidden>0</span>'
-            : (p.badgeId === 'uxNavBadgeDevices'
-                ? '<span id="navBadgePending" class="cmis-badge is-blue" hidden>0</span>'
-                : '');
+          let badgeHtml = '';
+          if (p.badgeId === 'uxNavBadgeAlerts') {
+            badgeHtml = '<span id="navBadgeAlerts" class="cmis-badge" hidden>0</span>';
+          } else if (p.badgeId === 'uxNavBadgeDevices') {
+            badgeHtml = '<span style="display:inline-flex;align-items:center;gap:4px">' +
+              '<span id="uxSideCountDevices" class="ux-side-count mono" hidden>0/0</span>' +
+              '<span id="navBadgePending" class="cmis-badge is-blue" hidden>0</span>' +
+            '</span>';
+          } else if (p.badgeId === 'uxNavBadgeUnits') {
+            badgeHtml = '<span id="uxSideCountUnits" class="ux-side-count mono" hidden>0</span>';
+          }
           return '<button type="button" class="cmis-nav-btn' + (idx === 0 ? ' is-active' : '') + '" data-ux-pillar="' + p.id + '" data-main-tab="' + p.id + '"' + (idx === 0 ? ' aria-current="page"' : '') + '>' +
             '<span>' + (idx + 1) + '. ' + p.label + '</span>' +
             badgeHtml +
@@ -130,13 +391,22 @@
       });
     }
 
-    // Gỡ bỏ nút cũ mở dropdown bảo mật tách rời -> trỏ thẳng sang 6. Cài đặt -> Tài khoản của tôi
     const dropSecBtn = document.getElementById('btnMenuPersonalSec');
     if (dropSecBtn) {
       dropSecBtn.onclick = function () {
         if (document.getElementById('cmisUserDropdown')) document.getElementById('cmisUserDropdown').hidden = true;
         UX.navigate('profile');
       };
+    }
+    const dropChgPwBtn = document.getElementById('btnMenuChangePass');
+    if (dropChgPwBtn) {
+      dropChgPwBtn.addEventListener('click', function (ev) {
+        ev.stopImmediatePropagation();
+        if (document.getElementById('cmisUserDropdown')) document.getElementById('cmisUserDropdown').hidden = true;
+        const modal = document.getElementById('cmisDynamicModal');
+        if (modal) modal.hidden = true;
+        UX.navigate('profile');
+      }, true);
     }
     const dropUsersBtn = document.getElementById('btnMenuUsers');
     if (dropUsersBtn) {
@@ -152,6 +422,462 @@
         UX.navigate('remote');
       };
     }
+
+    syncSidebarCountsAndSubNav(core);
+  }
+
+  // ==================== BẢNG ĐIỀU HÀNH NHANH & DANH SÁCH TV BOX TRÊN TỔNG QUAN ====================
+  function renderOverviewCommandDeck(core, force) {
+    if (!core || UX.activePillar !== 'overview') return;
+    const ovSec = document.getElementById('main-tab-overview');
+    const ov = core.state.overview;
+    if (!ovSec || !ov) return;
+
+    // Không vẽ đè nếu đang gõ ô tìm nhanh trong bảng Tổng quan
+    let deck = document.getElementById('uxOverviewCommandDeck');
+    const activeEl = document.activeElement;
+    if (!force && deck && activeEl && deck.contains && deck.contains(activeEl) && activeEl.tagName === 'INPUT') {
+      return;
+    }
+
+    const canOp = core.canUserMinRole('operator');
+    const canAdm = core.canUserMinRole('admin');
+    const esc = core.escHtml;
+    const num = core.fmtNumVi;
+    const devs = Array.isArray(ov.devices) ? ov.devices : [];
+
+    let onCnt = 0;
+    let offCnt = 0;
+    let unsetupCnt = 0;
+    let maintCnt = 0;
+    let missingA11yOn = 0;
+    let stoppedPzOn = 0;
+    let pendingSyncOn = 0;
+    for (let i = 0; i < devs.length; i++) {
+      const di = devs[i];
+      if (di.online) onCnt++;
+      else offCnt++;
+      if (di.maintenance) maintCnt++;
+      if (core.isDeviceNeedsSetup && core.isDeviceNeedsSetup(di)) unsetupCnt++;
+      if (di.online && !di.maintenance) {
+        if (di.accessibilityKnown && !di.accessibilityEnabled) missingA11yOn++;
+        const hasAcct = Boolean(di.loggedInUser || (di.config && di.config.username));
+        if (core.isPaluzzBox(di) && !di.attendanceRunning && hasAcct) stoppedPzOn++;
+        const pCnt = core.isPaluzzBox(di) ? (di.pendingCheckInCount || 0) : (di.offlinePendingCards || 0);
+        if (pCnt > 0) pendingSyncOn++;
+      }
+    }
+    const diagCount = Number(ov.cmisDiagCount != null ? ov.cmisDiagCount : 0) || 0;
+    const healableTotal = missingA11yOn + stoppedPzOn + pendingSyncOn;
+
+    const qNorm = stripAccentsLocal(UX.ovDeckQuery.trim());
+    const filtered = devs.filter(function (d) {
+      if (UX.ovDeckFilter === 'ONLINE' && !d.online) return false;
+      if (UX.ovDeckFilter === 'OFFLINE' && d.online) return false;
+      if (UX.ovDeckFilter === 'UNSETUP' && !(core.isDeviceNeedsSetup && core.isDeviceNeedsSetup(d))) return false;
+      if (UX.ovDeckFilter === 'MAINT' && !d.maintenance) return false;
+      if (!qNorm) return true;
+      const hay = stripAccentsLocal([
+        core.getDevShortId(d), d.hwBoxId, d.name, d.deviceName, d.lanIp, d.mac,
+        d.provinceName, d.wardName, d.schoolName, d.branchName, d.schoolGroup, d.loggedInUser, d.notes
+      ].filter(Boolean).join(' '));
+      return hay.includes(qNorm);
+    });
+
+    // Ưu tiên máy mất tín hiệu hoặc cần cài đặt lên trước, sau đó theo ID
+    const sorted = filtered.slice().sort(function (a, b) {
+      if (Boolean(a.online) !== Boolean(b.online)) return a.online ? 1 : -1;
+      return String(core.getDevShortId(a)).localeCompare(String(core.getDevShortId(b)), 'vi', { numeric: true });
+    });
+
+    const sig = JSON.stringify([
+      canOp, canAdm, UX.ovDeckFilter, UX.ovDeckQuery,
+      devs.length, onCnt, offCnt, unsetupCnt, maintCnt, healableTotal, diagCount,
+      sorted.slice(0, 12).map(function (d) {
+        return [d.deviceId, d.online, d.wsConnected, d.maintenance, d.name, d.deviceName, d.branchId, d.schoolGroup, d.lanIp, d.loggedInUser, d.attendanceRunning, d.accessibilityEnabled, d.scanOk, d.scanTotal];
+      })
+    ]);
+
+    const zoneStrip = document.getElementById('uxOverviewZoneStrip');
+    const kpiRow = ovSec.querySelector('.cmis-kpis-4');
+    const anchor = zoneStrip || kpiRow;
+
+    if (!deck || deck.parentNode !== ovSec) {
+      deck = document.createElement('div');
+      deck.id = 'uxOverviewCommandDeck';
+      deck.className = 'ux-ov-deck';
+      if (anchor) anchor.insertAdjacentElement('afterend', deck);
+      else ovSec.appendChild(deck);
+    } else if (!force && deck._sig === sig) {
+      return;
+    }
+    deck._sig = sig;
+
+    const rowsHtml = sorted.slice(0, 12).map(function (d) {
+      const sid = core.getDevShortId(d);
+      const isPz = core.isPaluzzBox(d);
+      const unitTxt = d.branchId
+        ? [d.schoolName, d.branchName].filter(Boolean).join(' › ')
+        : (d.schoolGroup || 'Chưa gán phân hiệu');
+      const areaTxt = [d.wardName, d.provinceName].filter(Boolean).join(', ');
+      const acctTxt = d.loggedInUser || (d.config && d.config.username) || 'Chưa nạp TK';
+      const stHtml = d.maintenance
+        ? core.cmisStatusTag('warn', 'Đang bảo trì')
+        : (d.online
+            ? core.cmisStatusTag('ok', isPz ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Đang bật (Dừng quét)') : 'Đang bật')
+            : core.cmisStatusTag('down', 'Mất tín hiệu ' + core.cmisAgo(d.lastSeenMs)));
+      return '<tr data-ov-dev-row="' + esc(d.deviceId) + '">' +
+        '<td style="white-space:nowrap">' +
+          '<span class="id-pill">ID ' + esc(sid) + '</span>' +
+          (d.hwBoxId ? (' <span class="hw-id-pill">' + esc(d.hwBoxId) + '</span>') : '') +
+        '</td>' +
+        '<td>' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+            '<img src="' + (isPz ? '/frontend/public/illustrations/scanner-face-fp.svg' : '/frontend/public/illustrations/tvbox-kiosk.svg') + '" alt="" class="cmis-illu is-gnode">' +
+            '<div style="min-width:0">' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                '<b>' + esc(d.name || d.deviceName || 'TV Box') + '</b>' +
+                '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
+              '</div>' +
+              '<div class="panel-sub mono" style="font-size:0.72rem">' + esc(d.lanIp || d.mac || '—') + (d.appVersion ? (' · v' + esc(d.appVersion)) : '') + (d.scanTotal ? (' · Quét ' + (d.scanOk || 0) + '/' + d.scanTotal) : '') + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</td>' +
+        '<td>' +
+          '<div style="font-weight:600">' + esc(unitTxt) + '</div>' +
+          (areaTxt ? ('<div class="panel-sub" style="font-size:0.72rem">' + esc(areaTxt) + '</div>') : '') +
+        '</td>' +
+        '<td>' +
+          '<div>' + esc(acctTxt) + '</div>' +
+          (!d.accessibilityEnabled && d.accessibilityKnown
+            ? (canOp && d.online
+                ? '<button type="button" class="dev-mini-btn" style="margin-top:2px;color:var(--warn-text);border-color:var(--warn-border)" data-ov-act="a11y" data-dev="' + esc(d.deviceId) + '">Bật Trợ năng</button>'
+                : '<span class="tag tag-warn" style="font-size:0.68rem;padding:1px 6px">Chưa bật Trợ năng</span>')
+            : '') +
+        '</td>' +
+        '<td>' + stHtml + '</td>' +
+        '<td style="text-align:right;white-space:nowrap">' +
+          '<div style="display:inline-flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">' +
+            ((d.online || d.hasScreenshot) ? ('<button type="button" class="dev-mini-btn" data-ov-act="screen" data-dev="' + esc(d.deviceId) + '">Xem màn TV</button>') : '') +
+            (canOp && d.online && !d.maintenance
+              ? ('<button type="button" class="dev-mini-btn" style="color:var(--primary-text);border-color:var(--primary)" data-ov-act="run_now" data-dev="' + esc(d.deviceId) + '">' + (isPz ? (d.attendanceRunning ? 'Dừng trực' : 'Bật trực') : 'Mở TV') + '</button>')
+              : '') +
+            '<button type="button" class="btn btn-sm btn-primary" data-ov-act="control" data-dev="' + esc(d.deviceId) + '">Điều khiển</button>' +
+            (canOp && d.online && d.wsConnected ? ('<button type="button" class="btn btn-sm btn-outline" data-ov-act="localhost" data-dev="' + esc(d.deviceId) + '">Giao diện 1:1</button>') : '') +
+            (canOp ? ('<button type="button" class="dev-mini-btn" data-ov-act="setup" data-dev="' + esc(d.deviceId) + '">Setup</button>') : '') +
+            (canOp ? ('<button type="button" class="dev-mini-btn" style="color:var(--err-text);border-color:var(--err-border)" data-ov-act="reboot" data-dev="' + esc(d.deviceId) + '">Khởi động lại</button>') : '') +
+          '</div>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    const hasHealthTodos = healableTotal > 0 || unsetupCnt > 0 || diagCount > 0;
+    const smartHealthHtml = devs.length > 0
+      ? ('<div id="uxOvSmartHealthStrip" class="ux-smart-health-strip' + (hasHealthTodos ? '' : ' is-clean') + '">' +
+          '<div style="display:flex;align-items:center;gap:11px;min-width:0;flex:1 1 320px">' +
+            '<img src="' + (hasHealthTodos ? '/frontend/public/illustrations/overview-command-center.svg' : '/frontend/public/illustrations/security-shield-2fa.svg') + '" alt="" class="cmis-illu is-sm">' +
+            '<div style="min-width:0">' +
+              '<b style="font-size:0.86rem;display:block">' +
+                (hasHealthTodos
+                  ? 'Trợ lý Giám sát &amp; Tự khắc phục thông minh — Phát hiện hạng mục cần xử lý nhanh'
+                  : 'Toàn bộ TV Box đang kết nối đạt chuẩn vận hành (Trợ năng · Cấu hình · Không có cảnh báo tồn)') +
+              '</b>' +
+              (hasHealthTodos
+                ? ('<div class="ux-smart-health-pills">' +
+                    (missingA11yOn > 0 ? '<span class="tag tag-warn">' + num(missingA11yOn) + ' Box chưa bật Trợ năng</span>' : '') +
+                    (stoppedPzOn > 0 ? '<span class="tag tag-warn">' + num(stoppedPzOn) + ' Box tạm dừng trực 24/7</span>' : '') +
+                    (pendingSyncOn > 0 ? '<span class="tag tag-info">' + num(pendingSyncOn) + ' Box chờ đẩy bù dữ liệu</span>' : '') +
+                    (unsetupCnt > 0 ? '<span class="tag tag-info">' + num(unsetupCnt) + ' Box chưa cài xong Trường/TK</span>' : '') +
+                    (diagCount > 0 ? '<span class="tag tag-err">' + num(diagCount) + ' chẩn đoán chưa xác nhận</span>' : '') +
+                  '</div>')
+                : '') +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+            (canOp && healableTotal > 0 ? '<button type="button" class="btn btn-sm btn-primary" id="btnOvRunAutoHeal">Tự khắc phục từ xa (' + num(healableTotal) + ')</button>' : '') +
+            (unsetupCnt > 0 ? '<button type="button" class="btn btn-sm btn-secondary" id="btnOvFilterUnsetup">Xem máy chưa cài (' + num(unsetupCnt) + ')</button>' : '') +
+            (diagCount > 0 ? '<button type="button" class="btn btn-sm btn-outline" id="btnOvGoDiagnostics">Mở Chẩn đoán (' + num(diagCount) + ')</button>' : '') +
+          '</div>' +
+        '</div>')
+      : '';
+
+    deck.innerHTML =
+      smartHealthHtml +
+      '<div class="panel ux-ov-quick-actions">' +
+        '<div class="ux-ov-qa-head">' +
+          '<div>' +
+            '<h3 class="panel-title">Trung tâm thao tác nhanh toàn hệ thống</h3>' +
+            '<span class="panel-sub">Truy cập 1 chạm vào mọi nghiệp vụ quản lý Thiết bị, Khu vực, Giám sát và Máy chủ</span>' +
+          '</div>' +
+          '<span class="panel-sub mono">Phím tắt tìm nhanh: Ctrl+K / Cmd+K</span>' +
+        '</div>' +
+        '<div class="ux-ov-qa-groups">' +
+          (canOp
+            ? ('<button type="button" class="btn btn-sm btn-primary" data-ov-qa="setup">+ Setup trọn gói Box</button>' +
+               '<button type="button" class="btn btn-sm btn-secondary" data-ov-qa="pair">+ Ghép mã 6 số</button>' +
+               '<button type="button" class="btn btn-sm btn-secondary" data-ov-qa="excel">Nhập Excel/CSV</button>' +
+               '<button type="button" class="btn btn-sm btn-outline" data-ov-qa="autoheal">Tự khắc phục từ xa</button>')
+            : '') +
+          '<button type="button" class="btn btn-sm btn-outline" data-ov-qa="table">Bảng 5.000+ máy</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" data-ov-qa="csv">Xuất kiểm kê (.csv)</button>' +
+          (canAdm ? '<button type="button" class="btn btn-sm btn-outline" data-ov-qa="newzone">+ Tạo Vùng quản lý</button>' : '') +
+          '<button type="button" class="btn btn-sm btn-outline" data-ov-qa="tree">Cây đơn vị 4 cấp</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" data-ov-qa="topo">Sơ đồ mạng LAN</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" data-ov-qa="wall">Màn hình TV Wall</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" data-ov-qa="events">Nhật ký hệ thống</button>' +
+          (canAdm
+            ? ('<button type="button" class="btn btn-sm btn-outline" data-ov-qa="backup">Sao lưu Server ngay</button>' +
+               '<button type="button" class="btn btn-sm btn-outline" data-ov-qa="mongo">MongoDB &amp; Tự cập nhật OTA</button>')
+            : '') +
+        '</div>' +
+      '</div>' +
+
+      '<div id="uxOverviewFleetDeck" class="panel ux-ov-fleet-card">' +
+        '<div class="ux-ov-fleet-head">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<h3 class="panel-title">Danh sách &amp; Điều khiển nhanh TV Box (' + num(filtered.length) + '/' + num(devs.length) + ')</h3>' +
+            '<div class="chip-strip" style="margin:0">' +
+              '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ALL' ? ' is-active' : '') + '" data-ov-flt="ALL">Tất cả (' + num(devs.length) + ')</button>' +
+              '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ONLINE' ? ' is-active' : '') + '" data-ov-flt="ONLINE">Đang bật (' + num(onCnt) + ')</button>' +
+              '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'OFFLINE' ? ' is-active' : '') + '" data-ov-flt="OFFLINE">Mất tín hiệu (' + num(offCnt) + ')</button>' +
+              '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'UNSETUP' ? ' is-active' : '') + '" data-ov-flt="UNSETUP">Chưa cài xong (' + num(unsetupCnt) + ')</button>' +
+              (maintCnt > 0 || UX.ovDeckFilter === 'MAINT' ? ('<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'MAINT' ? ' is-active' : '') + '" data-ov-flt="MAINT">Đang bảo trì (' + num(maintCnt) + ')</button>') : '') +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+            '<input id="uxOvFleetSearch" type="search" class="input" style="min-height:33px;width:230px;padding:4px 10px;font-size:0.79rem" placeholder="Tìm ID, tên Box, trường, IP..." value="' + esc(UX.ovDeckQuery) + '">' +
+            '<button type="button" class="btn btn-sm btn-secondary" id="btnOvOpenFullDevices">Mở không gian Thiết bị</button>' +
+          '</div>' +
+        '</div>' +
+        (devs.length === 0
+          ? '<div class="ux-state-box">Chưa có TV Box nào kết nối vào Server. Bấm <b>+ Setup trọn gói Box</b> hoặc <b>+ Ghép mã 6 số</b> để bắt đầu.</div>'
+          : (sorted.length === 0
+              ? '<div class="ux-state-box">Không có TV Box nào khớp bộ lọc hiện tại.</div>'
+              : ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Mã định danh</th><th>TV Box &amp; Phần mềm</th><th>Trường › Phân hiệu</th><th>Tài khoản</th><th>Trạng thái</th><th style="text-align:right">Thao tác nhanh</th></tr></thead><tbody>' +
+                  rowsHtml +
+                '</tbody></table></div>' +
+                (sorted.length > 12 ? ('<div class="panel-sub" style="margin-top:8px">Đang hiển thị 12/' + num(sorted.length) + ' thiết bị — mở mục <b>2. Thiết bị</b> để xem và chọn hàng loạt toàn bộ ' + num(devs.length) + ' máy.</div>') : '')))) +
+      '</div>';
+
+    deck.querySelectorAll('[data-ov-qa]').forEach(function (btn) {
+      btn.onclick = async function () {
+        const act = btn.getAttribute('data-ov-qa');
+        if (act === 'setup') core.openQuickSetupModal({ addNew: true });
+        else if (act === 'pair') openPairBoxModal(core);
+        else if (act === 'excel') core.openBulkExcelSetupModal();
+        else if (act === 'autoheal') await runFleetAutoHeal(core, 'all', btn);
+        else if (act === 'table') UX.navigate('devices', { devicesSubView: 'TABLE' });
+        else if (act === 'csv') triggerFleetCsvExport(core);
+        else if (act === 'newzone') {
+          UX.navigate('zones');
+          if (UX.modules.regions && UX.modules.regions.openZoneModal) UX.modules.regions.openZoneModal(null);
+        } else if (act === 'tree') UX.navigate('unitsTree');
+        else if (act === 'topo') UX.navigate('topo');
+        else if (act === 'wall') UX.navigate('wall');
+        else if (act === 'events') UX.navigate('events');
+        else if (act === 'mongo') UX.navigate('remote');
+        else if (act === 'backup') {
+          btn.disabled = true;
+          const res = await core.api('POST', '/api/admin/backups/create', {});
+          btn.disabled = false;
+          if (res && res.ok) {
+            core.toast(res.message || 'Đã tạo bản sao lưu trực tiếp trên ổ cứng Server!');
+            core.refreshOverview();
+          }
+        }
+      };
+    });
+
+    deck.querySelectorAll('[data-ov-flt]').forEach(function (btn) {
+      btn.onclick = function () {
+        UX.ovDeckFilter = btn.getAttribute('data-ov-flt') || 'ALL';
+        renderOverviewCommandDeck(core, true);
+      };
+    });
+
+    const sInp = document.getElementById('uxOvFleetSearch');
+    if (sInp) {
+      sInp.oninput = function () {
+        UX.ovDeckQuery = sInp.value || '';
+        const pos = sInp.selectionStart;
+        renderOverviewCommandDeck(core, true);
+        const nextInp = document.getElementById('uxOvFleetSearch');
+        if (nextInp && typeof nextInp.focus === 'function') {
+          nextInp.focus();
+          try { nextInp.setSelectionRange(pos, pos); } catch (_) {}
+        }
+      };
+    }
+
+    const fullBtn = document.getElementById('btnOvOpenFullDevices');
+    if (fullBtn) {
+      fullBtn.onclick = function () { UX.navigate('devices', { devicesSubView: 'CONSOLE' }); };
+    }
+    const healBtn = document.getElementById('btnOvRunAutoHeal');
+    if (healBtn) {
+      healBtn.onclick = function () { runFleetAutoHeal(core, 'all', healBtn); };
+    }
+    const unsetupBtn = document.getElementById('btnOvFilterUnsetup');
+    if (unsetupBtn) {
+      unsetupBtn.onclick = function () {
+        UX.ovDeckFilter = 'UNSETUP';
+        renderOverviewCommandDeck(core, true);
+      };
+    }
+    const diagBtn = document.getElementById('btnOvGoDiagnostics');
+    if (diagBtn) {
+      diagBtn.onclick = function () { UX.navigate('alerts'); };
+    }
+
+    deck.querySelectorAll('[data-ov-act]').forEach(function (btn) {
+      btn.onclick = async function (ev) {
+        ev.stopPropagation();
+        const act = btn.getAttribute('data-ov-act');
+        const devId = btn.getAttribute('data-dev');
+        const d = core.findDeviceFast(devId);
+        if (!d) return;
+        const isPz = core.isPaluzzBox(d);
+        if (act === 'control') {
+          UX.deviceDetailTab = 'control';
+          core.jumpToFleetDevice(d.deviceId);
+        } else if (act === 'localhost') {
+          UX.deviceDetailTab = 'localhost';
+          core.jumpToFleetDevice(d.deviceId);
+          if (UX.modules.devices && UX.modules.devices.setDetailTab) {
+            UX.modules.devices.setDetailTab('localhost');
+          }
+        } else if (act === 'screen') {
+          openLiveTvLightboxModal(core, d);
+        } else if (act === 'a11y') {
+          btn.disabled = true;
+          const r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', {
+            commandType: isPz ? 'chamcong' : 'action',
+            payload: { action: 'open_accessibility', payload: {} }
+          });
+          btn.disabled = false;
+          if (r) core.toast(r.message || 'Đã mở trang Trợ năng trên màn hình TV Box.');
+        } else if (act === 'run_now') {
+          btn.disabled = true;
+          const cmdBody = isPz
+            ? { commandType: 'chamcong', payload: { action: d.attendanceRunning ? 'stop_attendance' : 'start_attendance', payload: {} } }
+            : { commandType: 'action', payload: { action: 'connect_now', payload: {} } };
+          const r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', cmdBody);
+          btn.disabled = false;
+          if (r) {
+            core.toast(r.message || 'Đã gửi lệnh điều khiển trực tiếp xuống TV Box.');
+            core.refreshOverview();
+          }
+        } else if (act === 'setup') {
+          core.openQuickSetupModal({ dev: d });
+        } else if (act === 'reboot') {
+          core.openBoxSystemResetModal(d);
+        }
+      };
+    });
+  }
+
+  // ==================== BẢNG LỆNH NHANH TRONG Ô TÌM KIẾM TOÀN CỤC (CTRL+K / CMD+K) ====================
+  function setupGlobalQuickCommands(core) {
+    const inp = document.getElementById('cmisGlobalSearch');
+    const box = document.getElementById('cmisGlobalResults');
+    if (!inp || !box || inp._uxCmdBound) return;
+    inp._uxCmdBound = true;
+
+    function getQuickCommands() {
+      const canOp = core.canUserMinRole('operator');
+      const canAdm = core.canUserMinRole('admin');
+      const cmds = [
+        { title: '1. Tổng quan vận hành', sub: 'Bảng tổng quan, lộ trình 4 bước & danh sách Box nhanh', kw: 'tong quan overview trang chu', run: function () { UX.navigate('overview'); } },
+        { title: '2. Thiết bị › Danh sách & Điều khiển', sub: 'Điều khiển từ xa, màn hình trực tiếp, Localhost 1:1, cấu hình', kw: 'thiet bi danh sach dieu khien tv box', run: function () { UX.navigate('devices', { devicesSubView: 'CONSOLE' }); } },
+        { title: '2. Thiết bị › Bảng 5.000+ máy', sub: 'Quản lý bảng lớn, lọc nhiều tiêu chí & thao tác hàng loạt', kw: 'bang 5000 may hang loat table batch', run: function () { UX.navigate('devices', { devicesSubView: 'TABLE' }); } },
+        { title: '3. Khu vực › Vùng quản lý', sub: 'Phân chia cụm Tỉnh/Xã, giao Kỹ thuật viên phụ trách', kw: 'vung quan ly khu vuc mien tinh xa', run: function () { UX.navigate('zones'); } },
+        { title: '3. Khu vực › Cây đơn vị 4 cấp', sub: 'Tỉnh/Thành › Xã/Phường › Trường › Phân hiệu', kw: 'cay don vi truong phan hieu co so', run: function () { UX.navigate('unitsTree'); } },
+        { title: '3. Khu vực › Báo cáo khu vực', sub: 'So sánh tỷ lệ trực tuyến theo Vùng & xuất CSV', kw: 'bao cao khu vuc thong ke xuat csv', run: function () { UX.navigate('zoneReport'); } },
+        { title: '4. Giám sát › Bản đồ vị trí', sub: 'Theo dõi phân hiệu trực quan trên bản đồ', kw: 'ban do vi tri map', run: function () { UX.navigate('map'); } },
+        { title: '4. Giám sát › Sơ đồ mạng LAN', sub: 'Cây kết nối Server — Switch LAN — TV Box — Máy quét', kw: 'so do mang lan topology switch may quet', run: function () { UX.navigate('topo'); } },
+        { title: '4. Giám sát › Màn hình trực tiếp (TV Wall)', sub: 'Xem đồng thời nhiều màn hình TV Box theo yêu cầu', kw: 'tv wall man hinh truc tiep', run: function () { UX.navigate('wall'); } },
+        { title: '5. Cảnh báo & Chẩn đoán sự cố', sub: 'Danh sách cảnh báo mất mạng, đầu đọc thẻ, máy chấm công', kw: 'canh bao loi su co chan doan alert', run: function () { UX.navigate('alerts'); } },
+        { title: '5. Lịch sử lệnh điều khiển', sub: 'Tra cứu trạng thái các lệnh đã gửi xuống TV Box', kw: 'lich su lenh command queue', run: function () { UX.navigate('commands'); } },
+        { title: '5. Nhật ký hệ thống & Kiểm toán', sub: 'Sự kiện hệ thống, nhật ký máy chủ & kiểm toán bảo mật', kw: 'nhat ky he thong audit log su kien', run: function () { UX.navigate('events'); } },
+        { title: '6. Tài khoản của tôi · Đổi mật khẩu · 2FA · Sáng/Tối', sub: 'Bảo mật cá nhân, mã OTP 2 lớp & giao diện hiển thị', kw: 'tai khoan mat khau 2fa otp giao dien sang toi profile', run: function () { UX.navigate('profile'); } },
+        { title: 'Xuất danh sách TV Box (.csv)', sub: 'Tải bảng kiểm kê thiết bị mở bằng Excel', kw: 'xuat excel csv danh sach thiet bi', run: function () { triggerFleetCsvExport(core); } }
+      ];
+      if (canOp) {
+        cmds.unshift(
+          { title: '+ Setup trọn gói TV Box (4 cấp + Tài khoản)', sub: 'Gán trường/phân hiệu và nạp tài khoản đăng nhập cho Box', kw: 'setup tron goi cai dat them box moi', run: function () { core.openQuickSetupModal({ addNew: true }); } },
+          { title: '+ Ghép TV Box bằng Mã 6 số', sub: 'Nhập mã 6 số đang hiện trên màn hình TV tại trường', kw: 'ghep ma 6 so pair them tv box', run: function () { openPairBoxModal(core); } },
+          { title: 'Nhập hàng loạt từ Excel / CSV', sub: 'Dán bảng Excel 10 cột để tạo đơn vị & nạp cấu hình hàng loạt', kw: 'nhap excel csv bulk import hang loat', run: function () { core.openBulkExcelSetupModal(); } },
+          { title: 'Tự khắc phục sự cố từ xa (Auto-Heal)', sub: 'Tự động bật Trợ năng, bật lại trực 24/7 và đẩy bù dữ liệu tồn cho các Box đang bật', kw: 'auto heal tu khac phuc su co tu chua loi tro nang', run: function () { runFleetAutoHeal(core, 'all', null); } },
+          { title: '+ Tạo Trường & Phân hiệu mới', sub: 'Khai báo nhanh Trường học và nhiều Phân hiệu đa địa bàn', kw: 'tao truong phan hieu co so moi', run: function () { if (core.openCmisBulkBranchesModal) core.openCmisBulkBranchesModal({ id: '__NEW__' }); else UX.navigate('unitsTree'); } }
+        );
+      }
+      if (canAdm) {
+        cmds.push(
+          { title: '6. Hệ thống · MongoDB · Tự cập nhật GitHub OTA · Sao lưu', sub: 'Bảng trực quan Máy chủ 24/7, Tên miền cmis.io.vn, MongoDB & Sao lưu', kw: 'he thong server mongodb database github ota tu cap nhat sao luu backup tunnel cmis.io.vn', run: function () { UX.navigate('remote'); } },
+          { title: '6. Người dùng & Phân quyền theo Khu vực', sub: 'Tạo tài khoản Admin, Kỹ thuật vận hành, Chỉ xem & giao Vùng/Tỉnh', kw: 'nguoi dung tai khoan phan quyen admin operator viewer user', run: function () { UX.navigate('users'); } },
+          { title: '6. Trung tâm Bảo mật & Phiên đăng nhập', sub: 'Kiểm tra chuỗi băm Audit, khóa IP, quản lý phiên & duyệt Box mới', kw: 'bao mat phien dang nhap ip audit security', run: function () { UX.navigate('security'); } }
+        );
+      }
+      return cmds;
+    }
+
+    function renderCommandMatches() {
+      const raw = (inp.value || '').trim();
+      const q = stripAccentsLocal(raw);
+      const allCmds = getQuickCommands();
+      const matched = q
+        ? allCmds.filter(function (c) {
+            return stripAccentsLocal(c.title + ' ' + c.sub + ' ' + c.kw).includes(q);
+          }).slice(0, 6)
+        : allCmds.slice(0, 7);
+
+      const prevWrap = document.getElementById('uxGlobalQuickCommands');
+      removeNodeSafe(prevWrap);
+      if (!matched.length) return;
+
+      const wrap = document.createElement('div');
+      wrap.id = 'uxGlobalQuickCommands';
+      wrap.className = 'ux-gsearch-cmds';
+      wrap.innerHTML =
+        '<div class="ux-gsearch-sec">' + (q ? 'Chức năng &amp; Thao tác khớp từ khóa' : 'Chuyển nhanh chức năng &amp; Thao tác (Gõ từ khóa hoặc chọn ngay)') + '</div>' +
+        matched.map(function (c, idx) {
+          return '<button type="button" class="cmis-gres-item ux-gsearch-cmd-btn" data-ux-gcmd="' + idx + '">' +
+            '<span class="tag tag-info" style="font-size:0.68rem;padding:1px 6px;flex-shrink:0">Lệnh nhanh</span>' +
+            '<div style="min-width:0;flex:1">' +
+              '<b style="display:block;font-size:0.81rem">' + core.escHtml(c.title) + '</b>' +
+              '<span class="panel-sub" style="display:block;font-size:0.72rem">' + core.escHtml(c.sub) + '</span>' +
+            '</div>' +
+          '</button>';
+        }).join('');
+
+      if (!q) {
+        box.innerHTML = '';
+        box.appendChild(wrap);
+        box.hidden = false;
+      } else {
+        box.appendChild(wrap);
+        box.hidden = false;
+      }
+
+      wrap.querySelectorAll('[data-ux-gcmd]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const item = matched[Number(btn.getAttribute('data-ux-gcmd'))];
+          box.hidden = true;
+          inp.value = '';
+          if (document.getElementById('cmisGsearchKbd')) document.getElementById('cmisGsearchKbd').hidden = false;
+          if (item && typeof item.run === 'function') item.run();
+        });
+      });
+    }
+
+    inp.addEventListener('focus', function () {
+      if (!(inp.value || '').trim()) {
+        renderCommandMatches();
+      }
+    });
+    inp.addEventListener('input', function () {
+      renderCommandMatches();
+    });
   }
 
   function hideAllWorkspaceSections() {
@@ -160,7 +886,7 @@
       const el = document.getElementById('main-tab-' + id);
       if (el) el.hidden = true;
     });
-    ['uxMonitoringHeader', 'uxAlertsHeader', 'uxSettingsHeader', 'uxPersonalProfilePane', 'uxUnitsHeader', 'uxZonesPane', 'uxZoneReportPane'].forEach(function (id) {
+    ['uxMonitoringHeader', 'uxAlertsHeader', 'uxSettingsHeader', 'uxPersonalProfilePane', 'uxUnitsHeader', 'uxZonesPane', 'uxZoneReportPane', 'uxSystemEventsPane'].forEach(function (id) {
       const el = document.getElementById(id);
       if (el) el.hidden = true;
     });
@@ -173,6 +899,9 @@
       if (isAct) btn.setAttribute('aria-current', 'page');
       else btn.removeAttribute('aria-current');
     });
+    if (window.__CMIS_CORE__) {
+      syncSidebarCountsAndSubNav(window.__CMIS_CORE__);
+    }
   }
 
   UX.enforceUnifiedRbac = function (core) {
@@ -253,6 +982,7 @@
     if (UX.modules.settings) UX.modules.settings.syncTabsVisibility();
     if (UX.modules.devices) UX.modules.devices.syncRbac();
     if (UX.modules.bulk) UX.modules.bulk.syncBar();
+    syncSidebarCountsAndSubNav(core);
   };
 
   UX.navigate = function (rawRoute, opts) {
@@ -309,6 +1039,7 @@
     }
 
     UX.activePillar = targetPillar;
+    document.documentElement.setAttribute('data-ux-pillar', targetPillar);
     core.toggleMobileSidebar(false);
     hideAllWorkspaceSections();
     syncPillarActiveButtons(targetPillar);
@@ -319,6 +1050,10 @@
       if (sec) sec.hidden = false;
       core.state.renderSigs['cmisOverviewTab'] = '';
       core.renderCmisOverviewTab();
+      // Khôi phục tức thì Thanh trạng thái Server, Dải Vùng quản lý & Bảng điều hành nhanh TV Box (0 nhấp nháy)
+      if (UX.modules.settings && UX.modules.settings.onRenderAll) UX.modules.settings.onRenderAll();
+      if (UX.modules.regions && UX.modules.regions.onRenderAll) UX.modules.regions.onRenderAll();
+      renderOverviewCommandDeck(core, true);
     } else if (targetPillar === 'devices') {
       if (UX.modules.devices) UX.modules.devices.activate(UX.devicesSubView, o);
     } else if (targetPillar === 'units') {
@@ -350,13 +1085,14 @@
     UX.ready = true;
 
     buildSixPillarNavigation(core);
+    setupGlobalQuickCommands(core);
 
     // Chuyển mọi lời gọi switchMainTab(...) trong lõi sang router 6 mục mới
     core.setSwitchMainTabDelegate(function (tabName, opts) {
       UX.navigate(tabName, opts);
     });
 
-    // Khởi tạo 5 module chức năng theo đúng thứ tự
+    // Khởi tạo các module chức năng theo đúng thứ tự
     if (UX.modules.devices && UX.modules.devices.init) UX.modules.devices.init(core);
     if (UX.modules.bulk && UX.modules.bulk.init) UX.modules.bulk.init(core);
     if (UX.modules.monitoring && UX.modules.monitoring.init) UX.modules.monitoring.init(core);
@@ -374,8 +1110,11 @@
       if (UX.modules.bulk && UX.modules.bulk.onRenderAll) UX.modules.bulk.onRenderAll();
       if (UX.modules.monitoring && UX.modules.monitoring.onRenderAll) UX.modules.monitoring.onRenderAll();
       if (UX.modules.alerts && UX.modules.alerts.onRenderAll) UX.modules.alerts.onRenderAll();
+      if (UX.modules.settings && UX.modules.settings.onRenderAll) UX.modules.settings.onRenderAll();
       if (UX.modules.guide && UX.modules.guide.onRenderAll) UX.modules.guide.onRenderAll();
       if (UX.modules.regions && UX.modules.regions.onRenderAll) UX.modules.regions.onRenderAll();
+      renderOverviewCommandDeck(core, false);
+      syncSidebarCountsAndSubNav(core);
       UX.enforceUnifiedRbac(core);
     });
     core.hooks.onAfterSelectDevice.push(function (dev) {
@@ -398,6 +1137,11 @@
       mod.init(window.__CMIS_CORE__);
     }
   };
+
+  UX.openPairBoxModal = function () { openPairBoxModal(window.__CMIS_CORE__); };
+  UX.triggerFleetCsvExport = function () { triggerFleetCsvExport(window.__CMIS_CORE__); };
+  UX.openLiveTvLightbox = function (devId) { openLiveTvLightboxModal(window.__CMIS_CORE__, devId); };
+  UX.runFleetAutoHeal = function (scope, btn) { return runFleetAutoHeal(window.__CMIS_CORE__, scope, btn); };
 
   window.addEventListener('cmis-core-ready', function () {
     if (window.__CMIS_CORE__) UX.bootstrap();

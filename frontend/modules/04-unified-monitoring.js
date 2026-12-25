@@ -1,0 +1,406 @@
+/* ============================================================================
+ * MODULE 4: UNIFIED MONITORING WORKSPACE (PILLAR 4: GIÁM SÁT)
+ * - 1 Single Shared Filter Bar synced across ALL 3 Views:
+ *     1. Bản đồ & Sơ đồ cây (Bezier Tree + Leaflet GPS Map)
+ *     2. Sơ đồ LAN & Ma trận (LAN SVG Topology + 5,000+ Matrix + Architecture)
+ *     3. Màn hình trực tiếp (On-Demand TV Wall)
+ * - Switching views NEVER loses active Province/Ward/School/Branch/Software/Status/Query filters!
+ * ============================================================================ */
+(function () {
+  'use strict';
+  const UX = window.__CMIS_UX__;
+  if (!UX) return;
+
+  let core = null;
+  let queryDebounceTimer = null;
+
+  function ensureMonitoringHeaderDom() {
+    const mapSec = document.getElementById('main-tab-map');
+    if (!mapSec || document.getElementById('uxMonitoringHeader')) return;
+
+    const wrap = document.createElement('div');
+    wrap.id = 'uxMonitoringHeader';
+    wrap.hidden = true;
+    wrap.innerHTML =
+      '<div class="ux-subbar">' +
+        '<div class="ux-subbar-title">' +
+          '<h1>Giám sát hệ thống</h1>' +
+          '<div class="ux-tabs" role="tablist" aria-label="Chế độ xem Giám sát">' +
+            '<button type="button" role="tab" class="ux-tab-btn is-active" data-mon-view="geo">Bản đồ &amp; Sơ đồ cây</button>' +
+            '<button type="button" role="tab" class="ux-tab-btn" data-mon-view="lan">Sơ đồ LAN &amp; Ma trận</button>' +
+            '<button type="button" role="tab" class="ux-tab-btn" data-mon-view="wall">Màn hình trực tiếp (TV Wall)</button>' +
+          '</div>' +
+        '</div>' +
+        '<div id="uxMonLanSubWrap" class="ux-tabs" hidden>' +
+          '<button type="button" class="ux-tab-btn is-active" data-mon-lansub="topo">Sơ đồ dây LAN</button>' +
+          '<button type="button" class="ux-tab-btn" data-mon-lansub="matrix">Ma trận 5.000+ Box</button>' +
+          '<button type="button" class="ux-tab-btn" data-mon-lansub="arch">Kiến trúc luồng</button>' +
+        '</div>' +
+      '</div>' +
+
+      '<div id="cmisMonFilterBar" class="ux-mon-bar" aria-label="Bộ lọc chung toàn khu vực Giám sát">' +
+        '<div class="ux-mon-filters-primary">' +
+          '<select id="uxMonZone" class="input" aria-label="Lọc theo Vùng quản lý"><option value="">Tất cả Vùng</option></select>' +
+          '<input id="uxMonQuery" class="input" type="search" placeholder="Tìm ID (001..5000), tên Box, IP...">' +
+          '<select id="uxMonSchool" class="input" aria-label="Lọc theo Trường"><option value="">Tất cả Trường</option></select>' +
+          '<select id="uxMonCat" class="input" aria-label="Lọc theo phần mềm">' +
+            '<option value="ALL">Tất cả phần mềm</option>' +
+            '<option value="TV_BOX">PM Quẹt thẻ</option>' +
+            '<option value="PALUZZ_BOX">PM Chấm công</option>' +
+          '</select>' +
+          '<select id="uxMonHealth" class="input" aria-label="Lọc theo trạng thái">' +
+            '<option value="ALL">Mọi trạng thái</option>' +
+            '<option value="ONLINE">Đang bật (Trực tuyến)</option>' +
+            '<option value="OFFLINE">Đang tắt (Mất tín hiệu)</option>' +
+            '<option value="ALERT">Có cảnh báo / Lỗi</option>' +
+          '</select>' +
+          '<button type="button" class="btn btn-sm btn-outline" id="btnUxMonToggleGeo" aria-expanded="false">Địa bàn ▾</button>' +
+        '</div>' +
+        '<div id="uxMonGeoRow" class="ux-mon-filters-geo" hidden>' +
+          '<select id="uxMonProv" class="input" aria-label="Lọc theo Tỉnh/Thành phố"><option value="">Tất cả Tỉnh / Thành phố</option></select>' +
+          '<select id="uxMonWard" class="input" aria-label="Lọc theo Xã/Phường"><option value="">Tất cả Xã / Phường</option></select>' +
+          '<select id="uxMonBranch" class="input" aria-label="Lọc theo Phân hiệu"><option value="">Tất cả Phân hiệu</option></select>' +
+        '</div>' +
+        '<div class="ux-mon-meta">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<span id="uxMonMatchSummary" class="panel-sub" style="font-weight:700">Bộ lọc chung đang áp dụng cho cả Bản đồ, Sơ đồ LAN và TV Wall</span>' +
+            '<span id="uxMonKpiStrip" class="ux-mon-kpis"></span>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+            '<button type="button" class="dev-mini-btn" id="btnUxMonBulkFiltered" data-min-role="operator">Điều khiển hàng loạt nhóm này</button>' +
+            '<button type="button" class="dev-mini-btn" id="btnUxMonOpenDevices">Mở trong mục Thiết bị</button>' +
+            '<button type="button" class="dev-mini-btn" id="btnUxMonClearFilter" hidden>Xóa bộ lọc</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    mapSec.parentNode.insertBefore(wrap, mapSec);
+
+    const toggleGeoBtn = document.getElementById('btnUxMonToggleGeo');
+    const geoRow = document.getElementById('uxMonGeoRow');
+    if (toggleGeoBtn && geoRow) {
+      toggleGeoBtn.addEventListener('click', function () {
+        const nextOpen = geoRow.hidden;
+        geoRow.hidden = !nextOpen;
+        toggleGeoBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        toggleGeoBtn.classList.toggle('is-active', nextOpen);
+      });
+    }
+
+    wrap.querySelectorAll('[data-mon-view]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activateView(btn.getAttribute('data-mon-view'));
+      });
+    });
+    wrap.querySelectorAll('[data-mon-lansub]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        UX.monitoringLanSub = btn.getAttribute('data-mon-lansub');
+        activateView('lan');
+      });
+    });
+
+    document.getElementById('uxMonZone').addEventListener('change', function (e) {
+      UX.monFilter.zone = e.target.value || '';
+      UX.monFilter.prov = '';
+      UX.monFilter.ward = '';
+      UX.monFilter.branch = '';
+      applySharedFiltersAndRender();
+    });
+    document.getElementById('uxMonProv').addEventListener('change', function (e) {
+      UX.monFilter.prov = e.target.value || '';
+      UX.monFilter.ward = '';
+      UX.monFilter.branch = '';
+      applySharedFiltersAndRender();
+    });
+    document.getElementById('uxMonWard').addEventListener('change', function (e) {
+      UX.monFilter.ward = e.target.value || '';
+      UX.monFilter.branch = '';
+      applySharedFiltersAndRender();
+    });
+    document.getElementById('uxMonSchool').addEventListener('change', function (e) {
+      UX.monFilter.school = e.target.value || '';
+      UX.monFilter.branch = '';
+      applySharedFiltersAndRender();
+    });
+    document.getElementById('uxMonBranch').addEventListener('change', function (e) {
+      UX.monFilter.branch = e.target.value || '';
+      applySharedFiltersAndRender();
+    });
+    document.getElementById('uxMonCat').addEventListener('change', function (e) {
+      UX.monFilter.cat = e.target.value || 'ALL';
+      applySharedFiltersAndRender();
+    });
+    document.getElementById('uxMonHealth').addEventListener('change', function (e) {
+      UX.monFilter.health = e.target.value || 'ALL';
+      applySharedFiltersAndRender();
+    });
+    document.getElementById('uxMonQuery').addEventListener('input', function (e) {
+      UX.monFilter.q = e.target.value || '';
+      if (queryDebounceTimer) clearTimeout(queryDebounceTimer);
+      queryDebounceTimer = setTimeout(applySharedFiltersAndRender, 120);
+    });
+    document.getElementById('btnUxMonClearFilter').addEventListener('click', function () {
+      Object.assign(UX.monFilter, { zone: '', prov: '', ward: '', school: '', branch: '', cat: 'ALL', health: 'ALL', q: '' });
+      applySharedFiltersAndRender();
+    });
+    document.getElementById('btnUxMonOpenDevices').addEventListener('click', function () {
+      const f = UX.monFilter;
+      core.state.fleetZoneFilter = f.zone || '';
+      core.state.fleetProvinceFilter = f.prov || '';
+      core.state.fleetWardFilter = f.ward || '';
+      core.state.schoolFilter = f.school || '';
+      core.state.fleetBranchFilter = f.branch || '';
+      core.state.categoryFilter = f.cat || 'ALL';
+      core.state.healthFilter = f.health || 'ALL';
+      core.state.searchQuery = f.q || '';
+      UX.navigate('devices', { devicesSubView: 'CONSOLE' });
+    });
+
+    // Đánh dấu hàng bộ lọc cũ của TV Wall để ẩn gọn khi bộ lọc chung đang hoạt động
+    const wallSec = document.getElementById('main-tab-wall');
+    if (wallSec) {
+      const firstFlex = wallSec.querySelector('.panel > div:first-child');
+      if (firstFlex) firstFlex.classList.add('wall-legacy-filter-row');
+    }
+  }
+
+  function populateFilterSelects() {
+    if (!core || !core.state.overview) return;
+    const U = core.state.overview.cmisUnits || { provinces: [], wards: [], schools: [], branches: [] };
+    const f = UX.monFilter;
+
+    const fillSel = function (id, placeholder, list, current) {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      const html = '<option value="">' + placeholder + '</option>' + list.map(function (x) {
+        return '<option value="' + core.escHtml(x.id) + '">' + core.escHtml(x.name) + '</option>';
+      }).join('');
+      if (sel._lastOptHtml !== html) {
+        sel._lastOptHtml = html;
+        sel.innerHTML = html;
+      }
+      sel.value = list.some(function (x) { return x.id === current; }) ? current : '';
+    };
+
+    const wardsList = (U.wards || []).filter(function (w) { return !f.prov || w.provinceId === f.prov; });
+    const schoolsList = (U.schools || []).filter(function (sc) {
+      if (f.ward) {
+        return sc.wardId === f.ward || (Array.isArray(sc.activeWardIds) && sc.activeWardIds.includes(f.ward));
+      }
+      if (f.prov) {
+        return sc.headProvinceId === f.prov || (Array.isArray(sc.activeProvinceIds) && sc.activeProvinceIds.includes(f.prov));
+      }
+      return true;
+    });
+    const branchesList = (U.branches || []).filter(function (b) {
+      if (f.school && b.schoolId !== f.school) return false;
+      if (f.ward && b.wardId !== f.ward) return false;
+      if (f.prov && b.provinceId !== f.prov) return false;
+      return true;
+    });
+
+    fillSel('uxMonProv', 'Tất cả Tỉnh / Thành phố', U.provinces || [], f.prov);
+    const zSel = document.getElementById('uxMonZone');
+    if (zSel) {
+      const zHtml = (UX.modules.regions && UX.modules.regions.zoneOptionsHtml) ? UX.modules.regions.zoneOptionsHtml(f.zone || '', 'Tất cả Vùng') : '<option value="">Tất cả Vùng</option>';
+      if (zSel._lastOptHtml !== zHtml) { zSel._lastOptHtml = zHtml; zSel.innerHTML = zHtml; }
+      zSel.value = f.zone || '';
+      zSel.hidden = !(U.zones && U.zones.length) && !f.zone;
+    }
+    fillSel('uxMonWard', 'Tất cả Xã / Phường', wardsList, f.ward);
+    fillSel('uxMonSchool', 'Tất cả Trường', schoolsList, f.school);
+    fillSel('uxMonBranch', 'Tất cả Phân hiệu', branchesList, f.branch);
+
+    if (document.getElementById('uxMonCat')) document.getElementById('uxMonCat').value = f.cat || 'ALL';
+    if (document.getElementById('uxMonHealth')) document.getElementById('uxMonHealth').value = f.health || 'ALL';
+    if (document.getElementById('uxMonQuery') && document.activeElement !== document.getElementById('uxMonQuery')) {
+      document.getElementById('uxMonQuery').value = f.q || '';
+    }
+
+    const allDevs = core.state.overview.devices || [];
+    const matched = allDevs.filter(function (d) {
+      if (f.zone && (f.zone === '__none__' ? Boolean(d.zoneId) : d.zoneId !== f.zone)) return false;
+      if (f.prov && d.provinceId !== f.prov) return false;
+      if (f.ward && d.wardId !== f.ward) return false;
+      if (f.school && d.unitSchoolId !== f.school) return false;
+      if (f.branch && d.branchId !== f.branch) return false;
+      const cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';
+      if (f.cat && f.cat !== 'ALL' && cat !== f.cat) return false;
+      if (f.health === 'ONLINE' && !d.online) return false;
+      if (f.health === 'OFFLINE' && d.online) return false;
+      if (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn') return false;
+      if (f.q && !core.matchesShortIdOrText(d, f.q, '')) return false;
+      return true;
+    });
+
+    const hasGeoFilter = Boolean(f.prov || f.ward || f.branch);
+    const geoRow = document.getElementById('uxMonGeoRow');
+    const geoBtn = document.getElementById('btnUxMonToggleGeo');
+    if (hasGeoFilter && geoRow && geoRow.hidden) {
+      geoRow.hidden = false;
+      if (geoBtn) geoBtn.setAttribute('aria-expanded', 'true');
+    }
+    if (geoBtn) {
+      geoBtn.textContent = hasGeoFilter ? 'Địa bàn (Đang lọc) ▾' : 'Địa bàn ▾';
+    }
+    const hasFilter = Boolean(f.zone || f.prov || f.ward || f.school || f.branch || (f.cat && f.cat !== 'ALL') || (f.health && f.health !== 'ALL') || f.q);
+    if (document.getElementById('btnUxMonClearFilter')) document.getElementById('btnUxMonClearFilter').hidden = !hasFilter;
+    if (document.getElementById('uxMonMatchSummary')) {
+      document.getElementById('uxMonMatchSummary').textContent =
+        'Đang giám sát ' + core.fmtNumVi(matched.length) + ' / ' + core.fmtNumVi(allDevs.length) + ' TV Box (bộ lọc dùng chung cả 3 chế độ)';
+    }
+    let mOn = 0;
+    let mOff = 0;
+    let mWarn = 0;
+    let mScanOk = 0;
+    let mScanTot = 0;
+    for (let i = 0; i < matched.length; i++) {
+      const md = matched[i];
+      if (md.online) mOn++;
+      else mOff++;
+      if (md.status === 'down' || md.status === 'warn') mWarn++;
+      mScanOk += Number(md.scanOk) || 0;
+      mScanTot += Number(md.scanTotal) || 0;
+    }
+    const kpiEl = document.getElementById('uxMonKpiStrip');
+    if (kpiEl) {
+      kpiEl.innerHTML =
+        '<span class="tag tag-ok">Bật: ' + core.fmtNumVi(mOn) + '</span>' +
+        '<span class="tag ' + (mOff > 0 ? 'tag-err' : '') + '">Tắt: ' + core.fmtNumVi(mOff) + '</span>' +
+        (mWarn > 0 ? '<span class="tag tag-warn">Cảnh báo: ' + core.fmtNumVi(mWarn) + '</span>' : '') +
+        (mScanTot > 0 ? '<span class="tag tag-info">Máy quét: ' + core.fmtNumVi(mScanOk) + '/' + core.fmtNumVi(mScanTot) + '</span>' : '');
+    }
+    const bulkBtn = document.getElementById('btnUxMonBulkFiltered');
+    if (bulkBtn) {
+      bulkBtn.hidden = !core.canUserMinRole('operator') || matched.length === 0;
+      bulkBtn.onclick = function () {
+        const ids = matched.map(function (d) { return d.deviceId; });
+        if (UX.modules.bulk && UX.modules.bulk.selectIdsAndOpen) {
+          UX.modules.bulk.selectIdsAndOpen(ids);
+          core.toast('Đã chuyển ' + ids.length + ' TV Box đang giám sát sang Điều khiển hàng loạt.');
+        }
+      };
+    }
+  }
+
+  function syncSharedFilterIntoCoreState() {
+    if (!core) return;
+    const f = UX.monFilter;
+    const cm = core.state.cmisMap;
+    cm.zoneFilter = f.zone || '';
+    cm.p = f.prov || '';
+    cm.w = f.ward || '';
+    cm.s = f.school || '';
+    cm.b = f.branch || '';
+    cm.provFilter = f.prov || '';
+    cm.wardFilter = f.ward || '';
+    cm.schoolFilter = f.school || '';
+    cm.branchFilter = f.branch || '';
+    cm.sw = f.cat === 'TV_BOX' ? 'CARD' : (f.cat === 'PALUZZ_BOX' ? 'BIO' : 'ALL');
+    cm.health = f.health === 'ONLINE' ? 'ONLINE' : (f.health === 'OFFLINE' ? 'OFFLINE' : (f.health === 'ALERT' ? 'ISSUE' : 'ALL'));
+    cm.issues = f.health === 'ALERT' || f.health === 'OFFLINE';
+    cm.q = f.q || '';
+
+    core.state.wallZoneFilter = f.zone || '';
+    core.state.wallProvFilter = f.prov || '';
+    core.state.wallWardFilter = f.ward || '';
+    core.state.wallSchoolIdFilter = f.school || '';
+    core.state.wallBranchFilter = f.branch || '';
+    core.state.wallCatFilter = f.cat || 'ALL';
+    core.state.wallHealthFilter = f.health || 'ALL';
+    core.state.wallOnlyOnline = f.health === 'ONLINE';
+    core.state.wallSearchQuery = f.q || '';
+    core.state.wallGroupFilter = '';
+    core.state.wallPage = 1;
+  }
+
+  function applySharedFiltersAndRender() {
+    populateFilterSelects();
+    syncSharedFilterIntoCoreState();
+    if (UX.activePillar !== 'monitoring') return;
+    if (UX.monitoringView === 'wall') {
+      core.state.renderSigs['tvWallGrid'] = '';
+      core.renderAll();
+    } else {
+      core.renderCmisMapTab();
+    }
+  }
+
+  function activateView(viewMode) {
+    if (!core) return;
+    ensureMonitoringHeaderDom();
+    const v = ['geo', 'lan', 'wall'].includes(viewMode) ? viewMode : 'geo';
+    UX.monitoringView = v;
+
+    const hdr = document.getElementById('uxMonitoringHeader');
+    const mapSec = document.getElementById('main-tab-map');
+    const wallSec = document.getElementById('main-tab-wall');
+    const lanSubWrap = document.getElementById('uxMonLanSubWrap');
+
+    if (hdr) hdr.hidden = false;
+    if (lanSubWrap) lanSubWrap.hidden = v !== 'lan';
+
+    document.querySelectorAll('#uxMonitoringHeader [data-mon-view]').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-mon-view') === v);
+    });
+    document.querySelectorAll('#uxMonLanSubWrap [data-mon-lansub]').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-mon-lansub') === UX.monitoringLanSub);
+    });
+
+    populateFilterSelects();
+    syncSharedFilterIntoCoreState();
+
+    if (v === 'wall') {
+      if (mapSec) mapSec.hidden = true;
+      if (wallSec) wallSec.hidden = false;
+      core.state.mainTab = 'wall';
+      core.state.renderSigs['tvWallGrid'] = '';
+      core.renderAll();
+      core.syncWallStreamControlsUi();
+    } else {
+      if (core.state.wallLiveStreamActive || core.state.wallManualLiveIds.size > 0) {
+        core.stopAllWallLiveStreams(false);
+      }
+      if (wallSec) wallSec.hidden = true;
+      if (mapSec) mapSec.hidden = false;
+      core.state.mainTab = 'map';
+      const targetMapMode = (v === 'geo') ? 'geo' : (UX.monitoringLanSub === 'matrix' ? 'matrix' : (UX.monitoringLanSub === 'arch' ? 'arch' : 'full'));
+      if (core.state.cmisMap.viewMode !== targetMapMode) {
+        core.state.cmisMap.viewMode = targetMapMode;
+        if (core.destroyCmisLeafletMap) core.destroyCmisLeafletMap();
+        if (mapSec) mapSec.innerHTML = '';
+      }
+      core.renderCmisMapTab();
+      if (v === 'geo') {
+        setTimeout(function () {
+          if (core.state.cmisMap.leaflet) core.state.cmisMap.leaflet.invalidateSize();
+        }, 90);
+      }
+    }
+  }
+
+  UX.modules.monitoring = {
+    init: function (c) {
+      core = c;
+      ensureMonitoringHeaderDom();
+    },
+    activate: activateView,
+    setScopeAndOpen: function (scope) {
+      const sc = scope || {};
+      UX.monFilter.zone = sc.zone !== undefined ? sc.zone : '';
+      UX.monFilter.prov = sc.prov !== undefined ? sc.prov : '';
+      UX.monFilter.ward = sc.ward !== undefined ? sc.ward : '';
+      UX.monFilter.school = sc.school !== undefined ? sc.school : '';
+      UX.monFilter.branch = sc.branch !== undefined ? sc.branch : '';
+      if (sc.cat !== undefined) UX.monFilter.cat = sc.cat;
+      if (sc.health !== undefined) UX.monFilter.health = sc.health;
+      if (sc.q !== undefined) UX.monFilter.q = sc.q;
+      UX.navigate('monitoring', { monitoringView: sc.view || 'geo' });
+    },
+    onRenderAll: function () {
+      if (UX.activePillar === 'monitoring') {
+        populateFilterSelects();
+      }
+    }
+  };
+})();

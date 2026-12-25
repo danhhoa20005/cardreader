@@ -54,6 +54,7 @@
       if (s.healthFilter === 'ONLINE' && !d.online) return false;
       if (s.healthFilter === 'OFFLINE' && d.online) return false;
       if (s.healthFilter === 'UNSETUP' && !core.isDeviceNeedsSetup(d)) return false;
+      if (s.healthFilter === 'MAINT' && !d.maintenance) return false;
       if (s.fleetProvinceFilter && d.provinceId !== s.fleetProvinceFilter) return false;
       if (s.fleetWardFilter && d.wardId !== s.fleetWardFilter) return false;
       if (s.fleetBranchFilter && d.branchId !== s.fleetBranchFilter) return false;
@@ -93,9 +94,12 @@
         '<details id="uxBulkMoreFold" class="ux-bulk-more">' +
           '<summary class="btn btn-sm btn-outline">Thao tác khác &amp; Nguy hiểm ▾</summary>' +
           '<div class="ux-bulk-more-tray">' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="screenshot" data-ux-bulk-lbl="Chụp làm mới màn hình TV">Chụp màn TV</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="sync_offline" data-ux-bulk-lbl="Đẩy bù dữ liệu tồn">Đẩy bù dữ liệu</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="open_accessibility" data-ux-bulk-lbl="Bật Trợ năng 1 bước">Bật Trợ năng</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="install_update" data-ux-bulk-lbl="Cập nhật APK OTA mới nhất">Cập nhật OTA</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="maintenance_on" data-ux-bulk-lbl="Bật chế độ Bảo trì">Bật Bảo trì</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="maintenance_off" data-ux-bulk-lbl="Tắt chế độ Bảo trì">Tắt Bảo trì</button>' +
             '<span class="ux-bulk-sep" aria-hidden="true"></span>' +
             '<button type="button" class="btn btn-sm btn-danger" data-ux-bulk-cmd="reset_app" data-ux-bulk-lbl="Mở lại phần mềm đồng loạt">Mở lại App</button>' +
             '<button type="button" class="btn btn-sm btn-danger" data-ux-bulk-cmd="reboot_device" data-ux-bulk-lbl="Khởi động lại cứng TV Box">Khởi động lại Box</button>' +
@@ -105,8 +109,10 @@
       '<div id="ctxBatchReportMount"></div>';
 
     const tblWrap = document.getElementById('cmisDevicesTableModeWrap');
-    if (tblWrap && tblWrap.parentNode === fleetSec) {
-      fleetSec.insertBefore(bar, tblWrap);
+    const splitWrap = document.getElementById('fleetConsoleSplitWrap');
+    const anchor = tblWrap || splitWrap;
+    if (anchor && anchor.parentNode === fleetSec) {
+      fleetSec.insertBefore(bar, anchor);
     } else {
       fleetSec.insertBefore(bar, fleetSec.firstChild);
     }
@@ -383,7 +389,10 @@
       const did = card.getAttribute('data-ux-dev-id');
       let chkWrap = card.querySelector('.ux-dev-chk-wrap');
       if (!canOp) {
-        if (chkWrap) chkWrap.remove();
+        if (chkWrap) {
+          if (typeof chkWrap.remove === 'function') chkWrap.remove();
+          else if (chkWrap.parentNode) chkWrap.parentNode.removeChild(chkWrap);
+        }
         card.classList.remove('is-bulk-checked');
         return;
       }
@@ -482,6 +491,13 @@
     selectIds: function (ids) {
       selectedIds.clear();
       (ids || []).forEach(function (id) { selectedIds.add(id); });
+      decorateRenderedLists();
+      syncBar();
+    },
+    selectIdsAndOpen: function (ids) {
+      selectedIds.clear();
+      (ids || []).forEach(function (id) { if (id) selectedIds.add(id); });
+      UX.navigate('devices', { devicesSubView: 'TABLE' });
       decorateRenderedLists();
       syncBar();
     }

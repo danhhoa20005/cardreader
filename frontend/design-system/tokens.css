@@ -1,0 +1,157 @@
+/* ============================================================================
+ * CMIS ENTERPRISE DESIGN SYSTEM TOKENS v4.7.0
+ * - Canonical Typography, 4pt Spacing Grid, Elevation, Radii, Z-Index
+ * - Adaptive Light/Dark Sidebar & Login Hero Surfaces
+ * - Comfort vs High-Density (5,000+ Fleet) Layout Modes
+ * ============================================================================ */
+
+:root {
+  /* 1. Typography Scale */
+  --ds-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Roboto", "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --ds-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Roboto Mono", monospace;
+  --ds-text-2xs: 0.68rem;
+  --ds-text-xs: 0.74rem;
+  --ds-text-sm: 0.81rem;
+  --ds-text-base: 0.875rem;
+  --ds-text-md: 0.96rem;
+  --ds-text-lg: 1.14rem;
+  --ds-text-xl: 1.38rem;
+  --ds-text-2xl: 2.05rem;
+
+  /* 2. 4px / 8px Spatial Grid */
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-10: 40px;
+
+  /* 3. Shape & Z-Index Scale */
+  --ds-radius-xs: 6px;
+  --ds-radius-sm: 10px;
+  --ds-radius-md: 12px;
+  --ds-radius-lg: 16px;
+  --ds-radius-xl: 20px;
+  --ds-radius-pill: 999px;
+  --ds-z-sticky: 35;
+  --ds-z-sidebar: 45;
+  --ds-z-dropdown: 65;
+  --ds-z-modal: 120;
+  --ds-z-danger: 145;
+
+  /* 4. Adaptive Sidebar & Login Hero Surfaces (Dark Theme Defaults) */
+  --side-bg: #0b1220;
+  --side-border: #1e293b;
+  --side-brand-title: #f8fafc;
+  --side-brand-sub: #94a3b8;
+  --side-sec-label: #64748b;
+  --side-nav-text: #cbd5e1;
+  --side-nav-hover-bg: rgba(255, 255, 255, 0.06);
+  --side-nav-hover-text: #ffffff;
+  --side-nav-active-bg: linear-gradient(90deg, rgba(37, 99, 235, 0.24), rgba(37, 99, 235, 0.08));
+  --side-nav-active-border: rgba(59, 130, 246, 0.34);
+  --side-nav-active-text: #ffffff;
+  --side-nav-active-bar: #3b82f6;
+  --side-subnav-border: rgba(148, 163, 184, 0.24);
+  --side-subnav-text: #cbd5e1;
+  --side-subnav-active-bg: rgba(59, 130, 246, 0.20);
+  --side-subnav-active-text: #ffffff;
+  --side-foot-bg: #111a2e;
+  --side-foot-border: #1e293b;
+  --side-foot-title: #e2e8f0;
+  --side-foot-text: #94a3b8;
+
+  --login-hero-bg: radial-gradient(1200px 640px at 10% 0%, #1e3a8a 0%, #0b1220 62%);
+  --login-hero-border: #1e293b;
+  --login-hero-title: #ffffff;
+  --login-hero-lead: #cbd5e1;
+  --login-hero-muted: #94a3b8;
+  --login-hero-badge-bg: rgba(37, 99, 235, 0.24);
+  --login-hero-badge-border: rgba(96, 165, 250, 0.38);
+  --login-hero-badge-text: #93c5fd;
+  --login-hero-card-bg: rgba(15, 23, 42, 0.62);
+  --login-hero-card-border: rgba(148, 163, 184, 0.20);
+}
+
+/* Light Theme Adaptive Sidebar & Login Hero */
+html[data-theme="light"] {
+  --side-bg: #ffffff;
+  --side-border: #dce3ee;
+  --side-brand-title: #0f172a;
+  --side-brand-sub: #475569;
+  --side-sec-label: #64748b;
+  --side-nav-text: #334155;
+  --side-nav-hover-bg: #f1f5f9;
+  --side-nav-hover-text: #0f172a;
+  --side-nav-active-bg: linear-gradient(90deg, #e8f0fe 0%, #f4f8ff 100%);
+  --side-nav-active-border: #bfdbfe;
+  --side-nav-active-text: #1d4ed8;
+  --side-nav-active-bar: #1d5fe0;
+  --side-subnav-border: #cbd5e1;
+  --side-subnav-text: #475569;
+  --side-subnav-active-bg: #e8f0fe;
+  --side-subnav-active-text: #1d4ed8;
+  --side-foot-bg: #f8fafc;
+  --side-foot-border: #dce3ee;
+  --side-foot-title: #0f172a;
+  --side-foot-text: #475569;
+
+  --login-hero-bg: linear-gradient(145deg, #e9f1ff 0%, #f4f8ff 52%, #edf3fb 100%);
+  --login-hero-border: #d5e0f2;
+  --login-hero-title: #0f172a;
+  --login-hero-lead: #334155;
+  --login-hero-muted: #475569;
+  --login-hero-badge-bg: #dbeafe;
+  --login-hero-badge-border: #93c5fd;
+  --login-hero-badge-text: #1e40af;
+  --login-hero-card-bg: rgba(255, 255, 255, 0.88);
+  --login-hero-card-border: #cbd8ec;
+}
+
+/* Optional High-Contrast Dark Sidebar in Light Mode */
+html[data-theme="light"][data-sidebar-style="dark"] {
+  --side-bg: #0b1220;
+  --side-border: #1e293b;
+  --side-brand-title: #f8fafc;
+  --side-brand-sub: #94a3b8;
+  --side-sec-label: #64748b;
+  --side-nav-text: #cbd5e1;
+  --side-nav-hover-bg: rgba(255, 255, 255, 0.06);
+  --side-nav-hover-text: #ffffff;
+  --side-nav-active-bg: linear-gradient(90deg, rgba(37, 99, 235, 0.24), rgba(37, 99, 235, 0.08));
+  --side-nav-active-border: rgba(59, 130, 246, 0.34);
+  --side-nav-active-text: #ffffff;
+  --side-nav-active-bar: #3b82f6;
+  --side-subnav-border: rgba(148, 163, 184, 0.24);
+  --side-subnav-text: #cbd5e1;
+  --side-subnav-active-bg: rgba(59, 130, 246, 0.20);
+  --side-subnav-active-text: #ffffff;
+  --side-foot-bg: #111a2e;
+  --side-foot-border: #1e293b;
+  --side-foot-title: #e2e8f0;
+  --side-foot-text: #94a3b8;
+}
+
+/* High-Density Mode for 5,000+ Fleet Control Rooms */
+html[data-density="compact"] .workspace {
+  padding: 13px 16px 26px;
+}
+html[data-density="compact"] .panel {
+  padding: 11px 13px;
+}
+html[data-density="compact"] table.cmis-tbl th,
+html[data-density="compact"] table.cmis-tbl td {
+  padding: 7px 8px;
+}
+html[data-density="compact"] .dev-item {
+  padding: 8px 10px;
+}
+html[data-density="compact"] .cmis-kpis-4 {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+html[data-density="compact"] .cmis-kpi-box {
+  padding: 11px 13px;
+}

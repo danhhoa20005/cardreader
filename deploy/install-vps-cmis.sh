@@ -22,7 +22,16 @@ if ! command -v node >/dev/null 2>&1; then
   apt-get install -y nodejs
 fi
 apt-get update -y
-apt-get install -y nginx certbot python3-certbot-nginx
+apt-get install -y nginx certbot python3-certbot-nginx gnupg curl
+if ! command -v mongod >/dev/null 2>&1; then
+  echo "  -> Đang cài đặt MongoDB Community Server 7.0..."
+  curl -fsSL https://www.mongodb.org/static/pgp/server-7.0.asc | gpg --dearmor -o /usr/share/keyrings/mongodb-server-7.0.gpg || true
+  CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME:-jammy}")"
+  [[ "$CODENAME" != "jammy" && "$CODENAME" != "noble" ]] && CODENAME="jammy"
+  echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/ubuntu ${CODENAME}/mongodb-org/7.0 multiverse" > /etc/apt/sources.list.d/mongodb-org-7.0.list
+  apt-get update -y && (apt-get install -y mongodb-org || apt-get install -y mongodb || true)
+  systemctl enable --now mongod 2>/dev/null || systemctl enable --now mongodb 2>/dev/null || true
+fi
 
 echo "[2/6] Tạo tài khoản hệ thống 'cmis' và thư mục lưu trữ bền vững..."
 if ! id -u cmis >/dev/null 2>&1; then
@@ -41,7 +50,16 @@ else
 fi
 mkdir -p "${APP_DIR}/server"
 ln -sf "${APP_DIR}/cardreader-central-server.js" "${APP_DIR}/server/server.js"
-for f in package.json server-version.json README.md THIET_KE_HE_THONG.md; do
+for d in backend frontend web node_modules; do
+  if [[ -d "${SRC_DIR}/${d}" ]]; then
+    rm -rf "${APP_DIR}/${d}"
+    cp -R "${SRC_DIR}/${d}" "${APP_DIR}/${d}"
+  fi
+done
+if [[ ! -d "${APP_DIR}/node_modules/mongodb" ]] && command -v npm >/dev/null 2>&1; then
+  (cd "${APP_DIR}" && npm install --omit=dev --no-audit --no-fund)
+fi
+for f in package.json server-version.json README.md .env.example CAI_DAT_SERVER_24x7_MAC_LINUX.command CAI_DAT_SERVER_24x7_WINDOWS.bat; do
   [[ -f "${SRC_DIR}/${f}" ]] && cp -f "${SRC_DIR}/${f}" "${APP_DIR}/${f}"
 done
 cp -f "${SRC_DIR}/deploy/cmis.service" "${APP_DIR}/deploy/cmis.service"

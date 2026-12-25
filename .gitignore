@@ -1,5 +1,8 @@
 # Dữ liệu vận hành thực tế, bản sao lưu & biến môi trường cục bộ (KHÔNG đẩy lên Git)
 .env
+*.local.txt
+.tai-khoan-admin.local.txt
+.cloudflared-runtime.yml
 .server-master.key
 *.key
 db.json
@@ -9,6 +12,9 @@ cardreader-central-db.json.bak
 *.bak
 *.pre-restore.bak
 *.ota.tmp.*
+*.rb.tmp.*
+.ota-backup/
+mongodb-data/
 backups/
 bin/
 *.db
@@ -23,5 +29,6 @@ Thumbs.db
 node_modules/
 .platform-tools/
 *.apk
+*.zip
 
 .cloudflared/

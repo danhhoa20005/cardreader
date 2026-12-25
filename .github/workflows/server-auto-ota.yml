@@ -1,10 +1,11 @@
-name: CMIS Server - Test & Promote to server-stable
+name: CMIS Server - Test, Verify Release & Promote to server-stable
 
-# Quy trình an toàn cho tự cập nhật (OTA) Web Tổng:
-#   push nhánh `server`  ->  kiểm tra manifest + npm test (15 bộ E2E)
-#   -> CHỈ KHI ĐẠT: đẩy đúng commit đó sang nhánh `server-stable`
-#   -> báo máy chủ cmis.io.vn kéo bản mới.
-# Máy chủ (v4.1.0+) chỉ tự cập nhật từ `server-stable`, nên bản lỗi bị chặn lại ở nhánh `server`.
+# Quy trình phát hành & tự cập nhật (OTA) an toàn cho Web Tổng CMIS:
+#   push nhánh `server` -> chạy 7 cổng kiểm định phát hành (`npm run release:verify`)
+#   + chạy toàn bộ 24 bộ kiểm thử E2E (`npm test`) trên MongoDB 7 thực tế
+#   + đóng gói artifact `Server_TrungTam.zip` sạch 100%
+#   -> CHỈ KHI ĐẠT TOÀN BỘ: đẩy đúng commit đó sang nhánh `server-stable`
+#   -> báo máy chủ cmis.io.vn kéo bản mới và khởi động nóng < 0.5s.
 
 on:
   push:
@@ -24,48 +25,53 @@ concurrency:
 
 jobs:
   test:
-    name: Kiểm thử (npm test)
+    name: Kiểm định phát hành (7 Gates) & E2E (npm test)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 20 LTS
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Kiểm tra cú pháp & manifest phiên bản
+      - name: Cài đặt driver MongoDB thuần JS
         run: |
-          node --check cardreader-central-server.js
-          node -e '
-            const fs = require("fs");
-            const crypto = require("crypto");
-            const src = fs.readFileSync("cardreader-central-server.js");
-            const text = src.toString("utf8");
-            const m = text.match(/const\s+SERVER_VERSION\s*=\s*["\x27]([0-9A-Za-z._-]+)["\x27]/);
-            if (!m) throw new Error("Thiếu SERVER_VERSION");
-            const ver = m[1];
-            const meta = JSON.parse(fs.readFileSync("server-version.json", "utf8"));
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            const sha = crypto.createHash("sha256").update(src).digest("hex");
-            const errs = [];
-            if (meta.version !== ver) errs.push(`server-version.json (${meta.version}) khác SERVER_VERSION (${ver})`);
-            if (pkg.version !== ver) errs.push(`package.json (${pkg.version}) khác SERVER_VERSION (${ver})`);
-            if (meta.sha256 !== sha) errs.push("server-version.json sha256 không khớp file server — hãy chạy: npm run build");
-            if (!text.includes(`/web/cmis-ux.js?v=${ver}`)) errs.push("Thẻ /web/cmis-ux.js?v= chưa cập nhật theo phiên bản");
-            if (errs.length) { console.error(errs.join("\n")); process.exit(1); }
-            console.log("Manifest OK:", ver, sha);
-          '
+          if [ -f package-lock.json ]; then
+            npm ci --omit=dev --no-audit --no-fund
+          else
+            npm install --omit=dev --no-audit --no-fund
+          fi
 
-      - name: Chạy toàn bộ E2E
+      - name: Chạy 7 cổng kiểm định phát hành (release:verify)
+        run: npm run release:verify
+
+      - name: Chạy toàn bộ bộ kiểm thử E2E (27 suites)
         env:
           CR_SKIP_AUTOSTART_TUNNEL: '1'
+          CR_DISABLE_UDP_BEACON: '1'
+          CR_DISABLE_MDNS: '1'
         run: npm test
 
+      - name: Đóng gói gói phát hành sạch Server_TrungTam.zip
+        run: node backend/pack-release-zip.js --out=/tmp/Server_TrungTam.zip
+
+      - name: Tải lên gói phát hành Server_TrungTam.zip (GitHub Actions Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CMIS-Server_TrungTam-Release-Zip
+          path: /tmp/Server_TrungTam.zip
+          retention-days: 30
+
   promote:
-    name: Đưa lên server-stable
+    name: Phát hành lên kênh server-stable
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -75,12 +81,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Đẩy commit đã kiểm thử sang server-stable (không ghi đè lịch sử)
+      - name: Đẩy commit đã đạt kiểm định sang server-stable (không ghi đè lịch sử)
         run: |
           git push origin "${GITHUB_SHA}:refs/heads/server-stable"
           echo "server-stable -> ${GITHUB_SHA}"
 
-      - name: Báo máy chủ CMIS cập nhật ngay
+      - name: Báo máy chủ CMIS tự cập nhật nóng
         run: |
           curl -fsS -X POST --max-time 15 "https://cmis.io.vn/api/ota/github-ping?syncBoxes=1" \
-            || echo "Máy chủ chưa phản hồi; vòng tự dò 3 phút sẽ tự áp dụng bản server-stable."
+            || echo "Máy chủ chưa phản hồi; vòng tự dò định kỳ sẽ tự áp dụng bản server-stable."

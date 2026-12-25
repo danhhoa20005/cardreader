@@ -11,12 +11,15 @@
   if (!UX) return;
 
   let core = null;
-  const THEME_MODE_KEY = 'cr_central_theme_mode'; // 'light' | 'dark' | 'auto'
+  const THEME_MODE_KEY = 'cr_central_theme_mode'; // 'light' | 'dark' | 'auto' (default: 'light')
   const THEME_VALUE_KEY = 'cr_central_theme';
+  const DENSITY_MODE_KEY = 'cmis_ds_density'; // 'comfortable' | 'compact'
+  const SIDEBAR_STYLE_KEY = 'cmis_ds_sidebar_style'; // 'adaptive' | 'dark'
+  const DEFAULT_LIGHT_MIGRATED_KEY = 'cmis_default_light_v2';
   const CHECKLIST_KEY = 'cmis_v4_deploy_checklist';
   const COMPLETED_TOURS_KEY = 'cmis_v4_completed_tours';
 
-  // ==================== 1. THEME MANAGER (LIGHT / DARK / AUTO) ====================
+  // ==================== 1. DESIGN SYSTEM PREFERENCES (THEME / DENSITY / SIDEBAR) ====================
   function getSystemPrefersDark() {
     try {
       return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -32,11 +35,47 @@
       const legacy = localStorage.getItem(THEME_VALUE_KEY);
       if (legacy === 'light' || legacy === 'dark') return legacy;
     } catch (_) {}
-    return 'auto';
+    return 'light';
+  }
+
+  function getStoredDensityMode() {
+    try {
+      const d = localStorage.getItem(DENSITY_MODE_KEY);
+      if (d === 'compact' || d === 'comfortable') return d;
+    } catch (_) {}
+    return 'comfortable';
+  }
+
+  function applyDensityMode(mode) {
+    const clean = mode === 'compact' ? 'compact' : 'comfortable';
+    document.documentElement.setAttribute('data-density', clean);
+    try { localStorage.setItem(DENSITY_MODE_KEY, clean); } catch (_) {}
+    document.querySelectorAll('[data-ux-density-choice]').forEach(function (el) {
+      el.classList.toggle('is-active', el.getAttribute('data-ux-density-choice') === clean);
+    });
+    return clean;
+  }
+
+  function getStoredSidebarStyle() {
+    try {
+      const s = localStorage.getItem(SIDEBAR_STYLE_KEY);
+      if (s === 'dark' || s === 'adaptive') return s;
+    } catch (_) {}
+    return 'adaptive';
+  }
+
+  function applySidebarStyle(style) {
+    const clean = style === 'dark' ? 'dark' : 'adaptive';
+    document.documentElement.setAttribute('data-sidebar-style', clean);
+    try { localStorage.setItem(SIDEBAR_STYLE_KEY, clean); } catch (_) {}
+    document.querySelectorAll('[data-ux-sidebar-choice]').forEach(function (el) {
+      el.classList.toggle('is-active', el.getAttribute('data-ux-sidebar-choice') === clean);
+    });
+    return clean;
   }
 
   function applyThemeMode(mode) {
-    const cleanMode = (mode === 'light' || mode === 'dark' || mode === 'auto') ? mode : 'auto';
+    const cleanMode = (mode === 'light' || mode === 'dark' || mode === 'auto') ? mode : 'light';
     const resolved = cleanMode === 'auto' ? (getSystemPrefersDark() ? 'dark' : 'light') : cleanMode;
     document.documentElement.setAttribute('data-theme', resolved);
     document.documentElement.setAttribute('data-theme-mode', cleanMode);
@@ -50,10 +89,15 @@
 
     const btn = document.getElementById('btnTheme');
     if (btn) {
-      btn.textContent = resolved === 'light' ? 'Nền tối' : 'Nền sáng';
+      btn.textContent = resolved === 'light' ? 'Nền: Sáng' : 'Nền: Tối';
+      btn.setAttribute('aria-label', 'Đổi giao diện nền (đang ' + (resolved === 'light' ? 'Sáng' : 'Tối') + ')');
       btn.setAttribute('aria-pressed', resolved === 'dark' ? 'true' : 'false');
       btn.title = 'Đang dùng giao diện ' + (resolved === 'dark' ? 'Tối' : 'Sáng') +
         (cleanMode === 'auto' ? ' (Theo hệ điều hành)' : '') + ' — Bấm để chuyển đổi';
+    }
+    const loginThemeBtn = document.getElementById('btnLoginThemeToggle');
+    if (loginThemeBtn) {
+      loginThemeBtn.textContent = resolved === 'light' ? 'Giao diện: Sáng' : 'Giao diện: Tối';
     }
     try {
       const fr = document.getElementById('liveBoxLocalhostFrame');
@@ -65,14 +109,66 @@
     document.querySelectorAll('[data-ux-theme-choice]').forEach(function (el) {
       el.classList.toggle('is-active', el.getAttribute('data-ux-theme-choice') === cleanMode);
     });
+    document.querySelectorAll('[data-login-theme]').forEach(function (el) {
+      el.classList.toggle('is-active', el.getAttribute('data-login-theme') === cleanMode);
+    });
     return resolved;
   }
 
+  function ensureLoginThemeToggle() {
+    document.querySelectorAll('[data-login-theme]').forEach(function (btn) {
+      if (btn.getAttribute('data-ds-bound') === '1') return;
+      btn.setAttribute('data-ds-bound', '1');
+      btn.addEventListener('click', function () {
+        applyThemeMode(btn.getAttribute('data-login-theme') || 'light');
+      });
+    });
+    const existingBtn = document.getElementById('btnLoginThemeToggle');
+    if (existingBtn) {
+      if (existingBtn.getAttribute('data-ds-bound') !== '1') {
+        existingBtn.setAttribute('data-ds-bound', '1');
+        existingBtn.addEventListener('click', function () {
+          const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          applyThemeMode(next);
+        });
+      }
+      return;
+    }
+    const loginPane = document.querySelector('#loginView .cmis-login-pane');
+    if (!loginPane) return;
+    if (loginPane.style) loginPane.style.position = 'relative';
+    const b = document.createElement('button');
+    b.id = 'btnLoginThemeToggle';
+    b.type = 'button';
+    b.className = 'btn btn-sm btn-outline ux-login-theme-btn';
+    b.setAttribute('data-ds-bound', '1');
+    const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    b.textContent = cur === 'light' ? 'Giao diện: Sáng' : 'Giao diện: Tối';
+    b.addEventListener('click', function () {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyThemeMode(next);
+    });
+    loginPane.appendChild(b);
+  }
+
   function bindThemeListeners() {
+    try {
+      if (localStorage.getItem(DEFAULT_LIGHT_MIGRATED_KEY) !== '1') {
+        localStorage.setItem(DEFAULT_LIGHT_MIGRATED_KEY, '1');
+        localStorage.setItem('cmis_default_light_v1', '1');
+        localStorage.setItem(THEME_MODE_KEY, 'light');
+        localStorage.setItem(THEME_VALUE_KEY, 'light');
+        localStorage.setItem('cr_simple_theme', 'light');
+      }
+    } catch (_) {}
+    ensureLoginThemeToggle();
     applyThemeMode(getStoredThemeMode());
+    applyDensityMode(getStoredDensityMode());
+    applySidebarStyle(getStoredSidebarStyle());
     try {
       const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-      if (mq && typeof mq.addEventListener === 'function') {
+      if (mq && typeof mq.addEventListener === 'function' && !mq.__cmisBound) {
+        mq.__cmisBound = true;
         mq.addEventListener('change', function () {
           if (getStoredThemeMode() === 'auto') applyThemeMode('auto');
         });
@@ -171,6 +267,16 @@
       ],
       ctaLabel: 'Chạy Tour 6 menu chuẩn',
       ctaTour: 'tour_overview'
+    },
+    events: {
+      title: '5. Cảnh báo › Nhật ký hệ thống & Kiểm toán',
+      tips: [
+        'Hợp nhất toàn bộ sự kiện thiết bị (kết nối, khởi động lại, cập nhật), cảnh báo máy chủ và nhật ký kiểm toán bảo mật của Admin tại một nơi duy nhất.',
+        'Lọc nhanh 1 chạm theo mức độ (Sự cố & Lỗi, Cảnh báo, Hoạt động, Kiểm toán bảo mật) hoặc gõ từ khóa để tra cứu theo tên Box, IP, tài khoản.',
+        'Bấm "Xuất nhật ký (.csv)" để tải bảng đối soát mở trực tiếp bằng Excel.'
+      ],
+      ctaLabel: 'Chạy Tour Giám sát & Xử lý sự cố',
+      ctaTour: 'tour_control_troubleshoot'
     },
     profile: {
       title: '6. Cài đặt › Tài khoản của tôi & Giao diện',
@@ -383,7 +489,7 @@
       {
         pillar: 'units',
         unitsSubView: 'zones',
-        target: '#btnRgCreate',
+        target: '#btnRgCreate, #btnRgCreateFirst, #btnUxUnitsNewZone',
         title: 'Bước 2: Tạo Vùng từ Tỉnh trọn vẹn hoặc từng Xã/Phường',
         body: 'Đặt tên, chọn màu nhận diện, tick Tỉnh và/hoặc Xã. Địa bàn đã thuộc Vùng khác bị khóa, và ô "Xem trước" cho biết số phân hiệu / TV Box sẽ thuộc Vùng trước khi lưu.'
       },
@@ -556,7 +662,7 @@
         '<ul>' +
           '<li><b>Phân quyền đồng nhất:</b> <b>Admin</b> (toàn quyền) · <b>Operator</b> (điều khiển &amp; cài đặt trong phạm vi Tỉnh được giao) · <b>Viewer</b> (chỉ xem toàn bộ trạng thái, đơn vị, sơ đồ, cảnh báo, lịch sử — không thể thay đổi).</li>' +
           '<li><b>Quy ước màu sắc trạng thái bước:</b> Xanh lá dịu = <b>Đã xong</b> · Xanh dương chủ đạo = <b>Bước cần làm ngay / Thao tác chính</b> · Xám trung tính = <b>Bước chờ sau</b> · Đỏ cảnh báo = <b>Lỗi mất kết nối / Thao tác nguy hiểm</b>.</li>' +
-          '<li><b>Giao diện Sáng / Tối / Tự động:</b> Đổi nhanh bằng nút <b>Nền tối / Nền sáng</b> trên thanh đỉnh hoặc chọn chi tiết trong <b>6. Cài đặt → Tài khoản của tôi</b>.</li>' +
+          '<li><b>Giao diện Sáng / Tối / Tự động:</b> Đổi nhanh bằng nút <b>Nền: Sáng / Nền: Tối</b> trên thanh đỉnh hoặc chọn chi tiết trong <b>6. Cài đặt → Tài khoản của tôi</b>.</li>' +
           '<li><b>Phím tắt bàn phím:</b> <code>Ctrl+K / ⌘K</code> Tìm toàn cục · <code>/</code> Tìm tại trang · <code>?</code> hoặc <code>F1</code> Mở Hướng dẫn · <code>← / →</code> Chuyển bước Tour · <code>Esc</code> Đóng hộp thoại.</li>' +
         '</ul>',
       actionLbl: 'Mở 6. Cài đặt › Tài khoản & Giao diện',
@@ -624,7 +730,7 @@
     }
     if (UX.activePillar === 'monitoring') return 'monitoring';
     if (UX.activePillar === 'alerts') {
-      return UX.alertsSubTab === 'commands' ? 'commands' : 'alerts';
+      return UX.alertsSubTab === 'commands' ? 'commands' : (UX.alertsSubTab === 'events' ? 'events' : 'alerts');
     }
     if (UX.activePillar === 'settings') {
       return UX.settingsSubTab || 'profile';
@@ -777,6 +883,17 @@
           '<button type="button" class="ux-goal-card" data-ux-goal="fix"><b>Xử lý Box mất mạng / rớt máy quét</b><span>Mở quy trình chẩn đoán &amp; khắc phục nhanh</span></button>' +
         '</div>';
       paneNow.appendChild(goalBox);
+      const wiringCard = document.createElement('div');
+      wiringCard.id = 'uxGuideWiringBanner';
+      wiringCard.className = 'ux-wiring-banner-card';
+      wiringCard.style.marginTop = '12px';
+      wiringCard.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
+          '<b style="font-size:0.83rem">Sơ đồ minh họa đấu nối vật lý chuẩn tại cổng trường &amp; đồng bộ Web Tổng</b>' +
+          '<span class="tag tag-info">4 tầng chuẩn CMIS</span>' +
+        '</div>' +
+        '<img src="/frontend/public/illustrations/wiring-guide-banner.svg" alt="Sơ đồ đấu nối vật lý chuẩn CMIS" style="width:100%;height:auto;display:block;border-radius:9px;border:1px solid var(--border)">';
+      paneNow.appendChild(wiringCard);
       goalBox.querySelectorAll('[data-ux-goal]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           const g = btn.getAttribute('data-ux-goal');
@@ -1222,9 +1339,25 @@
     stopTour: stopV4Tour,
     getThemeMode: getStoredThemeMode,
     setThemeMode: applyThemeMode,
+    getDensityMode: getStoredDensityMode,
+    setDensityMode: applyDensityMode,
+    getSidebarStyle: getStoredSidebarStyle,
+    setSidebarStyle: applySidebarStyle,
+    getDesignSystemState: function () {
+      return {
+        themeMode: getStoredThemeMode(),
+        resolvedTheme: document.documentElement.getAttribute('data-theme') || 'light',
+        density: getStoredDensityMode(),
+        sidebarStyle: getStoredSidebarStyle()
+      };
+    },
     getCompletedTours: loadCompletedTours,
     getTours: function () { return V4_TOURS; },
     getPlaybooks: function () { return V4_PLAYBOOKS; },
     getContexts: function () { return V4_CONTEXT_GUIDES; }
   };
+
+  if (typeof document !== 'undefined' && document.documentElement) {
+    bindThemeListeners();
+  }
 })();

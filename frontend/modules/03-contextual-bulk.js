@@ -1,0 +1,505 @@
+/* ============================================================================
+ * MODULE 3: CONTEXTUAL MULTI-SELECT BULK ACTION BAR
+ * - Appears ONLY when >= 1 TV Box is checked inside Pillar 2 (Thiết bị)
+ * - Works uniformly on BOTH Device List cards and 5,000+ Data Table rows
+ * - Strictly hidden for Viewer (RBAC parity)
+ * ============================================================================ */
+(function () {
+  'use strict';
+  const UX = window.__CMIS_UX__;
+  if (!UX) return;
+
+  let core = null;
+  const selectedIds = new Set();
+
+  function getAllDevices() {
+    return (core && core.state.overview && Array.isArray(core.state.overview.devices))
+      ? core.state.overview.devices
+      : [];
+  }
+
+  function getSelectedDevices() {
+    const map = new Map();
+    getAllDevices().forEach(function (d) { map.set(d.deviceId, d); });
+    const out = [];
+    selectedIds.forEach(function (id) {
+      if (map.has(id)) out.push(map.get(id));
+    });
+    return out;
+  }
+
+  function getVisibleFilteredDevices() {
+    const all = getAllDevices();
+    if (!core) return [];
+    const s = core.state;
+    if (UX.devicesSubView === 'TABLE') {
+      const T = s.cmisDevicesTable || {};
+      return all.filter(function (d) {
+        if (T.status && d.status !== T.status) return false;
+        if (T.zone && (T.zone === '__none__' ? Boolean(d.zoneId) : d.zoneId !== T.zone)) return false;
+        if (T.prov && d.provinceId !== T.prov) return false;
+        if (T.ward && d.wardId !== T.ward) return false;
+        if (T.school && d.unitSchoolId !== T.school) return false;
+        if (T.branch && d.branchId !== T.branch) return false;
+        const cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';
+        if (T.cat && T.cat !== 'ALL' && cat !== T.cat) return false;
+        if (T.q && !core.matchesShortIdOrText(d, T.q, '')) return false;
+        return true;
+      });
+    }
+    return all.filter(function (d) {
+      const cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';
+      if (s.fleetZoneFilter && (s.fleetZoneFilter === '__none__' ? Boolean(d.zoneId) : d.zoneId !== s.fleetZoneFilter)) return false;
+      if (s.categoryFilter && s.categoryFilter !== 'ALL' && cat !== s.categoryFilter) return false;
+      if (s.healthFilter === 'ONLINE' && !d.online) return false;
+      if (s.healthFilter === 'OFFLINE' && d.online) return false;
+      if (s.healthFilter === 'UNSETUP' && !core.isDeviceNeedsSetup(d)) return false;
+      if (s.healthFilter === 'MAINT' && !d.maintenance) return false;
+      if (s.fleetProvinceFilter && d.provinceId !== s.fleetProvinceFilter) return false;
+      if (s.fleetWardFilter && d.wardId !== s.fleetWardFilter) return false;
+      if (s.fleetBranchFilter && d.branchId !== s.fleetBranchFilter) return false;
+      if (s.schoolFilter && d.unitSchoolId !== s.schoolFilter && d.schoolGroup !== s.schoolFilter) return false;
+      if (s.searchQuery && !core.matchesShortIdOrText(d, s.searchQuery, '')) return false;
+      return true;
+    });
+  }
+
+  function ensureBulkBarDom() {
+    const fleetSec = document.getElementById('main-tab-fleet');
+    if (!fleetSec || document.getElementById('cmisContextualBulkBar')) return;
+
+    const bar = document.createElement('div');
+    bar.id = 'cmisContextualBulkBar';
+    bar.className = 'ux-bulk-bar';
+    bar.hidden = true;
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'Điều khiển hàng loạt theo ngữ cảnh');
+    bar.innerHTML =
+      '<div class="ux-bulk-top">' +
+        '<div class="ux-bulk-scope">' +
+          '<b id="uxBulkCountTxt">Đã chọn 0 TV Box</b>' +
+          '<span id="uxBulkSplitPill" class="tag tag-info"></span>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+          '<button type="button" class="dev-mini-btn" id="btnUxBulkSelFiltered">Chọn tất cả khớp lọc</button>' +
+          '<button type="button" class="dev-mini-btn" id="btnUxBulkSelOnline">Chỉ giữ máy đang bật</button>' +
+          '<button type="button" class="dev-mini-btn" id="btnUxBulkClear">Bỏ chọn</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ux-bulk-actions">' +
+        '<button type="button" class="btn btn-sm btn-primary" data-ux-bulk-cmd="start_or_open" data-ux-bulk-lbl="Bật trực / Mở màn hình Đón Trả">Bật trực / Mở TV</button>' +
+        '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="reload_or_scan" data-ux-bulk-lbl="Dò máy LAN / Tải lại trang">Dò LAN / Tải lại</button>' +
+        '<button type="button" class="btn btn-sm btn-outline" id="btnUxBulkAssignBranch">Gán Phân hiệu</button>' +
+        '<button type="button" class="btn btn-sm btn-outline" id="btnUxBulkEditConfig">Đổi cấu hình</button>' +
+        '<details id="uxBulkMoreFold" class="ux-bulk-more">' +
+          '<summary class="btn btn-sm btn-outline">Thao tác khác &amp; Nguy hiểm ▾</summary>' +
+          '<div class="ux-bulk-more-tray">' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="screenshot" data-ux-bulk-lbl="Chụp làm mới màn hình TV">Chụp màn TV</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="sync_offline" data-ux-bulk-lbl="Đẩy bù dữ liệu tồn">Đẩy bù dữ liệu</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="open_accessibility" data-ux-bulk-lbl="Bật Trợ năng 1 bước">Bật Trợ năng</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="install_update" data-ux-bulk-lbl="Cập nhật APK OTA mới nhất">Cập nhật OTA</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="maintenance_on" data-ux-bulk-lbl="Bật chế độ Bảo trì">Bật Bảo trì</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="maintenance_off" data-ux-bulk-lbl="Tắt chế độ Bảo trì">Tắt Bảo trì</button>' +
+            '<span class="ux-bulk-sep" aria-hidden="true"></span>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-ux-bulk-cmd="reset_app" data-ux-bulk-lbl="Mở lại phần mềm đồng loạt">Mở lại App</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" data-ux-bulk-cmd="reboot_device" data-ux-bulk-lbl="Khởi động lại cứng TV Box">Khởi động lại Box</button>' +
+          '</div>' +
+        '</details>' +
+      '</div>' +
+      '<div id="ctxBatchReportMount"></div>';
+
+    const tblWrap = document.getElementById('cmisDevicesTableModeWrap');
+    const splitWrap = document.getElementById('fleetConsoleSplitWrap');
+    const anchor = tblWrap || splitWrap;
+    if (anchor && anchor.parentNode === fleetSec) {
+      fleetSec.insertBefore(bar, anchor);
+    } else {
+      fleetSec.insertBefore(bar, fleetSec.firstChild);
+    }
+
+    // Dải chọn nhanh ngay trên danh sách cột trái
+    const listContainer = document.getElementById('deviceListContainer');
+    if (listContainer && !document.getElementById('uxListSelRow')) {
+      const selRow = document.createElement('div');
+      selRow.id = 'uxListSelRow';
+      selRow.className = 'ux-list-sel-row';
+      selRow.setAttribute('data-min-role', 'operator');
+      selRow.innerHTML =
+        '<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700">' +
+          '<input id="chkUxSelectPageCards" type="checkbox" class="ux-dev-chk"> Chọn nhiều Box để thao tác hàng loạt' +
+        '</label>' +
+        '<span id="uxListSelCount" class="mono" style="font-weight:700;color:var(--primary-text)"></span>';
+      listContainer.parentNode.insertBefore(selRow, listContainer);
+
+      document.getElementById('chkUxSelectPageCards').addEventListener('change', function (ev) {
+        const checked = Boolean(ev.target.checked);
+        document.querySelectorAll('#deviceListContainer [data-ux-dev-chk]').forEach(function (inp) {
+          const did = inp.getAttribute('data-ux-dev-chk');
+          if (did) {
+            if (checked) selectedIds.add(did);
+            else selectedIds.delete(did);
+          }
+        });
+        syncBar();
+        decorateRenderedLists();
+      });
+    }
+
+    document.getElementById('btnUxBulkSelFiltered').onclick = function () {
+      const pool = getVisibleFilteredDevices();
+      pool.forEach(function (d) { selectedIds.add(d.deviceId); });
+      syncBar();
+      decorateRenderedLists();
+      core.toast('Đã chọn toàn bộ ' + pool.length + ' TV Box khớp bộ lọc hiện tại.');
+    };
+    document.getElementById('btnUxBulkSelOnline').onclick = function () {
+      const sel = getSelectedDevices().filter(function (d) { return d.online; });
+      selectedIds.clear();
+      sel.forEach(function (d) { selectedIds.add(d.deviceId); });
+      syncBar();
+      decorateRenderedLists();
+    };
+    document.getElementById('btnUxBulkClear').onclick = function () {
+      selectedIds.clear();
+      syncBar();
+      decorateRenderedLists();
+    };
+
+    bar.querySelectorAll('[data-ux-bulk-cmd]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        executeUnifiedBulkCommand(
+          btn.getAttribute('data-ux-bulk-cmd'),
+          btn.getAttribute('data-ux-bulk-lbl')
+        );
+      });
+    });
+
+    document.getElementById('btnUxBulkAssignBranch').onclick = openContextualBatchAssignModal;
+    document.getElementById('btnUxBulkEditConfig').onclick = openContextualBatchConfigModal;
+  }
+
+  async function executeUnifiedBulkCommand(ucmd, label) {
+    if (!core || !core.canUserMinRole('operator')) return;
+    const devs = getSelectedDevices();
+    if (!devs.length) {
+      core.toast('Hãy tích chọn ít nhất 1 TV Box trước.', true);
+      return;
+    }
+    const tvIds = devs.filter(function (d) { return !core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });
+    const pzIds = devs.filter(function (d) { return core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });
+
+    if (ucmd === 'reboot_device' || ucmd === 'reset_app') {
+      const isHard = ucmd === 'reboot_device';
+      const ok = await core.openDangerConfirmModal({
+        title: (isHard ? 'Khởi động lại cứng đồng loạt ' : 'Mở lại phần mềm đồng loạt ') + devs.length + ' TV Box',
+        targetLabel: devs.length + ' TV Box đang chọn (' + tvIds.length + ' PM Quẹt thẻ · ' + pzIds.length + ' PM Chấm công)',
+        consequences: isHard
+          ? [
+              'Tắt và bật lại nguồn điện trên toàn bộ ' + devs.length + ' TV Box đã chọn (~30-60 giây).',
+              'Các máy đang ngoại tuyến sẽ nhận lệnh ngay khi có mạng trở lại.'
+            ]
+          : ['Khởi động lại tiến trình phần mềm trên ' + devs.length + ' TV Box, tạm gián đoạn vài giây.'],
+        checks: [
+          'Tôi đã kiểm tra đúng ' + devs.length + ' TV Box trong phạm vi chọn.',
+          'Tôi xác nhận thực hiện lệnh đồng loạt này.'
+        ],
+        confirmLabel: isHard ? ('Khởi động lại ' + devs.length + ' Box') : ('Mở lại App trên ' + devs.length + ' Box')
+      });
+      if (!ok) return;
+    }
+
+    const res = await core.api('POST', '/api/admin/batch', {
+      targets: devs.map(function (d) { return d.deviceId; }),
+      operation: 'unified_action',
+      unifiedAction: ucmd
+    });
+    if (res) {
+      const rptMount = document.getElementById('ctxBatchReportMount');
+      if (rptMount && core.buildBatchExecReportHtml) {
+        rptMount.innerHTML = core.buildBatchExecReportHtml(res, 'btnCloseCtxBatchRpt');
+        const closeB = document.getElementById('btnCloseCtxBatchRpt');
+        if (closeB) closeB.onclick = function () { rptMount.innerHTML = ''; };
+      }
+      core.toast(res.message || ('Đã gửi "' + label + '" tới ' + devs.length + ' TV Box.'));
+      core.refreshOverview();
+    }
+  }
+
+  function openContextualBatchAssignModal() {
+    const devs = getSelectedDevices();
+    if (!devs.length) return;
+    const U = (core.state.overview && core.state.overview.cmisUnits) || { schools: [], branches: [], provinces: [], wards: [] };
+    const branchOpts = (U.branches || []).map(function (b) {
+      const sc = (U.schools || []).find(function (s) { return s.id === b.schoolId; });
+      const prov = (U.provinces || []).find(function (p) { return p.id === b.provinceId; });
+      const label = [sc ? sc.name : '', b.name, prov ? ('(' + prov.name + ')') : ''].filter(Boolean).join(' › ');
+      return '<option value="' + core.escHtml(b.id) + '">' + core.escHtml(label) + '</option>';
+    }).join('');
+
+    core.openCmisModal(
+      '<h2 class="panel-title" style="margin-bottom:6px">Gán Phân hiệu hàng loạt (' + devs.length + ' TV Box)</h2>' +
+      '<p class="panel-sub" style="margin-bottom:12px">Gán toàn bộ các máy đang tích chọn vào cùng 1 Phân hiệu của Trường.</p>' +
+      '<form id="uxBulkAssignForm">' +
+        '<div class="field"><label class="label" for="uxBulkBranchSel">Chọn Trường › Phân hiệu đích *</label>' +
+          '<select id="uxBulkBranchSel" class="input" required><option value="">-- Chọn Phân hiệu --</option>' + branchOpts + '</select>' +
+        '</div>' +
+        '<div class="field"><label class="label" for="uxBulkLocInp">Vị trí lắp đặt chung (tùy chọn)</label>' +
+          '<input id="uxBulkLocInp" class="input" type="text" placeholder="VD: Cổng chính">' +
+        '</div>' +
+        '<div class="btn-grid-2" style="margin-top:12px">' +
+          '<button type="button" class="btn btn-outline" id="btnUxBulkAssignCancel">Hủy</button>' +
+          '<button type="submit" class="btn btn-primary">Gán ' + devs.length + ' TV Box</button>' +
+        '</div>' +
+      '</form>'
+    );
+
+    document.getElementById('btnUxBulkAssignCancel').onclick = core.closeCmisModal;
+    document.getElementById('uxBulkAssignForm').onsubmit = async function (ev) {
+      ev.preventDefault();
+      const bId = document.getElementById('uxBulkBranchSel').value;
+      const loc = document.getElementById('uxBulkLocInp').value.trim();
+      if (!bId) return;
+      const res = await core.api('POST', '/api/devices/batch-assign', {
+        deviceKeys: devs.map(function (d) { return d.key || d.deviceId; }),
+        branchId: bId,
+        location: loc
+      });
+      if (res && res.ok) {
+        core.closeCmisModal();
+        core.toast(res.message || ('Đã gán thành công ' + devs.length + ' TV Box!'));
+        selectedIds.clear();
+        syncBar();
+        await core.refreshOverview();
+      }
+    };
+  }
+
+  function openContextualBatchConfigModal() {
+    const devs = getSelectedDevices();
+    if (!devs.length) return;
+    const tvIds = devs.filter(function (d) { return !core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });
+    const pzIds = devs.filter(function (d) { return core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });
+
+    core.openCmisModal(
+      '<h2 class="panel-title" style="margin-bottom:6px">Đổi cấu hình hàng loạt (' + devs.length + ' TV Box)</h2>' +
+      '<p class="panel-sub" style="margin-bottom:12px">Áp dụng cho ' + tvIds.length + ' Box Quẹt thẻ và ' + pzIds.length + ' Box Chấm công đang chọn. Để trống trường nào sẽ giữ nguyên giá trị cũ.</p>' +
+      '<form id="uxBulkCfgForm">' +
+        '<div class="form-grid-2">' +
+          '<div class="field"><label class="label" for="uxBkSys">Hệ thống áp dụng</label>' +
+            '<select id="uxBkSys" class="input">' +
+              '<option value="">Giữ nguyên</option>' +
+              '<option value="DONTRA">Đón Trả (dontrahs.com)</option>' +
+              '<option value="DIEMDANH">Điểm Danh (diemdanhhs.com)</option>' +
+              '<option value="PALUZZ">PALUZZ (paluzz.com)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="field"><label class="label" for="uxBkRoute">Trang mặc định (PM Quẹt thẻ)</label>' +
+            '<select id="uxBkRoute" class="input">' +
+              '<option value="">Giữ nguyên</option>' +
+              '<option value="/check-in-out">Quẹt thẻ (/check-in-out)</option>' +
+              '<option value="/tin-hieu-toan-truong">Tín hiệu toàn trường</option>' +
+              '<option value="/tin-hieu-don-tra">Tín hiệu đón trả</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div class="form-grid-2">' +
+          '<div class="field"><label class="label" for="uxBkUser">Tài khoản trường</label><input id="uxBkUser" class="input" type="text" placeholder="Trống = giữ nguyên"></div>' +
+          '<div class="field"><label class="label" for="uxBkPass">Mật khẩu trường</label><input id="uxBkPass" class="input" type="password" placeholder="Trống = giữ nguyên"></div>' +
+        '</div>' +
+        '<div class="btn-grid-2" style="margin-top:12px">' +
+          '<button type="button" class="btn btn-outline" id="btnUxBkCfgCancel">Hủy</button>' +
+          '<button type="submit" class="btn btn-primary">Áp dụng cho ' + devs.length + ' Box</button>' +
+        '</div>' +
+      '</form>'
+    );
+
+    document.getElementById('btnUxBkCfgCancel').onclick = core.closeCmisModal;
+    document.getElementById('uxBulkCfgForm').onsubmit = async function (ev) {
+      ev.preventDefault();
+      const sys = document.getElementById('uxBkSys').value;
+      const route = document.getElementById('uxBkRoute').value;
+      const user = document.getElementById('uxBkUser').value.trim();
+      const pass = document.getElementById('uxBkPass').value;
+      const urlMap = { DONTRA: 'https://dontrahs.com', DIEMDANH: 'https://diemdanhhs.com', PALUZZ: 'https://paluzz.com' };
+
+      if (tvIds.length) {
+        const tvPayload = { keepExistingPassword: true, connectNow: true };
+        if (sys && urlMap[sys]) tvPayload.targetUrl = urlMap[sys];
+        if (route) tvPayload.autoRouteAfterLogin = route;
+        if (user) tvPayload.username = user;
+        if (pass) tvPayload.password = pass;
+        await core.api('POST', '/api/admin/batch', { targets: tvIds, operation: 'config', config: tvPayload });
+      }
+      if (pzIds.length) {
+        const pzPayload = {};
+        if (sys) pzPayload.appMode = sys;
+        if (user) pzPayload.username = user;
+        if (pass) pzPayload.password = pass;
+        await core.api('POST', '/api/admin/batch', { targets: pzIds, operation: 'command', commandType: 'chamcong', payload: { action: 'update_config', payload: pzPayload } });
+      }
+      core.closeCmisModal();
+      core.toast('Đã đẩy cấu hình hàng loạt tới ' + devs.length + ' TV Box!');
+      await core.refreshOverview();
+    };
+  }
+
+  function syncBar() {
+    const bar = document.getElementById('cmisContextualBulkBar');
+    if (!bar || !core) return;
+    const canOp = core.canUserMinRole('operator');
+    if (!canOp) {
+      selectedIds.clear();
+      bar.hidden = true;
+      return;
+    }
+
+    const validMap = new Set(getAllDevices().map(function (d) { return d.deviceId; }));
+    Array.from(selectedIds).forEach(function (id) {
+      if (!validMap.has(id)) selectedIds.delete(id);
+    });
+
+    const devs = getSelectedDevices();
+    const shouldShow = UX.activePillar === 'devices' && UX.devicesSubView !== 'ASSIGN' && devs.length > 0;
+    bar.hidden = !shouldShow;
+
+    const tvCnt = devs.filter(function (d) { return !core.isPaluzzBox(d); }).length;
+    const pzCnt = devs.length - tvCnt;
+    const filtCnt = getVisibleFilteredDevices().length;
+
+    if (document.getElementById('uxBulkCountTxt')) {
+      document.getElementById('uxBulkCountTxt').textContent = 'Đã chọn ' + devs.length + ' TV Box';
+    }
+    if (document.getElementById('uxBulkSplitPill')) {
+      document.getElementById('uxBulkSplitPill').textContent = tvCnt + ' Quẹt thẻ · ' + pzCnt + ' Chấm công';
+    }
+    if (document.getElementById('btnUxBulkSelFiltered')) {
+      document.getElementById('btnUxBulkSelFiltered').textContent = 'Chọn tất cả khớp lọc (' + filtCnt + ')';
+    }
+    if (document.getElementById('uxListSelCount')) {
+      document.getElementById('uxListSelCount').textContent = devs.length > 0 ? ('Đã chọn ' + devs.length) : '';
+    }
+  }
+
+  function decorateRenderedLists() {
+    if (!core) return;
+    const canOp = core.canUserMinRole('operator');
+
+    // 1. Gắn checkbox chọn nhiều lên từng thẻ TV Box trong cột trái (#deviceListContainer)
+    document.querySelectorAll('#deviceListContainer .dev-item[data-ux-dev-id]').forEach(function (card) {
+      const did = card.getAttribute('data-ux-dev-id');
+      let chkWrap = card.querySelector('.ux-dev-chk-wrap');
+      if (!canOp) {
+        if (chkWrap) {
+          if (typeof chkWrap.remove === 'function') chkWrap.remove();
+          else if (chkWrap.parentNode) chkWrap.parentNode.removeChild(chkWrap);
+        }
+        card.classList.remove('is-bulk-checked');
+        return;
+      }
+      if (!chkWrap) {
+        const nameWrap = card.querySelector('.dev-name');
+        if (nameWrap) {
+          chkWrap = document.createElement('label');
+          chkWrap.className = 'ux-dev-chk-wrap';
+          chkWrap.title = 'Tích chọn để điều khiển hàng loạt';
+          const inp = document.createElement('input');
+          inp.type = 'checkbox';
+          inp.className = 'ux-dev-chk';
+          inp.setAttribute('data-ux-dev-chk', did);
+          inp.addEventListener('click', function (ev) { ev.stopPropagation(); });
+          inp.addEventListener('change', function (ev) {
+            ev.stopPropagation();
+            if (inp.checked) selectedIds.add(did);
+            else selectedIds.delete(did);
+            card.classList.toggle('is-bulk-checked', inp.checked);
+            syncBar();
+          });
+          chkWrap.addEventListener('click', function (ev) { ev.stopPropagation(); });
+          chkWrap.appendChild(inp);
+          nameWrap.insertBefore(chkWrap, nameWrap.firstChild);
+        }
+      }
+      const inp = card.querySelector('.ux-dev-chk');
+      const isChk = selectedIds.has(did);
+      if (inp) inp.checked = isChk;
+      card.classList.toggle('is-bulk-checked', isChk);
+    });
+
+    // 2. Gắn checkbox chọn nhiều lên bảng 5.000+ máy (#cmisDevTblMount)
+    const tbl = document.querySelector('#cmisDevTblMount table.cmis-tbl');
+    if (tbl && canOp) {
+      const theadTr = tbl.querySelector('thead tr');
+      if (theadTr && !theadTr.querySelector('.ux-tbl-chk-th')) {
+        const th = document.createElement('th');
+        th.className = 'ux-tbl-chk-th';
+        th.style.width = '34px';
+        const allChk = document.createElement('input');
+        allChk.type = 'checkbox';
+        allChk.className = 'ux-dev-chk';
+        allChk.title = 'Chọn tất cả dòng trên trang này';
+        allChk.addEventListener('change', function () {
+          tbl.querySelectorAll('tbody input[data-ux-tbl-chk]').forEach(function (c) {
+            const did = c.getAttribute('data-ux-tbl-chk');
+            c.checked = allChk.checked;
+            if (allChk.checked) selectedIds.add(did);
+            else selectedIds.delete(did);
+          });
+          syncBar();
+        });
+        th.appendChild(allChk);
+        theadTr.insertBefore(th, theadTr.firstChild);
+      }
+      tbl.querySelectorAll('tbody tr[data-ux-row-dev-id]').forEach(function (tr) {
+        const did = tr.getAttribute('data-ux-row-dev-id');
+        if (!tr.querySelector('.ux-tbl-chk-td')) {
+          const td = document.createElement('td');
+          td.className = 'ux-tbl-chk-td';
+          td.setAttribute('data-stop-row', '1');
+          const inp = document.createElement('input');
+          inp.type = 'checkbox';
+          inp.className = 'ux-dev-chk';
+          inp.setAttribute('data-ux-tbl-chk', did);
+          inp.checked = selectedIds.has(did);
+          inp.addEventListener('click', function (ev) { ev.stopPropagation(); });
+          inp.addEventListener('change', function () {
+            if (inp.checked) selectedIds.add(did);
+            else selectedIds.delete(did);
+            syncBar();
+          });
+          td.appendChild(inp);
+          tr.insertBefore(td, tr.firstChild);
+        } else {
+          const inp = tr.querySelector('input[data-ux-tbl-chk]');
+          if (inp) inp.checked = selectedIds.has(did);
+        }
+      });
+    }
+  }
+
+  UX.modules.bulk = {
+    init: function (c) {
+      core = c;
+      ensureBulkBarDom();
+    },
+    onRenderAll: function () {
+      ensureBulkBarDom();
+      decorateRenderedLists();
+      syncBar();
+    },
+    syncBar: syncBar,
+    getSelectedIds: function () { return Array.from(selectedIds); },
+    selectIds: function (ids) {
+      selectedIds.clear();
+      (ids || []).forEach(function (id) { selectedIds.add(id); });
+      decorateRenderedLists();
+      syncBar();
+    },
+    selectIdsAndOpen: function (ids) {
+      selectedIds.clear();
+      (ids || []).forEach(function (id) { if (id) selectedIds.add(id); });
+      UX.navigate('devices', { devicesSubView: 'TABLE' });
+      decorateRenderedLists();
+      syncBar();
+    }
+  };
+})();

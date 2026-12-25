@@ -390,16 +390,22 @@ const UX = sandbox.window.__CMIS_UX__;
 const guide = UX.modules.guide;
 assert(guide, 'Module 06 guide-theme did not register');
 
+// Default theme MUST be 'light' on boot even when OS prefers-color-scheme: dark is true!
+assert.strictEqual(guide.getThemeMode(), 'light', 'Default theme mode must be light');
+assert.strictEqual(doc.documentElement.getAttribute('data-theme'), 'light', 'Default data-theme must be light');
+assert.strictEqual(doc.documentElement.getAttribute('data-theme-mode'), 'light', 'Default data-theme-mode must be light');
+assert.strictEqual(btnTheme.textContent, 'Nền: Sáng');
+
 // Test Theme 3 modes: light -> dark -> auto (prefers-color-scheme: dark in mock)
 assert.strictEqual(guide.setThemeMode('light'), 'light');
 assert.strictEqual(doc.documentElement.getAttribute('data-theme'), 'light');
 assert.strictEqual(metaTc.getAttribute('content'), '#f4f6fb');
-assert.strictEqual(btnTheme.textContent, 'Nền tối');
+assert.strictEqual(btnTheme.textContent, 'Nền: Sáng');
 
 assert.strictEqual(guide.setThemeMode('dark'), 'dark');
 assert.strictEqual(doc.documentElement.getAttribute('data-theme'), 'dark');
 assert.strictEqual(metaTc.getAttribute('content'), '#090d16');
-assert.strictEqual(btnTheme.textContent, 'Nền sáng');
+assert.strictEqual(btnTheme.textContent, 'Nền: Tối');
 
 assert.strictEqual(guide.setThemeMode('auto'), 'dark');
 assert.strictEqual(doc.documentElement.getAttribute('data-theme-mode'), 'auto');
@@ -419,7 +425,7 @@ assert(doc.getElementById('uxGuideGoalBox'), 'Missing 4 Goal Wizard cards');
 assert(gCtx.innerHTML.includes('1 Box chưa bật Trợ năng TV'), 'Contextual guide must show live smart hint for missing accessibility');
 assert(gCtx.innerHTML.includes('1 Box chưa gán phân hiệu'), 'Contextual guide must show live smart hint for unassigned box');
 assert(gCtx.innerHTML.includes('1 Box đang mất tín hiệu'), 'Contextual guide must show live smart hint for offline box');
-assert.strictEqual(Object.keys(guide.getContexts()).length, 13, 'Expected 13 contextual guides covering all 6 pillars & sub-tabs');
+assert.strictEqual(Object.keys(guide.getContexts()).length, 14, 'Expected 14 contextual guides covering all 6 pillars & sub-tabs');
 assert.strictEqual(Object.keys(guide.getTours()).length, 6, 'Expected 6 interactive v4.0.0 tours');
 assert.strictEqual(guide.getPlaybooks().length, 11, 'Expected 11 categorized playbooks');
 assert.strictEqual(gCount.textContent, '11/11 chuyên đề');

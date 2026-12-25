@@ -42,11 +42,16 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
 
 // Tự động nạp biến môi trường từ file .env (chuẩn cmis-web, 0 cần cài thư viện dotenv)
 (function loadDotEnvIfPresent() {
-  const envCandidates = [
-    path.join(process.cwd(), '.env'),
-    path.join(SCRIPT_WORK_DIR, '.env'),
-    path.resolve(SCRIPT_WORK_DIR, '..', '.env')
-  ];
+  const explicitDataDir = process.env.DATA_DIR || process.env.CARDREADER_DATA_DIR;
+  const resolvedDataDir = explicitDataDir ? path.resolve(explicitDataDir) : '';
+  const isIsolatedExternalDataDir = Boolean(resolvedDataDir && resolvedDataDir !== SCRIPT_WORK_DIR);
+  const envCandidates = isIsolatedExternalDataDir
+    ? [path.join(resolvedDataDir, '.env')]
+    : [
+        path.join(process.cwd(), '.env'),
+        path.join(SCRIPT_WORK_DIR, '.env'),
+        path.resolve(SCRIPT_WORK_DIR, '..', '.env')
+      ];
   for (const envFile of envCandidates) {
     try {
       if (!fs.existsSync(envFile)) continue;
@@ -87,7 +92,7 @@ const SCRIPT_WORK_DIR = path.dirname(SCRIPT_ABS_PATH);
   } catch (_) {}
 })();
 
-const SERVER_VERSION = '4.1.0';
+const SERVER_VERSION = '4.7.0';
 const MAX_CONCURRENT_WATCHED_SCREENS = Math.max(1, Math.min(48, Number(process.env.MAX_WATCHED_SCREENS || 12) || 12));
 const VI_FAST_COLLATOR = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
 const EMPTY_BUFFER = Buffer.alloc(0);
@@ -96,7 +101,7 @@ let LOCAL_SCRIPT_SHA256 = '';
 try {
   LOCAL_SCRIPT_SHA256 = crypto.createHash('sha256').update(fs.readFileSync(SCRIPT_ABS_PATH)).digest('hex').toLowerCase();
 } catch (_) {}
-const DEFAULT_PORT = Number(process.env.PORT || 9090);
+const DEFAULT_PORT = Number(process.env.PORT || 5008);
 const BIND_HOST = process.env.HOST || '0.0.0.0';
 const DATA_DIR = path.resolve(process.env.DATA_DIR || process.env.CARDREADER_DATA_DIR || SCRIPT_WORK_DIR);
 const DB_FILE = path.join(DATA_DIR, 'cardreader-central-db.json');
@@ -126,11 +131,11 @@ const CMIS_FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 6
 // MODULAR WEB ASSETS (Disk-first under ./web/ with 1-file GitHub OTA Fallback)
 // ============================================================================
 // BEGIN_EMBEDDED_CMIS_UX_CSS
-const EMBEDDED_CMIS_UX_CSS = "html.cmis-ux-v4 .cmis-side nav {\ngap: 3px !important;\n}\nhtml.cmis-ux-v4 .cmis-nav-btn {\nmin-height: 40px;\nfont-size: 0.855rem;\nfont-weight: 600;\npadding: 8px 12px;\n}\nhtml.cmis-ux-v4 .cmis-nav-btn.is-active {\nfont-weight: 700;\n}\n.ux-subbar {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\nmargin-bottom: 12px;\npadding-bottom: 10px;\nborder-bottom: 1px solid var(--border);\n}\n.ux-subbar-title {\ndisplay: flex;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\n}\n.ux-subbar-title h1 {\nfont-size: 1.18rem;\nfont-weight: 800;\nmargin: 0;\nletter-spacing: -0.01em;\n}\n.ux-tabs {\ndisplay: inline-flex;\nalign-items: center;\ngap: 3px;\npadding: 3px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nflex-wrap: wrap;\n}\n.ux-tab-btn {\nborder: none;\nbackground: transparent;\ncolor: var(--text-muted);\nfont-size: 0.8rem;\nfont-weight: 700;\npadding: 6px 12px;\nmin-height: 34px;\nborder-radius: 7px;\ncursor: pointer;\nwhite-space: nowrap;\ndisplay: inline-flex;\nalign-items: center;\ngap: 6px;\n}\n.ux-tab-btn:hover {\ncolor: var(--text);\nbackground: var(--surface-hover);\n}\n.ux-tab-btn.is-active {\nbackground: var(--surface);\ncolor: var(--primary-text);\nbox-shadow: var(--seg-pill-shadow);\n}\n.ux-tab-pill {\nfont-size: 0.69rem;\nfont-weight: 800;\npadding: 1px 6px;\nborder-radius: 999px;\nbackground: var(--primary-soft);\ncolor: var(--primary-text);\n}\n.ux-tab-pill.is-danger {\nbackground: var(--err-bg);\ncolor: var(--err-text);\n}\n.ux-bulk-bar {\nposition: sticky;\ntop: 66px;\nz-index: 35;\nmargin-bottom: 12px;\npadding: 10px 14px;\nborder-radius: 12px;\nbackground: var(--surface);\nborder: 1.5px solid var(--primary);\nbox-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\ndisplay: flex;\nflex-direction: column;\ngap: 8px;\n}\n.ux-bulk-bar[hidden] {\ndisplay: none !important;\n}\n.ux-bulk-top {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 8px;\nflex-wrap: wrap;\n}\n.ux-bulk-scope {\ndisplay: flex;\nalign-items: center;\ngap: 8px;\nflex-wrap: wrap;\nfont-size: 0.83rem;\n}\n.ux-bulk-actions {\ndisplay: flex;\nalign-items: center;\ngap: 6px;\nflex-wrap: wrap;\npadding-top: 8px;\nborder-top: 1px solid var(--border);\n}\n.ux-bulk-sep {\nwidth: 1px;\nheight: 22px;\nbackground: var(--border);\nmargin: 0 2px;\n}\n.ux-dev-chk-wrap {\ndisplay: inline-flex;\nalign-items: center;\njustify-content: center;\npadding: 2px 4px 2px 0;\ncursor: pointer;\nflex-shrink: 0;\n}\n.ux-dev-chk {\nwidth: 16px;\nheight: 16px;\ncursor: pointer;\naccent-color: var(--primary);\n}\n.dev-item.is-bulk-checked {\nborder-color: var(--primary) !important;\nbackground: var(--primary-soft) !important;\n}\n.ux-list-sel-row {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 6px;\npadding: 5px 8px;\nmargin-bottom: 6px;\nborder-radius: 8px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.74rem;\n}\n.ux-dev-tabs {\ndisplay: flex;\nalign-items: center;\ngap: 4px;\nflex-wrap: wrap;\npadding: 4px;\nmargin-bottom: 12px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\n}\n.ux-dev-tab {\nborder: none;\nbackground: transparent;\ncolor: var(--text-muted);\nfont-size: 0.8rem;\nfont-weight: 700;\npadding: 7px 13px;\nmin-height: 36px;\nborder-radius: 7px;\ncursor: pointer;\n}\n.ux-dev-tab:hover {\ncolor: var(--text);\nbackground: var(--surface-hover);\n}\n.ux-dev-tab.is-active {\nbackground: var(--primary);\ncolor: #fff;\n}\n.ux-dev-pane-grid {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 12px;\nalign-items: start;\n}\n@media (max-width: 960px) {\n.ux-dev-pane-grid {\ngrid-template-columns: 1fr;\n}\n}\n.ux-mon-bar {\npadding: 10px 13px;\nmargin-bottom: 12px;\nborder-radius: 12px;\nbackground: var(--surface);\nborder: 1px solid var(--border);\ndisplay: flex;\nflex-direction: column;\ngap: 8px;\n}\n.ux-mon-filters-primary {\ndisplay: grid;\ngrid-template-columns: minmax(140px, 1fr) minmax(190px, 1.4fr) repeat(3, minmax(125px, 1fr)) auto;\ngap: 7px;\nalign-items: center;\n}\n.ux-mon-filters-geo {\ndisplay: grid;\ngrid-template-columns: repeat(3, minmax(145px, 1fr));\ngap: 7px;\npadding-top: 7px;\nborder-top: 1px dashed var(--border);\n}\n@media (max-width: 960px) {\n.ux-mon-filters-primary,\n.ux-mon-filters-geo {\ngrid-template-columns: repeat(2, minmax(0, 1fr));\n}\n}\n@media (max-width: 560px) {\n.ux-mon-filters-primary,\n.ux-mon-filters-geo {\ngrid-template-columns: 1fr;\n}\n}\n.ux-mon-filters-primary .input,\n.ux-mon-filters-geo .input {\nmin-height: 35px;\nfont-size: 0.79rem;\npadding: 4px 9px;\n}\n.ux-mon-meta {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 8px;\nflex-wrap: wrap;\nfont-size: 0.77rem;\n}\n.ux-bulk-more {\nposition: relative;\ndisplay: inline-block;\n}\n.ux-bulk-more > summary {\nlist-style: none;\ncursor: pointer;\n}\n.ux-bulk-more > summary::-webkit-details-marker {\ndisplay: none;\n}\n.ux-bulk-more[open] > .ux-bulk-more-tray {\ndisplay: flex;\nflex-wrap: wrap;\nalign-items: center;\ngap: 6px;\nmargin-top: 7px;\npadding: 8px 10px;\nborder-radius: 9px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\n}\nhtml.cmis-ux-v4 #tvBoxDetailSection #tvAccountConfigFold,\nhtml.cmis-ux-v4 #detHeaderCard #detHwTypeTag,\nhtml.cmis-ux-v4 #detHeaderCard #detRootStatusTag,\nhtml.cmis-ux-v4 #detHeaderCard #detVersionInlineTag {\ndisplay: none !important;\n}\nhtml.cmis-ux-v4 .dev-item,\nhtml.cmis-ux-v4 .cmis-tbl tbody tr,\nhtml.cmis-ux-v4 .diag-card,\nhtml.cmis-ux-v4 .cmis-prov-row {\ncontent-visibility: auto;\ncontain-intrinsic-size: auto 66px;\n}\n.ux-guide-tabs {\ndisplay: grid;\ngrid-template-columns: repeat(3, minmax(0, 1fr));\ngap: 4px;\npadding: 4px;\nmargin-bottom: 12px;\nborder-radius: 10px;\nbackground: var(--seg-track);\nborder: 1px solid var(--border);\n}\n.ux-guide-tab {\nborder: 1px solid transparent;\nbackground: transparent;\ncolor: var(--text-muted);\nfont-size: 0.8rem;\nfont-weight: 700;\nmin-height: 36px;\npadding: 6px 10px;\nborder-radius: 7px;\ncursor: pointer;\n}\n.ux-guide-tab:hover {\ncolor: var(--text);\n}\n.ux-guide-tab.is-active {\nbackground: var(--seg-pill);\ncolor: var(--primary-text);\nborder-color: var(--border);\nbox-shadow: var(--seg-pill-shadow);\n}\n.ux-advisor-list {\ndisplay: flex;\nflex-direction: column;\ngap: 7px;\nmargin-bottom: 12px;\n}\n.ux-advisor-item {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\npadding: 9px 12px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.81rem;\n}\n.ux-advisor-item.is-warn {\nbackground: var(--warn-bg);\nborder-color: var(--warn-border);\n}\n.ux-advisor-item.is-ok {\nbackground: var(--step-done-bg);\nborder-color: var(--step-done-border);\ncolor: var(--ok-text);\n}\n.ux-goal-grid {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 8px;\nmargin-top: 8px;\n}\n.ux-goal-card {\nappearance: none;\ntext-align: left;\npadding: 10px 12px;\nborder-radius: 10px;\nborder: 1px solid var(--border);\nbackground: var(--surface-2);\ncolor: var(--text);\ncursor: pointer;\ndisplay: flex;\nflex-direction: column;\ngap: 3px;\n}\n.ux-goal-card:hover {\nborder-color: var(--step-active-border);\nbackground: var(--surface-hover);\n}\n.ux-goal-card b {\nfont-size: 0.82rem;\ncolor: var(--primary-text);\n}\n.ux-goal-card span {\nfont-size: 0.74rem;\ncolor: var(--text-muted);\n}\n@media (max-width: 640px) {\n.ux-guide-tabs,\n.ux-goal-grid {\ngrid-template-columns: 1fr;\n}\n}\nhtml.cmis-ux-v4 #main-tab-map .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-map .cmis-filters-bar,\nhtml.cmis-ux-v4 #main-tab-map #topoFullShell > .panel:first-of-type,\nhtml.cmis-ux-v4 #main-tab-map #matrixDiagShell > .panel:first-of-type,\nhtml.cmis-ux-v4 #main-tab-wall .wall-legacy-filter-row {\ndisplay: none !important;\n}\n.ux-profile-grid {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 14px;\nalign-items: start;\n}\n@media (max-width: 900px) {\n.ux-profile-grid {\ngrid-template-columns: 1fr;\n}\n}\nhtml.cmis-ux-v4 #main-tab-remote .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-users .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-security .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-alerts .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-commands .cmis-page-head {\nmargin-bottom: 10px;\n}\nhtml.cmis-ux-v4 #main-tab-remote .ux-legacy-dup-sec {\ndisplay: none !important;\n}\n.ux-viewer-strip {\npadding: 8px 12px;\nmargin-bottom: 10px;\nborder-radius: 9px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.79rem;\ncolor: var(--text-muted);\n}\n.ux-state-box {\npadding: 20px;\nborder-radius: 10px;\nborder: 1px dashed var(--border-strong);\nbackground: var(--surface-2);\ntext-align: center;\nfont-size: 0.83rem;\ncolor: var(--text-muted);\n}\n.ux-cmd-mini-tbl {\nwidth: 100%;\nborder-collapse: collapse;\nfont-size: 0.78rem;\n}\n.ux-cmd-mini-tbl th,\n.ux-cmd-mini-tbl td {\npadding: 7px 8px;\nborder-bottom: 1px solid var(--border);\ntext-align: left;\n}\n.ux-cmd-mini-tbl th {\nfont-size: 0.72rem;\ncolor: var(--text-muted);\nfont-weight: 700;\n}\n.ux-theme-switcher {\ndisplay: grid;\ngrid-template-columns: repeat(3, minmax(0, 1fr));\ngap: 6px;\npadding: 4px;\nborder-radius: 10px;\nbackground: var(--seg-track);\nborder: 1px solid var(--border);\nmargin-bottom: 10px;\n}\n.ux-theme-opt {\nborder: 1px solid transparent;\nbackground: transparent;\ncolor: var(--text-muted);\nfont-size: 0.8rem;\nfont-weight: 700;\nmin-height: 36px;\npadding: 6px 10px;\nborder-radius: 7px;\ncursor: pointer;\n}\n.ux-theme-opt:hover {\ncolor: var(--text);\n}\n.ux-theme-opt.is-active {\nbackground: var(--seg-pill);\ncolor: var(--primary-text);\nborder-color: var(--border);\nbox-shadow: var(--seg-pill-shadow);\n}\n.ux-step-legend {\ndisplay: flex;\nflex-wrap: wrap;\ngap: 6px;\n}\n.ux-step-legend-pill {\nfont-size: 0.73rem;\nfont-weight: 700;\npadding: 3px 9px;\nborder-radius: 999px;\nborder: 1px solid var(--border);\n}\n.ux-step-legend-pill.is-done {\nbackground: var(--step-done-bg);\nborder-color: var(--step-done-border);\ncolor: var(--ok-text);\n}\n.ux-step-legend-pill.is-next {\nbackground: var(--step-active-bg);\nborder-color: var(--step-active-border);\ncolor: var(--primary-text);\n}\n.ux-step-legend-pill.is-pending {\nbackground: var(--step-pending-bg);\nborder-color: var(--step-pending-border);\ncolor: var(--text-muted);\n}\n.ux-step-legend-pill.is-danger {\nbackground: var(--err-bg);\nborder-color: var(--err-border);\ncolor: var(--err-text);\n}\n.ux-guide-ctx-title {\nfont-size: 0.9rem;\ncolor: var(--primary-text);\n}\n.ux-guide-live-hint {\nmargin-top: 4px;\npadding: 6px 10px;\nborder-radius: 8px;\nbackground: var(--surface);\nborder: 1px solid var(--border);\nfont-size: 0.78rem;\nfont-weight: 600;\ncolor: var(--text);\n}\n.ux-tour-btn-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 6px;\nwidth: 100%;\n}\n.ux-tour-btn-head b {\nfont-size: 0.84rem;\ncolor: var(--primary-text);\n}\n.ux-tour-btn-head .tag {\nfont-size: 0.68rem;\npadding: 1px 7px;\nflex-shrink: 0;\n}\n.ux-tour-btn-span2 {\ngrid-column: span 2;\n}\n@media (max-width: 640px) {\n.ux-tour-btn-span2 {\ngrid-column: span 1;\n}\n.ux-theme-switcher {\ngrid-template-columns: 1fr;\n}\n}\n.ux-guide-cat-bar {\ndisplay: flex;\nflex-wrap: wrap;\ngap: 5px;\nmargin-bottom: 8px;\n}\n.ux-guide-cat-btn {\nborder: 1px solid var(--border);\nbackground: var(--surface-2);\ncolor: var(--text-muted);\nfont-size: 0.76rem;\nfont-weight: 700;\npadding: 5px 11px;\nmin-height: 32px;\nborder-radius: 999px;\ncursor: pointer;\n}\n.ux-guide-cat-btn:hover {\ncolor: var(--text);\nborder-color: var(--border-strong);\n}\n.ux-guide-cat-btn.is-active {\nbackground: var(--primary);\nborder-color: var(--primary);\ncolor: #ffffff;\n}\n.ux-guide-checklist {\nmargin-top: 10px;\n}\n.ux-checklist-body {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\nmargin-top: 6px;\n}\n.ux-check-row {\ndisplay: flex;\nalign-items: flex-start;\ngap: 8px;\npadding: 7px 10px;\nborder-radius: 8px;\nbackground: var(--surface);\nborder: 1px solid var(--border);\nfont-size: 0.8rem;\ncursor: pointer;\ncolor: var(--text);\n}\n.ux-check-row.is-checked {\nbackground: var(--step-done-bg);\nborder-color: var(--step-done-border);\ncolor: var(--ok-text);\n}\n.ux-tour-progress-track {\nwidth: 100%;\nheight: 5px;\nborder-radius: 999px;\nbackground: var(--step-track-bg);\noverflow: hidden;\nmargin: 4px 0 9px;\n}\n.ux-tour-progress-fill {\nheight: 100%;\nborder-radius: 999px;\nbackground: var(--primary);\ntransition: width 160ms ease;\n}\n.ux-rg-layout {\ndisplay: grid;\ngrid-template-columns: minmax(250px, 320px) minmax(0, 1fr);\ngap: 12px;\nalign-items: start;\n}\n@media (max-width: 980px) {\n.ux-rg-layout {\ngrid-template-columns: 1fr;\n}\n}\n.ux-rg-list {\ndisplay: flex;\nflex-direction: column;\ngap: 8px;\nposition: sticky;\ntop: 70px;\nmax-height: calc(100vh - 90px);\n}\n.ux-rg-list-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 8px;\n}\n.ux-rg-items {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\noverflow-y: auto;\npadding-right: 2px;\n}\n.ux-rg-item {\nappearance: none;\ntext-align: left;\nwidth: 100%;\ndisplay: flex;\nflex-direction: column;\ngap: 4px;\npadding: 9px 11px 9px 13px;\nborder-radius: 10px;\nborder: 1px solid var(--border);\nborder-left: 4px solid var(--zone-color, var(--primary));\nbackground: var(--surface-2);\ncolor: var(--text);\ncursor: pointer;\nmin-height: 48px;\n}\n.ux-rg-item:hover {\nbackground: var(--surface-hover);\n}\n.ux-rg-item.is-selected {\nbackground: var(--step-active-bg);\nborder-color: var(--step-active-border);\nborder-left-color: var(--zone-color, var(--primary));\n}\n.ux-rg-item.is-unzoned {\nborder-left-color: var(--border-strong);\n}\n.ux-rg-item-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 6px;\nfont-size: 0.85rem;\n}\n.ux-rg-item-head .tag {\nfont-size: 0.66rem;\npadding: 1px 6px;\n}\n.ux-rg-item .panel-sub {\nfont-size: 0.73rem;\n}\n.ux-rg-item-foot {\ndisplay: flex;\nalign-items: center;\ngap: 8px;\nfont-size: 0.72rem;\n}\n.ux-rg-bar {\nflex: 1;\nheight: 6px;\nmin-width: 60px;\nborder-radius: 999px;\nbackground: var(--step-track-bg);\noverflow: hidden;\n}\n.ux-rg-bar > span {\ndisplay: block;\nheight: 100%;\nborder-radius: 999px;\nbackground: var(--primary);\n}\n.ux-rg-bar.is-good > span { background: var(--step-done-num-bg); }\n.ux-rg-bar.is-mid > span { background: #ca8a04; }\n.ux-rg-bar.is-low > span { background: var(--danger); }\n.ux-rg-detail {\nmin-width: 0;\n}\n.ux-rg-detail-head {\nmargin-bottom: 12px;\nborder-top: 4px solid var(--zone-color, var(--primary));\n}\n.ux-rg-grid {\ndisplay: grid;\ngrid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);\ngap: 12px;\nalign-items: start;\n}\n@media (max-width: 1100px) {\n.ux-rg-grid {\ngrid-template-columns: 1fr;\n}\n}\n.ux-rg-mgr-list {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\n}\n.ux-rg-mgr {\ndisplay: flex;\nflex-direction: column;\ngap: 1px;\npadding: 7px 10px;\nborder-radius: 8px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.8rem;\n}\n.ux-rg-empty {\ntext-align: center;\npadding: 26px 20px;\n}\n.ux-rg-rules {\ndisplay: inline-flex;\nflex-direction: column;\ngap: 4px;\ntext-align: left;\npadding: 10px 14px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.8rem;\n}\n.ux-zn-swatches {\ndisplay: flex;\nflex-wrap: wrap;\ngap: 8px;\n}\n.ux-zn-swatch {\nwidth: 34px;\nheight: 34px;\nmin-width: 34px;\nborder-radius: 9px;\nborder: 2px solid transparent;\ncursor: pointer;\nbox-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);\n}\n.ux-zn-swatch.is-active {\nborder-color: var(--text);\nbox-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus-ring);\n}\n.ux-zn-sections {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 10px;\n}\n@media (max-width: 720px) {\n.ux-zn-sections {\ngrid-template-columns: 1fr;\n}\n}\n.ux-zn-sec {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\npadding: 10px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nmin-width: 0;\n}\n.ux-zn-sec-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 6px;\nfont-size: 0.83rem;\n}\n.ux-zn-checklist {\ndisplay: flex;\nflex-direction: column;\ngap: 2px;\nmax-height: 210px;\noverflow-y: auto;\npadding: 4px;\nborder-radius: 8px;\nbackground: var(--surface);\nborder: 1px solid var(--border);\n}\n.ux-zn-check {\ndisplay: flex;\nalign-items: center;\ngap: 8px;\npadding: 5px 7px;\nborder-radius: 6px;\nfont-size: 0.8rem;\ncursor: pointer;\nmin-height: 32px;\n}\n.ux-zn-check:hover {\nbackground: var(--surface-hover);\n}\n.ux-zn-check.is-locked {\nopacity: 0.55;\ncursor: not-allowed;\n}\n.ux-zn-chips {\ndisplay: flex;\nflex-wrap: wrap;\ngap: 4px;\nmax-height: 90px;\noverflow-y: auto;\n}\n.ux-zn-chip {\ndisplay: inline-flex;\nalign-items: center;\ngap: 4px;\npadding: 2px 4px 2px 8px;\nborder-radius: 999px;\nbackground: var(--primary-soft);\ncolor: var(--primary-text);\nfont-size: 0.72rem;\nfont-weight: 600;\n}\n.ux-zn-preview {\nmargin-top: 10px;\npadding: 8px 11px;\nborder-radius: 9px;\nbackground: var(--step-active-bg);\nborder: 1px solid var(--step-active-border);\nfont-size: 0.8rem;\n}\n.ux-rep-tbl .ux-rep-zone td:first-child {\nborder-left: 4px solid var(--zone-color, var(--border-strong));\n}\n.ux-rep-zone-link {\nappearance: none;\nborder: none;\nbackground: transparent;\npadding: 0;\nfont: inherit;\nfont-weight: 700;\ncolor: var(--primary-text);\ncursor: pointer;\ntext-align: left;\n}\n.ux-rep-zone-link:hover {\ntext-decoration: underline;\n}\n.ux-rep-prov td {\nbackground: var(--surface-2);\nfont-size: 0.78rem;\n}\n.ux-ov-zone-strip {\nmargin: 0 0 14px;\n}\n.ux-ov-zone-grid {\ndisplay: grid;\ngrid-template-columns: repeat(auto-fill, minmax(190px, 1fr));\ngap: 8px;\n}\n.ux-ov-zone-card {\nappearance: none;\ntext-align: left;\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\npadding: 9px 11px;\nborder-radius: 10px;\nborder: 1px solid var(--border);\nborder-left: 4px solid var(--zone-color, var(--primary));\nbackground: var(--surface-2);\ncolor: var(--text);\ncursor: pointer;\nfont-size: 0.82rem;\nmin-height: 48px;\n}\n.ux-ov-zone-card:hover {\nbackground: var(--surface-hover);\n}\n.ux-ov-zone-card .panel-sub {\nfont-size: 0.72rem;\n}";
+const EMBEDDED_CMIS_UX_CSS = "html.cmis-ux-v4 .cmis-side nav {\ngap: 3px !important;\n}\nhtml.cmis-ux-v4 .cmis-nav-btn {\nmin-height: 40px;\nfont-size: 0.855rem;\nfont-weight: 600;\npadding: 8px 12px;\n}\nhtml.cmis-ux-v4 .cmis-nav-btn.is-active {\nfont-weight: 700;\n}\n.ux-subbar {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\nmargin-bottom: 12px;\npadding-bottom: 10px;\nborder-bottom: 1px solid var(--border);\n}\n.ux-subbar-title {\ndisplay: flex;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\n}\n.ux-subbar-title h1 {\nfont-size: 1.18rem;\nfont-weight: 800;\nmargin: 0;\nletter-spacing: -0.01em;\n}\n.ux-tabs {\ndisplay: inline-flex;\nalign-items: center;\ngap: 3px;\npadding: 3px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nflex-wrap: wrap;\n}\n.ux-tab-btn {\nborder: none;\nbackground: transparent;\ncolor: var(--text-muted);\nfont-size: 0.8rem;\nfont-weight: 700;\npadding: 6px 12px;\nmin-height: 34px;\nborder-radius: 7px;\ncursor: pointer;\nwhite-space: nowrap;\ndisplay: inline-flex;\nalign-items: center;\ngap: 6px;\n}\n.ux-tab-btn:hover {\ncolor: var(--text);\nbackground: var(--surface-hover);\n}\n.ux-tab-btn.is-active {\nbackground: var(--surface);\ncolor: var(--primary-text);\nbox-shadow: var(--seg-pill-shadow);\n}\n.ux-tab-pill {\nfont-size: 0.69rem;\nfont-weight: 800;\npadding: 1px 6px;\nborder-radius: 999px;\nbackground: var(--primary-soft);\ncolor: var(--primary-text);\n}\n.ux-tab-pill.is-danger {\nbackground: var(--err-bg);\ncolor: var(--err-text);\n}\n.ux-bulk-bar {\nposition: sticky;\ntop: 66px;\nz-index: 35;\nmargin-bottom: 12px;\npadding: 10px 14px;\nborder-radius: 12px;\nbackground: var(--surface);\nborder: 1.5px solid var(--primary);\nbox-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);\ndisplay: flex;\nflex-direction: column;\ngap: 8px;\n}\n.ux-bulk-bar[hidden] {\ndisplay: none !important;\n}\n.ux-bulk-top {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 8px;\nflex-wrap: wrap;\n}\n.ux-bulk-scope {\ndisplay: flex;\nalign-items: center;\ngap: 8px;\nflex-wrap: wrap;\nfont-size: 0.83rem;\n}\n.ux-bulk-actions {\ndisplay: flex;\nalign-items: center;\ngap: 6px;\nflex-wrap: wrap;\npadding-top: 8px;\nborder-top: 1px solid var(--border);\n}\n.ux-bulk-sep {\nwidth: 1px;\nheight: 22px;\nbackground: var(--border);\nmargin: 0 2px;\n}\n.ux-dev-chk-wrap {\ndisplay: inline-flex;\nalign-items: center;\njustify-content: center;\npadding: 2px 4px 2px 0;\ncursor: pointer;\nflex-shrink: 0;\n}\n.ux-dev-chk {\nwidth: 16px;\nheight: 16px;\ncursor: pointer;\naccent-color: var(--primary);\n}\n.dev-item.is-bulk-checked {\nborder-color: var(--primary) !important;\nbackground: var(--primary-soft) !important;\n}\n.ux-list-sel-row {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 6px;\npadding: 5px 8px;\nmargin-bottom: 6px;\nborder-radius: 8px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.74rem;\n}\n.ux-dev-tabs {\ndisplay: flex;\nalign-items: center;\ngap: 4px;\nflex-wrap: wrap;\npadding: 4px;\nmargin-bottom: 12px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\n}\n.ux-dev-tab {\nborder: none;\nbackground: transparent;\ncolor: var(--text-muted);\nfont-size: 0.8rem;\nfont-weight: 700;\npadding: 7px 13px;\nmin-height: 36px;\nborder-radius: 7px;\ncursor: pointer;\n}\n.ux-dev-tab:hover {\ncolor: var(--text);\nbackground: var(--surface-hover);\n}\n.ux-dev-tab.is-active {\nbackground: var(--primary);\ncolor: #fff;\n}\n.ux-dev-pane-grid {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 12px;\nalign-items: start;\n}\n@media (max-width: 960px) {\n.ux-dev-pane-grid {\ngrid-template-columns: 1fr;\n}\n}\n.ux-mon-bar {\npadding: 10px 13px;\nmargin-bottom: 12px;\nborder-radius: 12px;\nbackground: var(--surface);\nborder: 1px solid var(--border);\ndisplay: flex;\nflex-direction: column;\ngap: 8px;\n}\n.ux-mon-filters-primary {\ndisplay: grid;\ngrid-template-columns: minmax(140px, 1fr) minmax(190px, 1.4fr) repeat(3, minmax(125px, 1fr)) auto;\ngap: 7px;\nalign-items: center;\n}\n.ux-mon-filters-geo {\ndisplay: grid;\ngrid-template-columns: repeat(3, minmax(145px, 1fr));\ngap: 7px;\npadding-top: 7px;\nborder-top: 1px dashed var(--border);\n}\n@media (max-width: 960px) {\n.ux-mon-filters-primary,\n.ux-mon-filters-geo {\ngrid-template-columns: repeat(2, minmax(0, 1fr));\n}\n}\n@media (max-width: 560px) {\n.ux-mon-filters-primary,\n.ux-mon-filters-geo {\ngrid-template-columns: 1fr;\n}\n}\n.ux-mon-filters-primary .input,\n.ux-mon-filters-geo .input {\nmin-height: 35px;\nfont-size: 0.79rem;\npadding: 4px 9px;\n}\n.ux-mon-meta {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 8px;\nflex-wrap: wrap;\nfont-size: 0.77rem;\n}\n.ux-bulk-more {\nposition: relative;\ndisplay: inline-block;\n}\n.ux-bulk-more > summary {\nlist-style: none;\ncursor: pointer;\n}\n.ux-bulk-more > summary::-webkit-details-marker {\ndisplay: none;\n}\n.ux-bulk-more[open] > .ux-bulk-more-tray {\ndisplay: flex;\nflex-wrap: wrap;\nalign-items: center;\ngap: 6px;\nmargin-top: 7px;\npadding: 8px 10px;\nborder-radius: 9px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\n}\nhtml.cmis-ux-v4 #tvBoxDetailSection #tvAccountConfigFold,\nhtml.cmis-ux-v4 #detHeaderCard #detHwTypeTag,\nhtml.cmis-ux-v4 #detHeaderCard #detRootStatusTag,\nhtml.cmis-ux-v4 #detHeaderCard #detVersionInlineTag {\ndisplay: none !important;\n}\nhtml.cmis-ux-v4 .dev-item,\nhtml.cmis-ux-v4 .cmis-tbl tbody tr,\nhtml.cmis-ux-v4 .diag-card,\nhtml.cmis-ux-v4 .cmis-prov-row {\ncontent-visibility: auto;\ncontain-intrinsic-size: auto 66px;\n}\n.ux-guide-tabs {\ndisplay: grid;\ngrid-template-columns: repeat(3, minmax(0, 1fr));\ngap: 4px;\npadding: 4px;\nmargin-bottom: 12px;\nborder-radius: 10px;\nbackground: var(--seg-track);\nborder: 1px solid var(--border);\n}\n.ux-guide-tab {\nborder: 1px solid transparent;\nbackground: transparent;\ncolor: var(--text-muted);\nfont-size: 0.8rem;\nfont-weight: 700;\nmin-height: 36px;\npadding: 6px 10px;\nborder-radius: 7px;\ncursor: pointer;\n}\n.ux-guide-tab:hover {\ncolor: var(--text);\n}\n.ux-guide-tab.is-active {\nbackground: var(--seg-pill);\ncolor: var(--primary-text);\nborder-color: var(--border);\nbox-shadow: var(--seg-pill-shadow);\n}\n.ux-advisor-list {\ndisplay: flex;\nflex-direction: column;\ngap: 7px;\nmargin-bottom: 12px;\n}\n.ux-advisor-item {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\npadding: 9px 12px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.81rem;\n}\n.ux-advisor-item.is-warn {\nbackground: var(--warn-bg);\nborder-color: var(--warn-border);\n}\n.ux-advisor-item.is-ok {\nbackground: var(--step-done-bg);\nborder-color: var(--step-done-border);\ncolor: var(--ok-text);\n}\n.ux-goal-grid {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 8px;\nmargin-top: 8px;\n}\n.ux-goal-card {\nappearance: none;\ntext-align: left;\npadding: 10px 12px;\nborder-radius: 10px;\nborder: 1px solid var(--border);\nbackground: var(--surface-2);\ncolor: var(--text);\ncursor: pointer;\ndisplay: flex;\nflex-direction: column;\ngap: 3px;\n}\n.ux-goal-card:hover {\nborder-color: var(--step-active-border);\nbackground: var(--surface-hover);\n}\n.ux-goal-card b {\nfont-size: 0.82rem;\ncolor: var(--primary-text);\n}\n.ux-goal-card span {\nfont-size: 0.74rem;\ncolor: var(--text-muted);\n}\n@media (max-width: 640px) {\n.ux-guide-tabs,\n.ux-goal-grid {\ngrid-template-columns: 1fr;\n}\n}\nhtml.cmis-ux-v4 #main-tab-map .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-map .cmis-filters-bar,\nhtml.cmis-ux-v4 #main-tab-map #topoFullShell > .panel:first-of-type,\nhtml.cmis-ux-v4 #main-tab-map #matrixDiagShell > .panel:first-of-type,\nhtml.cmis-ux-v4 #main-tab-wall .wall-legacy-filter-row {\ndisplay: none !important;\n}\n.ux-profile-grid {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 14px;\nalign-items: start;\n}\n@media (max-width: 900px) {\n.ux-profile-grid {\ngrid-template-columns: 1fr;\n}\n}\nhtml.cmis-ux-v4 #main-tab-remote .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-users .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-security .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-alerts .cmis-page-head,\nhtml.cmis-ux-v4 #main-tab-commands .cmis-page-head {\nmargin-bottom: 10px;\n}\nhtml.cmis-ux-v4 #main-tab-remote .ux-legacy-dup-sec {\ndisplay: none !important;\n}\n.ux-viewer-strip {\npadding: 8px 12px;\nmargin-bottom: 10px;\nborder-radius: 9px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.79rem;\ncolor: var(--text-muted);\n}\n.ux-state-box {\npadding: 20px;\nborder-radius: 10px;\nborder: 1px dashed var(--border-strong);\nbackground: var(--surface-2);\ntext-align: center;\nfont-size: 0.83rem;\ncolor: var(--text-muted);\n}\n.ux-cmd-mini-tbl {\nwidth: 100%;\nborder-collapse: collapse;\nfont-size: 0.78rem;\n}\n.ux-cmd-mini-tbl th,\n.ux-cmd-mini-tbl td {\npadding: 7px 8px;\nborder-bottom: 1px solid var(--border);\ntext-align: left;\n}\n.ux-cmd-mini-tbl th {\nfont-size: 0.72rem;\ncolor: var(--text-muted);\nfont-weight: 700;\n}\n.ux-theme-switcher {\ndisplay: grid;\ngrid-template-columns: repeat(3, minmax(0, 1fr));\ngap: 6px;\npadding: 4px;\nborder-radius: 10px;\nbackground: var(--seg-track);\nborder: 1px solid var(--border);\nmargin-bottom: 10px;\n}\n.ux-theme-opt {\nborder: 1px solid transparent;\nbackground: transparent;\ncolor: var(--text-muted);\nfont-size: 0.8rem;\nfont-weight: 700;\nmin-height: 36px;\npadding: 6px 10px;\nborder-radius: 7px;\ncursor: pointer;\n}\n.ux-theme-opt:hover {\ncolor: var(--text);\n}\n.ux-theme-opt.is-active {\nbackground: var(--seg-pill);\ncolor: var(--primary-text);\nborder-color: var(--border);\nbox-shadow: var(--seg-pill-shadow);\n}\n.ux-step-legend {\ndisplay: flex;\nflex-wrap: wrap;\ngap: 6px;\n}\n.ux-step-legend-pill {\nfont-size: 0.73rem;\nfont-weight: 700;\npadding: 3px 9px;\nborder-radius: 999px;\nborder: 1px solid var(--border);\n}\n.ux-step-legend-pill.is-done {\nbackground: var(--step-done-bg);\nborder-color: var(--step-done-border);\ncolor: var(--ok-text);\n}\n.ux-step-legend-pill.is-next {\nbackground: var(--step-active-bg);\nborder-color: var(--step-active-border);\ncolor: var(--primary-text);\n}\n.ux-step-legend-pill.is-pending {\nbackground: var(--step-pending-bg);\nborder-color: var(--step-pending-border);\ncolor: var(--text-muted);\n}\n.ux-step-legend-pill.is-danger {\nbackground: var(--err-bg);\nborder-color: var(--err-border);\ncolor: var(--err-text);\n}\n.ux-guide-ctx-title {\nfont-size: 0.9rem;\ncolor: var(--primary-text);\n}\n.ux-guide-live-hint {\nmargin-top: 4px;\npadding: 6px 10px;\nborder-radius: 8px;\nbackground: var(--surface);\nborder: 1px solid var(--border);\nfont-size: 0.78rem;\nfont-weight: 600;\ncolor: var(--text);\n}\n.ux-tour-btn-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 6px;\nwidth: 100%;\n}\n.ux-tour-btn-head b {\nfont-size: 0.84rem;\ncolor: var(--primary-text);\n}\n.ux-tour-btn-head .tag {\nfont-size: 0.68rem;\npadding: 1px 7px;\nflex-shrink: 0;\n}\n.ux-tour-btn-span2 {\ngrid-column: span 2;\n}\n@media (max-width: 640px) {\n.ux-tour-btn-span2 {\ngrid-column: span 1;\n}\n.ux-theme-switcher {\ngrid-template-columns: 1fr;\n}\n}\n.ux-guide-cat-bar {\ndisplay: flex;\nflex-wrap: wrap;\ngap: 5px;\nmargin-bottom: 8px;\n}\n.ux-guide-cat-btn {\nborder: 1px solid var(--border);\nbackground: var(--surface-2);\ncolor: var(--text-muted);\nfont-size: 0.76rem;\nfont-weight: 700;\npadding: 5px 11px;\nmin-height: 32px;\nborder-radius: 999px;\ncursor: pointer;\n}\n.ux-guide-cat-btn:hover {\ncolor: var(--text);\nborder-color: var(--border-strong);\n}\n.ux-guide-cat-btn.is-active {\nbackground: var(--primary);\nborder-color: var(--primary);\ncolor: #ffffff;\n}\n.ux-guide-checklist {\nmargin-top: 10px;\n}\n.ux-checklist-body {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\nmargin-top: 6px;\n}\n.ux-check-row {\ndisplay: flex;\nalign-items: flex-start;\ngap: 8px;\npadding: 7px 10px;\nborder-radius: 8px;\nbackground: var(--surface);\nborder: 1px solid var(--border);\nfont-size: 0.8rem;\ncursor: pointer;\ncolor: var(--text);\n}\n.ux-check-row.is-checked {\nbackground: var(--step-done-bg);\nborder-color: var(--step-done-border);\ncolor: var(--ok-text);\n}\n.ux-tour-progress-track {\nwidth: 100%;\nheight: 5px;\nborder-radius: 999px;\nbackground: var(--step-track-bg);\noverflow: hidden;\nmargin: 4px 0 9px;\n}\n.ux-tour-progress-fill {\nheight: 100%;\nborder-radius: 999px;\nbackground: var(--primary);\ntransition: width 160ms ease;\n}\n.ux-rg-layout {\ndisplay: grid;\ngrid-template-columns: minmax(250px, 320px) minmax(0, 1fr);\ngap: 12px;\nalign-items: start;\n}\n@media (max-width: 980px) {\n.ux-rg-layout {\ngrid-template-columns: 1fr;\n}\n}\n.ux-rg-list {\ndisplay: flex;\nflex-direction: column;\ngap: 8px;\nposition: sticky;\ntop: 70px;\nmax-height: calc(100vh - 90px);\n}\n.ux-rg-list-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 8px;\n}\n.ux-rg-items {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\noverflow-y: auto;\npadding-right: 2px;\n}\n.ux-rg-item {\nappearance: none;\ntext-align: left;\nwidth: 100%;\ndisplay: flex;\nflex-direction: column;\ngap: 4px;\npadding: 9px 11px 9px 13px;\nborder-radius: 10px;\nborder: 1px solid var(--border);\nborder-left: 4px solid var(--zone-color, var(--primary));\nbackground: var(--surface-2);\ncolor: var(--text);\ncursor: pointer;\nmin-height: 48px;\n}\n.ux-rg-item:hover {\nbackground: var(--surface-hover);\n}\n.ux-rg-item.is-selected {\nbackground: var(--step-active-bg);\nborder-color: var(--step-active-border);\nborder-left-color: var(--zone-color, var(--primary));\n}\n.ux-rg-item.is-unzoned {\nborder-left-color: var(--border-strong);\n}\n.ux-rg-item-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 6px;\nfont-size: 0.85rem;\n}\n.ux-rg-item-head .tag {\nfont-size: 0.66rem;\npadding: 1px 6px;\n}\n.ux-rg-item .panel-sub {\nfont-size: 0.73rem;\n}\n.ux-rg-item-foot {\ndisplay: flex;\nalign-items: center;\ngap: 8px;\nfont-size: 0.72rem;\n}\n.ux-rg-bar {\nflex: 1;\nheight: 6px;\nmin-width: 60px;\nborder-radius: 999px;\nbackground: var(--step-track-bg);\noverflow: hidden;\n}\n.ux-rg-bar > span {\ndisplay: block;\nheight: 100%;\nborder-radius: 999px;\nbackground: var(--primary);\n}\n.ux-rg-bar.is-good > span { background: var(--step-done-num-bg); }\n.ux-rg-bar.is-mid > span { background: #ca8a04; }\n.ux-rg-bar.is-low > span { background: var(--danger); }\n.ux-rg-detail {\nmin-width: 0;\n}\n.ux-rg-detail-head {\nmargin-bottom: 12px;\nborder-top: 4px solid var(--zone-color, var(--primary));\n}\n.ux-rg-grid {\ndisplay: grid;\ngrid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);\ngap: 12px;\nalign-items: start;\n}\n@media (max-width: 1100px) {\n.ux-rg-grid {\ngrid-template-columns: 1fr;\n}\n}\n.ux-rg-mgr-list {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\n}\n.ux-rg-mgr {\ndisplay: flex;\nflex-direction: column;\ngap: 1px;\npadding: 7px 10px;\nborder-radius: 8px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.8rem;\n}\n.ux-rg-empty {\ntext-align: center;\npadding: 26px 20px;\n}\n.ux-rg-rules {\ndisplay: inline-flex;\nflex-direction: column;\ngap: 4px;\ntext-align: left;\npadding: 10px 14px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.8rem;\n}\n.ux-zn-swatches {\ndisplay: flex;\nflex-wrap: wrap;\ngap: 8px;\n}\n.ux-zn-swatch {\nwidth: 34px;\nheight: 34px;\nmin-width: 34px;\nborder-radius: 9px;\nborder: 2px solid transparent;\ncursor: pointer;\nbox-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);\n}\n.ux-zn-swatch.is-active {\nborder-color: var(--text);\nbox-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus-ring);\n}\n.ux-zn-sections {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 10px;\n}\n@media (max-width: 720px) {\n.ux-zn-sections {\ngrid-template-columns: 1fr;\n}\n}\n.ux-zn-sec {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\npadding: 10px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nmin-width: 0;\n}\n.ux-zn-sec-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 6px;\nfont-size: 0.83rem;\n}\n.ux-zn-checklist {\ndisplay: flex;\nflex-direction: column;\ngap: 2px;\nmax-height: 210px;\noverflow-y: auto;\npadding: 4px;\nborder-radius: 8px;\nbackground: var(--surface);\nborder: 1px solid var(--border);\n}\n.ux-zn-check {\ndisplay: flex;\nalign-items: center;\ngap: 8px;\npadding: 5px 7px;\nborder-radius: 6px;\nfont-size: 0.8rem;\ncursor: pointer;\nmin-height: 32px;\n}\n.ux-zn-check:hover {\nbackground: var(--surface-hover);\n}\n.ux-zn-check.is-locked {\nopacity: 0.55;\ncursor: not-allowed;\n}\n.ux-zn-chips {\ndisplay: flex;\nflex-wrap: wrap;\ngap: 4px;\nmax-height: 90px;\noverflow-y: auto;\n}\n.ux-zn-chip {\ndisplay: inline-flex;\nalign-items: center;\ngap: 4px;\npadding: 2px 4px 2px 8px;\nborder-radius: 999px;\nbackground: var(--primary-soft);\ncolor: var(--primary-text);\nfont-size: 0.72rem;\nfont-weight: 600;\n}\n.ux-zn-preview {\nmargin-top: 10px;\npadding: 8px 11px;\nborder-radius: 9px;\nbackground: var(--step-active-bg);\nborder: 1px solid var(--step-active-border);\nfont-size: 0.8rem;\n}\n.ux-rep-tbl .ux-rep-zone td:first-child {\nborder-left: 4px solid var(--zone-color, var(--border-strong));\n}\n.ux-rep-zone-link {\nappearance: none;\nborder: none;\nbackground: transparent;\npadding: 0;\nfont: inherit;\nfont-weight: 700;\ncolor: var(--primary-text);\ncursor: pointer;\ntext-align: left;\n}\n.ux-rep-zone-link:hover {\ntext-decoration: underline;\n}\n.ux-rep-prov td {\nbackground: var(--surface-2);\nfont-size: 0.78rem;\n}\n.ux-ov-zone-strip {\nmargin: 0 0 14px;\n}\n.ux-ov-zone-grid {\ndisplay: grid;\ngrid-template-columns: repeat(auto-fill, minmax(190px, 1fr));\ngap: 8px;\n}\n.ux-ov-zone-card {\nappearance: none;\ntext-align: left;\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\npadding: 9px 11px;\nborder-radius: 10px;\nborder: 1px solid var(--border);\nborder-left: 4px solid var(--zone-color, var(--primary));\nbackground: var(--surface-2);\ncolor: var(--text);\ncursor: pointer;\nfont-size: 0.82rem;\nmin-height: 48px;\n}\n.ux-ov-zone-card:hover {\nbackground: var(--surface-hover);\n}\n.ux-ov-zone-card .panel-sub {\nfont-size: 0.72rem;\n}\nhtml.cmis-ux-v4 .tag,\nhtml.cmis-ux-v4 .ux-tab-pill,\nhtml.cmis-ux-v4 .cmis-step-state-pill,\nhtml.cmis-ux-v4 .hw-id-pill,\nhtml.cmis-ux-v4 .cmis-tbl th,\nhtml.cmis-ux-v4 .cmis-tbl td .btn,\nhtml.cmis-ux-v4 .cmis-tbl td .dev-mini-btn,\nhtml.cmis-ux-v4 #btnCloseGuideModal,\nhtml.cmis-ux-v4 .ux-dev-tab {\nwhite-space: nowrap;\n}\nhtml.cmis-ux-v4 .ux-tabs,\nhtml.cmis-ux-v4 .ux-dev-tabs {\nflex-wrap: nowrap;\nmax-width: 100%;\noverflow-x: auto;\nscrollbar-width: none;\n}\nhtml.cmis-ux-v4 .ux-tabs::-webkit-scrollbar,\nhtml.cmis-ux-v4 .ux-dev-tabs::-webkit-scrollbar {\ndisplay: none;\n}\nhtml.cmis-ux-v4 .ux-tab-btn,\nhtml.cmis-ux-v4 .ux-dev-tab {\nflex: 0 0 auto;\n}\nhtml.cmis-ux-v4 #uxSettingsHeader .ux-subbar-title h1,\nhtml.cmis-ux-v4 #uxAlertsHeader .ux-subbar-title h1 {\nposition: absolute;\nwidth: 1px;\nheight: 1px;\noverflow: hidden;\nclip: rect(0 0 0 0);\nwhite-space: nowrap;\n}\nhtml.cmis-ux-v4 #uxSettingsHeader,\nhtml.cmis-ux-v4 #uxAlertsHeader {\npadding-bottom: 8px;\n}\nhtml.cmis-ux-v4 .ops-wf-bar {\ndisplay: none !important;\n}\nhtml.cmis-ux-v4[data-ux-pillar]:not([data-ux-pillar=\"devices\"]) #fleetHardwareKpiBar {\ndisplay: none !important;\n}\nhtml.cmis-ux-v4 #deviceDetailPanel {\ncontainer-type: inline-size;\ncontainer-name: devdet;\nmin-width: 0;\n}\nhtml.cmis-ux-v4 .box-step-card {\nflex-wrap: wrap;\nrow-gap: 8px;\n}\nhtml.cmis-ux-v4 .cmis-kv-cell b,\nhtml.cmis-ux-v4 .cmis-kv-cell span {\noverflow-wrap: anywhere;\n}\n@container devdet (max-width: 860px) {\n.detail-grid,\n.ux-dev-pane-grid,\n.box-step-strip {\ngrid-template-columns: minmax(0, 1fr) !important;\n}\n.cmis-kv-grid {\ngrid-template-columns: repeat(2, minmax(0, 1fr)) !important;\n}\n}\n@container devdet (max-width: 520px) {\n.cmis-kv-grid,\n.form-grid-2,\n.btn-grid-2 {\ngrid-template-columns: minmax(0, 1fr) !important;\n}\n}\nhtml.cmis-ux-v4 #uxRgDetail {\ncontainer-type: inline-size;\ncontainer-name: rgdet;\nmin-width: 0;\n}\n@container rgdet (max-width: 900px) {\n.ux-rg-grid {\ngrid-template-columns: minmax(0, 1fr) !important;\n}\n}\nhtml.cmis-ux-v4 .ux-rg-detail .cmis-tbl td,\nhtml.cmis-ux-v4 #uxZoneReportPane .cmis-tbl td {\nvertical-align: middle;\n}\nhtml.cmis-ux-v4 .ux-rg-bar {\nmin-width: 64px;\n}\nhtml.cmis-ux-v4 .ux-ov-zone-grid {\ngrid-template-columns: repeat(auto-fit, minmax(190px, 1fr));\n}\nhtml.cmis-ux-v4 #cmisGlobalSearch {\npadding-right: 64px;\ntext-overflow: ellipsis;\n}\n@media (max-width: 640px) {\nhtml.cmis-ux-v4 .topbar-actions {\nflex-wrap: nowrap !important;\nmin-width: 0;\nmax-width: 100%;\noverflow-x: auto;\nscrollbar-width: none;\n}\nhtml.cmis-ux-v4 .topbar-actions::-webkit-scrollbar {\ndisplay: none;\n}\nhtml.cmis-ux-v4 #btnCopyRemoteLink,\nhtml.cmis-ux-v4 #btnOpenPairModal,\nhtml.cmis-ux-v4 #btnTheme,\nhtml.cmis-ux-v4 #cmisLivePctPill,\nhtml.cmis-ux-v4 #cmisUserRoleScopeTxt {\ndisplay: none !important;\n}\nhtml.cmis-ux-v4 .cmis-help-lbl {\ndisplay: inline;\n}\nhtml.cmis-ux-v4 .cmis-help-btn {\npadding: 0 12px;\nwhite-space: nowrap;\n}\nhtml.cmis-ux-v4 .topbar-actions > *,\nhtml.cmis-ux-v4 .cmis-user-btn {\nflex: 0 0 auto;\nwhite-space: nowrap;\n}\nhtml.cmis-ux-v4 #fleetHardwareKpiBar,\nhtml.cmis-ux-v4 .cmis-kpis-4,\nhtml.cmis-ux-v4 .kpi-grid {\ngrid-template-columns: repeat(2, minmax(0, 1fr)) !important;\ngap: 8px;\n}\nhtml.cmis-ux-v4 .cmis-bnav-btn {\nwhite-space: nowrap;\nfont-size: 0.66rem;\nmin-width: 0;\n}\nhtml.cmis-ux-v4 .ux-subbar {\ngap: 8px;\n}\nhtml.cmis-ux-v4 .ux-subbar-title {\nmin-width: 0;\nmax-width: 100%;\n}\nhtml.cmis-ux-v4 .ux-subbar-title h1 {\nfont-size: 1.02rem;\nwhite-space: nowrap;\n}\n}\nhtml.cmis-ux-v4 #topoFullShell #topoProvSelect,\nhtml.cmis-ux-v4 #topoFullShell #topoWardSelect,\nhtml.cmis-ux-v4 #topoFullShell #topoSchoolSelect,\nhtml.cmis-ux-v4 #topoFullShell #topoSearchInput,\nhtml.cmis-ux-v4 #topoFullShell #topoSwChips,\nhtml.cmis-ux-v4 #topoFullShell #topoHealthChips {\ndisplay: none !important;\n}\n@media (max-width: 1120px) {\nhtml.cmis-ux-v4 .cmis-side:not(.is-open) {\nvisibility: hidden;\n}\n}\nhtml.cmis-ux-v4 .fleet-layout > *,\nhtml.cmis-ux-v4 .cmis-map-layout > *,\nhtml.cmis-ux-v4 .ux-rg-layout > *,\nhtml.cmis-ux-v4 #uxZoneReportPane .panel {\nmin-width: 0;\n}\nhtml.cmis-ux-v4 .fleet-sidebar .input {\nmax-width: 100%;\n}\nhtml.cmis-ux-v4 .cmis-bell-btn,\nhtml.cmis-ux-v4 .box-mode-btn {\nwhite-space: nowrap;\n}\nhtml.cmis-ux-v4 .ux-dev-tab {\npadding: 7px 10px;\n}\n@container devdet (max-width: 720px) {\n.ux-dev-tab {\nfont-size: 0.74rem;\npadding: 6px 8px;\n}\n}\nhtml.cmis-ux-v4 #main-tab-units h1 {\nfont-size: 1.02rem;\n}\n@media (max-width: 640px) {\nhtml.cmis-ux-v4 .box-mode-switch {\nflex-wrap: nowrap;\noverflow-x: auto;\nscrollbar-width: none;\n}\nhtml.cmis-ux-v4 .box-mode-btn {\nflex: 0 0 auto;\n}\n}\n@media (max-width: 640px) {\nhtml.cmis-ux-v4 .segmented-3 {\ngrid-template-columns: repeat(3, minmax(0, 1fr)) !important;\n}\nhtml.cmis-ux-v4 .segmented-3 .seg-btn {\nmin-width: 0;\npadding-left: 4px;\npadding-right: 4px;\nfont-size: 0.74rem;\n}\n}\n.ux-ov-srv-bar {\npadding: 9px 13px;\nmargin-bottom: 12px;\nborder-left: 4px solid var(--primary);\nbackground: var(--surface);\n}\n.ux-ov-srv-main {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\n}\n.ux-ov-srv-tags {\ndisplay: flex;\nalign-items: center;\ngap: 6px;\nflex-wrap: wrap;\nmin-width: 0;\n}\n.ux-ov-srv-btns {\ndisplay: flex;\nalign-items: center;\ngap: 6px;\nflex-shrink: 0;\n}\n.ux-srv-cockpit {\ndisplay: flex;\nflex-direction: column;\ngap: 12px;\nmargin-bottom: 16px;\n}\n.ux-srv-hero {\nborder-top: 3px solid var(--primary);\n}\n.ux-srv-hero-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: flex-start;\ngap: 10px;\nflex-wrap: wrap;\n}\n.ux-srv-meter {\nwidth: 100%;\nheight: 6px;\nborder-radius: 999px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\noverflow: hidden;\nmargin: 5px 0 4px;\n}\n.ux-srv-meter > span {\ndisplay: block;\nheight: 100%;\nborder-radius: 999px;\nbackground: var(--primary);\n}\n.ux-srv-meter.is-ok > span {\nbackground: var(--ok-text);\n}\n.ux-srv-meter.is-warn > span {\nbackground: var(--warn-text);\n}\n.ux-srv-meter.is-err > span {\nbackground: var(--err-text);\n}\n.ux-srv-grid-3 {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 12px;\nalign-items: start;\n}\n.ux-srv-span-2 {\ngrid-column: 1 / -1;\n}\n@media (max-width: 960px) {\n.ux-srv-grid-3 {\ngrid-template-columns: minmax(0, 1fr);\n}\n}\n.ux-srv-url-list,\n.ux-srv-sched-list {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\n}\n.ux-srv-bk-list {\ndisplay: flex;\nflex-direction: column;\ngap: 6px;\n}\n.ux-srv-ota-meta {\npadding: 7px 9px;\nborder-radius: 8px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.76rem;\nline-height: 1.45;\n}\n.ux-srv-url-row {\ndisplay: grid;\ngrid-template-columns: 98px minmax(0, 1fr) auto;\nalign-items: center;\ngap: 6px;\npadding: 5px 8px;\nborder-radius: 8px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.76rem;\n}\n.ux-srv-url-row span {\ncolor: var(--text-muted);\nfont-weight: 600;\nwhite-space: nowrap;\n}\n.ux-srv-url-row code {\noverflow: hidden;\ntext-overflow: ellipsis;\nwhite-space: nowrap;\nfont-size: 0.75rem;\ncolor: var(--text);\n}\n.ux-srv-sched-row,\n.ux-srv-bk-row {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 8px;\npadding: 6px 8px;\nborder-radius: 8px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.78rem;\n}\n.ux-srv-sched-row label {\ndisplay: flex;\nalign-items: center;\ngap: 7px;\ncursor: pointer;\nmin-width: 0;\n}\n.cmis-login-brand {\nfont-size: 1.18rem;\ncolor: #ffffff;\nletter-spacing: 0.05em;\ndisplay: block;\n}\n.cmis-login-sub {\nfont-size: 0.76rem;\ncolor: #94a3b8;\n}\n.cmis-login-foot {\nfont-size: 0.75rem;\ncolor: #64748b;\nmargin-top: 28px;\n}\nhtml[data-theme=\"light\"] .cmis-login-hero {\nbackground: radial-gradient(1200px 600px at 10% 0%, #dbeafe 0%, #eff6ff 52%, #f8fafc 100%);\ncolor: #1e293b;\nborder-right: 1px solid var(--border);\n}\nhtml[data-theme=\"light\"] .cmis-login-brand {\ncolor: #1d4ed8;\n}\nhtml[data-theme=\"light\"] .cmis-login-sub {\ncolor: #475569;\n}\nhtml[data-theme=\"light\"] .cmis-login-hero h1 {\ncolor: #0f172a;\n}\nhtml[data-theme=\"light\"] .cmis-login-hero p.lead {\ncolor: #334155;\n}\nhtml[data-theme=\"light\"] .cmis-login-fact {\nbackground: rgba(255, 255, 255, 0.88);\nborder-color: #cbd5e1;\nbox-shadow: var(--shadow-card);\n}\nhtml[data-theme=\"light\"] .cmis-login-fact b {\ncolor: #1d4ed8;\n}\nhtml[data-theme=\"light\"] .cmis-login-fact span {\ncolor: #475569;\n}\nhtml[data-theme=\"light\"] .cmis-login-foot {\ncolor: #475569;\n}\nhtml[data-theme=\"light\"] .cmis-side {\nbackground: #ffffff;\ncolor: #334155;\nborder-right: 1px solid var(--border);\n}\nhtml[data-theme=\"light\"] .cmis-side-brand {\nborder-bottom-color: var(--border);\n}\nhtml[data-theme=\"light\"] .cmis-side-brand b {\ncolor: #0f172a;\n}\nhtml[data-theme=\"light\"] .cmis-side-brand span {\ncolor: #475569;\n}\nhtml[data-theme=\"light\"] .cmis-nav-sec {\ncolor: #64748b;\n}\nhtml[data-theme=\"light\"] .cmis-nav-btn {\ncolor: #334155;\n}\nhtml[data-theme=\"light\"] .cmis-nav-btn:hover {\nbackground: #f1f5f9;\ncolor: #0f172a;\n}\nhtml[data-theme=\"light\"] .cmis-nav-btn.is-active {\nbackground: linear-gradient(90deg, #eff6ff, #f8fafc);\nborder-color: #bfdbfe;\ncolor: #1d4ed8;\nbox-shadow: inset 3px 0 0 #1d5fe0;\n}\nhtml[data-theme=\"light\"] .cmis-side-foot {\nbackground: #f8fafc;\nborder-color: var(--border);\ncolor: #475569;\n}\nhtml[data-theme=\"light\"] .cmis-side-foot b {\ncolor: #0f172a;\n}\nhtml.cmis-ux-v4,\nhtml.cmis-ux-v4 body,\nhtml.cmis-ux-v4 .cmis-shell,\nhtml.cmis-ux-v4 .cmis-main {\nmax-width: 100%;\noverflow-x: clip;\n}\n.ux-side-count {\nfont-size: 0.69rem;\nfont-weight: 700;\npadding: 1px 7px;\nborder-radius: 999px;\nbackground: rgba(148, 163, 184, 0.18);\ncolor: inherit;\nopacity: 0.92;\n}\nhtml[data-theme=\"light\"]:not([data-sidebar-style=\"dark\"]) .ux-side-count {\nbackground: #f1f5f9;\ncolor: #475569;\nborder: 1px solid #e2e8f0;\n}\n.ux-side-subnav {\ndisplay: flex;\nflex-direction: column;\ngap: 2px;\nmargin: 2px 0 6px 14px;\npadding-left: 10px;\nborder-left: 2px solid var(--side-subnav-border, var(--border-strong));\n}\n.ux-side-subbtn {\nappearance: none;\nborder: 1px solid transparent;\nbackground: transparent;\ncolor: var(--side-subnav-text, #94a3b8);\ntext-align: left;\nfont-size: 0.78rem;\nfont-weight: 600;\nmin-height: 32px;\npadding: 5px 10px;\nborder-radius: 7px;\ncursor: pointer;\ndisplay: flex;\nalign-items: center;\njustify-content: space-between;\ngap: 6px;\n}\n.ux-side-subbtn:hover {\nbackground: var(--side-nav-hover-bg, rgba(255, 255, 255, 0.06));\ncolor: var(--side-nav-hover-text, #f8fafc);\n}\n.ux-side-subbtn.is-active {\nbackground: var(--side-subnav-active-bg, rgba(37, 99, 235, 0.2));\ncolor: var(--side-subnav-active-text, #93c5fd);\nfont-weight: 700;\n}\nhtml[data-theme=\"light\"]:not([data-sidebar-style=\"dark\"]) .ux-side-subbtn.is-active {\nborder-color: #bfdbfe;\n}\n.ux-ov-deck {\ndisplay: flex;\nflex-direction: column;\ngap: 14px;\nmargin-bottom: 16px;\n}\n.ux-ov-quick-actions {\npadding: 12px 15px;\n}\n.ux-ov-qa-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\nmargin-bottom: 10px;\n}\n.ux-ov-qa-groups {\ndisplay: flex;\nalign-items: center;\ngap: 7px;\nflex-wrap: wrap;\n}\n.ux-ov-fleet-card {\npadding: 13px 15px;\n}\n.ux-ov-fleet-head {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\nmargin-bottom: 10px;\n}\n.ux-gsearch-cmds {\nborder-top: 1px solid var(--border);\npadding-top: 4px;\nmargin-top: 2px;\n}\n.ux-gsearch-cmds:first-child {\nborder-top: none;\npadding-top: 0;\nmargin-top: 0;\n}\n.ux-gsearch-sec {\nfont-size: 0.7rem;\nfont-weight: 800;\ntext-transform: uppercase;\nletter-spacing: 0.03em;\ncolor: var(--text-muted);\npadding: 6px 10px 4px;\n}\n.ux-dev-qbar {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\npadding: 10px 13px;\nmargin-bottom: 12px;\n}\n.ux-dev-qbar-filters,\n.ux-dev-qbar-actions {\ndisplay: flex;\nalign-items: center;\ngap: 6px;\nflex-wrap: wrap;\n}\n.ux-dev-qstrip {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\npadding: 8px 12px;\nmargin-bottom: 10px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nfont-size: 0.77rem;\n}\n.ux-dev-qstrip-facts {\ndisplay: flex;\nalign-items: center;\ngap: 8px 14px;\nflex-wrap: wrap;\nmin-width: 0;\n}\n.ux-qfact {\ndisplay: inline-flex;\nalign-items: center;\ngap: 5px;\nmin-width: 0;\n}\n.ux-qfact > span {\ncolor: var(--text-muted);\nwhite-space: nowrap;\n}\n.ux-dev-qstrip-btns {\ndisplay: flex;\nalign-items: center;\ngap: 6px;\nflex-wrap: wrap;\nflex-shrink: 0;\n}\n.ux-units-hdr-right {\ndisplay: flex;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\n}\n.ux-units-hdr-btns {\ndisplay: flex;\nalign-items: center;\ngap: 6px;\nflex-wrap: wrap;\n}\n.ux-events-bar {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\npadding: 10px 13px;\nmargin-bottom: 12px;\n}\n.ux-srv-jumpbar {\ndisplay: flex;\nalign-items: center;\ngap: 6px;\nflex-wrap: wrap;\npadding: 8px 12px;\nborder-radius: 10px;\nbackground: var(--surface);\nborder: 1px solid var(--border);\n}\n.ux-srv-jump-lbl {\nfont-size: 0.75rem;\nfont-weight: 700;\ncolor: var(--text-muted);\nmargin-right: 2px;\nwhite-space: nowrap;\n}\n.ux-srv-jump-pill {\nappearance: none;\nborder: 1px solid var(--border);\nbackground: var(--surface-2);\ncolor: var(--text);\nfont-size: 0.76rem;\nfont-weight: 700;\nmin-height: 30px;\npadding: 4px 10px;\nborder-radius: 999px;\ncursor: pointer;\nwhite-space: nowrap;\n}\n.ux-srv-jump-pill:hover {\nborder-color: var(--primary);\ncolor: var(--primary-text);\nbackground: var(--primary-soft);\n}\nhtml.cmis-ux-v4 #btnFleetBulkExcelTop,\nhtml.cmis-ux-v4 #btnFleetExportCsvTop {\ndisplay: none !important;\n}\n.ux-login-theme-btn {\nposition: absolute;\ntop: 16px;\nright: 18px;\nmin-height: 32px;\npadding: 4px 11px;\nfont-size: 0.76rem;\n}\nhtml.cmis-ux-v4 .detail-grid,\nhtml.cmis-ux-v4 .cmis-grid-3-1,\nhtml.cmis-ux-v4 .cmis-grid-2 {\nmin-width: 0;\nmax-width: 100%;\n}\nhtml.cmis-ux-v4 .detail-grid > *,\nhtml.cmis-ux-v4 .cmis-grid-3-1 > *,\nhtml.cmis-ux-v4 .cmis-grid-2 > *,\nhtml.cmis-ux-v4 .stack > *,\nhtml.cmis-ux-v4 #detHeaderCard,\nhtml.cmis-ux-v4 #detHeaderCard > *,\nhtml.cmis-ux-v4 #detLiveResetTrackerMount,\nhtml.cmis-ux-v4 .reset-live-banner {\nmin-width: 0;\nmax-width: 100%;\nbox-sizing: border-box;\n}\nhtml.cmis-ux-v4 .reset-live-banner,\nhtml.cmis-ux-v4 .reset-live-banner .panel-sub,\nhtml.cmis-ux-v4 .reset-live-banner b,\nhtml.cmis-ux-v4 .reset-live-banner div {\nwhite-space: normal;\noverflow-wrap: anywhere;\nword-break: break-word;\n}\nhtml.cmis-ux-v4 #detHeaderCard .tag,\nhtml.cmis-ux-v4 #detSchoolInlineTag {\nmax-width: min(360px, 100%);\noverflow: hidden;\ntext-overflow: ellipsis;\nvertical-align: middle;\n}\nhtml.cmis-ux-v4 .modal-backdrop:not([hidden]) {\ninset: 0;\nwidth: 100%;\nheight: 100%;\noverflow-x: hidden;\n}\nhtml.cmis-ux-v4 .modal-card {\nmax-width: min(680px, calc(100vw - 28px));\nbox-sizing: border-box;\noverflow-x: hidden;\n}\nhtml.cmis-ux-v4 #main-tab-overview > .cmis-grid-3-1 {\ndisplay: none !important;\n}\n.ux-smart-health-strip {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\npadding: 11px 14px;\nborder-radius: 12px;\nborder: 1px solid var(--warn-border);\nborder-left: 4px solid var(--warn-text);\nbackground: var(--warn-bg);\n}\n.ux-smart-health-strip.is-clean {\nborder-color: var(--ok-border);\nborder-left-color: var(--ok-text);\nbackground: var(--ok-bg);\n}\n.ux-smart-health-pills {\ndisplay: flex;\nalign-items: center;\ngap: 6px;\nflex-wrap: wrap;\nmargin-top: 5px;\n}\n.ux-alerts-healbar {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\npadding: 10px 14px;\nmargin-bottom: 12px;\nborder-left: 4px solid var(--primary);\n}\n.ux-mon-kpis {\ndisplay: inline-flex;\nalign-items: center;\ngap: 6px;\nflex-wrap: wrap;\n}\n.ux-tv-lightbox-frame {\nposition: relative;\nwidth: 100%;\naspect-ratio: 16 / 9;\nbackground: #0b1120;\nborder-radius: 10px;\nborder: 1px solid var(--border);\noverflow: hidden;\ndisplay: flex;\nalign-items: center;\njustify-content: center;\n}\n.ux-tv-lightbox-frame img {\nwidth: 100%;\nheight: 100%;\nobject-fit: contain;\ndisplay: block;\n}\n.cmis-illu {\nwidth: 34px;\nheight: 34px;\nflex-shrink: 0;\nborder-radius: 8px;\nobject-fit: cover;\ndisplay: inline-block;\nvertical-align: middle;\n}\n.cmis-illu.is-node {\nwidth: 38px;\nheight: 38px;\nborder-radius: 8px;\n}\n.cmis-illu.is-node.is-shot {\nwidth: 48px;\nheight: 34px;\nborder-radius: 6px;\nborder: 1px solid var(--border-strong);\nbackground: #0f172a;\n}\n.cmis-illu.is-gnode {\nwidth: 30px;\nheight: 30px;\nborder-radius: 7px;\n}\n.cmis-illu.is-sm {\nwidth: 36px;\nheight: 36px;\n}\n.cmis-illu.is-lg {\nwidth: 50px;\nheight: 50px;\nborder-radius: 12px;\n}\n.ux-topo-toolbar {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 8px;\nflex-wrap: wrap;\npadding: 6px 10px;\nmargin-bottom: 8px;\nborder-radius: 9px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\n}\n.ux-wiring-banner-card {\nbackground: var(--surface);\nborder-radius: 12px;\n}\nhtml.cmis-ux-v4 .std-tree-children {\nposition: relative;\nmargin-left: 11px;\npadding-left: 10px;\nborder-left: 1.5px dashed var(--border-strong);\n}\nhtml.cmis-ux-v4 .std-tree-children > .std-tree-branch-wrap,\nhtml.cmis-ux-v4 .std-tree-children > .std-tree-item {\nposition: relative;\n}\nhtml.cmis-ux-v4 .std-tree-children > .std-tree-branch-wrap::before,\nhtml.cmis-ux-v4 .std-tree-children > .std-tree-item::before {\ncontent: \"\";\nposition: absolute;\nleft: -10px;\ntop: 15px;\nwidth: 8px;\nheight: 1.5px;\nbackground: var(--border-strong);\n}\n.ux-rg-flow-strip {\ndisplay: flex;\nalign-items: center;\njustify-content: space-between;\ngap: 8px;\nflex-wrap: wrap;\npadding: 11px 14px;\nmargin-bottom: 12px;\nbackground: var(--surface);\n}\n.ux-rg-flow-step {\ndisplay: flex;\nalign-items: center;\ngap: 9px;\nflex: 1 1 175px;\nmin-width: 0;\npadding: 7px 10px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\n}\n.ux-rg-flow-step b {\ndisplay: block;\nfont-size: 0.82rem;\ncolor: var(--text);\n}\n.ux-rg-flow-step span {\ndisplay: block;\nfont-size: 0.72rem;\ncolor: var(--text-muted);\n}\n.ux-rg-flow-arrow {\nfont-weight: 800;\ncolor: var(--primary);\nfont-size: 0.95rem;\n}\n@media (max-width: 860px) {\n.ux-rg-flow-arrow {\ndisplay: none;\n}\n}\n:root {\n--side-bg: #0b1220;\n--side-border: #1e293b;\n--side-brand-title: #f8fafc;\n--side-brand-sub: #94a3b8;\n--side-sec-label: #64748b;\n--side-nav-text: #cbd5e1;\n--side-nav-hover-bg: rgba(255, 255, 255, 0.06);\n--side-nav-hover-text: #ffffff;\n--side-nav-active-bg: linear-gradient(90deg, rgba(37, 99, 235, 0.24), rgba(37, 99, 235, 0.08));\n--side-nav-active-border: rgba(59, 130, 246, 0.34);\n--side-nav-active-text: #ffffff;\n--side-nav-active-bar: #3b82f6;\n--side-subnav-border: rgba(148, 163, 184, 0.24);\n--side-subnav-text: #cbd5e1;\n--side-subnav-active-bg: rgba(59, 130, 246, 0.20);\n--side-subnav-active-text: #ffffff;\n--side-foot-bg: #111a2e;\n--side-foot-border: #1e293b;\n--side-foot-title: #e2e8f0;\n--side-foot-text: #94a3b8;\n--login-hero-bg: radial-gradient(1200px 640px at 10% 0%, #1e3a8a 0%, #0b1220 62%);\n--login-hero-border: #1e293b;\n--login-hero-title: #ffffff;\n--login-hero-lead: #cbd5e1;\n--login-hero-muted: #94a3b8;\n--login-hero-badge-bg: rgba(37, 99, 235, 0.24);\n--login-hero-badge-border: rgba(96, 165, 250, 0.38);\n--login-hero-badge-text: #93c5fd;\n--login-hero-card-bg: rgba(15, 23, 42, 0.62);\n--login-hero-card-border: rgba(148, 163, 184, 0.20);\n}\nhtml[data-theme=\"light\"] {\n--side-bg: #ffffff;\n--side-border: #dce3ee;\n--side-brand-title: #0f172a;\n--side-brand-sub: #475569;\n--side-sec-label: #64748b;\n--side-nav-text: #334155;\n--side-nav-hover-bg: #f1f5f9;\n--side-nav-hover-text: #0f172a;\n--side-nav-active-bg: linear-gradient(90deg, #e8f0fe 0%, #f4f8ff 100%);\n--side-nav-active-border: #bfdbfe;\n--side-nav-active-text: #1d4ed8;\n--side-nav-active-bar: #1d5fe0;\n--side-subnav-border: #cbd5e1;\n--side-subnav-text: #475569;\n--side-subnav-active-bg: #e8f0fe;\n--side-subnav-active-text: #1d4ed8;\n--side-foot-bg: #f8fafc;\n--side-foot-border: #dce3ee;\n--side-foot-title: #0f172a;\n--side-foot-text: #475569;\n--login-hero-bg: linear-gradient(145deg, #e9f1ff 0%, #f4f8ff 52%, #edf3fb 100%);\n--login-hero-border: #d5e0f2;\n--login-hero-title: #0f172a;\n--login-hero-lead: #334155;\n--login-hero-muted: #475569;\n--login-hero-badge-bg: #dbeafe;\n--login-hero-badge-border: #93c5fd;\n--login-hero-badge-text: #1e40af;\n--login-hero-card-bg: rgba(255, 255, 255, 0.90);\n--login-hero-card-border: #cbd8ec;\n}\nhtml[data-theme=\"light\"][data-sidebar-style=\"dark\"] {\n--side-bg: #0b1220;\n--side-border: #1e293b;\n--side-brand-title: #f8fafc;\n--side-brand-sub: #94a3b8;\n--side-sec-label: #64748b;\n--side-nav-text: #cbd5e1;\n--side-nav-hover-bg: rgba(255, 255, 255, 0.06);\n--side-nav-hover-text: #ffffff;\n--side-nav-active-bg: linear-gradient(90deg, rgba(37, 99, 235, 0.24), rgba(37, 99, 235, 0.08));\n--side-nav-active-border: rgba(59, 130, 246, 0.34);\n--side-nav-active-text: #ffffff;\n--side-nav-active-bar: #3b82f6;\n--side-subnav-border: rgba(148, 163, 184, 0.24);\n--side-subnav-text: #cbd5e1;\n--side-subnav-active-bg: rgba(59, 130, 246, 0.20);\n--side-subnav-active-text: #ffffff;\n--side-foot-bg: #111a2e;\n--side-foot-border: #1e293b;\n--side-foot-title: #e2e8f0;\n--side-foot-text: #94a3b8;\n}\n.cmis-login-hero-top {\ndisplay: flex;\njustify-content: space-between;\nalign-items: center;\ngap: 12px;\nflex-wrap: wrap;\n}\n.cmis-login-brand-wrap {\ndisplay: flex;\nalign-items: baseline;\ngap: 10px;\nflex-wrap: wrap;\n}\n.cmis-login-brand {\ndisplay: inline-flex;\nalign-items: center;\njustify-content: center;\npadding: 5px 12px;\nborder-radius: 9px;\nbackground: var(--primary);\ncolor: #ffffff;\nfont-size: 1.02rem;\nfont-weight: 800;\nletter-spacing: 0.04em;\nbox-shadow: 0 4px 12px rgba(29, 95, 224, 0.26);\n}\n.cmis-login-sub {\nfont-size: 0.82rem;\nfont-weight: 600;\ncolor: var(--login-hero-muted);\n}\n.cmis-login-status-pill {\ndisplay: inline-flex;\nalign-items: center;\ngap: 7px;\npadding: 5px 11px;\nborder-radius: 999px;\nbackground: var(--login-hero-badge-bg);\nborder: 1px solid var(--login-hero-badge-border);\ncolor: var(--login-hero-badge-text);\nfont-size: 0.74rem;\nfont-weight: 700;\n}\n.cmis-login-hero-body {\ndisplay: flex;\nflex-direction: column;\njustify-content: center;\nmargin: auto 0;\n}\n.cmis-login-art-frame {\nmargin: 0 0 16px;\npadding: 10px;\nborder-radius: 16px;\nbackground: var(--login-hero-card-bg);\nborder: 1px solid var(--login-hero-card-border);\nbox-shadow: var(--shadow-card);\nmax-width: 640px;\n}\n.cmis-login-hero-img {\ndisplay: block;\nwidth: 100%;\nheight: auto;\nborder-radius: 10px;\n}\n.cmis-login-foot {\nfont-size: 0.76rem;\ncolor: var(--login-hero-muted);\n}\n.ux-login-topbar {\nposition: absolute;\ntop: 16px;\nleft: 20px;\nright: 20px;\ndisplay: flex;\njustify-content: flex-end;\nalign-items: center;\ngap: 10px;\nflex-wrap: wrap;\n}\n.ux-login-mobile-brand {\ndisplay: none;\nmargin-right: auto;\n}\n.ux-login-mobile-brand b {\ndisplay: block;\nfont-size: 0.92rem;\ncolor: var(--primary-text);\n}\n.ux-login-mobile-brand span {\ndisplay: block;\nfont-size: 0.71rem;\ncolor: var(--text-muted);\n}\n.ux-login-theme-seg {\ndisplay: inline-flex;\nalign-items: center;\ngap: 2px;\npadding: 3px;\nborder-radius: 999px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\n}\n.ux-login-theme-opt {\nappearance: none;\nborder: none;\nbackground: transparent;\ncolor: var(--text-muted);\nfont-size: 0.75rem;\nfont-weight: 700;\npadding: 4px 11px;\nmin-height: 28px;\nborder-radius: 999px;\ncursor: pointer;\n}\n.ux-login-theme-opt:hover {\ncolor: var(--text);\n}\n.ux-login-theme-opt.is-active {\nbackground: var(--surface);\ncolor: var(--primary-text);\nbox-shadow: var(--seg-pill-shadow);\n}\n.ux-login-card {\nmax-width: 420px !important;\nwidth: 100%;\npadding: 26px 26px 22px;\nborder-radius: 18px;\nborder: 1px solid var(--border);\nbackground: var(--surface);\nbox-shadow: var(--shadow-elevated);\n}\n.ux-login-card-head {\ndisplay: flex;\nalign-items: center;\ngap: 13px;\nmargin-bottom: 18px;\npadding-bottom: 14px;\nborder-bottom: 1px solid var(--border);\n}\n.ux-login-caps-hint {\nmargin-top: 6px;\npadding: 6px 9px;\nborder-radius: 8px;\nbackground: var(--warn-bg);\nborder: 1px solid var(--warn-border);\ncolor: var(--warn-text);\nfont-size: 0.74rem;\nfont-weight: 600;\n}\n.ux-login-role-foot {\nmargin-top: 16px;\npadding-top: 12px;\nborder-top: 1px dashed var(--border);\nfont-size: 0.73rem;\ncolor: var(--text-muted);\nline-height: 1.48;\ntext-align: center;\n}\n@media (max-width: 980px) {\n.cmis-login-split {\ngrid-template-columns: 1fr;\n}\n.cmis-login-hero {\ndisplay: none;\n}\n.ux-login-mobile-brand {\ndisplay: block;\n}\n.cmis-login-pane {\npadding: 76px 18px 28px;\n}\n}\n.cmis-illu.is-xl {\nwidth: 68px;\nheight: 68px;\nborder-radius: 16px;\n}\n.ux-empty-illu-img {\ndisplay: block;\nwidth: 144px;\nheight: auto;\nmargin: 0 auto 10px;\n}\n.ux-wall-rest-illu {\ndisplay: flex;\nflex-direction: column;\nalign-items: center;\njustify-content: center;\ngap: 7px;\npadding: 12px;\ntext-align: center;\n}\n.ux-wall-rest-illu img {\nwidth: 44px;\nheight: 44px;\nborder-radius: 10px;\nopacity: 0.92;\n}\n.ux-ds-pref-row {\ndisplay: grid;\ngrid-template-columns: repeat(2, minmax(0, 1fr));\ngap: 10px;\nmargin-top: 10px;\n}\n@media (max-width: 680px) {\n.ux-ds-pref-row {\ngrid-template-columns: 1fr;\n}\n}\n.ux-ds-pref-box {\npadding: 9px 11px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\n}\n.ux-ds-pref-lbl {\ndisplay: block;\nfont-size: 0.74rem;\nfont-weight: 700;\ncolor: var(--text-muted);\nmargin-bottom: 6px;\n}\n.ux-ds-illu-grid {\ndisplay: grid;\ngrid-template-columns: repeat(auto-fill, minmax(150px, 1fr));\ngap: 8px;\nmargin-top: 10px;\n}\n.ux-ds-illu-card {\ndisplay: flex;\nalign-items: center;\ngap: 8px;\npadding: 8px 9px;\nborder-radius: 10px;\nbackground: var(--surface-2);\nborder: 1px solid var(--border);\nmin-width: 0;\n}\n.ux-ds-illu-card img {\nwidth: 36px;\nheight: 36px;\nborder-radius: 8px;\nobject-fit: cover;\nflex-shrink: 0;\nbackground: var(--surface);\nborder: 1px solid var(--border);\n}\n.ux-ds-illu-card b {\ndisplay: block;\nfont-size: 0.74rem;\ncolor: var(--text);\nwhite-space: nowrap;\noverflow: hidden;\ntext-overflow: ellipsis;\n}\n.ux-ds-illu-card span {\ndisplay: block;\nfont-size: 0.68rem;\ncolor: var(--text-muted);\nwhite-space: nowrap;\noverflow: hidden;\ntext-overflow: ellipsis;\n}\nhtml[data-density=\"compact\"] .workspace {\npadding: 13px 16px 26px;\n}\nhtml[data-density=\"compact\"] .panel {\npadding: 11px 13px;\n}\nhtml[data-density=\"compact\"] table.cmis-tbl th,\nhtml[data-density=\"compact\"] table.cmis-tbl td {\npadding: 7px 8px;\n}\nhtml[data-density=\"compact\"] .dev-item {\npadding: 8px 10px;\n}\nhtml[data-density=\"compact\"] .cmis-kpis-4 {\ngap: 10px;\nmargin-bottom: 12px;\n}\nhtml[data-density=\"compact\"] .cmis-kpi-box {\npadding: 11px 13px;\n}";
 // END_EMBEDDED_CMIS_UX_CSS
 
 // BEGIN_EMBEDDED_CMIS_UX_JS
-const EMBEDDED_CMIS_UX_JS = "(function () {\n'use strict';\nfunction isLegacyRollbackRequested() {\ntry {\nconst sp = new URLSearchParams(window.location.search || '');\nif (sp.get('ui') === 'legacy') {\nlocalStorage.setItem('cmis_ui_mode', 'legacy');\nreturn true;\n}\nif (sp.get('ui') === 'v4') {\nlocalStorage.removeItem('cmis_ui_mode');\nreturn false;\n}\nreturn localStorage.getItem('cmis_ui_mode') === 'legacy';\n} catch (_) {\nreturn false;\n}\n}\nif (isLegacyRollbackRequested()) {\nwindow.__CMIS_UX_LEGACY__ = true;\nreturn;\n}\ndocument.documentElement.classList.add('cmis-ux-v4');\nconst UX = (window.__CMIS_UX__ = {\nversion: '4.1.0',\nactivePillar: 'overview',\ndevicesSubView: 'CONSOLE',    // CONSOLE | TABLE | ASSIGN\ndeviceDetailTab: 'control',   // control | localhost | config | history\nmonitoringView: 'geo',        // geo | lan | wall\nmonitoringLanSub: 'topo',     // topo | matrix | arch\nalertsSubTab: 'diagnostics',  // diagnostics | commands\nsettingsSubTab: 'profile',    // profile | system | users | security\nunitsSubView: 'zones',        // zones | tree | report\nmonFilter: {\nzone: '',\nprov: '',\nward: '',\nschool: '',\nbranch: '',\ncat: 'ALL',\nhealth: 'ALL',\nq: ''\n},\nmodules: {},\nready: false\n});\nconst PILLARS = [\n{ id: 'overview',   label: 'Tổng quan',  mobileLabel: 'Tổng quan', minRole: 'viewer' },\n{ id: 'devices',    label: 'Thiết bị',   mobileLabel: 'Thiết bị',  minRole: 'viewer', badgeId: 'uxNavBadgeDevices' },\n{ id: 'units',      label: 'Khu vực & Đơn vị', mobileLabel: 'Khu vực', minRole: 'viewer' },\n{ id: 'monitoring', label: 'Giám sát',   mobileLabel: 'Giám sát',  minRole: 'viewer' },\n{ id: 'alerts',     label: 'Cảnh báo',   mobileLabel: 'Cảnh báo',  minRole: 'viewer', badgeId: 'uxNavBadgeAlerts' },\n{ id: 'settings',   label: 'Cài đặt',    mobileLabel: 'Cài đặt',   minRole: 'viewer' }\n];\nconst LEGACY_TO_PILLAR = {\noverview:   { pillar: 'overview' },\ndevices:    { pillar: 'devices' },\nfleet:      { pillar: 'devices' },\nassign:     { pillar: 'devices', devicesSubView: 'ASSIGN' },\nbatch:      { pillar: 'devices', devicesSubView: 'TABLE', openBulkHint: true },\nunits:      { pillar: 'units' },\nunitsTree:  { pillar: 'units', unitsSubView: 'tree' },\nzones:      { pillar: 'units', unitsSubView: 'zones' },\nzoneReport: { pillar: 'units', unitsSubView: 'report' },\nmonitoring: { pillar: 'monitoring' },\nmap:        { pillar: 'monitoring', monitoringView: 'geo' },\ntopo:       { pillar: 'monitoring', monitoringView: 'lan' },\nwall:       { pillar: 'monitoring', monitoringView: 'wall' },\nalerts:     { pillar: 'alerts', alertsSubTab: 'diagnostics' },\ncommands:   { pillar: 'alerts', alertsSubTab: 'commands' },\nsettings:   { pillar: 'settings' },\nprofile:    { pillar: 'settings', settingsSubTab: 'profile' },\nremote:     { pillar: 'settings', settingsSubTab: 'system' },\nusers:      { pillar: 'settings', settingsSubTab: 'users' },\nsecurity:   { pillar: 'settings', settingsSubTab: 'security' }\n};\nfunction buildSixPillarNavigation(core) {\nconst sideNav = document.querySelector('#cmisSidebar nav');\nif (sideNav) {\nsideNav.innerHTML =\n'<div class=\"cmis-nav-sec\">ĐIỀU HƯỚNG CHÍNH</div>' +\nPILLARS.map(function (p, idx) {\nconst badgeHtml = p.badgeId === 'uxNavBadgeAlerts'\n? '<span id=\"navBadgeAlerts\" class=\"cmis-badge\" hidden>0</span>'\n: (p.badgeId === 'uxNavBadgeDevices'\n? '<span id=\"navBadgePending\" class=\"cmis-badge is-blue\" hidden>0</span>'\n: '');\nreturn '<button type=\"button\" class=\"cmis-nav-btn' + (idx === 0 ? ' is-active' : '') + '\" data-ux-pillar=\"' + p.id + '\" data-main-tab=\"' + p.id + '\"' + (idx === 0 ? ' aria-current=\"page\"' : '') + '>' +\n'<span>' + (idx + 1) + '. ' + p.label + '</span>' +\nbadgeHtml +\n'</button>';\n}).join('');\nsideNav.querySelectorAll('[data-ux-pillar]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst pId = btn.getAttribute('data-ux-pillar');\nif (pId === 'devices' && UX.devicesSubView === 'ASSIGN') {\nUX.devicesSubView = 'CONSOLE';\n}\nUX.navigate(pId, { fromNav: true });\n});\n});\n}\nconst botNav = document.getElementById('cmisBottomNav');\nif (botNav) {\nbotNav.innerHTML = PILLARS.map(function (p, idx) {\nconst dot = p.id === 'alerts' ? '<span id=\"botNavAlertBadge\" class=\"cmis-bnav-dot\" hidden>0</span>' : '';\nreturn '<button type=\"button\" class=\"cmis-bnav-btn' + (idx === 0 ? ' is-active' : '') + '\" data-ux-pillar=\"' + p.id + '\" data-main-tab=\"' + p.id + '\"' + (idx === 0 ? ' aria-current=\"page\"' : '') + '>' +\n'<span>' + p.mobileLabel + '</span>' + dot +\n'</button>';\n}).join('') +\n'<button id=\"btnBottomOpenMenu\" type=\"button\" class=\"cmis-bnav-btn\" aria-label=\"Mở menu\" hidden><span>Menu</span></button>';\nbotNav.querySelectorAll('[data-ux-pillar]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nUX.navigate(btn.getAttribute('data-ux-pillar'), { fromNav: true });\n});\n});\n}\nconst dropSecBtn = document.getElementById('btnMenuPersonalSec');\nif (dropSecBtn) {\ndropSecBtn.onclick = function () {\nif (document.getElementById('cmisUserDropdown')) document.getElementById('cmisUserDropdown').hidden = true;\nUX.navigate('profile');\n};\n}\nconst dropUsersBtn = document.getElementById('btnMenuUsers');\nif (dropUsersBtn) {\ndropUsersBtn.onclick = function () {\nif (document.getElementById('cmisUserDropdown')) document.getElementById('cmisUserDropdown').hidden = true;\nUX.navigate('users');\n};\n}\nconst dropSysBtn = document.getElementById('btnMenuSettings');\nif (dropSysBtn) {\ndropSysBtn.onclick = function () {\nif (document.getElementById('cmisUserDropdown')) document.getElementById('cmisUserDropdown').hidden = true;\nUX.navigate('remote');\n};\n}\n}\nfunction hideAllWorkspaceSections() {\nconst rawSections = ['overview', 'map', 'wall', 'alerts', 'security', 'fleet', 'batch', 'assign', 'commands', 'units', 'users', 'remote'];\nrawSections.forEach(function (id) {\nconst el = document.getElementById('main-tab-' + id);\nif (el) el.hidden = true;\n});\n['uxMonitoringHeader', 'uxAlertsHeader', 'uxSettingsHeader', 'uxPersonalProfilePane', 'uxUnitsHeader', 'uxZonesPane', 'uxZoneReportPane'].forEach(function (id) {\nconst el = document.getElementById(id);\nif (el) el.hidden = true;\n});\n}\nfunction syncPillarActiveButtons(pillar) {\ndocument.querySelectorAll('[data-ux-pillar]').forEach(function (btn) {\nconst isAct = btn.getAttribute('data-ux-pillar') === pillar;\nbtn.classList.toggle('is-active', isAct);\nif (isAct) btn.setAttribute('aria-current', 'page');\nelse btn.removeAttribute('aria-current');\n});\n}\nUX.enforceUnifiedRbac = function (core) {\nconst canOp = core.canUserMinRole('operator');\nconst canAdm = core.canUserMinRole('admin');\ndocument.querySelectorAll('[data-ux-pillar]').forEach(function (el) {\nel.hidden = false;\n});\ndocument.querySelectorAll('[data-min-role]').forEach(function (el) {\nif (el.hasAttribute('data-ux-pillar')) return;\nconst req = el.getAttribute('data-min-role');\nel.hidden = !core.canUserMinRole(req);\n});\nconst viewerHiddenSelectors = [\n'#tvBoxDetailSection [data-dev-action]',\n'#tvBoxDetailSection [data-quick-domain]',\n'#tvBoxDetailSection #quickRouteGrid button',\n'#tvBoxDetailSection .danger-zone-strip',\n'#tvBoxDetailSection #remoteConfigForm button[type=\"submit\"]',\n'#tvBoxDetailSection #remoteTextForm',\n'#tvBoxDetailSection .dpad',\n'#tvBoxDetailSection [data-rkey]',\n'#tvBoxDetailSection #btnRemoteCheckOta',\n'#tvBoxDetailSection #btnRemoteInstallOta',\n'#chamCongDetailSection #btnCcScanLan',\n'#chamCongDetailSection #btnCcReconnectAll',\n'#chamCongDetailSection #btnCcPushMembers',\n'#chamCongDetailSection #btnCcStart',\n'#chamCongDetailSection [data-cc-sys]',\n'#chamCongDetailSection .danger-zone-strip',\n'#chamCongDetailSection #ccConfigForm button[type=\"submit\"]',\n'#chamCongDetailSection #ccAddTerminalForm',\n'#chamCongDetailSection .dpad',\n'#chamCongDetailSection #ccRemoteTextForm',\n'#chamCongDetailSection #btnCcCheckOta',\n'#chamCongDetailSection #btnCcInstallOta',\n'#btnToggleLiveScreen',\n'#btnCcToggleLiveScreen',\n'#btnWallToggleLivePage',\n'#btnWallStopAllStreams'\n];\nviewerHiddenSelectors.forEach(function (sel) {\ndocument.querySelectorAll(sel).forEach(function (el) {\nif (!canOp) {\nel.setAttribute('data-ux-viewer-hidden', '1');\nel.hidden = true;\n} else if (el.getAttribute('data-ux-viewer-hidden') === '1') {\nel.removeAttribute('data-ux-viewer-hidden');\nel.hidden = false;\n}\n});\n});\nlet vStrip = document.getElementById('uxViewerReadOnlyBanner');\nconst fleetSec = document.getElementById('main-tab-fleet');\nif (fleetSec) {\nif (!vStrip) {\nvStrip = document.createElement('div');\nvStrip.id = 'uxViewerReadOnlyBanner';\nvStrip.className = 'ux-viewer-strip';\nvStrip.textContent = 'Bạn đang đăng nhập bằng tài khoản Chỉ xem (Viewer) — có thể theo dõi trạng thái, sơ đồ, cảnh báo và lịch sử, nhưng không thể gửi lệnh điều khiển hay thay đổi cấu hình.';\nfleetSec.insertBefore(vStrip, fleetSec.firstChild);\n}\nvStrip.hidden = canOp;\n}\nif (!canAdm && UX.activePillar === 'settings' && UX.settingsSubTab !== 'profile') {\nUX.settingsSubTab = 'profile';\n}\nif (UX.modules.settings) UX.modules.settings.syncTabsVisibility();\nif (UX.modules.devices) UX.modules.devices.syncRbac();\nif (UX.modules.bulk) UX.modules.bulk.syncBar();\n};\nUX.navigate = function (rawRoute, opts) {\nconst core = window.__CMIS_CORE__;\nif (!core) return;\nconst o = opts || {};\nconst mapped = LEGACY_TO_PILLAR[rawRoute] || { pillar: 'overview' };\nconst targetPillar = mapped.pillar;\nconst canOp = core.canUserMinRole('operator');\nconst canAdm = core.canUserMinRole('admin');\nif (mapped.devicesSubView === 'ASSIGN' && !canOp) {\ncore.toast('Tài khoản Chỉ xem (Viewer) không có quyền gán TV Box.', true);\nUX.devicesSubView = 'CONSOLE';\n} else if (mapped.devicesSubView) {\nUX.devicesSubView = mapped.devicesSubView;\n}\nif (o.devicesSubView) {\nUX.devicesSubView = (o.devicesSubView === 'ASSIGN' && !canOp) ? 'CONSOLE' : o.devicesSubView;\n}\nif (mapped.monitoringView) UX.monitoringView = mapped.monitoringView;\nif (o.monitoringView) UX.monitoringView = o.monitoringView;\nif (mapped.unitsSubView) UX.unitsSubView = mapped.unitsSubView;\nelse if (rawRoute === 'units' && !o.fromNav && !o.unitsSubView) UX.unitsSubView = 'tree';\nif (o.unitsSubView) UX.unitsSubView = o.unitsSubView;\nif (mapped.alertsSubTab) UX.alertsSubTab = mapped.alertsSubTab;\nif (o.alertsSubTab) UX.alertsSubTab = o.alertsSubTab;\nif (mapped.settingsSubTab) {\nif (mapped.settingsSubTab !== 'profile' && !canAdm) {\ncore.toast('Chỉ Quản trị viên (Admin) được mở phân mục cài đặt hệ thống này. Đang mở Tài khoản của tôi.', true);\nUX.settingsSubTab = 'profile';\n} else {\nUX.settingsSubTab = mapped.settingsSubTab;\n}\n} else if (targetPillar === 'settings') {\nif (!canAdm) UX.settingsSubTab = 'profile';\nelse if (!['profile', 'system', 'users', 'security'].includes(UX.settingsSubTab)) UX.settingsSubTab = 'system';\n}\nif (o.settingsSubTab) {\nUX.settingsSubTab = (o.settingsSubTab !== 'profile' && !canAdm) ? 'profile' : o.settingsSubTab;\n}\nif (targetPillar !== 'devices' && core.state.liveScreenActive) {\ncore.stopSelectedLiveScreen(false);\n}\nif (targetPillar !== 'monitoring' && (core.state.wallLiveStreamActive || core.state.wallManualLiveIds.size > 0)) {\ncore.stopAllWallLiveStreams(false);\n}\nUX.activePillar = targetPillar;\ncore.toggleMobileSidebar(false);\nhideAllWorkspaceSections();\nsyncPillarActiveButtons(targetPillar);\nif (targetPillar === 'overview') {\ncore.state.mainTab = 'overview';\nconst sec = document.getElementById('main-tab-overview');\nif (sec) sec.hidden = false;\ncore.state.renderSigs['cmisOverviewTab'] = '';\ncore.renderCmisOverviewTab();\n} else if (targetPillar === 'devices') {\nif (UX.modules.devices) UX.modules.devices.activate(UX.devicesSubView, o);\n} else if (targetPillar === 'units') {\ncore.state.mainTab = 'units';\nif (UX.modules.regions && UX.modules.regions.activate) {\nUX.modules.regions.activate(UX.unitsSubView);\n} else {\nconst sec = document.getElementById('main-tab-units');\nif (sec) sec.hidden = false;\ncore.renderCmisUnitsTab();\n}\n} else if (targetPillar === 'monitoring') {\nif (UX.modules.monitoring) UX.modules.monitoring.activate(UX.monitoringView);\n} else if (targetPillar === 'alerts') {\nif (UX.modules.alerts) UX.modules.alerts.activate(UX.alertsSubTab);\n} else if (targetPillar === 'settings') {\nif (UX.modules.settings) UX.modules.settings.activate(UX.settingsSubTab);\n}\nif (mapped.openBulkHint && canOp) {\ncore.toast('Tích chọn trực tiếp các TV Box trên danh sách để hiện Thanh Điều khiển hàng loạt.');\n}\nUX.enforceUnifiedRbac(core);\n};\nUX.bootstrap = function () {\nconst core = window.__CMIS_CORE__;\nif (!core || UX.ready) return;\nUX.ready = true;\nbuildSixPillarNavigation(core);\ncore.setSwitchMainTabDelegate(function (tabName, opts) {\nUX.navigate(tabName, opts);\n});\nif (UX.modules.devices && UX.modules.devices.init) UX.modules.devices.init(core);\nif (UX.modules.bulk && UX.modules.bulk.init) UX.modules.bulk.init(core);\nif (UX.modules.monitoring && UX.modules.monitoring.init) UX.modules.monitoring.init(core);\nif (UX.modules.alerts && UX.modules.alerts.init) UX.modules.alerts.init(core);\nif (UX.modules.settings && UX.modules.settings.init) UX.modules.settings.init(core);\nif (UX.modules.guide && UX.modules.guide.init) UX.modules.guide.init(core);\nif (UX.modules.regions && UX.modules.regions.init) UX.modules.regions.init(core);\ncore.hooks.onAfterApplyRbac.push(function () {\nUX.enforceUnifiedRbac(core);\n});\ncore.hooks.onAfterRenderAll.push(function () {\nif (UX.modules.devices && UX.modules.devices.onRenderAll) UX.modules.devices.onRenderAll();\nif (UX.modules.bulk && UX.modules.bulk.onRenderAll) UX.modules.bulk.onRenderAll();\nif (UX.modules.monitoring && UX.modules.monitoring.onRenderAll) UX.modules.monitoring.onRenderAll();\nif (UX.modules.alerts && UX.modules.alerts.onRenderAll) UX.modules.alerts.onRenderAll();\nif (UX.modules.guide && UX.modules.guide.onRenderAll) UX.modules.guide.onRenderAll();\nif (UX.modules.regions && UX.modules.regions.onRenderAll) UX.modules.regions.onRenderAll();\nUX.enforceUnifiedRbac(core);\n});\ncore.hooks.onAfterSelectDevice.push(function (dev) {\nif (UX.modules.devices && UX.modules.devices.onDeviceSelected) UX.modules.devices.onDeviceSelected(dev);\nUX.enforceUnifiedRbac(core);\n});\nUX.enforceUnifiedRbac(core);\nconst appEl = document.getElementById('appView');\nif (appEl && !appEl.hidden) {\nUX.navigate(core.state.mainTab || 'overview');\n}\n};\nUX.registerModule = function (name, mod) {\nUX.modules[name] = mod;\nif (UX.ready && window.__CMIS_CORE__ && mod && typeof mod.init === 'function' && !mod.__uxInited) {\nmod.__uxInited = true;\nmod.init(window.__CMIS_CORE__);\n}\n};\nwindow.addEventListener('cmis-core-ready', function () {\nif (window.__CMIS_CORE__) UX.bootstrap();\n});\ndocument.addEventListener('DOMContentLoaded', function () {\nif (window.__CMIS_CORE__) UX.bootstrap();\n});\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nlet lastHistoryDevKey = '';\nlet historyCache = { key: '', items: [], loading: false };\nfunction ensureDevicesModeHeader() {\nconst fleetSec = document.getElementById('main-tab-fleet');\nif (!fleetSec) return;\nconst oldConsoleBtn = document.getElementById('btnFleetSubModeConsole');\nconst oldTableBtn = document.getElementById('btnFleetSubModeTable');\nif (oldConsoleBtn && !document.getElementById('btnFleetSubModeAssign')) {\noldConsoleBtn.textContent = 'Danh sách & Điều khiển';\nif (oldTableBtn) oldTableBtn.textContent = 'Bảng 5.000+ máy';\nconst switchWrap = oldConsoleBtn.parentElement;\nif (switchWrap) {\nconst assignBtn = document.createElement('button');\nassignBtn.id = 'btnFleetSubModeAssign';\nassignBtn.type = 'button';\nassignBtn.className = 'box-mode-btn';\nassignBtn.setAttribute('data-min-role', 'operator');\nassignBtn.innerHTML = 'Chờ gán phân hiệu <span id=\"uxAssignSubCount\" class=\"ux-tab-pill\" hidden>0</span>';\nassignBtn.addEventListener('click', function () {\nUX.navigate('devices', { devicesSubView: 'ASSIGN' });\n});\nswitchWrap.appendChild(assignBtn);\n}\noldConsoleBtn.onclick = function () {\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n};\nif (oldTableBtn) {\noldTableBtn.onclick = function () {\nUX.navigate('devices', { devicesSubView: 'TABLE' });\n};\n}\n}\n}\nfunction ensureDetailTabsBar() {\nconst detailPanel = document.getElementById('deviceDetailPanel');\nconst headerCard = document.getElementById('detHeaderCard');\nif (!detailPanel || !headerCard || document.getElementById('cmisDevDetailTabs')) return;\nconst oldSwitch = document.getElementById('detViewModeSwitch');\nif (oldSwitch) oldSwitch.hidden = true;\nconst tabsBar = document.createElement('div');\ntabsBar.id = 'cmisDevDetailTabs';\ntabsBar.className = 'ux-dev-tabs';\ntabsBar.setAttribute('role', 'tablist');\ntabsBar.setAttribute('aria-label', 'Không gian chi tiết TV Box');\ntabsBar.innerHTML =\n'<button type=\"button\" role=\"tab\" class=\"ux-dev-tab is-active\" data-dev-tab=\"control\" aria-selected=\"true\">1. Điều khiển</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-dev-tab\" data-dev-tab=\"localhost\" aria-selected=\"false\">2. Giao diện gốc 1:1</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-dev-tab\" data-dev-tab=\"config\" aria-selected=\"false\">3. Cấu hình &amp; Cập nhật</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-dev-tab\" data-dev-tab=\"history\" aria-selected=\"false\">4. Lịch sử &amp; Kỹ thuật</button>';\nheaderCard.insertAdjacentElement('afterend', tabsBar);\nconst cfgPane = document.createElement('div');\ncfgPane.id = 'uxDevConfigPane';\ncfgPane.hidden = true;\nconst histPane = document.createElement('div');\nhistPane.id = 'uxDevHistoryPane';\nhistPane.hidden = true;\nconst embedWrap = document.getElementById('liveLocalhostEmbedWrap');\nif (embedWrap) {\nembedWrap.insertAdjacentElement('afterend', cfgPane);\ncfgPane.insertAdjacentElement('afterend', histPane);\n} else {\ndetailPanel.appendChild(cfgPane);\ndetailPanel.appendChild(histPane);\n}\ntabsBar.querySelectorAll('[data-dev-tab]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nsetDeviceDetailTab(btn.getAttribute('data-dev-tab'));\n});\n});\n}\nfunction getSelectedDeviceObj() {\nif (!core || !core.state.selectedDeviceId) return null;\nreturn core.findDeviceFast(core.state.selectedDeviceId);\n}\nfunction renderConfigTab(dev) {\nconst mount = document.getElementById('uxDevConfigPane');\nif (!mount || !dev) return;\nconst isPz = core.isPaluzzBox(dev);\nconst canOp = core.canUserMinRole('operator');\nconst canAdm = core.canUserMinRole('admin');\nconst whereTxt = dev.branchId\n? [dev.provinceName, dev.wardName, dev.schoolName, dev.branchName].filter(Boolean).join(' › ')\n: (dev.schoolGroup || 'Chưa gán đơn vị 4 cấp');\nconst acctTxt = dev.loggedInUser || (dev.config && dev.config.username) || 'Chưa cài tài khoản';\nconst curVer = dev.appVersion || dev.versionName || '—';\nconst latestVer = dev.updateLatestVersion || '';\nmount.innerHTML =\n'<div class=\"ux-dev-pane-grid\">' +\n'<div class=\"panel\">' +\n'<h3 class=\"panel-title\" style=\"margin-bottom:6px\">Định danh, Phân hiệu &amp; Tài khoản trường</h3>' +\n'<div class=\"cmis-kv-grid\" style=\"margin-bottom:12px\">' +\n'<div class=\"cmis-kv-cell\"><span>Mã định danh &amp; Tên Box</span><b>ID ' + core.escHtml(core.getDevShortId(dev)) + ' · ' + core.escHtml(dev.deviceName) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Phần mềm</span><b>' + (isPz ? 'PM Chấm công (paluzz)' : 'PM Quẹt thẻ (cardreader)') + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Đơn vị / Phân hiệu</span><b>' + core.escHtml(whereTxt) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Tài khoản đang lưu</span><b>' + core.escHtml(acctTxt) + '</b></div>' +\n'</div>' +\n(canOp\n? ('<div class=\"btn-grid-2\" style=\"margin-bottom:12px\">' +\n'<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btnUxCfgFullSetup\">Setup trọn gói (4 cấp + Tài khoản)</button>' +\n'<button type=\"button\" class=\"btn btn-secondary btn-sm\" id=\"btnUxCfgRename\">Đổi tên &amp; Nhóm nhanh</button>' +\n'</div>' +\n'<form id=\"uxDevInlineConfigForm\" style=\"border-top:1px solid var(--border);padding-top:10px\">' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxCfgSysDomain\">' + (isPz ? 'Chế độ hệ thống' : 'Cổng Web đích') + '</label>' +\n'<select id=\"uxCfgSysDomain\" class=\"input\">' +\n'<option value=\"DONTRA\"' + ((isPz ? (dev.appMode === 'DONTRA') : String((dev.config && dev.config.targetUrl) || '').includes('dontrahs')) ? ' selected' : '') + '>Đón Trả (dontrahs.com)</option>' +\n'<option value=\"DIEMDANH\"' + ((isPz ? (dev.appMode === 'DIEMDANH') : String((dev.config && dev.config.targetUrl) || '').includes('diemdanhhs')) ? ' selected' : '') + '>Điểm Danh (diemdanhhs.com)</option>' +\n'<option value=\"PALUZZ\"' + ((isPz ? (dev.appMode === 'PALUZZ' || !dev.appMode) : String((dev.config && dev.config.targetUrl) || '').includes('paluzz')) ? ' selected' : '') + '>PALUZZ (paluzz.com)</option>' +\n'</select>' +\n'</div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxCfgUsername\">Tài khoản trường</label>' +\n'<input id=\"uxCfgUsername\" class=\"input\" type=\"text\" value=\"' + core.escHtml(dev.loggedInUser || (dev.config && dev.config.username) || '') + '\" placeholder=\"Nhập tài khoản trường\">' +\n'</div>' +\n'</div>' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxCfgPassword\">Mật khẩu mới (để trống = giữ mật khẩu cũ)</label>' +\n'<input id=\"uxCfgPassword\" class=\"input\" type=\"password\" placeholder=\"Giữ nguyên mật khẩu hiện tại\">' +\n'</div>' +\n(!isPz\n? ('<div class=\"field\"><label class=\"label\" for=\"uxCfgAutoRoute\">Trang tự mở trên TV</label>' +\n'<select id=\"uxCfgAutoRoute\" class=\"input\">' +\n'<option value=\"/check-in-out\"' + (((dev.config && dev.config.autoRouteAfterLogin) || '/check-in-out') === '/check-in-out' ? ' selected' : '') + '>Quẹt thẻ (/check-in-out)</option>' +\n'<option value=\"/tin-hieu-toan-truong\"' + ((dev.config && dev.config.autoRouteAfterLogin) === '/tin-hieu-toan-truong' ? ' selected' : '') + '>Tín hiệu toàn trường</option>' +\n'<option value=\"/tin-hieu-don-tra\"' + ((dev.config && dev.config.autoRouteAfterLogin) === '/tin-hieu-don-tra' ? ' selected' : '') + '>Tín hiệu đón trả</option>' +\n'<option value=\"/danh-sach-don-tra\"' + ((dev.config && dev.config.autoRouteAfterLogin) === '/danh-sach-don-tra' ? ' selected' : '') + '>Danh sách đón trả</option>' +\n'</select>' +\n'</div>')\n: ('<div class=\"field\"><label class=\"label\" for=\"uxCfgDeviceName\">Tên hiển thị Box</label>' +\n'<input id=\"uxCfgDeviceName\" class=\"input\" type=\"text\" value=\"' + core.escHtml(dev.deviceName || '') + '\">' +\n'</div>')) +\n'</div>' +\n'<button type=\"submit\" class=\"btn btn-primary btn-sm\" style=\"width:100%\">Lưu cấu hình &amp; Đồng bộ xuống TV Box</button>' +\n'</form>')\n: '<div class=\"ux-viewer-strip\" style=\"margin:0\">Chế độ Chỉ xem — không thể thay đổi cấu hình TV Box.</div>') +\n'</div>' +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px\">' +\n'<h3 class=\"panel-title\">Cập nhật phần mềm (OTA) &amp; Quản trị Box</h3>' +\n'<span class=\"tag ' + (dev.updateAvailable ? 'tag-warn' : 'tag-ok') + ' mono\">v' + core.escHtml(curVer) + (dev.updateAvailable && latestVer ? (' → v' + core.escHtml(latestVer)) : '') + '</span>' +\n'</div>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 10px\">' + core.escHtml(dev.updateMessage || (dev.updateAvailable ? ('Đã có bản mới v' + latestVer + ' sẵn sàng cập nhật ngầm từ GitHub.') : 'Ứng dụng trên TV Box đang ở phiên bản mới nhất.')) + '</p>' +\n(canOp\n? ('<div class=\"btn-grid-2\" style=\"margin-bottom:10px\">' +\n'<button type=\"button\" class=\"btn btn-secondary btn-sm\" id=\"btnUxCfgCheckOta\">Kiểm tra bản mới</button>' +\n'<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btnUxCfgInstallOta\">Cập nhật APK ngay</button>' +\n'<button type=\"button\" class=\"btn btn-outline btn-sm\" id=\"btnUxCfgOpenA11y\">Bật Trợ năng (1 bước)</button>' +\n'<button type=\"button\" class=\"btn btn-outline btn-sm\" id=\"btnUxCfgUnlockRoot\">Mở khóa quyền Root/Nguồn</button>' +\n'</div>' +\n'<div class=\"danger-zone-strip\">' +\n'<div class=\"danger-zone-title\"><span>Thao tác nguy hiểm trên TV Box</span></div>' +\n'<div class=\"btn-grid-2\">' +\n'<button type=\"button\" class=\"btn btn-danger btn-sm\" id=\"btnUxCfgReboot\">Khởi động lại nguồn cứng</button>' +\n(canAdm ? '<button type=\"button\" class=\"btn btn-danger btn-sm\" id=\"btnUxCfgDelete\">Xóa Box khỏi hệ thống</button>' : '<span></span>') +\n'</div>' +\n'</div>')\n: '') +\n'</div>' +\n'</div>';\nconst foldId = isPz ? 'ccAccountConfigFold' : 'tvAccountConfigFold';\nconst existingFormFold = document.getElementById(foldId);\nif (existingFormFold) {\nexistingFormFold.open = true;\n}\nif (document.getElementById('btnUxCfgFullSetup')) {\ndocument.getElementById('btnUxCfgFullSetup').onclick = function () {\ncore.openQuickSetupModal({ dev: dev });\n};\n}\nif (document.getElementById('btnUxCfgRename')) {\ndocument.getElementById('btnUxCfgRename').onclick = function () {\ncore.openClassifyModal(dev);\n};\n}\nif (document.getElementById('uxDevInlineConfigForm')) {\ndocument.getElementById('uxDevInlineConfigForm').onsubmit = async function (ev) {\nev.preventDefault();\nconst sysVal = document.getElementById('uxCfgSysDomain').value;\nconst userVal = document.getElementById('uxCfgUsername').value.trim();\nconst passVal = document.getElementById('uxCfgPassword').value;\nconst urlMap = { DONTRA: 'https://dontrahs.com', DIEMDANH: 'https://diemdanhhs.com', PALUZZ: 'https://paluzz.com' };\nif (isPz) {\nconst dName = document.getElementById('uxCfgDeviceName') ? document.getElementById('uxCfgDeviceName').value.trim() : '';\nconst payload = { appMode: sysVal };\nif (userVal) payload.username = userVal;\nif (passVal) payload.password = passVal;\nconst r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/command', {\ncommandType: 'chamcong',\npayload: { action: 'update_config', payload: payload }\n});\nif (dName && dName !== dev.deviceName) {\nawait core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/classify', {\ndeviceName: dName,\nschoolGroup: dev.schoolGroup || '',\ncustomTag: dev.customTag || '',\nnotes: dev.notes || ''\n});\n}\nif (r) {\ncore.toast(r.message || 'Đã lưu cấu hình và gửi xuống Box Chấm công.');\ncore.refreshOverview();\n}\n} else {\nconst routeVal = document.getElementById('uxCfgAutoRoute') ? document.getElementById('uxCfgAutoRoute').value : '/check-in-out';\nconst body = {\ntargetUrl: urlMap[sysVal] || 'https://dontrahs.com',\nautoRouteAfterLogin: routeVal,\nusername: userVal,\npassword: passVal,\nkeepExistingPassword: !passVal,\nconnectNow: true\n};\nconst r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/config', body);\nif (r) {\ncore.toast(r.message || 'Đã lưu cấu hình và đồng bộ xuống Box Quẹt thẻ.');\ncore.refreshOverview();\n}\n}\n};\n}\nif (document.getElementById('btnUxCfgCheckOta')) {\ndocument.getElementById('btnUxCfgCheckOta').onclick = function () {\nconst b = document.getElementById(isPz ? 'btnCcCheckOta' : 'btnRemoteCheckOta');\nif (b) b.click();\n};\n}\nif (document.getElementById('btnUxCfgInstallOta')) {\ndocument.getElementById('btnUxCfgInstallOta').onclick = function () {\nconst b = document.getElementById(isPz ? 'btnCcInstallOta' : 'btnRemoteInstallOta');\nif (b) b.click();\n};\n}\nif (document.getElementById('btnUxCfgOpenA11y')) {\ndocument.getElementById('btnUxCfgOpenA11y').onclick = function () {\ncore.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} });\n};\n}\nif (document.getElementById('btnUxCfgUnlockRoot')) {\ndocument.getElementById('btnUxCfgUnlockRoot').onclick = function () {\ncore.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'unlock_system_permissions', payload: {} });\n};\n}\nif (document.getElementById('btnUxCfgReboot')) {\ndocument.getElementById('btnUxCfgReboot').onclick = function () {\ncore.openBoxSystemResetModal(dev);\n};\n}\nif (document.getElementById('btnUxCfgDelete')) {\ndocument.getElementById('btnUxCfgDelete').onclick = function () {\nconst delBtn = document.getElementById('btnDeleteDevice');\nif (delBtn) delBtn.click();\n};\n}\n}\nasync function loadAndRenderDeviceHistory(dev, forceReload) {\nconst mount = document.getElementById('uxDevHistoryPane');\nif (!mount || !dev) return;\nconst devKey = dev.key || dev.deviceId;\nif (forceReload || historyCache.key !== devKey) {\nhistoryCache = { key: devKey, items: [], loading: true };\nrenderHistoryHtml(dev);\ntry {\nconst r = await core.api('GET', '/api/commands?deviceKey=' + encodeURIComponent(devKey));\nconst allCmds = (r && Array.isArray(r.commands)) ? r.commands : [];\nconst matched = allCmds.filter(function (c) {\nreturn c.deviceKey === dev.key || c.deviceKey === dev.deviceId;\n});\nif (historyCache.key === devKey) {\nhistoryCache = { key: devKey, items: matched.slice(0, 40), loading: false };\nrenderHistoryHtml(dev);\n}\n} catch (_) {\nif (historyCache.key === devKey) {\nhistoryCache.loading = false;\nrenderHistoryHtml(dev);\n}\n}\n} else {\nrenderHistoryHtml(dev);\n}\n}\nfunction renderHistoryHtml(dev) {\nconst mount = document.getElementById('uxDevHistoryPane');\nif (!mount || !dev) return;\nconst isPz = core.isPaluzzBox(dev);\nconst logs = Array.isArray(dev.logs) ? dev.logs.slice(0, 40) : [];\nconst cmds = historyCache.key === (dev.key || dev.deviceId) ? historyCache.items : [];\nmount.innerHTML =\n'<div class=\"ux-dev-pane-grid\">' +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px\">' +\n'<h3 class=\"panel-title\">Thông số kỹ thuật &amp; Phần cứng</h3>' +\n'<span class=\"tag mono\">ID ' + core.escHtml(core.getDevShortId(dev)) + '</span>' +\n'</div>' +\n'<div class=\"cmis-kv-grid\">' +\n'<div class=\"cmis-kv-cell\"><span>MAC / Mã ghép</span><b class=\"mono\">' + core.escHtml(dev.mac || '—') + (dev.pairingCode ? (' · ' + core.escHtml(dev.pairingCode)) : '') + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>IP LAN / WAN</span><b class=\"mono\">' + core.escHtml(dev.lanIp || dev.ip || '—') + (dev.lanPort ? (':' + dev.lanPort) : '') + '</b><span>' + core.escHtml(dev.publicIp || '') + '</span></div>' +\n'<div class=\"cmis-kv-cell\"><span>Trợ năng TV</span><b>' + (dev.accessibilityEnabled ? 'Đã bật sẵn sàng' : (dev.accessibilityKnown ? 'CHƯA BẬT (Bắt buộc)' : 'Chưa báo')) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Quyền nguồn / Root</span><b>' + core.escHtml(dev.rootStatusText || (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Chưa Root'))) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Địa chỉ Localhost</span><b class=\"mono\">' + core.escHtml(dev.webConsoleUrl || ('/box/' + core.getDevShortId(dev) + '/')) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Tín hiệu gần nhất</span><b>' + core.escHtml(core.cmisAgo(dev.lastSeenMs)) + '</b></div>' +\n'</div>' +\n'<div style=\"margin-top:12px;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px\">' +\n'<span class=\"label\" style=\"margin:0\">Nhật ký trực tiếp trên Box (' + logs.length + ')</span>' +\n(core.canUserMinRole('operator') ? '<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxHistClearLogs\">Xóa log</button>' : '') +\n'</div>' +\n'<div class=\"log-box mono\" style=\"max-height:190px\">' +\n(logs.length\n? logs.map(function (it) {\nreturn '<div class=\"log-line\">[' + core.escHtml(it.time || '--:--') + '] ' + core.escHtml(it.message || '') + '</div>';\n}).join('')\n: '<div class=\"panel-sub\">Chưa có dòng nhật ký nào.</div>') +\n'</div>' +\n'</div>' +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px\">' +\n'<h3 class=\"panel-title\">Lịch sử lệnh đã gửi tới Box này</h3>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxHistRefreshCmds\">Làm mới</button>' +\n'</div>' +\n(historyCache.loading\n? '<div class=\"ux-state-box\">Đang tải lịch sử lệnh của TV Box...</div>'\n: (cmds.length\n? ('<div style=\"overflow-x:auto;max-height:340px;overflow-y:auto\"><table class=\"ux-cmd-mini-tbl\"><thead><tr><th>Thời gian</th><th>Lệnh</th><th>Trạng thái</th><th>Người gửi</th></tr></thead><tbody>' +\ncmds.map(function (c) {\nconst stKey = c.status === 'done' || c.status === 'ok' ? 'ok' : (c.status === 'failed' || c.status === 'error' ? 'down' : 'warn');\nconst stLbl = c.status === 'queued' ? 'Hàng đợi' : (c.status === 'done' || c.status === 'ok' ? 'Hoàn tất' : (c.status === 'failed' || c.status === 'error' ? 'Thất bại' : c.status));\nreturn '<tr>' +\n'<td class=\"mono\" style=\"white-space:nowrap\">' + core.escHtml(core.cmisAgo(c.createdMs || c.createdAtMs || c.atMs)) + '</td>' +\n'<td><b>' + core.escHtml(c.label || c.action || c.commandType || 'Lệnh') + '</b>' + (c.message ? ('<div class=\"panel-sub\" style=\"font-size:0.7rem\">' + core.escHtml(c.message) + '</div>') : '') + '</td>' +\n'<td>' + core.cmisStatusTag(stKey, stLbl) + '</td>' +\n'<td>' + core.escHtml(c.requestedBy || c.by || 'Hệ thống') + '</td>' +\n'</tr>';\n}).join('') +\n'</tbody></table></div>')\n: '<div class=\"ux-state-box\">Chưa có lệnh điều khiển nào được gửi xuống TV Box này.</div>')) +\n'</div>' +\n'</div>';\nif (document.getElementById('btnUxHistRefreshCmds')) {\ndocument.getElementById('btnUxHistRefreshCmds').onclick = function () {\nloadAndRenderDeviceHistory(dev, true);\n};\n}\nif (document.getElementById('btnUxHistClearLogs')) {\ndocument.getElementById('btnUxHistClearLogs').onclick = function () {\nconst b = document.getElementById(isPz ? 'btnCcClearLogs' : '');\nif (b) b.click();\nelse core.sendDeviceCommand('action', { action: 'clear_logs', payload: {} });\n};\n}\n}\nfunction setDeviceDetailTab(tabName) {\nif (!['control', 'localhost', 'config', 'history'].includes(tabName)) tabName = 'control';\nUX.deviceDetailTab = tabName;\nconst dev = getSelectedDeviceObj();\nconst isPz = dev ? core.isPaluzzBox(dev) : false;\ndocument.querySelectorAll('#cmisDevDetailTabs [data-dev-tab]').forEach(function (btn) {\nconst isAct = btn.getAttribute('data-dev-tab') === tabName;\nbtn.classList.toggle('is-active', isAct);\nbtn.setAttribute('aria-selected', isAct ? 'true' : 'false');\n});\nconst tvSec = document.getElementById('tvBoxDetailSection');\nconst ccSec = document.getElementById('chamCongDetailSection');\nconst lhWrap = document.getElementById('liveLocalhostEmbedWrap');\nconst addrBar = document.getElementById('detLocalhostAddrBar');\nconst cfgPane = document.getElementById('uxDevConfigPane');\nconst histPane = document.getElementById('uxDevHistoryPane');\nconst techPanel = document.getElementById('devTechDetailsPanel');\nif (tabName === 'localhost') {\nif (!core.canUserMinRole('operator')) {\ncore.toast('Tài khoản Chỉ xem (Viewer) không được mở giao diện điều khiển gốc Localhost 1:1.', true);\nsetDeviceDetailTab('control');\nreturn;\n}\ncore.state.detailViewMode = 'LOCALHOST';\nif (core.state.liveScreenActive) core.stopSelectedLiveScreen(false);\ncore.renderSelectedDevice();\nif (tvSec) tvSec.hidden = true;\nif (ccSec) ccSec.hidden = true;\nif (cfgPane) cfgPane.hidden = true;\nif (histPane) histPane.hidden = true;\nif (techPanel) techPanel.hidden = true;\nif (addrBar) addrBar.hidden = false;\nif (lhWrap) lhWrap.hidden = !(dev && dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false);\nreturn;\n}\ncore.state.detailViewMode = 'QUICK';\nif (lhWrap) lhWrap.hidden = true;\nif (addrBar) addrBar.hidden = true;\nif (techPanel) techPanel.hidden = true;\nif (tabName === 'control') {\nif (cfgPane) cfgPane.hidden = true;\nif (histPane) histPane.hidden = true;\nif (tvSec) tvSec.hidden = !dev || isPz;\nif (ccSec) ccSec.hidden = !dev || !isPz;\n} else if (tabName === 'config') {\nif (tvSec) tvSec.hidden = true;\nif (ccSec) ccSec.hidden = true;\nif (histPane) histPane.hidden = true;\nif (cfgPane) cfgPane.hidden = false;\nif (dev) renderConfigTab(dev);\n} else if (tabName === 'history') {\nif (tvSec) tvSec.hidden = true;\nif (ccSec) ccSec.hidden = true;\nif (cfgPane) cfgPane.hidden = true;\nif (histPane) histPane.hidden = false;\nif (dev) loadAndRenderDeviceHistory(dev, lastHistoryDevKey !== (dev.key || dev.deviceId));\nlastHistoryDevKey = dev ? (dev.key || dev.deviceId) : '';\n}\n}\nUX.modules.devices = {\ninit: function (c) {\ncore = c;\nensureDevicesModeHeader();\nensureDetailTabsBar();\n},\nsyncRbac: function () {\nconst assignBtn = document.getElementById('btnFleetSubModeAssign');\nif (assignBtn && core) assignBtn.hidden = !core.canUserMinRole('operator');\nconst lhTab = document.querySelector('#cmisDevDetailTabs [data-dev-tab=\"localhost\"]');\nif (lhTab && core) lhTab.hidden = !core.canUserMinRole('operator');\n},\nactivate: function (subView) {\nif (!core) return;\nensureDevicesModeHeader();\nensureDetailTabsBar();\nconst mode = subView || UX.devicesSubView || 'CONSOLE';\nUX.devicesSubView = mode;\nconst fleetSec = document.getElementById('main-tab-fleet');\nconst assignSec = document.getElementById('main-tab-assign');\nconst splitWrap = document.getElementById('fleetConsoleSplitWrap');\nconst tableWrap = document.getElementById('cmisDevicesTableModeWrap');\nif (fleetSec) fleetSec.hidden = false;\nif (document.getElementById('btnFleetSubModeConsole')) {\ndocument.getElementById('btnFleetSubModeConsole').classList.toggle('is-active', mode === 'CONSOLE');\n}\nif (document.getElementById('btnFleetSubModeTable')) {\ndocument.getElementById('btnFleetSubModeTable').classList.toggle('is-active', mode === 'TABLE');\n}\nif (document.getElementById('btnFleetSubModeAssign')) {\ndocument.getElementById('btnFleetSubModeAssign').classList.toggle('is-active', mode === 'ASSIGN');\n}\nif (mode === 'ASSIGN') {\ncore.state.mainTab = 'assign';\nif (splitWrap) splitWrap.hidden = true;\nif (tableWrap) tableWrap.hidden = true;\nif (assignSec) assignSec.hidden = false;\ncore.renderCmisAssignTab();\n} else {\ncore.state.mainTab = 'fleet';\ncore.state.fleetSubMode = mode;\nif (assignSec) assignSec.hidden = true;\nif (splitWrap) splitWrap.hidden = mode !== 'CONSOLE';\nif (tableWrap) tableWrap.hidden = mode !== 'TABLE';\ncore.renderAll();\ncore.syncSelectedLiveScreenControlsUi();\nif (mode === 'CONSOLE') {\nsetDeviceDetailTab(UX.deviceDetailTab);\n}\n}\n},\nonDeviceSelected: function (dev) {\nif (UX.activePillar === 'devices' && UX.devicesSubView === 'CONSOLE') {\nif (dev && core.state.detailViewMode === 'LOCALHOST') {\nUX.deviceDetailTab = 'localhost';\n}\nsetDeviceDetailTab(UX.deviceDetailTab);\n}\n},\nonRenderAll: function () {\nif (!core || !core.state.overview) return;\nconst pendCnt = (core.state.overview.devices || []).filter(function (d) { return !d.branchId; }).length;\nconst pill = document.getElementById('uxAssignSubCount');\nif (pill) {\npill.hidden = pendCnt === 0;\npill.textContent = String(pendCnt);\n}\nif (UX.activePillar === 'devices' && UX.devicesSubView === 'CONSOLE') {\nconst dev = getSelectedDeviceObj();\nif (dev && UX.deviceDetailTab === 'config') renderConfigTab(dev);\nif (dev && UX.deviceDetailTab === 'history') renderHistoryHtml(dev);\n}\n},\nsetDetailTab: setDeviceDetailTab\n};\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nconst selectedIds = new Set();\nfunction getAllDevices() {\nreturn (core && core.state.overview && Array.isArray(core.state.overview.devices))\n? core.state.overview.devices\n: [];\n}\nfunction getSelectedDevices() {\nconst map = new Map();\ngetAllDevices().forEach(function (d) { map.set(d.deviceId, d); });\nconst out = [];\nselectedIds.forEach(function (id) {\nif (map.has(id)) out.push(map.get(id));\n});\nreturn out;\n}\nfunction getVisibleFilteredDevices() {\nconst all = getAllDevices();\nif (!core) return [];\nconst s = core.state;\nif (UX.devicesSubView === 'TABLE') {\nconst T = s.cmisDevicesTable || {};\nreturn all.filter(function (d) {\nif (T.status && d.status !== T.status) return false;\nif (T.zone && (T.zone === '__none__' ? Boolean(d.zoneId) : d.zoneId !== T.zone)) return false;\nif (T.prov && d.provinceId !== T.prov) return false;\nif (T.ward && d.wardId !== T.ward) return false;\nif (T.school && d.unitSchoolId !== T.school) return false;\nif (T.branch && d.branchId !== T.branch) return false;\nconst cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';\nif (T.cat && T.cat !== 'ALL' && cat !== T.cat) return false;\nif (T.q && !core.matchesShortIdOrText(d, T.q, '')) return false;\nreturn true;\n});\n}\nreturn all.filter(function (d) {\nconst cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';\nif (s.fleetZoneFilter && (s.fleetZoneFilter === '__none__' ? Boolean(d.zoneId) : d.zoneId !== s.fleetZoneFilter)) return false;\nif (s.categoryFilter && s.categoryFilter !== 'ALL' && cat !== s.categoryFilter) return false;\nif (s.healthFilter === 'ONLINE' && !d.online) return false;\nif (s.healthFilter === 'OFFLINE' && d.online) return false;\nif (s.healthFilter === 'UNSETUP' && !core.isDeviceNeedsSetup(d)) return false;\nif (s.fleetProvinceFilter && d.provinceId !== s.fleetProvinceFilter) return false;\nif (s.fleetWardFilter && d.wardId !== s.fleetWardFilter) return false;\nif (s.fleetBranchFilter && d.branchId !== s.fleetBranchFilter) return false;\nif (s.schoolFilter && d.unitSchoolId !== s.schoolFilter && d.schoolGroup !== s.schoolFilter) return false;\nif (s.searchQuery && !core.matchesShortIdOrText(d, s.searchQuery, '')) return false;\nreturn true;\n});\n}\nfunction ensureBulkBarDom() {\nconst fleetSec = document.getElementById('main-tab-fleet');\nif (!fleetSec || document.getElementById('cmisContextualBulkBar')) return;\nconst bar = document.createElement('div');\nbar.id = 'cmisContextualBulkBar';\nbar.className = 'ux-bulk-bar';\nbar.hidden = true;\nbar.setAttribute('role', 'region');\nbar.setAttribute('aria-label', 'Điều khiển hàng loạt theo ngữ cảnh');\nbar.innerHTML =\n'<div class=\"ux-bulk-top\">' +\n'<div class=\"ux-bulk-scope\">' +\n'<b id=\"uxBulkCountTxt\">Đã chọn 0 TV Box</b>' +\n'<span id=\"uxBulkSplitPill\" class=\"tag tag-info\"></span>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap\">' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxBulkSelFiltered\">Chọn tất cả khớp lọc</button>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxBulkSelOnline\">Chỉ giữ máy đang bật</button>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxBulkClear\">Bỏ chọn</button>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-bulk-actions\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ux-bulk-cmd=\"start_or_open\" data-ux-bulk-lbl=\"Bật trực / Mở màn hình Đón Trả\">Bật trực / Mở TV</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" data-ux-bulk-cmd=\"reload_or_scan\" data-ux-bulk-lbl=\"Dò máy LAN / Tải lại trang\">Dò LAN / Tải lại</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxBulkAssignBranch\">Gán Phân hiệu</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxBulkEditConfig\">Đổi cấu hình</button>' +\n'<details id=\"uxBulkMoreFold\" class=\"ux-bulk-more\">' +\n'<summary class=\"btn btn-sm btn-outline\">Thao tác khác &amp; Nguy hiểm ▾</summary>' +\n'<div class=\"ux-bulk-more-tray\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" data-ux-bulk-cmd=\"sync_offline\" data-ux-bulk-lbl=\"Đẩy bù dữ liệu tồn\">Đẩy bù dữ liệu</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ux-bulk-cmd=\"open_accessibility\" data-ux-bulk-lbl=\"Bật Trợ năng 1 bước\">Bật Trợ năng</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ux-bulk-cmd=\"install_update\" data-ux-bulk-lbl=\"Cập nhật APK OTA mới nhất\">Cập nhật OTA</button>' +\n'<span class=\"ux-bulk-sep\" aria-hidden=\"true\"></span>' +\n'<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ux-bulk-cmd=\"reset_app\" data-ux-bulk-lbl=\"Mở lại phần mềm đồng loạt\">Mở lại App</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ux-bulk-cmd=\"reboot_device\" data-ux-bulk-lbl=\"Khởi động lại cứng TV Box\">Khởi động lại Box</button>' +\n'</div>' +\n'</details>' +\n'</div>' +\n'<div id=\"ctxBatchReportMount\"></div>';\nconst tblWrap = document.getElementById('cmisDevicesTableModeWrap');\nif (tblWrap && tblWrap.parentNode === fleetSec) {\nfleetSec.insertBefore(bar, tblWrap);\n} else {\nfleetSec.insertBefore(bar, fleetSec.firstChild);\n}\nconst listContainer = document.getElementById('deviceListContainer');\nif (listContainer && !document.getElementById('uxListSelRow')) {\nconst selRow = document.createElement('div');\nselRow.id = 'uxListSelRow';\nselRow.className = 'ux-list-sel-row';\nselRow.setAttribute('data-min-role', 'operator');\nselRow.innerHTML =\n'<label style=\"display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700\">' +\n'<input id=\"chkUxSelectPageCards\" type=\"checkbox\" class=\"ux-dev-chk\"> Chọn nhiều Box để thao tác hàng loạt' +\n'</label>' +\n'<span id=\"uxListSelCount\" class=\"mono\" style=\"font-weight:700;color:var(--primary-text)\"></span>';\nlistContainer.parentNode.insertBefore(selRow, listContainer);\ndocument.getElementById('chkUxSelectPageCards').addEventListener('change', function (ev) {\nconst checked = Boolean(ev.target.checked);\ndocument.querySelectorAll('#deviceListContainer [data-ux-dev-chk]').forEach(function (inp) {\nconst did = inp.getAttribute('data-ux-dev-chk');\nif (did) {\nif (checked) selectedIds.add(did);\nelse selectedIds.delete(did);\n}\n});\nsyncBar();\ndecorateRenderedLists();\n});\n}\ndocument.getElementById('btnUxBulkSelFiltered').onclick = function () {\nconst pool = getVisibleFilteredDevices();\npool.forEach(function (d) { selectedIds.add(d.deviceId); });\nsyncBar();\ndecorateRenderedLists();\ncore.toast('Đã chọn toàn bộ ' + pool.length + ' TV Box khớp bộ lọc hiện tại.');\n};\ndocument.getElementById('btnUxBulkSelOnline').onclick = function () {\nconst sel = getSelectedDevices().filter(function (d) { return d.online; });\nselectedIds.clear();\nsel.forEach(function (d) { selectedIds.add(d.deviceId); });\nsyncBar();\ndecorateRenderedLists();\n};\ndocument.getElementById('btnUxBulkClear').onclick = function () {\nselectedIds.clear();\nsyncBar();\ndecorateRenderedLists();\n};\nbar.querySelectorAll('[data-ux-bulk-cmd]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nexecuteUnifiedBulkCommand(\nbtn.getAttribute('data-ux-bulk-cmd'),\nbtn.getAttribute('data-ux-bulk-lbl')\n);\n});\n});\ndocument.getElementById('btnUxBulkAssignBranch').onclick = openContextualBatchAssignModal;\ndocument.getElementById('btnUxBulkEditConfig').onclick = openContextualBatchConfigModal;\n}\nasync function executeUnifiedBulkCommand(ucmd, label) {\nif (!core || !core.canUserMinRole('operator')) return;\nconst devs = getSelectedDevices();\nif (!devs.length) {\ncore.toast('Hãy tích chọn ít nhất 1 TV Box trước.', true);\nreturn;\n}\nconst tvIds = devs.filter(function (d) { return !core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });\nconst pzIds = devs.filter(function (d) { return core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });\nif (ucmd === 'reboot_device' || ucmd === 'reset_app') {\nconst isHard = ucmd === 'reboot_device';\nconst ok = await core.openDangerConfirmModal({\ntitle: (isHard ? 'Khởi động lại cứng đồng loạt ' : 'Mở lại phần mềm đồng loạt ') + devs.length + ' TV Box',\ntargetLabel: devs.length + ' TV Box đang chọn (' + tvIds.length + ' PM Quẹt thẻ · ' + pzIds.length + ' PM Chấm công)',\nconsequences: isHard\n? [\n'Tắt và bật lại nguồn điện trên toàn bộ ' + devs.length + ' TV Box đã chọn (~30-60 giây).',\n'Các máy đang ngoại tuyến sẽ nhận lệnh ngay khi có mạng trở lại.'\n]\n: ['Khởi động lại tiến trình phần mềm trên ' + devs.length + ' TV Box, tạm gián đoạn vài giây.'],\nchecks: [\n'Tôi đã kiểm tra đúng ' + devs.length + ' TV Box trong phạm vi chọn.',\n'Tôi xác nhận thực hiện lệnh đồng loạt này.'\n],\nconfirmLabel: isHard ? ('Khởi động lại ' + devs.length + ' Box') : ('Mở lại App trên ' + devs.length + ' Box')\n});\nif (!ok) return;\n}\nconst res = await core.api('POST', '/api/admin/batch', {\ntargets: devs.map(function (d) { return d.deviceId; }),\noperation: 'unified_action',\nunifiedAction: ucmd\n});\nif (res) {\nconst rptMount = document.getElementById('ctxBatchReportMount');\nif (rptMount && core.buildBatchExecReportHtml) {\nrptMount.innerHTML = core.buildBatchExecReportHtml(res, 'btnCloseCtxBatchRpt');\nconst closeB = document.getElementById('btnCloseCtxBatchRpt');\nif (closeB) closeB.onclick = function () { rptMount.innerHTML = ''; };\n}\ncore.toast(res.message || ('Đã gửi \"' + label + '\" tới ' + devs.length + ' TV Box.'));\ncore.refreshOverview();\n}\n}\nfunction openContextualBatchAssignModal() {\nconst devs = getSelectedDevices();\nif (!devs.length) return;\nconst U = (core.state.overview && core.state.overview.cmisUnits) || { schools: [], branches: [], provinces: [], wards: [] };\nconst branchOpts = (U.branches || []).map(function (b) {\nconst sc = (U.schools || []).find(function (s) { return s.id === b.schoolId; });\nconst prov = (U.provinces || []).find(function (p) { return p.id === b.provinceId; });\nconst label = [sc ? sc.name : '', b.name, prov ? ('(' + prov.name + ')') : ''].filter(Boolean).join(' › ');\nreturn '<option value=\"' + core.escHtml(b.id) + '\">' + core.escHtml(label) + '</option>';\n}).join('');\ncore.openCmisModal(\n'<h2 class=\"panel-title\" style=\"margin-bottom:6px\">Gán Phân hiệu hàng loạt (' + devs.length + ' TV Box)</h2>' +\n'<p class=\"panel-sub\" style=\"margin-bottom:12px\">Gán toàn bộ các máy đang tích chọn vào cùng 1 Phân hiệu của Trường.</p>' +\n'<form id=\"uxBulkAssignForm\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBulkBranchSel\">Chọn Trường › Phân hiệu đích *</label>' +\n'<select id=\"uxBulkBranchSel\" class=\"input\" required><option value=\"\">-- Chọn Phân hiệu --</option>' + branchOpts + '</select>' +\n'</div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBulkLocInp\">Vị trí lắp đặt chung (tùy chọn)</label>' +\n'<input id=\"uxBulkLocInp\" class=\"input\" type=\"text\" placeholder=\"VD: Cổng chính\">' +\n'</div>' +\n'<div class=\"btn-grid-2\" style=\"margin-top:12px\">' +\n'<button type=\"button\" class=\"btn btn-outline\" id=\"btnUxBulkAssignCancel\">Hủy</button>' +\n'<button type=\"submit\" class=\"btn btn-primary\">Gán ' + devs.length + ' TV Box</button>' +\n'</div>' +\n'</form>'\n);\ndocument.getElementById('btnUxBulkAssignCancel').onclick = core.closeCmisModal;\ndocument.getElementById('uxBulkAssignForm').onsubmit = async function (ev) {\nev.preventDefault();\nconst bId = document.getElementById('uxBulkBranchSel').value;\nconst loc = document.getElementById('uxBulkLocInp').value.trim();\nif (!bId) return;\nconst res = await core.api('POST', '/api/devices/batch-assign', {\ndeviceKeys: devs.map(function (d) { return d.key || d.deviceId; }),\nbranchId: bId,\nlocation: loc\n});\nif (res && res.ok) {\ncore.closeCmisModal();\ncore.toast(res.message || ('Đã gán thành công ' + devs.length + ' TV Box!'));\nselectedIds.clear();\nsyncBar();\nawait core.refreshOverview();\n}\n};\n}\nfunction openContextualBatchConfigModal() {\nconst devs = getSelectedDevices();\nif (!devs.length) return;\nconst tvIds = devs.filter(function (d) { return !core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });\nconst pzIds = devs.filter(function (d) { return core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });\ncore.openCmisModal(\n'<h2 class=\"panel-title\" style=\"margin-bottom:6px\">Đổi cấu hình hàng loạt (' + devs.length + ' TV Box)</h2>' +\n'<p class=\"panel-sub\" style=\"margin-bottom:12px\">Áp dụng cho ' + tvIds.length + ' Box Quẹt thẻ và ' + pzIds.length + ' Box Chấm công đang chọn. Để trống trường nào sẽ giữ nguyên giá trị cũ.</p>' +\n'<form id=\"uxBulkCfgForm\">' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBkSys\">Hệ thống áp dụng</label>' +\n'<select id=\"uxBkSys\" class=\"input\">' +\n'<option value=\"\">Giữ nguyên</option>' +\n'<option value=\"DONTRA\">Đón Trả (dontrahs.com)</option>' +\n'<option value=\"DIEMDANH\">Điểm Danh (diemdanhhs.com)</option>' +\n'<option value=\"PALUZZ\">PALUZZ (paluzz.com)</option>' +\n'</select>' +\n'</div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBkRoute\">Trang mặc định (PM Quẹt thẻ)</label>' +\n'<select id=\"uxBkRoute\" class=\"input\">' +\n'<option value=\"\">Giữ nguyên</option>' +\n'<option value=\"/check-in-out\">Quẹt thẻ (/check-in-out)</option>' +\n'<option value=\"/tin-hieu-toan-truong\">Tín hiệu toàn trường</option>' +\n'<option value=\"/tin-hieu-don-tra\">Tín hiệu đón trả</option>' +\n'</select>' +\n'</div>' +\n'</div>' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBkUser\">Tài khoản trường</label><input id=\"uxBkUser\" class=\"input\" type=\"text\" placeholder=\"Trống = giữ nguyên\"></div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBkPass\">Mật khẩu trường</label><input id=\"uxBkPass\" class=\"input\" type=\"password\" placeholder=\"Trống = giữ nguyên\"></div>' +\n'</div>' +\n'<div class=\"btn-grid-2\" style=\"margin-top:12px\">' +\n'<button type=\"button\" class=\"btn btn-outline\" id=\"btnUxBkCfgCancel\">Hủy</button>' +\n'<button type=\"submit\" class=\"btn btn-primary\">Áp dụng cho ' + devs.length + ' Box</button>' +\n'</div>' +\n'</form>'\n);\ndocument.getElementById('btnUxBkCfgCancel').onclick = core.closeCmisModal;\ndocument.getElementById('uxBulkCfgForm').onsubmit = async function (ev) {\nev.preventDefault();\nconst sys = document.getElementById('uxBkSys').value;\nconst route = document.getElementById('uxBkRoute').value;\nconst user = document.getElementById('uxBkUser').value.trim();\nconst pass = document.getElementById('uxBkPass').value;\nconst urlMap = { DONTRA: 'https://dontrahs.com', DIEMDANH: 'https://diemdanhhs.com', PALUZZ: 'https://paluzz.com' };\nif (tvIds.length) {\nconst tvPayload = { keepExistingPassword: true, connectNow: true };\nif (sys && urlMap[sys]) tvPayload.targetUrl = urlMap[sys];\nif (route) tvPayload.autoRouteAfterLogin = route;\nif (user) tvPayload.username = user;\nif (pass) tvPayload.password = pass;\nawait core.api('POST', '/api/admin/batch', { targets: tvIds, operation: 'config', config: tvPayload });\n}\nif (pzIds.length) {\nconst pzPayload = {};\nif (sys) pzPayload.appMode = sys;\nif (user) pzPayload.username = user;\nif (pass) pzPayload.password = pass;\nawait core.api('POST', '/api/admin/batch', { targets: pzIds, operation: 'command', commandType: 'chamcong', payload: { action: 'update_config', payload: pzPayload } });\n}\ncore.closeCmisModal();\ncore.toast('Đã đẩy cấu hình hàng loạt tới ' + devs.length + ' TV Box!');\nawait core.refreshOverview();\n};\n}\nfunction syncBar() {\nconst bar = document.getElementById('cmisContextualBulkBar');\nif (!bar || !core) return;\nconst canOp = core.canUserMinRole('operator');\nif (!canOp) {\nselectedIds.clear();\nbar.hidden = true;\nreturn;\n}\nconst validMap = new Set(getAllDevices().map(function (d) { return d.deviceId; }));\nArray.from(selectedIds).forEach(function (id) {\nif (!validMap.has(id)) selectedIds.delete(id);\n});\nconst devs = getSelectedDevices();\nconst shouldShow = UX.activePillar === 'devices' && UX.devicesSubView !== 'ASSIGN' && devs.length > 0;\nbar.hidden = !shouldShow;\nconst tvCnt = devs.filter(function (d) { return !core.isPaluzzBox(d); }).length;\nconst pzCnt = devs.length - tvCnt;\nconst filtCnt = getVisibleFilteredDevices().length;\nif (document.getElementById('uxBulkCountTxt')) {\ndocument.getElementById('uxBulkCountTxt').textContent = 'Đã chọn ' + devs.length + ' TV Box';\n}\nif (document.getElementById('uxBulkSplitPill')) {\ndocument.getElementById('uxBulkSplitPill').textContent = tvCnt + ' Quẹt thẻ · ' + pzCnt + ' Chấm công';\n}\nif (document.getElementById('btnUxBulkSelFiltered')) {\ndocument.getElementById('btnUxBulkSelFiltered').textContent = 'Chọn tất cả khớp lọc (' + filtCnt + ')';\n}\nif (document.getElementById('uxListSelCount')) {\ndocument.getElementById('uxListSelCount').textContent = devs.length > 0 ? ('Đã chọn ' + devs.length) : '';\n}\n}\nfunction decorateRenderedLists() {\nif (!core) return;\nconst canOp = core.canUserMinRole('operator');\ndocument.querySelectorAll('#deviceListContainer .dev-item[data-ux-dev-id]').forEach(function (card) {\nconst did = card.getAttribute('data-ux-dev-id');\nlet chkWrap = card.querySelector('.ux-dev-chk-wrap');\nif (!canOp) {\nif (chkWrap) chkWrap.remove();\ncard.classList.remove('is-bulk-checked');\nreturn;\n}\nif (!chkWrap) {\nconst nameWrap = card.querySelector('.dev-name');\nif (nameWrap) {\nchkWrap = document.createElement('label');\nchkWrap.className = 'ux-dev-chk-wrap';\nchkWrap.title = 'Tích chọn để điều khiển hàng loạt';\nconst inp = document.createElement('input');\ninp.type = 'checkbox';\ninp.className = 'ux-dev-chk';\ninp.setAttribute('data-ux-dev-chk', did);\ninp.addEventListener('click', function (ev) { ev.stopPropagation(); });\ninp.addEventListener('change', function (ev) {\nev.stopPropagation();\nif (inp.checked) selectedIds.add(did);\nelse selectedIds.delete(did);\ncard.classList.toggle('is-bulk-checked', inp.checked);\nsyncBar();\n});\nchkWrap.addEventListener('click', function (ev) { ev.stopPropagation(); });\nchkWrap.appendChild(inp);\nnameWrap.insertBefore(chkWrap, nameWrap.firstChild);\n}\n}\nconst inp = card.querySelector('.ux-dev-chk');\nconst isChk = selectedIds.has(did);\nif (inp) inp.checked = isChk;\ncard.classList.toggle('is-bulk-checked', isChk);\n});\nconst tbl = document.querySelector('#cmisDevTblMount table.cmis-tbl');\nif (tbl && canOp) {\nconst theadTr = tbl.querySelector('thead tr');\nif (theadTr && !theadTr.querySelector('.ux-tbl-chk-th')) {\nconst th = document.createElement('th');\nth.className = 'ux-tbl-chk-th';\nth.style.width = '34px';\nconst allChk = document.createElement('input');\nallChk.type = 'checkbox';\nallChk.className = 'ux-dev-chk';\nallChk.title = 'Chọn tất cả dòng trên trang này';\nallChk.addEventListener('change', function () {\ntbl.querySelectorAll('tbody input[data-ux-tbl-chk]').forEach(function (c) {\nconst did = c.getAttribute('data-ux-tbl-chk');\nc.checked = allChk.checked;\nif (allChk.checked) selectedIds.add(did);\nelse selectedIds.delete(did);\n});\nsyncBar();\n});\nth.appendChild(allChk);\ntheadTr.insertBefore(th, theadTr.firstChild);\n}\ntbl.querySelectorAll('tbody tr[data-ux-row-dev-id]').forEach(function (tr) {\nconst did = tr.getAttribute('data-ux-row-dev-id');\nif (!tr.querySelector('.ux-tbl-chk-td')) {\nconst td = document.createElement('td');\ntd.className = 'ux-tbl-chk-td';\ntd.setAttribute('data-stop-row', '1');\nconst inp = document.createElement('input');\ninp.type = 'checkbox';\ninp.className = 'ux-dev-chk';\ninp.setAttribute('data-ux-tbl-chk', did);\ninp.checked = selectedIds.has(did);\ninp.addEventListener('click', function (ev) { ev.stopPropagation(); });\ninp.addEventListener('change', function () {\nif (inp.checked) selectedIds.add(did);\nelse selectedIds.delete(did);\nsyncBar();\n});\ntd.appendChild(inp);\ntr.insertBefore(td, tr.firstChild);\n} else {\nconst inp = tr.querySelector('input[data-ux-tbl-chk]');\nif (inp) inp.checked = selectedIds.has(did);\n}\n});\n}\n}\nUX.modules.bulk = {\ninit: function (c) {\ncore = c;\nensureBulkBarDom();\n},\nonRenderAll: function () {\nensureBulkBarDom();\ndecorateRenderedLists();\nsyncBar();\n},\nsyncBar: syncBar,\ngetSelectedIds: function () { return Array.from(selectedIds); },\nselectIds: function (ids) {\nselectedIds.clear();\n(ids || []).forEach(function (id) { selectedIds.add(id); });\ndecorateRenderedLists();\nsyncBar();\n}\n};\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nlet queryDebounceTimer = null;\nfunction ensureMonitoringHeaderDom() {\nconst mapSec = document.getElementById('main-tab-map');\nif (!mapSec || document.getElementById('uxMonitoringHeader')) return;\nconst wrap = document.createElement('div');\nwrap.id = 'uxMonitoringHeader';\nwrap.hidden = true;\nwrap.innerHTML =\n'<div class=\"ux-subbar\">' +\n'<div class=\"ux-subbar-title\">' +\n'<h1>Giám sát hệ thống</h1>' +\n'<div class=\"ux-tabs\" role=\"tablist\" aria-label=\"Chế độ xem Giám sát\">' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn is-active\" data-mon-view=\"geo\">Bản đồ &amp; Sơ đồ cây</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-mon-view=\"lan\">Sơ đồ LAN &amp; Ma trận</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-mon-view=\"wall\">Màn hình trực tiếp (TV Wall)</button>' +\n'</div>' +\n'</div>' +\n'<div id=\"uxMonLanSubWrap\" class=\"ux-tabs\" hidden>' +\n'<button type=\"button\" class=\"ux-tab-btn is-active\" data-mon-lansub=\"topo\">Sơ đồ dây LAN</button>' +\n'<button type=\"button\" class=\"ux-tab-btn\" data-mon-lansub=\"matrix\">Ma trận 5.000+ Box</button>' +\n'<button type=\"button\" class=\"ux-tab-btn\" data-mon-lansub=\"arch\">Kiến trúc luồng</button>' +\n'</div>' +\n'</div>' +\n'<div id=\"cmisMonFilterBar\" class=\"ux-mon-bar\" aria-label=\"Bộ lọc chung toàn khu vực Giám sát\">' +\n'<div class=\"ux-mon-filters-primary\">' +\n'<select id=\"uxMonZone\" class=\"input\" aria-label=\"Lọc theo Vùng quản lý\"><option value=\"\">Tất cả Vùng</option></select>' +\n'<input id=\"uxMonQuery\" class=\"input\" type=\"search\" placeholder=\"Tìm ID (001..5000), tên Box, IP...\">' +\n'<select id=\"uxMonSchool\" class=\"input\" aria-label=\"Lọc theo Trường\"><option value=\"\">Tất cả Trường</option></select>' +\n'<select id=\"uxMonCat\" class=\"input\" aria-label=\"Lọc theo phần mềm\">' +\n'<option value=\"ALL\">Tất cả phần mềm</option>' +\n'<option value=\"TV_BOX\">PM Quẹt thẻ</option>' +\n'<option value=\"PALUZZ_BOX\">PM Chấm công</option>' +\n'</select>' +\n'<select id=\"uxMonHealth\" class=\"input\" aria-label=\"Lọc theo trạng thái\">' +\n'<option value=\"ALL\">Mọi trạng thái</option>' +\n'<option value=\"ONLINE\">Đang bật (Trực tuyến)</option>' +\n'<option value=\"OFFLINE\">Đang tắt (Mất tín hiệu)</option>' +\n'<option value=\"ALERT\">Có cảnh báo / Lỗi</option>' +\n'</select>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxMonToggleGeo\" aria-expanded=\"false\">Địa bàn ▾</button>' +\n'</div>' +\n'<div id=\"uxMonGeoRow\" class=\"ux-mon-filters-geo\" hidden>' +\n'<select id=\"uxMonProv\" class=\"input\" aria-label=\"Lọc theo Tỉnh/Thành phố\"><option value=\"\">Tất cả Tỉnh / Thành phố</option></select>' +\n'<select id=\"uxMonWard\" class=\"input\" aria-label=\"Lọc theo Xã/Phường\"><option value=\"\">Tất cả Xã / Phường</option></select>' +\n'<select id=\"uxMonBranch\" class=\"input\" aria-label=\"Lọc theo Phân hiệu\"><option value=\"\">Tất cả Phân hiệu</option></select>' +\n'</div>' +\n'<div class=\"ux-mon-meta\">' +\n'<span id=\"uxMonMatchSummary\" class=\"panel-sub\" style=\"font-weight:700\">Bộ lọc chung đang áp dụng cho cả Bản đồ, Sơ đồ LAN và TV Wall</span>' +\n'<div style=\"display:flex;gap:6px;align-items:center\">' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxMonOpenDevices\">Mở trong mục Thiết bị</button>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxMonClearFilter\" hidden>Xóa bộ lọc</button>' +\n'</div>' +\n'</div>' +\n'</div>';\nmapSec.parentNode.insertBefore(wrap, mapSec);\nconst toggleGeoBtn = document.getElementById('btnUxMonToggleGeo');\nconst geoRow = document.getElementById('uxMonGeoRow');\nif (toggleGeoBtn && geoRow) {\ntoggleGeoBtn.addEventListener('click', function () {\nconst nextOpen = geoRow.hidden;\ngeoRow.hidden = !nextOpen;\ntoggleGeoBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');\ntoggleGeoBtn.classList.toggle('is-active', nextOpen);\n});\n}\nwrap.querySelectorAll('[data-mon-view]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactivateView(btn.getAttribute('data-mon-view'));\n});\n});\nwrap.querySelectorAll('[data-mon-lansub]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nUX.monitoringLanSub = btn.getAttribute('data-mon-lansub');\nactivateView('lan');\n});\n});\ndocument.getElementById('uxMonZone').addEventListener('change', function (e) {\nUX.monFilter.zone = e.target.value || '';\nUX.monFilter.prov = '';\nUX.monFilter.ward = '';\nUX.monFilter.branch = '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonProv').addEventListener('change', function (e) {\nUX.monFilter.prov = e.target.value || '';\nUX.monFilter.ward = '';\nUX.monFilter.branch = '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonWard').addEventListener('change', function (e) {\nUX.monFilter.ward = e.target.value || '';\nUX.monFilter.branch = '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonSchool').addEventListener('change', function (e) {\nUX.monFilter.school = e.target.value || '';\nUX.monFilter.branch = '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonBranch').addEventListener('change', function (e) {\nUX.monFilter.branch = e.target.value || '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonCat').addEventListener('change', function (e) {\nUX.monFilter.cat = e.target.value || 'ALL';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonHealth').addEventListener('change', function (e) {\nUX.monFilter.health = e.target.value || 'ALL';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonQuery').addEventListener('input', function (e) {\nUX.monFilter.q = e.target.value || '';\nif (queryDebounceTimer) clearTimeout(queryDebounceTimer);\nqueryDebounceTimer = setTimeout(applySharedFiltersAndRender, 120);\n});\ndocument.getElementById('btnUxMonClearFilter').addEventListener('click', function () {\nObject.assign(UX.monFilter, { zone: '', prov: '', ward: '', school: '', branch: '', cat: 'ALL', health: 'ALL', q: '' });\napplySharedFiltersAndRender();\n});\ndocument.getElementById('btnUxMonOpenDevices').addEventListener('click', function () {\nconst f = UX.monFilter;\ncore.state.fleetZoneFilter = f.zone || '';\ncore.state.fleetProvinceFilter = f.prov || '';\ncore.state.fleetWardFilter = f.ward || '';\ncore.state.schoolFilter = f.school || '';\ncore.state.fleetBranchFilter = f.branch || '';\ncore.state.categoryFilter = f.cat || 'ALL';\ncore.state.healthFilter = f.health || 'ALL';\ncore.state.searchQuery = f.q || '';\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n});\nconst wallSec = document.getElementById('main-tab-wall');\nif (wallSec) {\nconst firstFlex = wallSec.querySelector('.panel > div:first-child');\nif (firstFlex) firstFlex.classList.add('wall-legacy-filter-row');\n}\n}\nfunction populateFilterSelects() {\nif (!core || !core.state.overview) return;\nconst U = core.state.overview.cmisUnits || { provinces: [], wards: [], schools: [], branches: [] };\nconst f = UX.monFilter;\nconst fillSel = function (id, placeholder, list, current) {\nconst sel = document.getElementById(id);\nif (!sel) return;\nconst html = '<option value=\"\">' + placeholder + '</option>' + list.map(function (x) {\nreturn '<option value=\"' + core.escHtml(x.id) + '\">' + core.escHtml(x.name) + '</option>';\n}).join('');\nif (sel._lastOptHtml !== html) {\nsel._lastOptHtml = html;\nsel.innerHTML = html;\n}\nsel.value = list.some(function (x) { return x.id === current; }) ? current : '';\n};\nconst wardsList = (U.wards || []).filter(function (w) { return !f.prov || w.provinceId === f.prov; });\nconst schoolsList = (U.schools || []).filter(function (sc) {\nif (f.ward) {\nreturn sc.wardId === f.ward || (Array.isArray(sc.activeWardIds) && sc.activeWardIds.includes(f.ward));\n}\nif (f.prov) {\nreturn sc.headProvinceId === f.prov || (Array.isArray(sc.activeProvinceIds) && sc.activeProvinceIds.includes(f.prov));\n}\nreturn true;\n});\nconst branchesList = (U.branches || []).filter(function (b) {\nif (f.school && b.schoolId !== f.school) return false;\nif (f.ward && b.wardId !== f.ward) return false;\nif (f.prov && b.provinceId !== f.prov) return false;\nreturn true;\n});\nfillSel('uxMonProv', 'Tất cả Tỉnh / Thành phố', U.provinces || [], f.prov);\nconst zSel = document.getElementById('uxMonZone');\nif (zSel) {\nconst zHtml = (UX.modules.regions && UX.modules.regions.zoneOptionsHtml) ? UX.modules.regions.zoneOptionsHtml(f.zone || '', 'Tất cả Vùng') : '<option value=\"\">Tất cả Vùng</option>';\nif (zSel._lastOptHtml !== zHtml) { zSel._lastOptHtml = zHtml; zSel.innerHTML = zHtml; }\nzSel.value = f.zone || '';\nzSel.hidden = !(U.zones && U.zones.length) && !f.zone;\n}\nfillSel('uxMonWard', 'Tất cả Xã / Phường', wardsList, f.ward);\nfillSel('uxMonSchool', 'Tất cả Trường', schoolsList, f.school);\nfillSel('uxMonBranch', 'Tất cả Phân hiệu', branchesList, f.branch);\nif (document.getElementById('uxMonCat')) document.getElementById('uxMonCat').value = f.cat || 'ALL';\nif (document.getElementById('uxMonHealth')) document.getElementById('uxMonHealth').value = f.health || 'ALL';\nif (document.getElementById('uxMonQuery') && document.activeElement !== document.getElementById('uxMonQuery')) {\ndocument.getElementById('uxMonQuery').value = f.q || '';\n}\nconst allDevs = core.state.overview.devices || [];\nconst matched = allDevs.filter(function (d) {\nif (f.zone && (f.zone === '__none__' ? Boolean(d.zoneId) : d.zoneId !== f.zone)) return false;\nif (f.prov && d.provinceId !== f.prov) return false;\nif (f.ward && d.wardId !== f.ward) return false;\nif (f.school && d.unitSchoolId !== f.school) return false;\nif (f.branch && d.branchId !== f.branch) return false;\nconst cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';\nif (f.cat && f.cat !== 'ALL' && cat !== f.cat) return false;\nif (f.health === 'ONLINE' && !d.online) return false;\nif (f.health === 'OFFLINE' && d.online) return false;\nif (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn') return false;\nif (f.q && !core.matchesShortIdOrText(d, f.q, '')) return false;\nreturn true;\n});\nconst hasGeoFilter = Boolean(f.prov || f.ward || f.branch);\nconst geoRow = document.getElementById('uxMonGeoRow');\nconst geoBtn = document.getElementById('btnUxMonToggleGeo');\nif (hasGeoFilter && geoRow && geoRow.hidden) {\ngeoRow.hidden = false;\nif (geoBtn) geoBtn.setAttribute('aria-expanded', 'true');\n}\nif (geoBtn) {\ngeoBtn.textContent = hasGeoFilter ? 'Địa bàn (Đang lọc) ▾' : 'Địa bàn ▾';\n}\nconst hasFilter = Boolean(f.zone || f.prov || f.ward || f.school || f.branch || (f.cat && f.cat !== 'ALL') || (f.health && f.health !== 'ALL') || f.q);\nif (document.getElementById('btnUxMonClearFilter')) document.getElementById('btnUxMonClearFilter').hidden = !hasFilter;\nif (document.getElementById('uxMonMatchSummary')) {\ndocument.getElementById('uxMonMatchSummary').textContent =\n'Đang giám sát ' + core.fmtNumVi(matched.length) + ' / ' + core.fmtNumVi(allDevs.length) + ' TV Box (bộ lọc dùng chung cả 3 chế độ)';\n}\n}\nfunction syncSharedFilterIntoCoreState() {\nif (!core) return;\nconst f = UX.monFilter;\nconst cm = core.state.cmisMap;\ncm.zoneFilter = f.zone || '';\ncm.p = f.prov || '';\ncm.w = f.ward || '';\ncm.s = f.school || '';\ncm.b = f.branch || '';\ncm.provFilter = f.prov || '';\ncm.wardFilter = f.ward || '';\ncm.schoolFilter = f.school || '';\ncm.branchFilter = f.branch || '';\ncm.sw = f.cat === 'TV_BOX' ? 'CARD' : (f.cat === 'PALUZZ_BOX' ? 'BIO' : 'ALL');\ncm.health = f.health === 'ONLINE' ? 'ONLINE' : (f.health === 'OFFLINE' ? 'OFFLINE' : (f.health === 'ALERT' ? 'ISSUE' : 'ALL'));\ncm.issues = f.health === 'ALERT' || f.health === 'OFFLINE';\ncm.q = f.q || '';\ncore.state.wallZoneFilter = f.zone || '';\ncore.state.wallProvFilter = f.prov || '';\ncore.state.wallWardFilter = f.ward || '';\ncore.state.wallSchoolIdFilter = f.school || '';\ncore.state.wallBranchFilter = f.branch || '';\ncore.state.wallCatFilter = f.cat || 'ALL';\ncore.state.wallHealthFilter = f.health || 'ALL';\ncore.state.wallOnlyOnline = f.health === 'ONLINE';\ncore.state.wallSearchQuery = f.q || '';\ncore.state.wallGroupFilter = '';\ncore.state.wallPage = 1;\n}\nfunction applySharedFiltersAndRender() {\npopulateFilterSelects();\nsyncSharedFilterIntoCoreState();\nif (UX.activePillar !== 'monitoring') return;\nif (UX.monitoringView === 'wall') {\ncore.state.renderSigs['tvWallGrid'] = '';\ncore.renderAll();\n} else {\ncore.renderCmisMapTab();\n}\n}\nfunction activateView(viewMode) {\nif (!core) return;\nensureMonitoringHeaderDom();\nconst v = ['geo', 'lan', 'wall'].includes(viewMode) ? viewMode : 'geo';\nUX.monitoringView = v;\nconst hdr = document.getElementById('uxMonitoringHeader');\nconst mapSec = document.getElementById('main-tab-map');\nconst wallSec = document.getElementById('main-tab-wall');\nconst lanSubWrap = document.getElementById('uxMonLanSubWrap');\nif (hdr) hdr.hidden = false;\nif (lanSubWrap) lanSubWrap.hidden = v !== 'lan';\ndocument.querySelectorAll('#uxMonitoringHeader [data-mon-view]').forEach(function (btn) {\nbtn.classList.toggle('is-active', btn.getAttribute('data-mon-view') === v);\n});\ndocument.querySelectorAll('#uxMonLanSubWrap [data-mon-lansub]').forEach(function (btn) {\nbtn.classList.toggle('is-active', btn.getAttribute('data-mon-lansub') === UX.monitoringLanSub);\n});\npopulateFilterSelects();\nsyncSharedFilterIntoCoreState();\nif (v === 'wall') {\nif (mapSec) mapSec.hidden = true;\nif (wallSec) wallSec.hidden = false;\ncore.state.mainTab = 'wall';\ncore.state.renderSigs['tvWallGrid'] = '';\ncore.renderAll();\ncore.syncWallStreamControlsUi();\n} else {\nif (core.state.wallLiveStreamActive || core.state.wallManualLiveIds.size > 0) {\ncore.stopAllWallLiveStreams(false);\n}\nif (wallSec) wallSec.hidden = true;\nif (mapSec) mapSec.hidden = false;\ncore.state.mainTab = 'map';\nconst targetMapMode = (v === 'geo') ? 'geo' : (UX.monitoringLanSub === 'matrix' ? 'matrix' : (UX.monitoringLanSub === 'arch' ? 'arch' : 'full'));\nif (core.state.cmisMap.viewMode !== targetMapMode) {\ncore.state.cmisMap.viewMode = targetMapMode;\nif (core.destroyCmisLeafletMap) core.destroyCmisLeafletMap();\nif (mapSec) mapSec.innerHTML = '';\n}\ncore.renderCmisMapTab();\nif (v === 'geo') {\nsetTimeout(function () {\nif (core.state.cmisMap.leaflet) core.state.cmisMap.leaflet.invalidateSize();\n}, 90);\n}\n}\n}\nUX.modules.monitoring = {\ninit: function (c) {\ncore = c;\nensureMonitoringHeaderDom();\n},\nactivate: activateView,\nsetScopeAndOpen: function (scope) {\nconst sc = scope || {};\nUX.monFilter.zone = sc.zone !== undefined ? sc.zone : '';\nUX.monFilter.prov = sc.prov !== undefined ? sc.prov : '';\nUX.monFilter.ward = sc.ward !== undefined ? sc.ward : '';\nUX.monFilter.school = sc.school !== undefined ? sc.school : '';\nUX.monFilter.branch = sc.branch !== undefined ? sc.branch : '';\nif (sc.cat !== undefined) UX.monFilter.cat = sc.cat;\nif (sc.health !== undefined) UX.monFilter.health = sc.health;\nif (sc.q !== undefined) UX.monFilter.q = sc.q;\nUX.navigate('monitoring', { monitoringView: sc.view || 'geo' });\n},\nonRenderAll: function () {\nif (UX.activePillar === 'monitoring') {\npopulateFilterSelects();\n}\n}\n};\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nfunction ensureAlertsHeaderDom() {\nconst alertsSec = document.getElementById('main-tab-alerts');\nif (!alertsSec || document.getElementById('uxAlertsHeader')) return;\nconst hdr = document.createElement('div');\nhdr.id = 'uxAlertsHeader';\nhdr.className = 'ux-subbar';\nhdr.hidden = true;\nhdr.innerHTML =\n'<div class=\"ux-subbar-title\">' +\n'<h1>Cảnh báo &amp; Lịch sử hoạt động</h1>' +\n'<div class=\"ux-tabs\" role=\"tablist\" aria-label=\"Phân mục Cảnh báo\">' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn is-active\" data-alerts-sub=\"diagnostics\">Cảnh báo &amp; Chẩn đoán <span id=\"uxAlertsSubCount\" class=\"ux-tab-pill is-danger\" hidden>0</span></button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-alerts-sub=\"commands\">Lịch sử lệnh &amp; Hoạt động</button>' +\n'</div>' +\n'</div>';\nalertsSec.parentNode.insertBefore(hdr, alertsSec);\nhdr.querySelectorAll('[data-alerts-sub]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactivateAlerts(btn.getAttribute('data-alerts-sub'));\n});\n});\n}\nfunction activateAlerts(subTab) {\nif (!core) return;\nensureAlertsHeaderDom();\nconst t = subTab === 'commands' ? 'commands' : 'diagnostics';\nUX.alertsSubTab = t;\nconst hdr = document.getElementById('uxAlertsHeader');\nconst alSec = document.getElementById('main-tab-alerts');\nconst cmdSec = document.getElementById('main-tab-commands');\nif (hdr) hdr.hidden = false;\nhdr.querySelectorAll('[data-alerts-sub]').forEach(function (b) {\nb.classList.toggle('is-active', b.getAttribute('data-alerts-sub') === t);\n});\nif (t === 'commands') {\nif (alSec) alSec.hidden = true;\nif (cmdSec) cmdSec.hidden = false;\ncore.state.mainTab = 'commands';\ncore.renderCmisCommandsTab(true);\n} else {\nif (cmdSec) cmdSec.hidden = true;\nif (alSec) alSec.hidden = false;\ncore.state.mainTab = 'alerts';\ncore.renderCmisAlertsTab(true);\n}\n}\nUX.modules.alerts = {\ninit: function (c) {\ncore = c;\nensureAlertsHeaderDom();\n},\nactivate: activateAlerts,\nonRenderAll: function () {\nif (!core || !core.state.overview) return;\nconst alCnt = (core.state.overview.activeAlerts || []).filter(function (a) { return !a.ack; }).length;\nconst p = document.getElementById('uxAlertsSubCount');\nif (p) {\np.hidden = alCnt === 0;\np.textContent = String(alCnt);\n}\n}\n};\nfunction ensureSettingsHeaderDom() {\nconst remoteSec = document.getElementById('main-tab-remote');\nif (!remoteSec || document.getElementById('uxSettingsHeader')) return;\nconst hdr = document.createElement('div');\nhdr.id = 'uxSettingsHeader';\nhdr.className = 'ux-subbar';\nhdr.hidden = true;\nhdr.innerHTML =\n'<div class=\"ux-subbar-title\">' +\n'<h1>Cài đặt &amp; Quản trị</h1>' +\n'<div class=\"ux-tabs\" role=\"tablist\" aria-label=\"Phân mục Cài đặt\">' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn is-active\" data-settings-sub=\"profile\">Tài khoản của tôi</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-settings-sub=\"system\" data-settings-admin=\"1\">Hệ thống &amp; OTA</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-settings-sub=\"users\" data-settings-admin=\"1\">Người dùng &amp; Phân quyền</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-settings-sub=\"security\" data-settings-admin=\"1\">Bảo mật &amp; Phiên</button>' +\n'</div>' +\n'</div>';\nconst profilePane = document.createElement('section');\nprofilePane.id = 'uxPersonalProfilePane';\nprofilePane.hidden = true;\nremoteSec.parentNode.insertBefore(hdr, remoteSec);\nremoteSec.parentNode.insertBefore(profilePane, remoteSec);\nconst secCard = document.getElementById('secActiveSessionsBadge');\nif (secCard) {\nconst colStack = secCard.closest('.stack');\nif (colStack) colStack.classList.add('ux-legacy-dup-sec');\n}\nconst alertForm = document.getElementById('centralAlertsForm');\nif (alertForm && alertForm.parentElement && !document.getElementById('uxCompactAlertFold')) {\nconst alertPanel = alertForm.closest('.panel');\nif (alertPanel) {\nconst fold = document.createElement('details');\nfold.id = 'uxCompactAlertFold';\nfold.className = 'adv-fold';\nfold.style.marginTop = '8px';\nconst sum = document.createElement('summary');\nsum.textContent = 'Cấu hình kênh gửi cảnh báo (Email · Telegram · Webhook)';\nfold.appendChild(sum);\nalertForm.parentNode.insertBefore(fold, alertForm);\nfold.appendChild(alertForm);\nconst enChk = document.getElementById('caEnabled');\nif (enChk && enChk.checked) fold.open = true;\n}\n}\nhdr.querySelectorAll('[data-settings-sub]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactivateSettings(btn.getAttribute('data-settings-sub'));\n});\n});\n}\nasync function renderPersonalProfilePane() {\nconst mount = document.getElementById('uxPersonalProfilePane');\nif (!mount || !core) return;\nconst u = core.state.currentUser || (core.state.overview && core.state.overview.currentUser) || {};\nconst roleLabel = u.role === 'admin' ? 'Quản trị viên (Admin)' : (u.role === 'operator' ? 'Kỹ thuật vận hành (Operator)' : 'Chỉ xem (Viewer)');\nconst scopeTxt = (Array.isArray(u.provinceIds) && u.provinceIds.length > 0) ? (u.provinceIds.length + ' Tỉnh/Thành được phân công') : 'Toàn quốc';\nmount.innerHTML = '<div class=\"ux-state-box\">Đang tải thông tin tài khoản và bảo mật cá nhân...</div>';\nconst data = await core.api('GET', '/api/auth/security-self');\nconst sec = (data && data.ok) ? data : { totpEnabled: false, recoveryLeft: 0, sessions: [] };\nconst curThemeMode = (UX.modules.guide && UX.modules.guide.getThemeMode) ? UX.modules.guide.getThemeMode() : 'auto';\nmount.innerHTML =\n'<div class=\"ux-profile-grid\">' +\n'<div class=\"panel\">' +\n'<h2 class=\"panel-title\" style=\"margin-bottom:8px\">Thông tin tài khoản &amp; Đổi mật khẩu</h2>' +\n'<div class=\"cmis-kv-grid\" style=\"margin-bottom:12px\">' +\n'<div class=\"cmis-kv-cell\"><span>Tài khoản</span><b class=\"mono\">@' + core.escHtml(u.username || 'admin') + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Vai trò &amp; Phạm vi</span><b>' + core.escHtml(roleLabel) + ' · ' + core.escHtml(scopeTxt) + '</b></div>' +\n'</div>' +\n'<form id=\"uxProfilePwForm\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxProfCurPw\">Mật khẩu hiện tại</label><input id=\"uxProfCurPw\" class=\"input\" type=\"password\" required autocomplete=\"current-password\"></div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxProfNewPw\">Mật khẩu mới (tối thiểu 8 ký tự, có chữ hoa/thường &amp; số)</label><input id=\"uxProfNewPw\" class=\"input\" type=\"password\" required autocomplete=\"new-password\"></div>' +\n'<button type=\"submit\" class=\"btn btn-primary btn-sm\" style=\"width:100%\">Cập nhật mật khẩu cá nhân</button>' +\n'</form>' +\n'</div>' +\n'<div class=\"stack\">' +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px\">' +\n'<h2 class=\"panel-title\">Giao diện Sáng / Tối &amp; Quy ước màu các bước</h2>' +\n'</div>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 10px\">Chọn chế độ màu phù hợp phòng trực 24/7 hoặc văn phòng ban ngày. Hệ màu đạt chuẩn tương phản WCAG 2.2 AA trên cả 2 nền.</p>' +\n'<div class=\"ux-theme-switcher\" role=\"group\" aria-label=\"Chọn giao diện hiển thị\">' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curThemeMode === 'light' ? ' is-active' : '') + '\" data-ux-theme-choice=\"light\">Giao diện Sáng</button>' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curThemeMode === 'dark' ? ' is-active' : '') + '\" data-ux-theme-choice=\"dark\">Giao diện Tối</button>' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curThemeMode === 'auto' ? ' is-active' : '') + '\" data-ux-theme-choice=\"auto\">Theo hệ điều hành</button>' +\n'</div>' +\n'<div class=\"ux-step-legend\">' +\n'<span class=\"ux-step-legend-pill is-done\">Đã xong (Xanh lá dịu)</span>' +\n'<span class=\"ux-step-legend-pill is-next\">Bước làm ngay (Xanh dương)</span>' +\n'<span class=\"ux-step-legend-pill is-pending\">Bước chờ (Trung tính)</span>' +\n'<span class=\"ux-step-legend-pill is-danger\">Cảnh báo / Nguy hiểm (Đỏ)</span>' +\n'</div>' +\n'</div>' +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px\">' +\n'<h2 class=\"panel-title\">Xác thực 2 lớp (2FA) &amp; Phiên đăng nhập của tôi</h2>' +\n'<span class=\"tag ' + (sec.totpEnabled ? 'tag-ok' : 'tag-warn') + '\">' + (sec.totpEnabled ? 'Đã bật 2FA' : 'Chưa bật 2FA') + '</span>' +\n'</div>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 12px\">Bảo vệ tài khoản của bạn bằng mã OTP 6 số (Google Authenticator / Authy) và quản lý các thiết bị đang đăng nhập.</p>' +\n'<div class=\"btn-grid-2\" style=\"margin-bottom:12px\">' +\n'<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btnUxOpenSelf2faModal\">Thiết lập / Quản lý 2FA &amp; Phiên</button>' +\n'<button type=\"button\" class=\"btn btn-outline btn-sm\" id=\"btnUxProfLogoutOthers\">Đăng xuất thiết bị khác</button>' +\n'</div>' +\n'<div class=\"panel-sub\" style=\"font-size:0.78rem\">Số phiên hoạt động hiện tại: <b>' + ((sec.sessions && sec.sessions.length) || 1) + '</b>' + (sec.totpEnabled ? (' · Mã khôi phục còn lại: <b>' + (sec.recoveryLeft || 0) + '</b>') : '') + '</div>' +\n'</div>' +\n'</div>' +\n'</div>';\nmount.querySelectorAll('[data-ux-theme-choice]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst nextMode = btn.getAttribute('data-ux-theme-choice');\nif (UX.modules.guide && UX.modules.guide.setThemeMode) {\nUX.modules.guide.setThemeMode(nextMode);\ncore.toast('Đã chuyển sang ' + btn.textContent + '.');\n}\n});\n});\ndocument.getElementById('uxProfilePwForm').onsubmit = async function (ev) {\nev.preventDefault();\nconst cur = document.getElementById('uxProfCurPw').value;\nconst nxt = document.getElementById('uxProfNewPw').value;\nconst res = await core.api('POST', '/api/auth/password', { currentPassword: cur, newPassword: nxt });\nif (res && res.ok) {\ncore.toast(res.message || 'Đã cập nhật mật khẩu thành công!');\ndocument.getElementById('uxProfCurPw').value = '';\ndocument.getElementById('uxProfNewPw').value = '';\n}\n};\ndocument.getElementById('btnUxOpenSelf2faModal').onclick = function () {\ncore.openPersonalSecurityModal();\n};\ndocument.getElementById('btnUxProfLogoutOthers').onclick = async function () {\nconst res = await core.api('POST', '/api/auth/security-self', { action: 'revoke_other_sessions' });\nif (res && res.ok) {\ncore.toast(res.message || 'Đã đăng xuất toàn bộ thiết bị khác.');\nrenderPersonalProfilePane();\n}\n};\n}\nfunction syncSettingsTabsVisibility() {\nif (!core) return;\nconst isAdm = core.canUserMinRole('admin');\ndocument.querySelectorAll('#uxSettingsHeader [data-settings-admin]').forEach(function (btn) {\nbtn.hidden = !isAdm;\n});\n}\nfunction activateSettings(subTab) {\nif (!core) return;\nensureSettingsHeaderDom();\nsyncSettingsTabsVisibility();\nconst isAdm = core.canUserMinRole('admin');\nlet target = ['profile', 'system', 'users', 'security'].includes(subTab) ? subTab : (isAdm ? 'system' : 'profile');\nif (target !== 'profile' && !isAdm) target = 'profile';\nUX.settingsSubTab = target;\nconst hdr = document.getElementById('uxSettingsHeader');\nconst profEl = document.getElementById('uxPersonalProfilePane');\nconst remEl = document.getElementById('main-tab-remote');\nconst usrEl = document.getElementById('main-tab-users');\nconst secEl = document.getElementById('main-tab-security');\nif (hdr) hdr.hidden = false;\nhdr.querySelectorAll('[data-settings-sub]').forEach(function (b) {\nb.classList.toggle('is-active', b.getAttribute('data-settings-sub') === target);\n});\nif (profEl) profEl.hidden = target !== 'profile';\nif (remEl) remEl.hidden = target !== 'system';\nif (usrEl) usrEl.hidden = target !== 'users';\nif (secEl) secEl.hidden = target !== 'security';\nif (target === 'profile') {\ncore.state.mainTab = 'profile';\nrenderPersonalProfilePane();\n} else if (target === 'system') {\ncore.state.mainTab = 'remote';\ncore.state.renderSigs['cmisSettingsTop'] = '';\ncore.renderAll();\nif (core.state.overview) core.renderCmisSettingsTopPanel(core.state.overview);\n} else if (target === 'users') {\ncore.state.mainTab = 'users';\ncore.renderCmisUsersTab(true);\n} else if (target === 'security') {\ncore.state.mainTab = 'security';\ncore.renderCmisSecurityCenterTab(true);\n}\n}\nUX.modules.settings = {\ninit: function (c) {\ncore = c;\nensureSettingsHeaderDom();\nsyncSettingsTabsVisibility();\n},\nsyncTabsVisibility: syncSettingsTabsVisibility,\nactivate: activateSettings\n};\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nconst THEME_MODE_KEY = 'cr_central_theme_mode'; // 'light' | 'dark' | 'auto'\nconst THEME_VALUE_KEY = 'cr_central_theme';\nconst CHECKLIST_KEY = 'cmis_v4_deploy_checklist';\nconst COMPLETED_TOURS_KEY = 'cmis_v4_completed_tours';\nfunction getSystemPrefersDark() {\ntry {\nreturn Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);\n} catch (_) {\nreturn false;\n}\n}\nfunction getStoredThemeMode() {\ntry {\nconst m = localStorage.getItem(THEME_MODE_KEY);\nif (m === 'light' || m === 'dark' || m === 'auto') return m;\nconst legacy = localStorage.getItem(THEME_VALUE_KEY);\nif (legacy === 'light' || legacy === 'dark') return legacy;\n} catch (_) {}\nreturn 'auto';\n}\nfunction applyThemeMode(mode) {\nconst cleanMode = (mode === 'light' || mode === 'dark' || mode === 'auto') ? mode : 'auto';\nconst resolved = cleanMode === 'auto' ? (getSystemPrefersDark() ? 'dark' : 'light') : cleanMode;\ndocument.documentElement.setAttribute('data-theme', resolved);\ndocument.documentElement.setAttribute('data-theme-mode', cleanMode);\nconst metaTc = document.getElementById('metaThemeColor');\nif (metaTc) metaTc.setAttribute('content', resolved === 'dark' ? '#090d16' : '#f4f6fb');\ntry {\nlocalStorage.setItem(THEME_MODE_KEY, cleanMode);\nlocalStorage.setItem(THEME_VALUE_KEY, resolved);\nlocalStorage.setItem('cr_simple_theme', resolved);\n} catch (_) {}\nconst btn = document.getElementById('btnTheme');\nif (btn) {\nbtn.textContent = resolved === 'light' ? 'Nền tối' : 'Nền sáng';\nbtn.setAttribute('aria-pressed', resolved === 'dark' ? 'true' : 'false');\nbtn.title = 'Đang dùng giao diện ' + (resolved === 'dark' ? 'Tối' : 'Sáng') +\n(cleanMode === 'auto' ? ' (Theo hệ điều hành)' : '') + ' — Bấm để chuyển đổi';\n}\ntry {\nconst fr = document.getElementById('liveBoxLocalhostFrame');\nif (fr && fr.contentDocument && fr.contentDocument.documentElement) {\nfr.contentDocument.documentElement.setAttribute('data-theme', resolved);\n}\n} catch (_) {}\ndocument.querySelectorAll('[data-ux-theme-choice]').forEach(function (el) {\nel.classList.toggle('is-active', el.getAttribute('data-ux-theme-choice') === cleanMode);\n});\nreturn resolved;\n}\nfunction bindThemeListeners() {\napplyThemeMode(getStoredThemeMode());\ntry {\nconst mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');\nif (mq && typeof mq.addEventListener === 'function') {\nmq.addEventListener('change', function () {\nif (getStoredThemeMode() === 'auto') applyThemeMode('auto');\n});\n}\n} catch (_) {}\n}\nconst V4_CONTEXT_GUIDES = {\noverview: {\ntitle: '1. Tổng quan vận hành',\ntips: [\n'Theo dõi Lộ trình 4 bước trên đầu trang: màu Xanh lá là Đã xong, màu Xanh dương là Bước cần làm ngay, màu Xám là Bước chờ.',\n'Nhấp vào 4 thẻ số liệu hoặc tên Tỉnh/Thành để mở thẳng danh sách Thiết bị, Giám sát hoặc Cảnh báo tương ứng.',\n'Bấm phím tắt Ctrl+K / ⌘K để tìm theo mã ID (001..5000), tên Trường, Phân hiệu, MAC hoặc IP LAN và mở Chi tiết Box chỉ trong 2 thao tác.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn (60s)',\nctaTour: 'tour_overview'\n},\ndevices: {\ntitle: '2. Thiết bị & Không gian Chi tiết 4 tab',\ntips: [\n'Chuyển linh hoạt giữa 3 chế độ: Danh sách & Điều khiển (chia 2 cột), Bảng 5.000+ máy (lọc sâu) và Chờ gán phân hiệu.',\n'Mọi thao tác cho 1 TV Box nằm gọn trong 4 tab Chi tiết: 1. Điều khiển | 2. Giao diện gốc 1:1 | 3. Cấu hình & Cập nhật | 4. Lịch sử & Kỹ thuật.',\n'Tích chọn ô vuông ở cột trái hoặc trên bảng để hiện Thanh Điều khiển hàng loạt theo ngữ cảnh (tự ẩn khi bỏ chọn).'\n],\nctaLabel: 'Chạy Tour Thiết bị & Lệnh hàng loạt',\nctaTour: 'tour_v4_workflow'\n},\nassign: {\ntitle: '2. Thiết bị › Chờ gán phân hiệu',\ntips: [\n'Hỗ trợ chọn 2 chiều: chọn Trường trước (kể cả Trường liên tỉnh) để xem đủ Phân hiệu, hoặc lọc theo Tỉnh › Phường/Xã.',\n'Tích nhiều TV Box cùng lúc để gán hàng loạt và tự sinh mã tên chuẩn theo phân hiệu.',\n'Cũng có thể tích chọn trực tiếp trong Danh sách Thiết bị rồi bấm \"Gán Phân hiệu\" trên Thanh Điều khiển hàng loạt.'\n],\nctaLabel: 'Chạy Tour Trường Đa Tỉnh/Xã',\nctaTour: 'tour_multiprov'\n},\nunits: {\ntitle: '3. Khu vực & Đơn vị › Cây đơn vị (2 trục)',\ntips: [\n'Trục \"Theo Trường (Đa tỉnh/xã)\" gom toàn bộ phân hiệu ở nhiều Tỉnh/Xã về đúng 1 nút Trường duy nhất, không bị trùng lặp.',\n'Trục \"Theo Địa bàn (Tỉnh › Xã › PH)\" hiển thị đúng các phân hiệu nằm tại từng xã cùng số liệu Box thực tế.',\n'Nhấp vào bất kỳ TV Box nào trong cây đơn vị để mở thẳng Không gian Chi tiết thiết bị 4 tab.'\n],\nctaLabel: 'Chạy Tour Trường Đa Tỉnh/Xã',\nctaTour: 'tour_multiprov'\n},\nzones: {\ntitle: '3. Khu vực & Đơn vị › Vùng quản lý',\ntips: [\n'Vùng tự đặt tên (VD: Miền Bắc, Cụm Thanh Hóa 1), gồm nhiều Tỉnh trọn vẹn và/hoặc từng Xã/Phường riêng lẻ.',\n'Mỗi Tỉnh và mỗi Xã chỉ thuộc tối đa 1 Vùng; Xã/Phường được gán riêng luôn ưu tiên hơn Tỉnh chứa nó — số liệu không bao giờ bị nhân đôi.',\n'Giao Người phụ trách ngay trong Vùng: tài khoản được chọn chỉ thấy và điều khiển TV Box thuộc vùng đó.'\n],\nctaLabel: 'Chạy Tour Khu vực & Phân quyền',\nctaTour: 'tour_regions'\n},\nzoneReport: {\ntitle: '3. Khu vực & Đơn vị › Báo cáo khu vực',\ntips: [\n'Bảng tổng hợp theo Vùng và từng Tỉnh trong Vùng: số trường, phân hiệu, TV Box bật/tổng, tỉ lệ trực tuyến, máy quét và cảnh báo chưa xử lý.',\n'Sắp xếp theo tỉ lệ trực tuyến thấp nhất để ưu tiên xử lý khu vực đang gặp sự cố.',\n'Bấm \"Xuất Excel (CSV)\" để gửi báo cáo định kỳ — dữ liệu luôn theo đúng phạm vi tài khoản của bạn.'\n],\nctaLabel: 'Chạy Tour Khu vực & Phân quyền',\nctaTour: 'tour_regions'\n},\nmonitoring: {\ntitle: '4. Giám sát hợp nhất (1 Bộ lọc chung cho 3 chế độ)',\ntips: [\n'Thanh bộ lọc chung phía trên (Tỉnh, Xã, Trường, Phân hiệu, Phần mềm, Trạng thái, Từ khóa) tự giữ nguyên khi chuyển giữa Bản đồ, Sơ đồ LAN/Ma trận và TV Wall.',\n'Màn hình trực tiếp (TV Wall) mặc định TẮT luồng ngầm để tối ưu hiệu năng 5.000+ Box — chỉ bật theo yêu cầu (Chụp 1 ảnh hoặc Trực tiếp 90s).',\n'Bấm \"Mở trong mục Thiết bị\" ngay trên thanh lọc để chuyển nguyên tập Box đang lọc sang thao tác điều khiển.'\n],\nctaLabel: 'Chạy Tour Giám sát & Xử lý sự cố',\nctaTour: 'tour_control_troubleshoot'\n},\nalerts: {\ntitle: '5. Cảnh báo & Lịch sử hoạt động',\ntips: [\n'Tab \"Cảnh báo & Chẩn đoán\" tự phát hiện 6 nhóm lỗi kèm nguyên nhân, cách khắc phục và nút mở thẳng Chi tiết Box hoặc Sơ đồ LAN.',\n'Tab \"Lịch sử lệnh & Hoạt động\" lưu toàn bộ lệnh gửi từ Web Tổng; nhấp trực tiếp vào tên Box để mở Không gian Chi tiết của máy đó.',\n'Sau khi xử lý xong sự cố, bấm \"Đã xử lý\" để xác nhận và làm sạch hàng đợi cảnh báo.'\n],\nctaLabel: 'Chạy Tour Giám sát & Xử lý sự cố',\nctaTour: 'tour_control_troubleshoot'\n},\ncommands: {\ntitle: '5. Cảnh báo › Lịch sử lệnh & Hoạt động',\ntips: [\n'Tra cứu toàn bộ lệnh đã gửi qua WebSocket / Hàng đợi Offline kèm thời gian, người thực hiện và kết quả phản hồi từ Box.',\n'Nhấp trực tiếp vào tên TV Box ở bất kỳ dòng lệnh nào để mở ngay Không gian Chi tiết của Box đó.',\n'Muốn xem lịch sử riêng của 1 TV Box, mở Tab \"4. Lịch sử & Kỹ thuật\" trong Chi tiết thiết bị.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn',\nctaTour: 'tour_overview'\n},\nprofile: {\ntitle: '6. Cài đặt › Tài khoản của tôi & Giao diện',\ntips: [\n'Mọi vai trò (Admin, Operator, Viewer) đều có thể đổi mật khẩu cá nhân, bật Xác thực 2 lớp (2FA) và đăng xuất thiết bị khác tại đây.',\n'Chọn chế độ giao diện Sáng / Tối / Tự động theo máy để làm việc thoải mái cả ban ngày lẫn phòng trực 24/7.',\n'Nhấp vào bảng màu quy ước trạng thái bước để nắm nhanh ý nghĩa màu sắc trên toàn hệ thống.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn',\nctaTour: 'tour_overview'\n},\nsystem: {\ntitle: '6. Cài đặt › Hệ thống & OTA (Quản trị viên)',\ntips: [\n'Quản lý tên miền truy cập từ xa, cấu hình thông báo cảnh báo (Email/Telegram/Webhook), sao lưu dữ liệu và tự động cập nhật Server từ GitHub.',\n'Các cài đặt mật khẩu cá nhân đã được tách gọn sang tab \"Tài khoản của tôi\" để tránh trùng lặp.',\n'Mọi thao tác nguy hiểm trên hệ thống đều có hộp thoại cảnh báo đỏ yêu cầu xác nhận rõ ràng.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn',\nctaTour: 'tour_overview'\n},\nusers: {\ntitle: '6. Cài đặt › Người dùng & Phân quyền khu vực (Quản trị viên)',\ntips: [\n'Hệ thống có 3 vai trò đồng nhất từ giao diện tới API: Quản trị viên (Admin), Kỹ thuật vận hành (Operator) và Chỉ xem (Viewer).',\n'Bấm nút \"Phạm vi\" ở từng tài khoản để giao theo Vùng, Tỉnh, Xã/Phường, Trường hoặc từng Phân hiệu — tài khoản chỉ thấy đúng dữ liệu trong phạm vi được giao.',\n'Hệ thống tự chặn mọi thao tác (xóa Vùng, gỡ người phụ trách) có thể vô tình biến tài khoản thành Toàn quốc.'\n],\nctaLabel: 'Chạy Tour Khu vực & Phân quyền',\nctaTour: 'tour_regions'\n},\nsecurity: {\ntitle: '6. Cài đặt › Bảo mật & Phiên (Quản trị viên)',\ntips: [\n'Bật bắt buộc 2FA, duyệt TV Box mới, khóa mật khẩu mạnh và quản lý mã kết nối Agent Key.',\n'Thu hồi phiên đăng nhập nghi vấn từ xa và kiểm tra chuỗi băm Nhật ký kiểm toán (SHA-256).',\n'Toàn bộ mật khẩu trường và bản sao lưu tự động đều được mã hóa AES-256-GCM.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn',\nctaTour: 'tour_overview'\n}\n};\nconst V4_TOURS = {\ntour_overview: [\n{\npillar: 'overview',\ntarget: '#cmisSidebar nav',\ntitle: 'Hệ thống 6 Menu phẳng chuẩn tác vụ',\nbody: 'Toàn bộ nghiệp vụ được gom rõ vào 6 mục: 1. Tổng quan, 2. Thiết bị, 3. Khu vực & Đơn vị, 4. Giám sát, 5. Cảnh báo và 6. Cài đặt — không chồng chéo, tìm đúng chức năng trong 1 nhấp.'\n},\n{\npillar: 'overview',\ntarget: '#cmisGlobalSearch',\ntitle: 'Tìm và mở bất kỳ TV Box nào trong ≤ 3 thao tác (Ctrl+K)',\nbody: 'Gõ mã ID (001..5000), tên Trường, Phân hiệu, địa chỉ MAC hoặc IP LAN để nhảy thẳng vào Không gian Chi tiết 4 tab của chiếc Box đó.'\n},\n{\npillar: 'devices',\ntarget: '#fleetConsoleSplitWrap',\ntitle: '2. Thiết bị — Mọi thao tác đơn máy & hàng loạt tại 1 chỗ',\nbody: 'Cột trái chọn Box (có ô tích chọn nhiều để bật Thanh Điều khiển hàng loạt theo ngữ cảnh). Cột phải là Không gian Chi tiết 4 tab: Điều khiển, Localhost 1:1, Cấu hình & OTA, Lịch sử.'\n},\n{\npillar: 'units',\nunitsSubView: 'zones',\ntarget: '#uxUnitsHeader',\ntitle: '3. Khu vực & Đơn vị — Vùng quản lý, Cây đơn vị, Báo cáo',\nbody: 'Gom nhiều Tỉnh/Xã thành Vùng có người phụ trách, quản lý Trường đa Tỉnh trên Cây 2 trục và xem Báo cáo tỉ lệ trực tuyến theo từng khu vực.'\n},\n{\npillar: 'monitoring',\ntarget: '#cmisMonFilterBar',\ntitle: '4. Giám sát — 1 Bộ lọc chung xuyên suốt 3 chế độ xem',\nbody: 'Chọn Tỉnh/Xã/Trường/Phân hiệu/Phần mềm một lần trên thanh lọc chung rồi chuyển tự do giữa Bản đồ GPS, Sơ đồ LAN & Ma trận và TV Wall mà không bị mất bộ lọc.'\n},\n{\npillar: 'alerts',\ntarget: '#uxAlertsHeader',\ntitle: '5. Cảnh báo & 6. Cài đặt phân quyền đồng nhất',\nbody: 'Cảnh báo liên kết thẳng tới Chi tiết Box và Lịch sử lệnh. Mục 6. Cài đặt tự phân quyền 4 tab: ai cũng đổi được mật khẩu & Theme Sáng/Tối ở Tài khoản của tôi; quản trị hệ thống dành riêng cho Admin.'\n}\n],\ntour_v4_workflow: [\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#btnFleetSubModeConsole',\ntitle: 'Bước 1: Chuyển nhanh 3 chế độ danh sách Thiết bị',\nbody: 'Dùng \"Danh sách & Điều khiển\" cho thao tác thường ngày, \"Bảng 5.000+ máy\" khi lọc quy mô lớn và \"Chờ gán phân hiệu\" cho các Box mới cắm mạng.'\n},\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#cmisDevDetailTabs',\ntitle: 'Bước 2: Không gian Chi tiết 4 tab cho từng TV Box',\nbody: 'Tab 1 (Điều khiển nhanh & Màn hình theo yêu cầu), Tab 2 (Giao diện gốc Localhost 1:1), Tab 3 (Sửa cấu hình giữ mật khẩu + Cập nhật APK OTA), Tab 4 (Thông số & Lịch sử lệnh riêng Box).'\n},\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#uxListSelRow',\ntitle: 'Bước 3: Tích chọn nhiều Box để mở Thanh Điều khiển hàng loạt',\nbody: 'Chỉ cần tích từ 1 TV Box trở lên, Thanh Điều khiển hàng loạt sẽ tự hiện ghim trên đầu để Bật trực, Dò LAN, Đẩy bù, Cập nhật OTA, Gán Phân hiệu hoặc Khởi động lại đồng loạt.'\n},\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#detBoxStepWizardMount',\ntitle: 'Bước 4: Đọc màu 3 bước vận hành của từng Box',\nbody: 'Màu Xanh lá = Đã xong · Màu Xanh dương = Bước cần làm ngay (bấm nút xanh bên phải) · Màu Xám = Bước tiếp theo. Khi đủ 3/3 bước, dải sẽ tự thu gọn thành 1 dòng xanh gọn gàng.'\n}\n],\ntour_multiprov: [\n{\npillar: 'units',\nunitsSubView: 'tree',\ntarget: '[data-ut-axis=\"ORG\"]',\ntitle: 'Bước 1: Chọn trục \"Theo Trường (Đa tỉnh/xã)\"',\nbody: 'Trường là đơn vị chủ quản độc lập, không bị khóa vào 1 Xã duy nhất. Mọi phân hiệu ở Hà Nội, Thanh Hóa hay TP.HCM đều nằm dưới 1 nút Trường thống nhất.'\n},\n{\npillar: 'units',\nunitsSubView: 'tree',\ntarget: '.unit-explorer-split',\ntitle: 'Bước 2: Tạo Trường & Khai báo nhiều Phân hiệu liên tỉnh',\nbody: 'Bấm \"+ Tạo Trường mới\" và nhập mỗi dòng 1 phân hiệu theo mẫu: \"Tên Phân hiệu | Tỉnh/Thành | Phường/Xã\". Hệ thống tự tạo đủ danh mục Tỉnh/Xã tương ứng.'\n},\n{\npillar: 'units',\nunitsSubView: 'tree',\ntarget: '[data-ut-axis=\"GEO\"]',\ntitle: 'Bước 3: Đối chiếu theo Địa bàn hành chính (Tỉnh › Xã › PH)',\nbody: 'Mỗi Xã chỉ liệt kê đúng các Phân hiệu đóng trên địa bàn xã đó kèm số Box thực tế, có nút mở toàn Trường 1 chạm.'\n},\n{\npillar: 'devices',\ndevicesSubView: 'ASSIGN',\ntarget: '#main-tab-assign',\ntitle: 'Bước 4: Gán Box vào Phân hiệu ngay trong mục Thiết bị',\nbody: 'Mở tab con \"Chờ gán phân hiệu\" trong 2. Thiết bị (hoặc tích nhiều Box rồi bấm \"Gán Phân hiệu\") để gán nhanh hàng loạt theo Trường hoặc Địa bàn.'\n}\n],\ntour_setup_box: [\n{\npillar: 'overview',\ntarget: '#cmisQuickStartBanner',\ntitle: 'Bước 1: Theo dõi Lộ trình 4 bước trên Tổng quan',\nbody: 'Bảng 4 bước tự đánh dấu xanh những bước hệ thống đã hoàn tất và tô xanh dương đúng bước tiếp theo bạn cần bấm.'\n},\n{\npillar: 'overview',\ntarget: '#btnOpenPairModal',\ntitle: 'Bước 2: Setup trọn gói TV Box (+ Setup Box)',\nbody: 'Nhập Mã 6 số trên TV hoặc tạo trước theo địa chỉ MAC dưới đáy máy, điền đủ 4 cấp Đơn vị, Vị trí lắp đặt, Hệ thống và Tài khoản trường.'\n},\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#cmisDevDetailTabs',\ntitle: 'Bước 3: Bật Trợ năng (1 bước) & Nạp quyền cập nhật ngầm',\nbody: 'Mở Tab \"3. Cấu hình & Cập nhật\" để bấm \"Bật Trợ năng (1 bước)\" hoặc chạy file Cai_Dat_TVBox_1_Lan_Vinh_Vien khi xuất kho (cấp Device Owner không cần Root).'\n},\n{\npillar: 'overview',\ntarget: '#main-tab-overview',\ntitle: 'Bước 4: Cắm điện tại trường là tự trực 24/7',\nbody: 'Ngay khi TV Box tại trường có mạng, cấu hình chờ tự động đồng bộ xuống máy và chuyển trạng thái Xanh trực tuyến trên bảng Tổng quan.'\n}\n],\ntour_control_troubleshoot: [\n{\npillar: 'monitoring',\nmonitoringView: 'geo',\ntarget: '#cmisMonFilterBar',\ntitle: 'Bước 1: Lọc phạm vi một lần trên Thanh lọc chung Giám sát',\nbody: 'Chọn Tỉnh, Xã, Trường, Phân hiệu hoặc trạng thái \"Có cảnh báo / Đang tắt\" để khoanh vùng nhanh giữa hàng nghìn TV Box.'\n},\n{\npillar: 'monitoring',\nmonitoringView: 'lan',\ntarget: '#uxMonLanSubWrap',\ntitle: 'Bước 2: Xem Sơ đồ dây LAN, Ma trận 5.000+ Box & Kiến trúc',\nbody: 'Kiểm tra trực quan từng đầu đọc USB, máy Khuôn mặt Hikvision và máy Vân tay FK; nhấp vào bất kỳ máy nào sẽ mở thẳng Chi tiết 4 tab.'\n},\n{\npillar: 'monitoring',\nmonitoringView: 'wall',\ntarget: '#main-tab-wall',\ntitle: 'Bước 3: Màn hình trực tiếp (TV Wall) theo yêu cầu — 0 tải nền',\nbody: 'Chụp nhanh 1 ảnh cho cả trang hoặc bật trực tiếp tối đa 12 máy trong 90 giây (tự tắt khi chuyển mục khác để tiết kiệm băng thông).'\n},\n{\npillar: 'alerts',\nalertsSubTab: 'diagnostics',\ntarget: '#uxAlertsHeader',\ntitle: 'Bước 4: Chẩn đoán sự cố & Xử lý trực tiếp từ Cảnh báo',\nbody: 'Vào 5. Cảnh báo để xem nguyên nhân lỗi, bấm \"Điều khiển Box\" mở thẳng máy bị lỗi hoặc chuyển sang \"Lịch sử lệnh & Hoạt động\" để đối soát.'\n}\n],\ntour_regions: [\n{\npillar: 'units',\nunitsSubView: 'zones',\ntarget: '#uxZonesPane',\ntitle: 'Bước 1: Vùng quản lý — danh sách bên trái, chi tiết bên phải',\nbody: 'Mỗi Vùng hiển thị phạm vi địa bàn, số phân hiệu, thanh tỉ lệ trực tuyến và người phụ trách. Mục \"Chưa thuộc Vùng nào\" gom các địa bàn cần gán.'\n},\n{\npillar: 'units',\nunitsSubView: 'zones',\ntarget: '#btnRgCreate',\ntitle: 'Bước 2: Tạo Vùng từ Tỉnh trọn vẹn hoặc từng Xã/Phường',\nbody: 'Đặt tên, chọn màu nhận diện, tick Tỉnh và/hoặc Xã. Địa bàn đã thuộc Vùng khác bị khóa, và ô \"Xem trước\" cho biết số phân hiệu / TV Box sẽ thuộc Vùng trước khi lưu.'\n},\n{\npillar: 'settings',\nsettingsSubTab: 'users',\ntarget: '#main-tab-users',\ntitle: 'Bước 3: Giao phạm vi cho tài khoản theo 5 cấp',\nbody: 'Bấm \"Phạm vi\" ở từng tài khoản để giao theo Vùng, Tỉnh, Xã/Phường, Trường hoặc Phân hiệu. Tài khoản chỉ thấy và điều khiển đúng phần được giao — kiểm soát đồng nhất từ giao diện tới API.'\n},\n{\npillar: 'units',\nunitsSubView: 'report',\ntarget: '#uxZoneReportPane',\ntitle: 'Bước 4: Báo cáo khu vực & Xuất Excel',\nbody: 'So sánh tỉ lệ trực tuyến, máy quét và cảnh báo giữa các Vùng / Tỉnh, sắp xếp khu vực yếu nhất lên đầu và xuất CSV mở bằng Excel.'\n}\n]\n};\nconst PLAYBOOK_CATS = [\n{ id: 'ALL', label: 'Tất cả' },\n{ id: 'setup', label: 'Lắp đặt mới' },\n{ id: 'v4ux', label: '6 Menu v4.0.0' },\n{ id: 'ops', label: 'Vận hành & Sự cố' },\n{ id: 'sec', label: 'Bảo mật & Giao diện' }\n];\nconst V4_PLAYBOOKS = [\n{\nid: 'pb_v4_architecture',\ncat: 'v4ux',\ntag: 'Mới · Chuẩn v4.0.0',\nkeywords: '6 menu v4.0.0 chi tiet thiet bi 4 tab dieu khien hang loat ngu canh bo loc chung giam sat quay lui legacy',\ntitle: '0. Cách sử dụng 6 Menu mới, Chi tiết 4 Tab & Điều khiển hàng loạt theo ngữ cảnh',\nhtml:\n'<ol>' +\n'<li><b>6 Menu phẳng cố định:</b> <code>1. Tổng quan</code> → <code>2. Thiết bị</code> → <code>3. Đơn vị</code> → <code>4. Giám sát</code> → <code>5. Cảnh báo</code> → <code>6. Cài đặt</code>. Không còn các tab phụ trùng lặp.</li>' +\n'<li><b>1 Không gian Chi tiết thiết bị 4 tab:</b> Chọn Box ở bất kỳ đâu cũng mở chung 4 tab: <b>1. Điều khiển</b> (lệnh nhanh + màn hình theo yêu cầu) · <b>2. Giao diện gốc 1:1</b> (<code>/box/001/</code>) · <b>3. Cấu hình &amp; Cập nhật</b> (sửa tài khoản giữ mật khẩu cũ + cập nhật APK OTA) · <b>4. Lịch sử &amp; Kỹ thuật</b> (thông số mạng, quyền nguồn và lịch sử lệnh riêng Box).</li>' +\n'<li><b>Điều khiển hàng loạt theo ngữ cảnh:</b> Vào <b>2. Thiết bị</b>, tích chọn từ 1 Box trở lên ở cột trái hoặc Bảng 5.000+ máy → <b>Thanh Điều khiển hàng loạt</b> tự ghim phía trên. Bỏ chọn là tự ẩn gọn.</li>' +\n'<li><b>Giám sát 1 bộ lọc chung:</b> Trong <b>4. Giám sát</b>, chọn Tỉnh/Xã/Trường/Phân hiệu/Trạng thái 1 lần rồi chuyển tự do giữa Bản đồ GPS, Sơ đồ LAN/Ma trận và TV Wall mà không cần lọc lại.</li>' +\n'</ol>',\nactionLbl: 'Chạy Tour 6 menu mới',\nactionFn: function () { closeGuideModal(); startV4Tour('tour_v4_workflow'); }\n},\n{\nid: 'pb_accessibility_1step',\ncat: 'setup',\ntag: 'Bắt buộc · 1 bước',\nkeywords: 'bat tro nang 1 buoc accessibility khong can root bat buoc remote tv',\ntitle: '1. Bật Trợ năng TV Box trong 1 bước (Bắt buộc — Không cần Root)',\nhtml:\n'<ol>' +\n'<li><b>Ngay trên TV Box:</b> Khi chưa bật Trợ năng, ứng dụng hiện rõ cảnh báo bắt buộc. Bấm <b>OK</b> trên Remote vào nút <b>Bật Trợ năng ngay (1 bước)</b> rồi gạt sang <b>BẬT (ON)</b> — ứng dụng tự mở lại ngay.</li>' +\n'<li><b>Hoặc gửi lệnh từ Web Tổng:</b> Mở Box trong <b>2. Thiết bị → Tab 3. Cấu hình &amp; Cập nhật</b> → bấm <b>Bật Trợ năng (1 bước)</b> để màn hình TV tại trường mở sẵn đúng mục Trợ năng.</li>' +\n'</ol>',\nactionLbl: 'Mở mục 2. Thiết bị',\nactionFn: function () { closeGuideModal(); UX.navigate('devices'); }\n},\n{\nid: 'pb_zero_touch',\ncat: 'setup',\ntag: 'Lắp mới 4 bước',\nkeywords: 'xuat kho lap dat moi quy trinh 4 buoc day du thong tin cam dien dung luon setup box',\ntitle: '2. Quy trình chuẩn 4 bước khi cài đặt mới 1 TV Box (Đủ 100% thông tin)',\nhtml:\n'<ol>' +\n'<li><b>Bước 1 — Tạo Trường &amp; Phân hiệu:</b> Vào <b>3. Đơn vị</b> tạo Trường (hỗ trợ nhiều phân hiệu khác Tỉnh/Xã).</li>' +\n'<li><b>Bước 2 — Cắm mạng &amp; Bật Trợ năng TV:</b> Cắm điện, mạng LAN/Wi-Fi và gạt BẬT Trợ năng trên TV Box (hoặc chạy bộ mở khóa Device Owner khi xuất kho).</li>' +\n'<li><b>Bước 3 — Setup đầy đủ thông tin:</b> Bấm <b>+ Setup Box</b> trên thanh đỉnh, điền đủ 4 cấp đơn vị, tên Box, vị trí lắp đặt, hệ thống (Đón Trả / Điểm Danh / PALUZZ), tài khoản &amp; mật khẩu trường.</li>' +\n'<li><b>Bước 4 — Vận hành 24/7:</b> Cắm đầu đọc thẻ USB hoặc kết nối máy Khuôn mặt/Vân tay cùng mạng LAN; kiểm tra trạng thái Xanh trực tuyến trên <b>1. Tổng quan</b>.</li>' +\n'</ol>',\nactionLbl: 'Mở + Setup Box ngay',\nactionFn: function () { closeGuideModal(); if (core.canUserMinRole('operator')) core.openQuickSetupModal({ addNew: true }); }\n},\n{\nid: 'pb_device_owner',\ncat: 'setup',\ntag: 'Thay Root 100%',\nkeywords: 'root device owner mo khoa 1 lan vinh vien cap nhat ngam khong hoi hop thoai tat bat nguon khoi dong lai cung',\ntitle: '3. Mở khóa Device Owner 1 lần (Tự cập nhật APK ngầm & Khởi động lại cứng)',\nhtml:\n'<p>Không cần up ROM Root rủi ro treo logo khi triển khai số lượng lớn:</p>' +\n'<ul>' +\n'<li>Chạy 1 lần file <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien</code> (.bat trên Windows / .command trên Mac) trong thư mục <code>Server_TrungTam</code> khi xuất kho để cấp quyền <b>Device Owner chính chủ Google</b>.</li>' +\n'<li><b>Lợi ích vĩnh viễn:</b> Tự cập nhật APK mới ngầm 100% không hiện bảng hỏi Cập nhật/Hủy; tắt bật nguồn cứng từ xa tự vào thẳng phần mềm; trạng thái báo <code>Chưa Root · Device Owner</code>.</li>' +\n'<li>Với Box đã Root sẵn, bấm <b>Mở khóa quyền Root/Nguồn</b> trong <b>Tab 3. Cấu hình &amp; Cập nhật</b> của Chi tiết thiết bị.</li>' +\n'</ul>'\n},\n{\nid: 'pb_multi_prov',\ncat: 'v4ux',\ntag: 'Đa Tỉnh / Đa Xã',\nkeywords: 'truong nhieu phan hieu tinh khac nhau xa khac nhau lien tinh da xa cay don vi 2 truc org geo',\ntitle: '4. Quản lý 1 Trường có nhiều Phân hiệu ở nhiều Tỉnh/Thành hoặc Phường/Xã',\nhtml:\n'<ul>' +\n'<li>Vào <b>3. Đơn vị</b> → bấm <b>+ Tạo Trường mới</b>. Có thể để trống xã trụ sở và nhập nhiều phân hiệu theo mẫu: <code>Cơ sở Cầu Giấy | Hà Nội | Phường Cầu Giấy</code>, mỗi cơ sở một dòng.</li>' +\n'<li><b>Trục Theo Trường:</b> Gom toàn bộ cơ sở liên tỉnh về đúng 1 nút Trường để theo dõi tổng và phát lệnh toàn trường.</li>' +\n'<li><b>Trục Theo Địa bàn:</b> Mỗi Xã chỉ hiển thị đúng phân hiệu đóng tại Xã đó — không nhân bản nút Trường, không lệch số liệu.</li>' +\n'</ul>',\nactionLbl: 'Mở mục 3. Đơn vị',\nactionFn: function () { closeGuideModal(); UX.navigate('unitsTree'); }\n},\n{\nid: 'pb_two_apps',\ncat: 'ops',\ntag: '2 Phần mềm & 3 Máy',\nkeywords: 'phan biet 2 phan mem quet the usb cham cong khuon mat hikvision van tay fk 8686 8080',\ntitle: '5. Phân biệt 2 Phần mềm TV Box & 3 Loại máy quét đầu cuối',\nhtml:\n'<ul>' +\n'<li><b>PM Quẹt thẻ (CardReader · cổng <code>:8686</code> · nhãn Xanh dương sáng):</b> Dành cho TV Box cắm trực tiếp 1–5 <b>Đầu đọc thẻ từ/RFID USB</b> tại cổng trường (Đón Trả / Điểm Danh / PALUZZ Web).</li>' +\n'<li><b>PM Chấm công (Paluzz · cổng <code>:8080</code> · nhãn Xanh lam đậm):</b> Dành cho TV Box làm cầu nối LAN 24/7 đọc dữ liệu từ <b>Máy Khuôn mặt Hikvision (cổng 80/443)</b> và <b>Máy Vân tay FKAttend (cổng 5005)</b>.</li>' +\n'</ul>'\n},\n{\nid: 'pb_bulk_excel',\ncat: 'setup',\ntag: 'Hàng trăm Box / 10s',\nkeywords: 'nhap excel csv hang loat mac gop truong da tinh truoc khi cam dien',\ntitle: '6. Nhập bảng Excel / CSV cài sẵn hàng trăm TV Box trước khi gửi trường',\nhtml:\n'<ul>' +\n'<li>Dán trực tiếp các cột từ Excel (<code>MAC / Mã Box</code>, <code>Tỉnh</code>, <code>Xã</code>, <code>Tên Trường</code>, <code>Phân hiệu</code>, <code>Vị trí</code>, <code>Hệ thống</code>, <code>Tài khoản</code>, <code>Mật khẩu</code>).</li>' +\n'<li>Các dòng cùng Tên Trường nhưng khác Tỉnh/Xã được tự động gom chung vào 1 Trường chủ quản.</li>' +\n'<li>Luôn bấm <b>Kiểm tra thử</b> trước khi Áp dụng để rà soát lỗi chính tả tên Xã/Tỉnh.</li>' +\n'</ul>',\nactionLbl: 'Mở Nhập Excel / CSV',\nactionFn: function () { closeGuideModal(); if (core.canUserMinRole('operator') && core.openBulkExcelSetupModal) core.openBulkExcelSetupModal(); }\n},\n{\nid: 'pb_localhost_ondemand',\ncat: 'ops',\ntag: 'Tối ưu 5.000+ Box',\nkeywords: 'localhost 1:1 /box/001 man hinh truc tiep theo yeu cau 90s 12 luong tiet kiem tai server tv wall',\ntitle: '7. Localhost 1:1 từng máy & Màn hình trực tiếp theo yêu cầu (0 tải nền)',\nhtml:\n'<ul>' +\n'<li>Mở <b>2. Thiết bị → Tab 2. Giao diện gốc 1:1</b> để truy cập đường hầm riêng của đúng chiếc Box đó (<code>/box/001/</code>), loại bỏ hoàn toàn nhầm lẫn đồng bộ nhân sự giữa các trường.</li>' +\n'<li>Màn hình trực tiếp (cả trong Chi tiết Box lẫn <b>4. Giám sát → TV Wall</b>) mặc định TẮT (0 luồng nền) để máy chủ vận hành mượt 5.000+ Box; chỉ bấm <b>Chụp 1 ảnh</b> hoặc <b>Mở trực tiếp (90s)</b> khi cần xem.</li>' +\n'</ul>',\nactionLbl: 'Mở mục 4. Giám sát',\nactionFn: function () { closeGuideModal(); UX.navigate('monitoring'); }\n},\n{\nid: 'pb_troubleshoot',\ncat: 'ops',\ntag: 'Xử lý sự cố nhanh',\nkeywords: 'mat tin hieu offline day bu the luu tam treo do quet lan khoi dong lai canh bao',\ntitle: '8. Xử lý nhanh 4 tình huống sự cố thường gặp tại trường học',\nhtml:\n'<ul>' +\n'<li><b>Box mất tín hiệu (Đỏ):</b> Vẫn có thể chỉnh cấu hình ở <b>Tab 3. Cấu hình &amp; Cập nhật</b> — lệnh sẽ xếp hàng đợi Offline và tự nạp xuống ngay khi trường có điện/mạng lại.</li>' +\n'<li><b>Tồn thẻ / lượt chấm lưu tạm:</b> Dùng nút <b>Đẩy bù dữ liệu</b> (đơn lẻ hoặc trên Thanh Điều khiển hàng loạt) để xả hàng đợi lên Cloud.</li>' +\n'<li><b>Máy khuôn mặt / vân tay rớt mạng LAN:</b> Bấm <b>Dò LAN / Kết nối lại máy quét</b>; quá trình dò có nút dừng tức thì, không gây đơ ứng dụng.</li>' +\n'<li><b>Ứng dụng treo sau nhiều ngày chạy liên tục:</b> Ưu tiên <b>Mở lại App</b> (3 giây); nếu cần làm mới phần cứng hãy bấm <b>Khởi động lại nguồn cứng</b> (35–50 giây, có hộp thoại xác nhận đỏ).</li>' +\n'</ul>',\nactionLbl: 'Mở mục 5. Cảnh báo',\nactionFn: function () { closeGuideModal(); UX.navigate('alerts'); }\n},\n{\nid: 'pb_security_shortcuts',\ncat: 'sec',\ntag: 'RBAC, Theme & Phím tắt',\nkeywords: 'bao mat 2fa otp phan quyen ktv theo tinh theme sang toi mau sac phim tat ctrl k cmd k esc',\ntitle: '9. Phân quyền 3 vai trò, Quy ước màu & Theme Sáng/Tối và Phím tắt nhanh',\nhtml:\n'<ul>' +\n'<li><b>Phân quyền đồng nhất:</b> <b>Admin</b> (toàn quyền) · <b>Operator</b> (điều khiển &amp; cài đặt trong phạm vi Tỉnh được giao) · <b>Viewer</b> (chỉ xem toàn bộ trạng thái, đơn vị, sơ đồ, cảnh báo, lịch sử — không thể thay đổi).</li>' +\n'<li><b>Quy ước màu sắc trạng thái bước:</b> Xanh lá dịu = <b>Đã xong</b> · Xanh dương chủ đạo = <b>Bước cần làm ngay / Thao tác chính</b> · Xám trung tính = <b>Bước chờ sau</b> · Đỏ cảnh báo = <b>Lỗi mất kết nối / Thao tác nguy hiểm</b>.</li>' +\n'<li><b>Giao diện Sáng / Tối / Tự động:</b> Đổi nhanh bằng nút <b>Nền tối / Nền sáng</b> trên thanh đỉnh hoặc chọn chi tiết trong <b>6. Cài đặt → Tài khoản của tôi</b>.</li>' +\n'<li><b>Phím tắt bàn phím:</b> <code>Ctrl+K / ⌘K</code> Tìm toàn cục · <code>/</code> Tìm tại trang · <code>?</code> hoặc <code>F1</code> Mở Hướng dẫn · <code>← / →</code> Chuyển bước Tour · <code>Esc</code> Đóng hộp thoại.</li>' +\n'</ul>',\nactionLbl: 'Mở 6. Cài đặt › Tài khoản & Giao diện',\nactionFn: function () { closeGuideModal(); UX.navigate('profile'); }\n},\n{\nid: 'pb_regions',\ncat: 'v4ux',\ntag: 'Khu vực · Phân quyền 5 cấp',\nkeywords: 'vung cum khu vuc mien bac phan quyen pham vi nguoi phu trach bao cao khu vuc xa phuong truong phan hieu',\ntitle: '10. Phân chia khu vực: Vùng quản lý, Người phụ trách & Phạm vi tài khoản',\nhtml:\n'<ol>' +\n'<li><b>Tạo Vùng:</b> Vào <b>3. Khu vực &amp; Đơn vị → Vùng quản lý</b> → <b>+ Tạo vùng</b>. Chọn Tỉnh trọn vẹn và/hoặc từng Xã/Phường (VD: <code>Cụm Thanh Hóa 1</code> = 12 xã phía Bắc tỉnh).</li>' +\n'<li><b>Quy tắc chống chồng chéo:</b> mỗi Tỉnh / mỗi Xã chỉ thuộc 1 Vùng; Xã được gán riêng luôn ưu tiên hơn Tỉnh chứa nó; phân hiệu thuộc Vùng theo đúng Xã đặt phân hiệu.</li>' +\n'<li><b>Giao người phụ trách:</b> chọn tài khoản Kỹ thuật vận hành / Chỉ xem ngay trong hộp thoại Vùng, hoặc bấm <b>Phạm vi</b> tại <b>6. Cài đặt → Người dùng</b> để giao chi tiết theo Vùng, Tỉnh, Xã, Trường hoặc Phân hiệu.</li>' +\n'<li><b>An toàn phân quyền:</b> hệ thống tự chặn xóa Vùng / gỡ người phụ trách nếu việc đó khiến tài khoản vô tình thành Toàn quốc.</li>' +\n'<li><b>Lọc & Báo cáo:</b> bộ lọc Vùng có sẵn ở Thiết bị, Bảng 5.000+ máy và Giám sát; <b>Báo cáo khu vực</b> xuất được Excel (CSV).</li>' +\n'</ol>',\nactionLbl: 'Mở Vùng quản lý',\nactionFn: function () { closeGuideModal(); UX.navigate('zones'); }\n}\n];\nconst DEPLOY_CHECKLIST_ITEMS = [\n{ id: 'ck_units', label: '1. Đã tạo Trường và đủ các Phân hiệu trong mục 3. Đơn vị' },\n{ id: 'ck_unlock', label: '2. Đã bật Trợ năng 1 bước (hoặc nạp quyền Device Owner 10 giây khi xuất kho)' },\n{ id: 'ck_setup', label: '3. Đã điền đủ 4 cấp Đơn vị, Vị trí, Hệ thống và Tài khoản trường cho TV Box' },\n{ id: 'ck_scanner', label: '4. Đã kiểm tra đầu đọc USB / máy Khuôn mặt / Vân tay báo Xanh trong 2. Thiết bị' },\n{ id: 'ck_2fa', label: '5. Đã đổi mật khẩu mặc định và bật Xác thực 2 lớp (2FA) trong 6. Cài đặt' }\n];\nlet activeGuideTab = 'now'; // 'now' | 'tours' | 'playbooks'\nlet activeGuideCat = 'ALL';\nlet activeV4Tour = null;\nlet activeSpotlightEl = null;\nlet guideSearchTimer = null;\nfunction loadCompletedTours() {\ntry { return JSON.parse(localStorage.getItem(COMPLETED_TOURS_KEY) || '{}') || {}; }\ncatch (_) { return {}; }\n}\nfunction markTourCompleted(tourId) {\nconst cur = loadCompletedTours();\ncur[tourId] = Date.now();\ntry { localStorage.setItem(COMPLETED_TOURS_KEY, JSON.stringify(cur)); } catch (_) {}\n}\nfunction loadChecklistState() {\ntry {\nreturn JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}') || {};\n} catch (_) {\nreturn {};\n}\n}\nfunction saveChecklistState(obj) {\ntry { localStorage.setItem(CHECKLIST_KEY, JSON.stringify(obj || {})); } catch (_) {}\n}\nfunction resolveCurrentContextKey() {\nif (UX.activePillar === 'devices') {\nreturn UX.devicesSubView === 'ASSIGN' ? 'assign' : 'devices';\n}\nif (UX.activePillar === 'monitoring') return 'monitoring';\nif (UX.activePillar === 'alerts') {\nreturn UX.alertsSubTab === 'commands' ? 'commands' : 'alerts';\n}\nif (UX.activePillar === 'settings') {\nreturn UX.settingsSubTab || 'profile';\n}\nif (UX.activePillar === 'units') {\nreturn UX.unitsSubView === 'zones' ? 'zones' : (UX.unitsSubView === 'report' ? 'zoneReport' : 'units');\n}\nreturn UX.activePillar || 'overview';\n}\nfunction buildLiveSystemSmartHint() {\nif (!core || !core.state.overview) return '';\nconst ov = core.state.overview;\nconst devs = ov.devices || [];\nconst noA11y = devs.filter(function (d) { return d.online && d.accessibilityKnown && !d.accessibilityEnabled; }).length;\nconst unassigned = devs.filter(function (d) { return !d.branchId; }).length;\nconst offline = devs.filter(function (d) { return !d.online; }).length;\nconst parts = [];\nif (noA11y > 0) parts.push(noA11y + ' Box chưa bật Trợ năng TV');\nif (unassigned > 0) parts.push(unassigned + ' Box chưa gán phân hiệu');\nif (offline > 0) parts.push(offline + ' Box đang mất tín hiệu');\nif (!parts.length) {\nreturn devs.length > 0\n? 'Trạng thái hiện tại: toàn bộ ' + core.fmtNumVi(devs.length) + ' TV Box đang sẵn sàng hoạt động ổn định.'\n: 'Hệ thống mới chưa có TV Box — hãy bắt đầu từ Bước 1 (Tạo Trường & Phân hiệu) hoặc bấm \"+ Setup Box\".';\n}\nreturn 'Gợi ý cần xử lý ngay trên hệ thống: ' + parts.join(' · ') + '.';\n}\nfunction buildAdvisorActionsHtml() {\nif (!core || !core.state.overview) return '';\nconst ov = core.state.overview;\nconst devs = ov.devices || [];\nconst schools = (ov.cmisUnits && ov.cmisUnits.schools) || [];\nconst canOp = core.canUserMinRole('operator');\nconst noA11y = devs.filter(function (d) { return d.online && d.accessibilityKnown && !d.accessibilityEnabled; });\nconst unassigned = devs.filter(function (d) { return !d.branchId; });\nconst offline = devs.filter(function (d) { return !d.online; });\nconst items = [];\nif (!schools.length && canOp) {\nitems.push({ cls: 'is-warn', text: 'Chưa có Trường / Phân hiệu nào trong hệ thống.', btnId: 'btnAdvGoUnits', btnLbl: 'Tạo Trường ngay' });\n}\nif (noA11y.length > 0) {\nitems.push({ cls: 'is-warn', text: 'Có ' + noA11y.length + ' TV Box đang bật nhưng chưa bật Trợ năng (bắt buộc).', btnId: 'btnAdvGoA11y', btnLbl: 'Mở Box để bật 1 bước' });\n}\nif (unassigned.length > 0 && canOp) {\nitems.push({ cls: 'is-warn', text: 'Có ' + unassigned.length + ' TV Box mới chưa gán vào Trường / Phân hiệu.', btnId: 'btnAdvGoAssign', btnLbl: 'Gán phân hiệu ngay' });\n}\nif (offline.length > 0) {\nitems.push({ cls: '', text: 'Có ' + offline.length + ' TV Box đang mất tín hiệu hoặc tắt nguồn.', btnId: 'btnAdvGoOffline', btnLbl: 'Xem máy mất tín hiệu' });\n}\nif (!items.length) {\nreturn '<div class=\"ux-advisor-list\"><div class=\"ux-advisor-item is-ok\"><b>Hệ thống sẵn sàng: toàn bộ ' + core.fmtNumVi(devs.length) + ' TV Box đang ổn định, không có việc tồn đọng.</b></div></div>';\n}\nreturn '<div class=\"ux-advisor-list\">' + items.map(function (it) {\nreturn '<div class=\"ux-advisor-item ' + it.cls + '\"><span>' + core.escHtml(it.text) + '</span>' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"' + it.btnId + '\">' + core.escHtml(it.btnLbl) + '</button></div>';\n}).join('') + '</div>';\n}\nfunction setGuideModalTab(tabName) {\nactiveGuideTab = ['now', 'tours', 'playbooks'].includes(tabName) ? tabName : 'now';\ndocument.querySelectorAll('#uxGuideTabsBar [data-ux-gtab]').forEach(function (btn) {\nconst isAct = btn.getAttribute('data-ux-gtab') === activeGuideTab;\nbtn.classList.toggle('is-active', isAct);\nbtn.setAttribute('aria-selected', isAct ? 'true' : 'false');\n});\nconst pNow = document.getElementById('uxGuidePaneNow');\nconst pTours = document.getElementById('uxGuidePaneTours');\nconst pPbs = document.getElementById('uxGuidePanePlaybooks');\nif (pNow) pNow.hidden = activeGuideTab !== 'now';\nif (pTours) pTours.hidden = activeGuideTab !== 'tours';\nif (pPbs) pPbs.hidden = activeGuideTab !== 'playbooks';\n}\nfunction renderTourGridCards() {\nconst toursGrid = document.querySelector('#cmisGuideModal .cmis-guide-tours-grid');\nif (!toursGrid) return;\nconst doneMap = loadCompletedTours();\nconst specs = [\n{ id: 'tour_overview', title: 'Tour 1: Toàn cảnh 6 Menu mới (60 giây)', steps: '6 bước', tagCls: 'tag-info', desc: 'Làm quen nhanh 6 phân hệ phẳng, tìm kiếm Ctrl+K, Chi tiết 4 tab, Giám sát & Cài đặt RBAC.' },\n{ id: 'tour_v4_workflow', title: 'Tour 2: Chi tiết 4 Tab & Lệnh hàng loạt', steps: '4 bước', tagCls: 'tag-info', desc: 'Cách thao tác 4 tab của 1 Box và tích chọn nhiều Box để bật Thanh Điều khiển hàng loạt.' },\n{ id: 'tour_multiprov', title: 'Tour 3: Trường có Phân hiệu đa Tỉnh / Xã', steps: '4 bước', tagCls: 'tag-ok', desc: 'Tạo 1 Trường liên tỉnh không trùng lặp trên cây 2 trục và gán Box 2 chiều chuẩn xác.' },\n{ id: 'tour_setup_box', title: 'Tour 4: Cài mới 4 bước & Mở khóa không Root', steps: '4 bước', tagCls: 'tag-warn', desc: 'Quy trình xuất kho, bật Trợ năng 1 bước, nạp Device Owner và setup trọn gói theo MAC / Mã 6 số.' },\n{ id: 'tour_control_troubleshoot', title: 'Tour 5: Giám sát 1 Bộ lọc chung, TV Wall 90s & Xử lý sự cố', steps: '4 bước', tagCls: '', desc: 'Lọc 1 lần xem cả Bản đồ, Sơ đồ LAN/Ma trận, Màn hình TV Wall tiết kiệm tải và xử lý lỗi từ Cảnh báo.' },\n{ id: 'tour_regions', title: 'Tour 6: Phân chia khu vực & Phân quyền 5 cấp', steps: '4 bước', tagCls: 'tag-info', desc: 'Tạo Vùng quản lý, giao người phụ trách, phạm vi tài khoản theo Vùng/Tỉnh/Xã/Trường/Phân hiệu và Báo cáo khu vực.' }\n];\ntoursGrid.innerHTML = specs.map(function (t) {\nconst done = Boolean(doneMap[t.id]);\nreturn '<button type=\"button\" class=\"cmis-guide-tour-btn' + (t.span2 ? ' ux-tour-btn-span2' : '') + '\" data-v4-tour=\"' + t.id + '\">' +\n'<div class=\"ux-tour-btn-head\"><b>' + t.title + '</b>' +\n'<span class=\"tag ' + (done ? 'tag-ok' : t.tagCls) + '\">' + (done ? 'Đã xem xong' : t.steps) + '</span>' +\n'</div>' +\n'<span class=\"panel-sub\">' + t.desc + '</span>' +\n'</button>';\n}).join('');\ntoursGrid.querySelectorAll('[data-v4-tour]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nstartV4Tour(btn.getAttribute('data-v4-tour'));\n});\n});\n}\nfunction upgradeGuideModalStructure() {\nconst modal = document.getElementById('cmisGuideModal');\nif (!modal || modal.getAttribute('data-ux-v4-guide') === '1') return;\nmodal.setAttribute('data-ux-v4-guide', '1');\nconst ctxBox = document.getElementById('cmisGuideContextualBox');\nconst toursGrid = modal.querySelector('.cmis-guide-tours-grid');\nconst searchInput = document.getElementById('cmisGuideSearchInput');\nconst pbList = document.getElementById('cmisGuidePlaybookList');\nif (ctxBox && !document.getElementById('uxGuideTabsBar')) {\nconst tabsBar = document.createElement('div');\ntabsBar.id = 'uxGuideTabsBar';\ntabsBar.className = 'ux-guide-tabs';\ntabsBar.setAttribute('role', 'tablist');\ntabsBar.innerHTML =\n'<button type=\"button\" role=\"tab\" class=\"ux-guide-tab is-active\" data-ux-gtab=\"now\" aria-selected=\"true\">1. Việc cần làm ngay</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-guide-tab\" data-ux-gtab=\"tours\" aria-selected=\"false\">2. Chỉ từng nút (6 Tour)</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-guide-tab\" data-ux-gtab=\"playbooks\" aria-selected=\"false\">3. Cẩm nang &amp; Checklist</button>';\nctxBox.parentNode.insertBefore(tabsBar, ctxBox);\nconst paneNow = document.createElement('div');\npaneNow.id = 'uxGuidePaneNow';\nconst paneTours = document.createElement('div');\npaneTours.id = 'uxGuidePaneTours';\npaneTours.hidden = true;\nconst panePlaybooks = document.createElement('div');\npanePlaybooks.id = 'uxGuidePanePlaybooks';\npanePlaybooks.hidden = true;\ntabsBar.insertAdjacentElement('afterend', paneNow);\npaneNow.insertAdjacentElement('afterend', paneTours);\npaneTours.insertAdjacentElement('afterend', panePlaybooks);\npaneNow.appendChild(ctxBox);\nconst goalBox = document.createElement('div');\ngoalBox.id = 'uxGuideGoalBox';\ngoalBox.innerHTML =\n'<b style=\"font-size:0.84rem;display:block;margin-bottom:4px\">Bạn đang muốn làm gì ngay bây giờ?</b>' +\n'<div class=\"ux-goal-grid\">' +\n'<button type=\"button\" class=\"ux-goal-card\" data-ux-goal=\"setup\"><b>Lắp mới 1 TV Box từ đầu</b><span>Mở quy trình 4 bước &amp; Setup Box</span></button>' +\n'<button type=\"button\" class=\"ux-goal-card\" data-ux-goal=\"multiprov\"><b>Tạo Trường nhiều Phân hiệu đa Tỉnh/Xã</b><span>Xem cách gộp 1 Trường không trùng lặp</span></button>' +\n'<button type=\"button\" class=\"ux-goal-card\" data-ux-goal=\"bulk\"><b>Điều khiển nhiều Box cùng lúc</b><span>Hướng dẫn chọn nhiều &amp; Thanh hàng loạt</span></button>' +\n'<button type=\"button\" class=\"ux-goal-card\" data-ux-goal=\"fix\"><b>Xử lý Box mất mạng / rớt máy quét</b><span>Mở quy trình chẩn đoán &amp; khắc phục nhanh</span></button>' +\n'</div>';\npaneNow.appendChild(goalBox);\ngoalBox.querySelectorAll('[data-ux-goal]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst g = btn.getAttribute('data-ux-goal');\nif (g === 'setup') startV4Tour('tour_setup_box');\nelse if (g === 'multiprov') startV4Tour('tour_multiprov');\nelse if (g === 'bulk') startV4Tour('tour_v4_workflow');\nelse if (g === 'fix') startV4Tour('tour_control_troubleshoot');\n});\n});\nif (toursGrid) {\npaneTours.appendChild(toursGrid);\n}\nif (searchInput && searchInput.parentNode) {\npanePlaybooks.appendChild(searchInput.parentNode);\n}\nif (pbList) {\npanePlaybooks.appendChild(pbList);\n}\ntabsBar.querySelectorAll('[data-ux-gtab]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nsetGuideModalTab(btn.getAttribute('data-ux-gtab'));\n});\n});\n}\nrenderTourGridCards();\nif (searchInput && !document.getElementById('uxGuideCatBar')) {\nconst catBar = document.createElement('div');\ncatBar.id = 'uxGuideCatBar';\ncatBar.className = 'ux-guide-cat-bar';\ncatBar.setAttribute('role', 'tablist');\ncatBar.setAttribute('aria-label', 'Nhóm chuyên đề hướng dẫn');\ncatBar.innerHTML = PLAYBOOK_CATS.map(function (c, i) {\nreturn '<button type=\"button\" role=\"tab\" class=\"ux-guide-cat-btn' + (i === 0 ? ' is-active' : '') + '\" data-guide-cat=\"' + c.id + '\">' + c.label + '</button>';\n}).join('');\nsearchInput.parentNode.insertBefore(catBar, searchInput);\ncatBar.querySelectorAll('[data-guide-cat]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactiveGuideCat = btn.getAttribute('data-guide-cat') || 'ALL';\ncatBar.querySelectorAll('[data-guide-cat]').forEach(function (b) {\nb.classList.toggle('is-active', b.getAttribute('data-guide-cat') === activeGuideCat);\n});\nrenderV4Playbooks(searchInput.value);\n});\n});\nsearchInput.oninput = function () {\nif (guideSearchTimer) clearTimeout(guideSearchTimer);\nguideSearchTimer = setTimeout(function () {\nrenderV4Playbooks(searchInput.value);\n}, 100);\n};\n}\nif (pbList && !document.getElementById('uxGuideChecklistWrap')) {\nconst ckWrap = document.createElement('details');\nckWrap.id = 'uxGuideChecklistWrap';\nckWrap.className = 'cmis-playbook-item ux-guide-checklist';\nckWrap.innerHTML =\n'<summary>' +\n'<span>Danh sách tự kiểm tra trước khi bàn giao trường (Checklist 5 bước)</span>' +\n'<span id=\"uxGuideChecklistBadge\" class=\"tag tag-info\">0/5</span>' +\n'</summary>' +\n'<div id=\"uxGuideChecklistBody\" class=\"ux-checklist-body\"></div>';\npbList.insertAdjacentElement('afterend', ckWrap);\n}\nconst tourCard = document.getElementById('cmisGuideTourCard');\nif (tourCard && !document.getElementById('uxTourProgressTrack')) {\nconst progTrack = document.createElement('div');\nprogTrack.id = 'uxTourProgressTrack';\nprogTrack.className = 'ux-tour-progress-track';\nprogTrack.innerHTML = '<div id=\"uxTourProgressFill\" class=\"ux-tour-progress-fill\" style=\"width:0%\"></div>';\nconst titleEl = document.getElementById('cmisTourStepTitle');\nif (titleEl && titleEl.parentNode) {\ntitleEl.parentNode.insertBefore(progTrack, titleEl);\n}\n}\nconst rebindBtn = function (id, fn) {\nconst el = document.getElementById(id);\nif (!el) return;\nconst clone = el.cloneNode(true);\nel.parentNode.replaceChild(clone, el);\nclone.addEventListener('click', fn);\n};\nrebindBtn('btnOpenGuideCenter', function () { openGuideModal(); });\nrebindBtn('btnMenuOpenGuide', function () {\nconst dd = document.getElementById('cmisUserDropdown');\nif (dd) dd.hidden = true;\nopenGuideModal();\n});\nrebindBtn('btnCloseGuideModal', closeGuideModal);\nrebindBtn('btnGuideCloseBottom', closeGuideModal);\nrebindBtn('btnTourClose', stopV4Tour);\nrebindBtn('btnTourPrev', function () {\nif (activeV4Tour && activeV4Tour.idx > 0) {\nactiveV4Tour.idx--;\nrenderV4TourStep();\n}\n});\nrebindBtn('btnTourNext', function () {\nif (!activeV4Tour) return;\nconst steps = V4_TOURS[activeV4Tour.id] || [];\nif (activeV4Tour.idx < steps.length - 1) {\nactiveV4Tour.idx++;\nrenderV4TourStep();\n} else {\nmarkTourCompleted(activeV4Tour.id);\nrenderTourGridCards();\nstopV4Tour();\nif (core) core.toast('Đã hoàn thành Tour hướng dẫn! Bạn có thể bấm phím ? bất kỳ lúc nào để mở lại.');\n}\n});\n}\nfunction renderChecklist() {\nconst body = document.getElementById('uxGuideChecklistBody');\nconst badge = document.getElementById('uxGuideChecklistBadge');\nif (!body) return;\nconst saved = loadChecklistState();\nlet doneCnt = 0;\nbody.innerHTML = DEPLOY_CHECKLIST_ITEMS.map(function (it) {\nconst isCk = Boolean(saved[it.id]);\nif (isCk) doneCnt++;\nreturn '<label class=\"ux-check-row' + (isCk ? ' is-checked' : '') + '\">' +\n'<input type=\"checkbox\" class=\"ux-dev-chk\" data-ux-ck=\"' + it.id + '\"' + (isCk ? ' checked' : '') + '>' +\n'<span>' + core.escHtml(it.label) + '</span>' +\n'</label>';\n}).join('') +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px solid var(--border)\">' +\n'<span class=\"panel-sub\" style=\"font-size:0.74rem\">Tiến độ tự lưu trên trình duyệt này</span>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxResetChecklist\">Đặt lại</button>' +\n'</div>';\nif (badge) {\nbadge.textContent = doneCnt + '/' + DEPLOY_CHECKLIST_ITEMS.length;\nbadge.className = 'tag ' + (doneCnt === DEPLOY_CHECKLIST_ITEMS.length ? 'tag-ok' : 'tag-info');\n}\nbody.querySelectorAll('[data-ux-ck]').forEach(function (inp) {\ninp.addEventListener('change', function () {\nconst cur = loadChecklistState();\ncur[inp.getAttribute('data-ux-ck')] = Boolean(inp.checked);\nsaveChecklistState(cur);\nrenderChecklist();\n});\n});\nconst resetBtn = document.getElementById('btnUxResetChecklist');\nif (resetBtn) {\nresetBtn.onclick = function () {\nsaveChecklistState({});\nrenderChecklist();\n};\n}\n}\nfunction renderV4Playbooks(queryRaw) {\nconst mount = document.getElementById('cmisGuidePlaybookList');\nif (!mount || !core) return;\nconst q = String(queryRaw || '').trim().toLowerCase();\nconst matched = V4_PLAYBOOKS.filter(function (pb) {\nif (activeGuideCat !== 'ALL' && pb.cat !== activeGuideCat) return false;\nif (!q) return true;\nconst hay = (pb.title + ' ' + pb.tag + ' ' + pb.keywords + ' ' + pb.html.replace(/<[^>]+>/g, ' ')).toLowerCase();\nreturn hay.includes(q);\n});\nconst cntEl = document.getElementById('cmisGuideMatchCount');\nif (cntEl) cntEl.textContent = matched.length + '/' + V4_PLAYBOOKS.length + ' chuyên đề';\nif (!matched.length) {\nmount.innerHTML = '<div class=\"ux-state-box\">Không có mục hướng dẫn khớp từ khóa — thử gõ: <b>6 menu</b>, <b>trợ năng</b>, <b>đa tỉnh</b>, <b>device owner</b>, <b>theme</b> hoặc <b>mất tín hiệu</b>.</div>';\nreturn;\n}\nmount.innerHTML = matched.map(function (pb, idx) {\nconst shouldOpen = Boolean(q) || idx === 0;\nreturn '<details class=\"cmis-playbook-item\"' + (shouldOpen ? ' open' : '') + '>' +\n'<summary>' +\n'<span>' + core.escHtml(pb.title) + '</span>' +\n'<span class=\"tag tag-info\" style=\"font-size:0.68rem;flex-shrink:0\">' + core.escHtml(pb.tag) + '</span>' +\n'</summary>' +\n'<div class=\"cmis-playbook-body\">' +\npb.html +\n(pb.actionLbl\n? ('<div style=\"margin-top:9px\"><button type=\"button\" class=\"btn btn-sm btn-primary\" data-v4-pb-act=\"' + core.escHtml(pb.id) + '\">' + core.escHtml(pb.actionLbl) + '</button></div>')\n: '') +\n'</div>' +\n'</details>';\n}).join('');\nmount.querySelectorAll('[data-v4-pb-act]').forEach(function (btn) {\nbtn.onclick = function () {\nconst found = V4_PLAYBOOKS.find(function (x) { return x.id === btn.getAttribute('data-v4-pb-act'); });\nif (found && typeof found.actionFn === 'function') found.actionFn();\n};\n});\n}\nfunction openGuideModal(initialSearch) {\nupgradeGuideModalStructure();\nstopV4Tour();\nconst modal = document.getElementById('cmisGuideModal');\nif (!modal || !core) return;\nconst ctxKey = resolveCurrentContextKey();\nconst ctx = V4_CONTEXT_GUIDES[ctxKey] || V4_CONTEXT_GUIDES.overview;\nconst ctxBox = document.getElementById('cmisGuideContextualBox');\nconst smartHint = buildLiveSystemSmartHint();\nif (ctxBox) {\nctxBox.innerHTML =\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px\">' +\n'<b class=\"ux-guide-ctx-title\">Đang xem: ' + core.escHtml(ctx.title) + '</b>' +\n(ctx.ctaTour ? ('<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnV4GuideCtxTour\">' + core.escHtml(ctx.ctaLabel) + '</button>') : '') +\n'</div>' +\n(smartHint ? ('<div class=\"ux-guide-live-hint\">' + core.escHtml(smartHint) + '</div>') : '') +\nbuildAdvisorActionsHtml() +\n'<ul style=\"margin:6px 0 0;padding-left:18px;font-size:0.81rem;line-height:1.54\">' +\nctx.tips.map(function (t) { return '<li>' + core.escHtml(t) + '</li>'; }).join('') +\n'</ul>';\nconst ctaBtn = document.getElementById('btnV4GuideCtxTour');\nif (ctaBtn) {\nctaBtn.onclick = function () { startV4Tour(ctx.ctaTour); };\n}\nif (document.getElementById('btnAdvGoUnits')) {\ndocument.getElementById('btnAdvGoUnits').onclick = function () { closeGuideModal(); UX.navigate('unitsTree'); };\n}\nif (document.getElementById('btnAdvGoA11y')) {\ndocument.getElementById('btnAdvGoA11y').onclick = function () {\ncloseGuideModal();\ncore.state.healthFilter = 'ALERT';\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n};\n}\nif (document.getElementById('btnAdvGoAssign')) {\ndocument.getElementById('btnAdvGoAssign').onclick = function () {\ncloseGuideModal();\nUX.navigate('devices', { devicesSubView: 'ASSIGN' });\n};\n}\nif (document.getElementById('btnAdvGoOffline')) {\ndocument.getElementById('btnAdvGoOffline').onclick = function () {\ncloseGuideModal();\ncore.state.healthFilter = 'OFFLINE';\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n};\n}\n}\nconst inp = document.getElementById('cmisGuideSearchInput');\nconst qInit = typeof initialSearch === 'string' ? initialSearch.trim() : '';\nif (inp) inp.value = qInit;\nif (qInit) activeGuideCat = 'ALL';\ndocument.querySelectorAll('#uxGuideCatBar [data-guide-cat]').forEach(function (b) {\nb.classList.toggle('is-active', b.getAttribute('data-guide-cat') === activeGuideCat);\n});\nrenderTourGridCards();\nrenderV4Playbooks(qInit);\nrenderChecklist();\nsetGuideModalTab(qInit ? 'playbooks' : 'now');\nconst restoreBtn = document.getElementById('btnGuideRestoreQuickStart');\nif (restoreBtn) restoreBtn.hidden = !core.state.guideQuickStartHidden;\nmodal.hidden = false;\nif (inp && qInit) inp.focus();\n}\nfunction closeGuideModal() {\nconst modal = document.getElementById('cmisGuideModal');\nif (modal) modal.hidden = true;\n}\nfunction clearSpotlight() {\nif (activeSpotlightEl) {\nactiveSpotlightEl.classList.remove('guide-spotlight-active');\nactiveSpotlightEl = null;\n}\n}\nfunction positionTourCard(targetEl) {\nconst card = document.getElementById('cmisGuideTourCard');\nif (!card || card.hidden) return;\nconst vw = window.innerWidth || 1024;\nconst vh = window.innerHeight || 768;\nconst cr = card.getBoundingClientRect ? card.getBoundingClientRect() : { width: 376, height: 220 };\nconst cw = cr.width || Math.min(376, vw - 24);\nconst ch = cr.height || 220;\nif (!targetEl || vw <= 640 || !targetEl.getBoundingClientRect) {\ncard.style.left = Math.max(12, Math.round((vw - cw) / 2)) + 'px';\ncard.style.top = Math.max(12, vh - ch - (vw <= 900 ? 78 : 20)) + 'px';\nreturn;\n}\nconst r = targetEl.getBoundingClientRect();\nif (r.width <= 0 && r.height <= 0) {\ncard.style.left = Math.max(12, Math.round((vw - cw) / 2)) + 'px';\ncard.style.top = Math.max(16, Math.round((vh - ch) / 2)) + 'px';\nreturn;\n}\nlet top = r.bottom + 14;\nif (top + ch > vh - 16) top = r.top - ch - 14;\nif (top < 14) top = Math.max(14, Math.min(vh - ch - 16, 76));\nlet left = r.left;\nif (left + cw > vw - 14) left = vw - cw - 14;\nif (left < 14) left = 14;\ncard.style.left = Math.round(left) + 'px';\ncard.style.top = Math.round(top) + 'px';\n}\nfunction renderV4TourStep() {\nconst card = document.getElementById('cmisGuideTourCard');\nclearSpotlight();\nif (!activeV4Tour || !card || !core) return;\nconst steps = V4_TOURS[activeV4Tour.id] || [];\nif (!steps.length || activeV4Tour.idx < 0 || activeV4Tour.idx >= steps.length) {\nstopV4Tour();\nreturn;\n}\nconst step = steps[activeV4Tour.idx];\nconst navOpts = {};\nif (step.devicesSubView) navOpts.devicesSubView = step.devicesSubView;\nif (step.monitoringView) navOpts.monitoringView = step.monitoringView;\nif (step.alertsSubTab) navOpts.alertsSubTab = step.alertsSubTab;\nif (step.unitsSubView) navOpts.unitsSubView = step.unitsSubView;\nif (step.settingsSubTab) navOpts.settingsSubTab = step.settingsSubTab;\nif (step.pillar) UX.navigate(step.pillar, navOpts);\nconst pct = Math.round(((activeV4Tour.idx + 1) / steps.length) * 100);\nconst badgeEl = document.getElementById('cmisTourStepBadge');\nconst titleEl = document.getElementById('cmisTourStepTitle');\nconst bodyEl = document.getElementById('cmisTourStepBody');\nconst dotsEl = document.getElementById('cmisTourDots');\nconst fillEl = document.getElementById('uxTourProgressFill');\nconst prevBtn = document.getElementById('btnTourPrev');\nconst nextBtn = document.getElementById('btnTourNext');\nif (badgeEl) badgeEl.textContent = 'Bước ' + (activeV4Tour.idx + 1) + ' / ' + steps.length;\nif (titleEl) titleEl.textContent = step.title;\nif (bodyEl) bodyEl.textContent = step.body;\nif (fillEl) fillEl.style.width = pct + '%';\nif (dotsEl) {\ndotsEl.innerHTML = steps.map(function (_, i) {\nconst cls = i < activeV4Tour.idx ? 'is-done' : (i === activeV4Tour.idx ? 'is-on' : '');\nreturn '<span class=\"cmis-tour-dot ' + cls + '\"></span>';\n}).join('');\n}\nif (prevBtn) prevBtn.disabled = activeV4Tour.idx === 0;\nif (nextBtn) nextBtn.textContent = (activeV4Tour.idx === steps.length - 1) ? 'Hoàn tất' : 'Tiếp theo';\ncard.hidden = false;\nsetTimeout(function () {\nif (!activeV4Tour) return;\nlet targetEl = step.target ? document.querySelector(step.target) : null;\nif (targetEl && targetEl.hidden) targetEl = null;\nif (targetEl) {\nactiveSpotlightEl = targetEl;\ntargetEl.classList.add('guide-spotlight-active');\ntry { targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); } catch (_) {}\n}\npositionTourCard(targetEl);\n}, 60);\n}\nfunction startV4Tour(tourId) {\nupgradeGuideModalStructure();\ncloseGuideModal();\nconst id = V4_TOURS[tourId] ? tourId : 'tour_overview';\nif (id === 'tour_setup_box' && core && core.state.guideQuickStartHidden) {\ncore.state.guideQuickStartHidden = false;\ntry { localStorage.removeItem('cmis_hide_quickstart'); } catch (_) {}\ncore.state.renderSigs['cmisOverviewTab'] = '';\ncore.renderCmisOverviewTab();\n}\nactiveV4Tour = { id: id, idx: 0 };\nrenderV4TourStep();\n}\nfunction stopV4Tour() {\nactiveV4Tour = null;\nclearSpotlight();\nconst card = document.getElementById('cmisGuideTourCard');\nif (card) card.hidden = true;\n}\nfunction syncOverviewGuideButtons() {\nconst tBtn = document.getElementById('btnOvStartInteractiveTour');\nif (tBtn && !tBtn.getAttribute('data-v4-bound')) {\ntBtn.setAttribute('data-v4-bound', '1');\ntBtn.onclick = function () { startV4Tour('tour_overview'); };\n}\nconst hBtn = document.getElementById('btnOvOpenGuideHub');\nif (hBtn && !hBtn.getAttribute('data-v4-bound')) {\nhBtn.setAttribute('data-v4-bound', '1');\nhBtn.onclick = function () { openGuideModal(); };\n}\n}\nUX.modules.guide = {\ninit: function (c) {\ncore = c;\nbindThemeListeners();\nupgradeGuideModalStructure();\nsyncOverviewGuideButtons();\ndocument.addEventListener('keydown', function (ev) {\nconst tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : '';\nconst inField = tag === 'input' || tag === 'textarea' || tag === 'select';\nif (activeV4Tour) {\nif (ev.key === 'ArrowRight') {\nev.preventDefault();\nconst b = document.getElementById('btnTourNext');\nif (b) b.click();\n} else if (ev.key === 'ArrowLeft') {\nev.preventDefault();\nconst b = document.getElementById('btnTourPrev');\nif (b) b.click();\n} else if (ev.key === 'Escape') {\nstopV4Tour();\n}\nreturn;\n}\nif (!inField && (ev.key === '?' || ev.key === 'F1')) {\nev.preventDefault();\nopenGuideModal();\n}\n});\n},\nonRenderAll: function () {\nsyncOverviewGuideButtons();\n},\nopenGuide: openGuideModal,\ncloseGuide: closeGuideModal,\nsetGuideTab: setGuideModalTab,\nstartTour: startV4Tour,\nstopTour: stopV4Tour,\ngetThemeMode: getStoredThemeMode,\nsetThemeMode: applyThemeMode,\ngetCompletedTours: loadCompletedTours,\ngetTours: function () { return V4_TOURS; },\ngetPlaybooks: function () { return V4_PLAYBOOKS; },\ngetContexts: function () { return V4_CONTEXT_GUIDES; }\n};\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nconst R = {\nselectedZoneId: '',\nzoneQuery: '',\nreport: null,\nreportLoading: false,\nreportSort: 'online_asc',\nexpandedReportZones: {},\ncatalog: null,\ncatalogLoading: null,\nusersCache: null\n};\nconst UNZONED_ID = '__unzoned__';\nconst PALETTE = [\n['#2563eb', 'Xanh dương'], ['#0891b2', 'Xanh ngọc'], ['#7c3aed', 'Tím'], ['#db2777', 'Hồng'],\n['#ea580c', 'Cam'], ['#ca8a04', 'Vàng đất'], ['#16a34a', 'Xanh lá'], ['#475569', 'Xám đá']\n];\nfunction getUnits() {\nreturn (core && core.state.overview && core.state.overview.cmisUnits) || { zones: [], unzoned: { stats: {} }, provinces: [], wards: [], schools: [], branches: [], total: {} };\n}\nfunction getZones() { return getUnits().zones || []; }\nfunction getCurrentUser() { return (core && (core.state.currentUser || (core.state.overview && core.state.overview.currentUser))) || {}; }\nfunction isGlobalUser() {\nconst u = getCurrentUser();\nconst sc = u.scope || {};\nconst keys = ['zoneIds', 'provinceIds', 'wardIds', 'schoolIds', 'branchIds'];\nconst hasScope = keys.some(function (k) { return Array.isArray(sc[k]) && sc[k].length > 0; }) || (Array.isArray(u.provinceIds) && u.provinceIds.length > 0);\nreturn !hasScope;\n}\nfunction canManageZones() { return Boolean(core && core.canUserMinRole('admin') && isGlobalUser()); }\nfunction pct(on, tot) { return tot > 0 ? Math.round((on / tot) * 1000) / 10 : 0; }\nfunction esc(s) { return core.escHtml(s); }\nfunction num(n) { return core.fmtNumVi(n || 0); }\nfunction stripAcc(s) {\nreturn String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();\n}\nfunction statusTag(st) {\nconst map = { ok: ['ok', 'Ổn định'], warn: ['warn', 'Có cảnh báo'], down: ['down', 'Có máy mất kết nối'], maint: ['maint', 'Bảo trì'], empty: ['maint', 'Chưa có Box'] };\nconst m = map[st] || map.empty;\nreturn core.cmisStatusTag(m[0], m[1]);\n}\nfunction onlineBarHtml(on, tot) {\nconst p = pct(on, tot);\nconst cls = !tot ? 'is-empty' : (p >= 98 ? 'is-good' : (p >= 90 ? 'is-mid' : 'is-low'));\nreturn '<div class=\"ux-rg-bar ' + cls + '\" title=\"' + p + '% trực tuyến\"><span style=\"width:' + (tot ? p : 0) + '%\"></span></div>';\n}\nfunction loadCatalog() {\nif (R.catalog) return Promise.resolve(R.catalog);\nif (R.catalogLoading) return R.catalogLoading;\nR.catalogLoading = core.api('GET', '/api/vn-catalog').then(function (r) {\nR.catalog = (r && Array.isArray(r.provinces)) ? r.provinces : [];\nR.catalogLoading = null;\nreturn R.catalog;\n}).catch(function () { R.catalogLoading = null; return []; });\nreturn R.catalogLoading;\n}\nfunction loadUsers(force) {\nif (R.usersCache && !force) return Promise.resolve(R.usersCache);\nreturn core.api('GET', '/api/users').then(function (r) {\nR.usersCache = (r && Array.isArray(r.users)) ? r.users : [];\nreturn R.usersCache;\n}).catch(function () { return []; });\n}\nfunction ensureUnitsHeader() {\nconst unitsSec = document.getElementById('main-tab-units');\nif (!unitsSec || document.getElementById('uxUnitsHeader')) return;\nconst hdr = document.createElement('div');\nhdr.id = 'uxUnitsHeader';\nhdr.className = 'ux-subbar';\nhdr.hidden = true;\nhdr.innerHTML =\n'<div class=\"ux-subbar-title\">' +\n'<h1>Khu vực &amp; Đơn vị</h1>' +\n'<div class=\"ux-tabs\" role=\"tablist\" aria-label=\"Phân mục Khu vực & Đơn vị\">' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn is-active\" data-units-sub=\"zones\">1. Vùng quản lý</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-units-sub=\"tree\">2. Cây đơn vị</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-units-sub=\"report\">3. Báo cáo khu vực</button>' +\n'</div>' +\n'</div>' +\n'<span id=\"uxUnitsScopeNote\" class=\"panel-sub\" style=\"font-weight:600\"></span>';\nunitsSec.parentNode.insertBefore(hdr, unitsSec);\nconst zonesPane = document.createElement('section');\nzonesPane.id = 'uxZonesPane';\nzonesPane.hidden = true;\nconst reportPane = document.createElement('section');\nreportPane.id = 'uxZoneReportPane';\nreportPane.hidden = true;\nunitsSec.parentNode.insertBefore(zonesPane, unitsSec);\nunitsSec.parentNode.insertBefore(reportPane, unitsSec);\nhdr.querySelectorAll('[data-units-sub]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactivate(btn.getAttribute('data-units-sub'));\n});\n});\n}\nfunction activate(sub) {\nif (!core) return;\nensureUnitsHeader();\nconst s = ['zones', 'tree', 'report'].includes(sub) ? sub : 'zones';\nUX.unitsSubView = s;\nconst hdr = document.getElementById('uxUnitsHeader');\nconst zPane = document.getElementById('uxZonesPane');\nconst rPane = document.getElementById('uxZoneReportPane');\nconst tree = document.getElementById('main-tab-units');\nif (hdr) {\nhdr.hidden = false;\nhdr.querySelectorAll('[data-units-sub]').forEach(function (b) {\nconst on = b.getAttribute('data-units-sub') === s;\nb.classList.toggle('is-active', on);\nb.setAttribute('aria-selected', on ? 'true' : 'false');\n});\n}\nconst note = document.getElementById('uxUnitsScopeNote');\nif (note) {\nconst u = getCurrentUser();\nnote.textContent = 'Phạm vi của bạn: ' + (u.scopeSummary || 'Toàn quốc');\n}\nif (zPane) zPane.hidden = s !== 'zones';\nif (rPane) rPane.hidden = s !== 'report';\nif (tree) tree.hidden = s !== 'tree';\ncore.state.mainTab = 'units';\nif (s === 'tree') {\ncore.renderCmisUnitsTab();\n} else if (s === 'zones') {\nrenderZonesPane();\n} else {\nrenderReportPane(true);\n}\n}\nfunction zoneCoverageText(z) {\nconst parts = [];\nif (z.provinceIds && z.provinceIds.length) parts.push(z.provinceIds.length + ' tỉnh trọn vẹn');\nif (z.wardIds && z.wardIds.length) parts.push(z.wardIds.length + ' xã/phường riêng');\nreturn parts.join(' · ') || 'Chưa có địa bàn';\n}\nfunction renderZonesPane() {\nconst mount = document.getElementById('uxZonesPane');\nif (!mount || !core) return;\nconst zones = getZones();\nconst U = getUnits();\nconst unz = (U.unzoned && U.unzoned.stats) || {};\nconst canManage = canManageZones();\nconst q = stripAcc(R.zoneQuery);\nif (!zones.length) {\nmount.innerHTML =\n'<div class=\"panel ux-rg-empty\">' +\n'<h2 class=\"panel-title\" style=\"font-size:1.05rem;margin-bottom:6px\">Chưa có Vùng quản lý nào</h2>' +\n'<p class=\"panel-sub\" style=\"max-width:66ch;margin:0 auto 12px\">Vùng quản lý giúp gom nhiều Tỉnh/Thành hoặc từng Xã/Phường thành một khu vực có tên riêng (VD: <b>Miền Bắc</b>, <b>Cụm Thanh Hóa 1</b>) để theo dõi số liệu, giao Kỹ thuật viên phụ trách và lọc nhanh Thiết bị / Giám sát theo khu vực.</p>' +\n'<div class=\"ux-rg-rules\">' +\n'<div><b>Quy tắc 1:</b> Mỗi Tỉnh và mỗi Xã/Phường chỉ thuộc tối đa 1 Vùng.</div>' +\n'<div><b>Quy tắc 2:</b> Xã/Phường được gán riêng luôn ưu tiên hơn Tỉnh chứa nó.</div>' +\n'<div><b>Quy tắc 3:</b> Phân hiệu thuộc Vùng theo đúng Xã/Phường đặt phân hiệu — không nhân đôi số liệu.</div>' +\n'</div>' +\n'<div style=\"display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px\">' +\n(canManage ? '<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btnRgCreateFirst\">Tạo Vùng đầu tiên</button>' : '') +\n'<button type=\"button\" class=\"btn btn-outline btn-sm\" id=\"btnRgGoTree\">Mở Cây đơn vị</button>' +\n'</div>' +\n(unz.branches ? ('<p class=\"panel-sub\" style=\"margin-top:12px\">Hiện có <b>' + num(unz.branches) + '</b> phân hiệu · <b>' + num(unz.boxTotal) + '</b> TV Box chưa thuộc Vùng nào.</p>') : '') +\n'</div>';\nconst cf = document.getElementById('btnRgCreateFirst');\nif (cf) cf.onclick = function () { openZoneModal(null); };\ndocument.getElementById('btnRgGoTree').onclick = function () { activate('tree'); };\nreturn;\n}\nif (!R.selectedZoneId || (R.selectedZoneId !== UNZONED_ID && !zones.some(function (z) { return z.id === R.selectedZoneId; }))) {\nR.selectedZoneId = zones[0].id;\n}\nif (R.selectedZoneId === UNZONED_ID && !unz.branches) R.selectedZoneId = zones[0].id;\nconst listHtml = zones\n.filter(function (z) { return !q || stripAcc(z.name + ' ' + (z.code || '') + ' ' + (z.provinceNames || []).join(' ')).includes(q); })\n.map(function (z) {\nconst st = z.stats || {};\nconst isSel = z.id === R.selectedZoneId;\nreturn '<button type=\"button\" class=\"ux-rg-item' + (isSel ? ' is-selected' : '') + '\" data-rg-zone=\"' + esc(z.id) + '\" style=\"--zone-color:' + esc(z.color || '#2563eb') + '\">' +\n'<div class=\"ux-rg-item-head\">' +\n'<b>' + esc(z.name) + '</b>' +\n(z.code ? '<span class=\"tag mono\">' + esc(z.code) + '</span>' : '') +\n'</div>' +\n'<span class=\"panel-sub\">' + esc(zoneCoverageText(z)) + ' · ' + num(st.branches) + ' phân hiệu</span>' +\n'<div class=\"ux-rg-item-foot\">' +\nonlineBarHtml(st.boxOn || 0, st.boxTotal || 0) +\n'<span class=\"mono\">' + num(st.boxOn) + '/' + num(st.boxTotal) + '</span>' +\n'</div>' +\n'</button>';\n}).join('');\nconst unzItemHtml = unz.branches\n? ('<button type=\"button\" class=\"ux-rg-item is-unzoned' + (R.selectedZoneId === UNZONED_ID ? ' is-selected' : '') + '\" data-rg-zone=\"' + UNZONED_ID + '\">' +\n'<div class=\"ux-rg-item-head\"><b>Chưa thuộc Vùng nào</b><span class=\"tag tag-warn\">Cần gán</span></div>' +\n'<span class=\"panel-sub\">' + num(unz.branches) + ' phân hiệu · ' + num(unz.boxTotal) + ' TV Box</span>' +\n'</button>')\n: '';\nmount.innerHTML =\n'<div class=\"ux-rg-layout\">' +\n'<aside class=\"panel ux-rg-list\">' +\n'<div class=\"ux-rg-list-head\">' +\n'<h2 class=\"panel-title\">Vùng quản lý (' + zones.length + ')</h2>' +\n(canManage ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnRgCreate\">+ Tạo vùng</button>' : '') +\n'</div>' +\n'<input id=\"uxRgSearch\" class=\"input\" type=\"search\" placeholder=\"Tìm tên vùng, mã, tỉnh...\" value=\"' + esc(R.zoneQuery) + '\">' +\n'<div class=\"ux-rg-items\">' + (listHtml || '<div class=\"panel-sub\" style=\"padding:10px\">Không có vùng khớp từ khóa.</div>') + unzItemHtml + '</div>' +\n'</aside>' +\n'<div id=\"uxRgDetail\" class=\"ux-rg-detail\"></div>' +\n'</div>';\nconst cBtn = document.getElementById('btnRgCreate');\nif (cBtn) cBtn.onclick = function () { openZoneModal(null); };\nconst sInp = document.getElementById('uxRgSearch');\nif (sInp) {\nsInp.oninput = function () {\nR.zoneQuery = sInp.value || '';\nconst pos = sInp.selectionStart;\nrenderZonesPane();\nconst again = document.getElementById('uxRgSearch');\nif (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (_) {} }\n};\n}\nmount.querySelectorAll('[data-rg-zone]').forEach(function (btn) {\nbtn.onclick = function () {\nR.selectedZoneId = btn.getAttribute('data-rg-zone');\nrenderZonesPane();\n};\n});\nrenderZoneDetail();\n}\nfunction branchesOfZone(zid) {\nreturn (getUnits().branches || []).filter(function (b) {\nreturn zid === UNZONED_ID ? !b.zoneId : b.zoneId === zid;\n});\n}\nfunction sumBranchStats(list) {\nconst s = { branches: 0, boxTotal: 0, boxOn: 0, scanTotal: 0, scanOk: 0 };\nlist.forEach(function (b) {\nconst t = b.stats || {};\ns.branches += 1;\ns.boxTotal += t.boxTotal || 0;\ns.boxOn += t.boxOn || 0;\ns.scanTotal += t.scanTotal || 0;\ns.scanOk += t.scanOk || 0;\n});\nreturn s;\n}\nfunction renderZoneDetail() {\nconst mount = document.getElementById('uxRgDetail');\nif (!mount) return;\nconst zid = R.selectedZoneId;\nconst isUnz = zid === UNZONED_ID;\nconst z = isUnz ? null : getZones().find(function (x) { return x.id === zid; });\nif (!isUnz && !z) { mount.innerHTML = ''; return; }\nconst canManage = canManageZones();\nconst brs = branchesOfZone(zid);\nconst st = isUnz ? ((getUnits().unzoned || {}).stats || {}) : (z.stats || {});\nconst rank = { down: 0, warn: 1, maint: 2, ok: 3, empty: 4 };\nconst sortedBrs = brs.slice().sort(function (a, b) {\nconst ra = rank[(a.stats && a.stats.status) || 'empty'];\nconst rb = rank[(b.stats && b.stats.status) || 'empty'];\nif (ra !== rb) return ra - rb;\nreturn String(a.schoolName + a.name).localeCompare(String(b.schoolName + b.name), 'vi');\n});\nlet coverageRows = '';\nif (!isUnz) {\ncoverageRows += (z.provinceIds || []).map(function (pid, i) {\nconst sub = sumBranchStats(brs.filter(function (b) { return b.provinceId === pid; }));\nreturn '<tr><td><span class=\"tag tag-info\">Trọn tỉnh</span></td><td><b>' + esc((z.provinceNames || [])[i] || pid) + '</b></td>' +\n'<td class=\"mono\">' + num(sub.branches) + '</td><td class=\"mono\">' + num(sub.boxOn) + '/' + num(sub.boxTotal) + '</td><td>' + onlineBarHtml(sub.boxOn, sub.boxTotal) + '</td></tr>';\n}).join('');\ncoverageRows += (z.wardItems || []).map(function (w) {\nconst sub = sumBranchStats(brs.filter(function (b) { return b.wardId === w.id; }));\nreturn '<tr><td><span class=\"tag\">Xã/Phường riêng</span></td><td><b>' + esc(w.name) + '</b><div class=\"panel-sub\" style=\"font-size:0.72rem\">' + esc(w.provinceName || '') + '</div></td>' +\n'<td class=\"mono\">' + num(sub.branches) + '</td><td class=\"mono\">' + num(sub.boxOn) + '/' + num(sub.boxTotal) + '</td><td>' + onlineBarHtml(sub.boxOn, sub.boxTotal) + '</td></tr>';\n}).join('');\n}\nconst brRows = sortedBrs.slice(0, 60).map(function (b) {\nconst t = b.stats || {};\nreturn '<tr class=\"is-clickable\" data-rg-branch=\"' + esc(b.id) + '\">' +\n'<td><b>' + esc(b.schoolName || '') + '</b> › ' + esc(b.name) + '</td>' +\n'<td>' + esc([b.wardName, b.provinceName].filter(Boolean).join(', ')) + '</td>' +\n'<td class=\"mono\">' + num(t.boxOn) + '/' + num(t.boxTotal) + '</td>' +\n'<td>' + statusTag(t.status || 'empty') + '</td></tr>';\n}).join('');\nconst managers = isUnz ? [] : (z.managers || []);\nconst roleLbl = { operator: 'Kỹ thuật vận hành', viewer: 'Chỉ xem', admin: 'Quản trị viên' };\nmount.innerHTML =\n'<div class=\"panel ux-rg-detail-head\" style=\"--zone-color:' + esc(isUnz ? '#94a3b8' : (z.color || '#2563eb')) + '\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap\">' +\n'<div style=\"min-width:0\">' +\n'<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">' +\n'<h2 class=\"panel-title\" style=\"font-size:1.12rem;margin:0\">' + esc(isUnz ? 'Chưa thuộc Vùng nào' : z.name) + '</h2>' +\n(!isUnz && z.code ? '<span class=\"tag mono\">' + esc(z.code) + '</span>' : '') +\nstatusTag(st.status || 'empty') +\n'</div>' +\n'<p class=\"panel-sub\" style=\"margin:4px 0 0\">' + esc(isUnz ? 'Các phân hiệu đặt tại Tỉnh/Xã chưa được gán vào Vùng quản lý nào.' : (zoneCoverageText(z) + (z.note ? (' · ' + z.note) : ''))) + '</p>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnRgOpenDevices\">Xem thiết bị</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnRgOpenMonitor\">Giám sát</button>' +\n(!isUnz && canManage ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnRgEdit\">Sửa vùng</button>' : '') +\n(isUnz && canManage ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnRgCreateFromUnz\">Tạo vùng từ các tỉnh này</button>' : '') +\n(!isUnz && canManage ? '<button type=\"button\" class=\"btn btn-sm btn-danger\" id=\"btnRgDelete\">Xóa</button>' : '') +\n'</div>' +\n'</div>' +\n'</div>' +\n'<div class=\"cmis-kpis-4\" style=\"margin-bottom:12px\">' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Trường · Phân hiệu</div><div class=\"cmis-kpi-val\">' + num(st.schools) + ' · ' + num(st.branches) + '</div><div class=\"panel-sub\">trong khu vực</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">TV Box đang bật</div><div class=\"cmis-kpi-val\">' + num(st.boxOn) + '<span style=\"font-size:1rem;color:var(--text-muted)\">/' + num(st.boxTotal) + '</span></div><div class=\"panel-sub\">' + pct(st.boxOn || 0, st.boxTotal || 0) + '% trực tuyến</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Máy quét hoạt động</div><div class=\"cmis-kpi-val\">' + num(st.scanOk) + '<span style=\"font-size:1rem;color:var(--text-muted)\">/' + num(st.scanTotal) + '</span></div><div class=\"panel-sub\">Thẻ USB · Mặt · Vân tay</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Điểm cần xử lý</div><div class=\"cmis-kpi-val\" style=\"color:' + ((st.down || st.warn) ? 'var(--err-text)' : 'var(--ok-text)') + '\">' + num((st.down || 0) + (st.warn || 0)) + '</div><div class=\"panel-sub\">' + num(st.down) + ' mất kết nối · ' + num(st.warn) + ' cảnh báo</div></div></div>' +\n'</div>' +\n'<div class=\"ux-rg-grid\">' +\n(!isUnz\n? ('<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><h3 class=\"panel-title\">Địa bàn trong vùng</h3><span class=\"panel-sub\">Xã/Phường riêng ưu tiên hơn Tỉnh</span></div>' +\n'<div style=\"overflow-x:auto\"><table class=\"cmis-tbl\"><thead><tr><th>Loại</th><th>Địa bàn</th><th>Phân hiệu</th><th>TV Box</th><th>Trực tuyến</th></tr></thead><tbody>' +\n(coverageRows || '<tr><td colspan=\"5\" class=\"panel-sub\">Chưa có địa bàn.</td></tr>') +\n'</tbody></table></div>' +\n'</div>')\n: '') +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><h3 class=\"panel-title\">Người phụ trách</h3>' +\n(!isUnz && canManage ? '<button type=\"button\" class=\"dev-mini-btn\" id=\"btnRgManagers\">Giao người phụ trách</button>' : '') +\n'</div>' +\n(isUnz\n? '<div class=\"ux-state-box\">Khu vực chưa được tạo Vùng nên chưa có người phụ trách riêng.</div>'\n: (managers.length\n? ('<div class=\"ux-rg-mgr-list\">' + managers.map(function (m) {\nreturn '<div class=\"ux-rg-mgr\"><b>' + esc(m.name) + '</b><span class=\"panel-sub mono\">@' + esc(m.username) + ' · ' + esc(roleLbl[m.role] || m.role) + '</span></div>';\n}).join('') + '</div>')\n: '<div class=\"ux-state-box\">Chưa giao Kỹ thuật viên phụ trách vùng này.</div>')) +\n'</div>' +\n'</div>' +\n'<div class=\"panel\" style=\"margin-top:12px\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><h3 class=\"panel-title\">Phân hiệu trong vùng (' + num(brs.length) + ')</h3><span class=\"panel-sub\">Ưu tiên điểm đang lỗi lên đầu · nhấp để giám sát</span></div>' +\n(brRows\n? ('<div style=\"overflow-x:auto\"><table class=\"cmis-tbl\"><thead><tr><th>Trường › Phân hiệu</th><th>Xã/Phường · Tỉnh</th><th>TV Box</th><th>Trạng thái</th></tr></thead><tbody>' + brRows + '</tbody></table></div>' +\n(brs.length > 60 ? '<div class=\"panel-sub\" style=\"margin-top:6px\">Đang hiển thị 60/' + num(brs.length) + ' phân hiệu — dùng nút \"Xem thiết bị\" để xem đầy đủ.</div>' : ''))\n: '<div class=\"ux-state-box\">Chưa có phân hiệu nào trong vùng.</div>') +\n'</div>';\nconst openDev = document.getElementById('btnRgOpenDevices');\nif (openDev) {\nopenDev.onclick = function () {\ncore.state.fleetZoneFilter = isUnz ? '__none__' : z.id;\ncore.state.fleetProvinceFilter = '';\ncore.state.fleetWardFilter = '';\ncore.state.schoolFilter = '';\ncore.state.fleetBranchFilter = '';\ncore.state.fleetPage = 1;\ncore.state.renderSigs['deviceList'] = '';\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n};\n}\nconst openMon = document.getElementById('btnRgOpenMonitor');\nif (openMon) {\nopenMon.onclick = function () {\nif (UX.modules.monitoring && UX.modules.monitoring.setScopeAndOpen) {\nUX.modules.monitoring.setScopeAndOpen({ view: 'lan', zone: isUnz ? '__none__' : z.id });\n}\n};\n}\nconst eBtn = document.getElementById('btnRgEdit');\nif (eBtn) eBtn.onclick = function () { openZoneModal(z); };\nconst mBtn = document.getElementById('btnRgManagers');\nif (mBtn) mBtn.onclick = function () { openZoneModal(z, { focusManagers: true }); };\nconst dBtn = document.getElementById('btnRgDelete');\nif (dBtn) {\ndBtn.onclick = async function () {\nconst ok = await core.openDangerConfirmModal({\ntitle: 'Xóa Vùng quản lý \"' + z.name + '\"',\ntargetLabel: z.name + ' · ' + zoneCoverageText(z),\nconsequences: [\nnum(st.branches) + ' phân hiệu và ' + num(st.boxTotal) + ' TV Box sẽ chuyển sang \"Chưa thuộc Vùng nào\" (không mất dữ liệu đơn vị hay thiết bị).',\n'Tài khoản đang phụ trách vùng này sẽ bị gỡ vùng khỏi phạm vi. Hệ thống tự chặn nếu việc gỡ làm tài khoản trở thành Toàn quốc.'\n],\nchecks: ['Tôi đã kiểm tra đúng vùng cần xóa.'],\nconfirmLabel: 'Xóa vùng'\n});\nif (!ok) return;\nconst res = await core.api('DELETE', '/api/zones/' + encodeURIComponent(z.id));\nif (res && res.ok) {\ncore.toast(res.message || 'Đã xóa vùng.');\nR.selectedZoneId = '';\nawait core.refreshOverview();\nrenderZonesPane();\n}\n};\n}\nconst cuBtn = document.getElementById('btnRgCreateFromUnz');\nif (cuBtn) {\ncuBtn.onclick = function () {\nconst provIds = Array.from(new Set(brs.map(function (b) { return b.provinceId; }).filter(Boolean)));\nopenZoneModal(null, { prefillProvinceIds: provIds });\n};\n}\nmount.querySelectorAll('[data-rg-branch]').forEach(function (tr) {\ntr.onclick = function () {\nif (UX.modules.monitoring && UX.modules.monitoring.setScopeAndOpen) {\nUX.modules.monitoring.setScopeAndOpen({ view: 'geo', branch: tr.getAttribute('data-rg-branch') });\n}\n};\n});\n}\nasync function openZoneModal(zone, opts) {\nif (!canManageZones()) {\ncore.toast('Chỉ Quản trị viên toàn quốc được tạo hoặc sửa Vùng quản lý.', true);\nreturn;\n}\nconst o = opts || {};\nconst isNew = !zone;\nconst catalog = await loadCatalog();\nconst users = await loadUsers(true);\nconst zones = getZones();\nconst otherZones = zones.filter(function (z) { return !zone || z.id !== zone.id; });\nconst provOwner = new Map();\nconst wardOwner = new Map();\notherZones.forEach(function (z) {\n(z.provinceIds || []).forEach(function (pid) { provOwner.set(pid, z.name); });\n(z.wardIds || []).forEach(function (wid) { wardOwner.set(wid, z.name); });\n});\nconst selProv = new Set(zone ? zone.provinceIds : (o.prefillProvinceIds || []).filter(function (pid) { return !provOwner.has(pid); }));\nconst selWard = new Set(zone ? zone.wardIds : []);\nconst selMgr = new Set(zone ? (zone.managers || []).map(function (m) { return m.id; }) : []);\nlet color = zone ? zone.color : PALETTE[zones.length % PALETTE.length][0];\nlet wardProvId = catalog.length ? catalog[0].id : '';\nconst wardNameById = new Map();\nconst wardProvById = new Map();\ncatalog.forEach(function (p) {\n(p.wards || []).forEach(function (w) { wardNameById.set(w.id, w.name); wardProvById.set(w.id, p.name); });\n});\nif (zone) (zone.wardItems || []).forEach(function (w) { if (!wardNameById.has(w.id)) { wardNameById.set(w.id, w.name); wardProvById.set(w.id, w.provinceName); } });\nconst eligibleUsers = users.filter(function (u) { return u.role !== 'admin' && u.active !== false; });\nconst card = core.openCmisModal(\n'<h2 class=\"panel-title\" style=\"margin-bottom:4px\">' + (isNew ? 'Tạo Vùng quản lý mới' : ('Sửa Vùng: ' + esc(zone.name))) + '</h2>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 12px\">Chọn Tỉnh trọn vẹn và/hoặc từng Xã/Phường. Địa bàn đã thuộc vùng khác sẽ bị khóa để tránh chồng chéo.</p>' +\n'<form id=\"uxZoneForm\">' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxZnName\">Tên vùng *</label><input id=\"uxZnName\" class=\"input\" required maxlength=\"80\" value=\"' + esc(zone ? zone.name : '') + '\" placeholder=\"VD: Miền Bắc, Cụm Thanh Hóa 1\"></div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxZnCode\">Mã vùng (tuỳ chọn)</label><input id=\"uxZnCode\" class=\"input mono\" maxlength=\"20\" value=\"' + esc(zone ? zone.code : '') + '\" placeholder=\"VD: MB, TH1\"></div>' +\n'</div>' +\n'<div class=\"field\"><span class=\"label\">Màu nhận diện</span><div class=\"ux-zn-swatches\" role=\"radiogroup\" aria-label=\"Màu nhận diện vùng\">' +\nPALETTE.map(function (p) {\nreturn '<button type=\"button\" class=\"ux-zn-swatch' + (p[0] === color ? ' is-active' : '') + '\" data-zn-color=\"' + p[0] + '\" style=\"background:' + p[0] + '\" role=\"radio\" aria-checked=\"' + (p[0] === color ? 'true' : 'false') + '\" aria-label=\"' + p[1] + '\" title=\"' + p[1] + '\"></button>';\n}).join('') +\n'</div></div>' +\n'<div class=\"ux-zn-sections\">' +\n'<div class=\"ux-zn-sec\">' +\n'<div class=\"ux-zn-sec-head\"><b>Tỉnh / Thành phố trọn vẹn</b><span id=\"uxZnProvCount\" class=\"tag tag-info\">0</span></div>' +\n'<input id=\"uxZnProvSearch\" class=\"input\" type=\"search\" placeholder=\"Tìm tỉnh/thành...\">' +\n'<div id=\"uxZnProvList\" class=\"ux-zn-checklist\"></div>' +\n'</div>' +\n'<div class=\"ux-zn-sec\">' +\n'<div class=\"ux-zn-sec-head\"><b>Xã / Phường riêng lẻ</b><span id=\"uxZnWardCount\" class=\"tag tag-info\">0</span></div>' +\n'<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:6px\">' +\n'<select id=\"uxZnWardProv\" class=\"input\" aria-label=\"Chọn tỉnh để chọn xã\">' + catalog.map(function (p) { return '<option value=\"' + esc(p.id) + '\">' + esc(p.name) + '</option>'; }).join('') + '</select>' +\n'<input id=\"uxZnWardSearch\" class=\"input\" type=\"search\" placeholder=\"Tìm xã/phường...\">' +\n'</div>' +\n'<div id=\"uxZnWardList\" class=\"ux-zn-checklist\"></div>' +\n'<div id=\"uxZnWardChips\" class=\"ux-zn-chips\"></div>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-zn-sec\" id=\"uxZnMgrSec\" style=\"margin-top:10px\">' +\n'<div class=\"ux-zn-sec-head\"><b>Người phụ trách vùng</b><span id=\"uxZnMgrCount\" class=\"tag\">0</span></div>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 6px;font-size:0.75rem\">Tài khoản được chọn sẽ được thêm vùng này vào phạm vi quản lý (chỉ Kỹ thuật vận hành / Chỉ xem).</p>' +\n'<div id=\"uxZnMgrList\" class=\"ux-zn-checklist\" style=\"max-height:130px\">' +\n(eligibleUsers.length\n? eligibleUsers.map(function (u) {\nreturn '<label class=\"ux-zn-check\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-zn-mgr=\"' + esc(u.id) + '\"' + (selMgr.has(u.id) ? ' checked' : '') + '><span><b>' + esc(u.name) + '</b> <span class=\"panel-sub mono\">@' + esc(u.username) + ' · ' + esc(u.scopeSummary || 'Toàn quốc') + '</span></span></label>';\n}).join('')\n: '<div class=\"panel-sub\" style=\"padding:6px\">Chưa có tài khoản Kỹ thuật vận hành / Chỉ xem.</div>') +\n'</div>' +\n'</div>' +\n'<div class=\"field\" style=\"margin-top:10px\"><label class=\"label\" for=\"uxZnNote\">Ghi chú</label><input id=\"uxZnNote\" class=\"input\" maxlength=\"300\" value=\"' + esc(zone ? zone.note : '') + '\" placeholder=\"VD: Đội kỹ thuật số 2 phụ trách\"></div>' +\n'<div id=\"uxZnPreview\" class=\"ux-zn-preview\"></div>' +\n'<div style=\"display:flex;justify-content:flex-end;gap:8px;margin-top:12px\">' +\n'<button type=\"button\" class=\"btn btn-outline\" id=\"btnZnCancel\">Hủy</button>' +\n'<button type=\"submit\" class=\"btn btn-primary\">' + (isNew ? 'Tạo vùng' : 'Lưu thay đổi') + '</button>' +\n'</div>' +\n'</form>',\n780\n);\nconst root = card || document;\nconst renderProv = function () {\nconst box = root.querySelector('#uxZnProvList');\nif (!box) return;\nconst qv = stripAcc((root.querySelector('#uxZnProvSearch') || {}).value || '');\nbox.innerHTML = catalog.filter(function (p) { return !qv || stripAcc(p.name).includes(qv) || selProv.has(p.id); }).map(function (p) {\nconst owner = provOwner.get(p.id);\nreturn '<label class=\"ux-zn-check' + (owner ? ' is-locked' : '') + '\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-zn-prov=\"' + esc(p.id) + '\"' + (selProv.has(p.id) ? ' checked' : '') + (owner ? ' disabled' : '') + '><span>' + esc(p.name) + (owner ? ' <span class=\"panel-sub\">(thuộc ' + esc(owner) + ')</span>' : '') + '</span></label>';\n}).join('');\nbox.querySelectorAll('[data-zn-prov]').forEach(function (inp) {\ninp.addEventListener('change', function () {\nconst pid = inp.getAttribute('data-zn-prov');\nif (inp.checked) selProv.add(pid); else selProv.delete(pid);\nrefreshCounts();\n});\n});\n};\nconst renderWards = function () {\nconst box = root.querySelector('#uxZnWardList');\nif (!box) return;\nconst p = catalog.find(function (x) { return x.id === wardProvId; });\nconst qv = stripAcc((root.querySelector('#uxZnWardSearch') || {}).value || '');\nconst list = p ? (p.wards || []).filter(function (w) { return !qv || stripAcc(w.name).includes(qv); }).slice(0, 250) : [];\nbox.innerHTML = list.length ? list.map(function (w) {\nconst owner = wardOwner.get(w.id);\nreturn '<label class=\"ux-zn-check' + (owner ? ' is-locked' : '') + '\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-zn-ward=\"' + esc(w.id) + '\"' + (selWard.has(w.id) ? ' checked' : '') + (owner ? ' disabled' : '') + '><span>' + esc(w.name) + (owner ? ' <span class=\"panel-sub\">(thuộc ' + esc(owner) + ')</span>' : '') + '</span></label>';\n}).join('') : '<div class=\"panel-sub\" style=\"padding:6px\">Không có xã/phường khớp.</div>';\nbox.querySelectorAll('[data-zn-ward]').forEach(function (inp) {\ninp.addEventListener('change', function () {\nconst wid = inp.getAttribute('data-zn-ward');\nif (inp.checked) selWard.add(wid); else selWard.delete(wid);\nrefreshCounts();\n});\n});\n};\nconst refreshCounts = function () {\nconst pc = root.querySelector('#uxZnProvCount');\nconst wc = root.querySelector('#uxZnWardCount');\nconst mc = root.querySelector('#uxZnMgrCount');\nif (pc) pc.textContent = String(selProv.size);\nif (wc) wc.textContent = String(selWard.size);\nif (mc) mc.textContent = String(root.querySelectorAll('[data-zn-mgr]:checked').length);\nconst chips = root.querySelector('#uxZnWardChips');\nif (chips) {\nchips.innerHTML = Array.from(selWard).slice(0, 80).map(function (wid) {\nreturn '<span class=\"ux-zn-chip\">' + esc(wardNameById.get(wid) || wid) + ' <span class=\"panel-sub\">' + esc(wardProvById.get(wid) || '') + '</span> <button type=\"button\" class=\"dev-mini-btn\" data-zn-unward=\"' + esc(wid) + '\">Bỏ</button></span>';\n}).join('');\nchips.querySelectorAll('[data-zn-unward]').forEach(function (b) {\nb.onclick = function () { selWard.delete(b.getAttribute('data-zn-unward')); renderWards(); refreshCounts(); };\n});\n}\nconst otherWardOwnerIds = new Set(Array.from(wardOwner.keys()));\nconst affected = (getUnits().branches || []).filter(function (b) {\nif (selWard.has(b.wardId)) return true;\nreturn selProv.has(b.provinceId) && !otherWardOwnerIds.has(b.wardId);\n});\nconst sub = sumBranchStats(affected);\nconst movedFrom = new Set(affected.filter(function (b) { return b.zoneId && (!zone || b.zoneId !== zone.id); }).map(function (b) { return b.zoneName; }));\nconst prev = root.querySelector('#uxZnPreview');\nif (prev) {\nprev.innerHTML = (selProv.size || selWard.size)\n? ('<b>Xem trước:</b> vùng sẽ gồm ' + selProv.size + ' tỉnh · ' + selWard.size + ' xã/phường riêng → ' + num(sub.branches) + ' phân hiệu, ' + num(sub.boxTotal) + ' TV Box (' + num(sub.boxOn) + ' đang bật).' +\n(movedFrom.size ? (' <span style=\"color:var(--warn-text)\">Một số phân hiệu sẽ chuyển từ: ' + esc(Array.from(movedFrom).join(', ')) + '.</span>') : ''))\n: '<span style=\"color:var(--warn-text)\">Vùng cần ít nhất 1 Tỉnh hoặc 1 Xã/Phường.</span>';\n}\n};\nroot.querySelectorAll('[data-zn-color]').forEach(function (btn) {\nbtn.onclick = function () {\ncolor = btn.getAttribute('data-zn-color');\nroot.querySelectorAll('[data-zn-color]').forEach(function (b) {\nconst on = b === btn;\nb.classList.toggle('is-active', on);\nb.setAttribute('aria-checked', on ? 'true' : 'false');\n});\n};\n});\nconst ps = root.querySelector('#uxZnProvSearch');\nif (ps) ps.oninput = renderProv;\nconst wp = root.querySelector('#uxZnWardProv');\nif (wp) {\nconst firstSelWard = Array.from(selWard)[0];\nif (firstSelWard) {\nconst owningProv = catalog.find(function (p) { return (p.wards || []).some(function (w) { return w.id === firstSelWard; }); });\nif (owningProv) wardProvId = owningProv.id;\n}\nwp.value = wardProvId;\nwp.onchange = function () { wardProvId = wp.value; renderWards(); };\n}\nconst wsI = root.querySelector('#uxZnWardSearch');\nif (wsI) wsI.oninput = renderWards;\nroot.querySelectorAll('[data-zn-mgr]').forEach(function (inp) { inp.addEventListener('change', refreshCounts); });\nconst cancel = root.querySelector('#btnZnCancel');\nif (cancel) cancel.onclick = core.closeCmisModal;\nrenderProv();\nrenderWards();\nrefreshCounts();\nif (o.focusManagers) {\nconst ms = root.querySelector('#uxZnMgrSec');\nif (ms && ms.scrollIntoView) { try { ms.scrollIntoView({ block: 'center' }); } catch (_) {} }\n}\nconst form = root.querySelector('#uxZoneForm');\nif (form) {\nform.onsubmit = async function (ev) {\nev.preventDefault();\nconst body = {\nname: (root.querySelector('#uxZnName').value || '').trim(),\ncode: (root.querySelector('#uxZnCode').value || '').trim(),\ncolor: color,\nnote: (root.querySelector('#uxZnNote').value || '').trim(),\nprovinceIds: Array.from(selProv),\nwardIds: Array.from(selWard),\nmanagerUserIds: Array.from(root.querySelectorAll('[data-zn-mgr]:checked')).map(function (i) { return i.getAttribute('data-zn-mgr'); })\n};\nif (!body.provinceIds.length && !body.wardIds.length) {\ncore.toast('Vùng cần ít nhất 1 Tỉnh hoặc 1 Xã/Phường.', true);\nreturn;\n}\nconst res = isNew\n? await core.api('POST', '/api/zones', body)\n: await core.api('PUT', '/api/zones/' + encodeURIComponent(zone.id), body);\nif (res && res.ok) {\ncore.closeCmisModal();\ncore.toast(res.message || 'Đã lưu vùng.');\nif (res.zone && res.zone.id) R.selectedZoneId = res.zone.id;\nR.usersCache = null;\nawait core.refreshOverview();\nif (UX.activePillar === 'units') activate('zones');\n}\n};\n}\n}\nasync function renderReportPane(fetchFresh) {\nconst mount = document.getElementById('uxZoneReportPane');\nif (!mount || !core) return;\nif (fetchFresh || !R.report) {\nR.reportLoading = true;\nmount.innerHTML = '<div class=\"ux-state-box\">Đang tổng hợp báo cáo theo khu vực...</div>';\nlet r = null;\ntry { r = await core.api('GET', '/api/zones/report'); } catch (e) { r = null; }\nR.reportLoading = false;\nif (r && r.ok && Array.isArray(r.rows)) R.report = r;\nelse if (fetchFresh) R.report = null;\n}\nconst rep = R.report;\nif (!rep || !Array.isArray(rep.rows)) {\nmount.innerHTML = '<div class=\"ux-state-box\">Chưa tải được báo cáo khu vực. Kiểm tra kết nối hoặc quyền truy cập rồi thử lại.' +\n'<div style=\"margin-top:10px\"><button type=\"button\" class=\"btn\" id=\"btnRepRetry\">Tải lại</button></div></div>';\nconst retry = document.getElementById('btnRepRetry');\nif (retry) retry.onclick = function () { renderReportPane(true); };\nreturn;\n}\nconst rows = rep.rows.slice();\nif (rep.unzoned && rep.unzoned.branches) rows.push(rep.unzoned);\nconst sorters = {\nonline_asc: function (a, b) { return (a.boxTotal ? a.onlinePct : 101) - (b.boxTotal ? b.onlinePct : 101); },\nalerts_desc: function (a, b) { return b.openAlerts - a.openAlerts; },\nboxes_desc: function (a, b) { return b.boxTotal - a.boxTotal; },\nname_asc: function (a, b) { return String(a.zoneName).localeCompare(String(b.zoneName), 'vi'); }\n};\nrows.sort(sorters[R.reportSort] || sorters.online_asc);\nconst t = rep.totals || {};\nconst dt = new Date(rep.generatedAtMs || Date.now());\nmount.innerHTML =\n'<div class=\"panel\" style=\"margin-bottom:12px\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap\">' +\n'<div><h2 class=\"panel-title\" style=\"margin:0\">Báo cáo tình trạng theo khu vực</h2><span class=\"panel-sub\">Cập nhật lúc ' + dt.toLocaleTimeString('vi-VN', { hour12: false }) + ' · theo phạm vi tài khoản của bạn</span></div>' +\n'<div style=\"display:flex;gap:6px;align-items:center;flex-wrap:wrap\">' +\n'<select id=\"uxRepSort\" class=\"input\" style=\"min-height:34px;width:auto;font-size:0.8rem\" aria-label=\"Sắp xếp báo cáo\">' +\n'<option value=\"online_asc\">Tỉ lệ trực tuyến thấp nhất</option>' +\n'<option value=\"alerts_desc\">Nhiều cảnh báo nhất</option>' +\n'<option value=\"boxes_desc\">Nhiều TV Box nhất</option>' +\n'<option value=\"name_asc\">Tên vùng A → Z</option>' +\n'</select>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnRepRefresh\">Làm mới</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnRepCsv\">Xuất Excel (CSV)</button>' +\n'</div>' +\n'</div>' +\n'</div>' +\n'<div class=\"cmis-kpis-4\" style=\"margin-bottom:12px\">' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Vùng quản lý</div><div class=\"cmis-kpi-val\">' + num(rep.rows.length) + '</div><div class=\"panel-sub\">' + num(rep.unzoned ? rep.unzoned.branches : 0) + ' phân hiệu chưa thuộc vùng</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Trường · Phân hiệu</div><div class=\"cmis-kpi-val\">' + num(t.schools) + ' · ' + num(t.branches) + '</div><div class=\"panel-sub\">toàn phạm vi</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">TV Box trực tuyến</div><div class=\"cmis-kpi-val\">' + (t.onlinePct || 0) + '%</div><div class=\"panel-sub\">' + num(t.boxOn) + '/' + num(t.boxTotal) + ' đang bật</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Cảnh báo chưa xử lý</div><div class=\"cmis-kpi-val\" style=\"color:' + (t.openAlerts ? 'var(--err-text)' : 'var(--ok-text)') + '\">' + num(t.openAlerts) + '</div><div class=\"panel-sub\">máy quét ' + num(t.scanOk) + '/' + num(t.scanTotal) + '</div></div></div>' +\n'</div>' +\n'<div class=\"panel\" style=\"padding:0;overflow:hidden\">' +\n'<div style=\"overflow-x:auto\"><table class=\"cmis-tbl ux-rep-tbl\"><thead><tr>' +\n'<th>Vùng</th><th>Địa bàn</th><th>Trường</th><th>Phân hiệu</th><th>TV Box bật/tổng</th><th>Trực tuyến</th><th>Máy quét</th><th>Cảnh báo</th><th>Người phụ trách</th><th></th>' +\n'</tr></thead><tbody>' +\n(rows.length ? rows.map(function (r) {\nconst key = r.zoneId || UNZONED_ID;\nconst open = Boolean(R.expandedReportZones[key]);\nconst main = '<tr class=\"ux-rep-zone\" style=\"--zone-color:' + esc(r.color || '#94a3b8') + '\">' +\n'<td><button type=\"button\" class=\"ux-rep-zone-link\" data-rep-open=\"' + esc(key) + '\">' + esc(r.zoneName) + '</button>' + (r.zoneCode ? ' <span class=\"tag mono\">' + esc(r.zoneCode) + '</span>' : '') + '</td>' +\n'<td class=\"panel-sub\">' + (r.zoneId ? (num(r.provinceCount) + ' tỉnh · ' + num(r.wardCount) + ' xã') : '—') + '</td>' +\n'<td class=\"mono\">' + num(r.schools) + '</td>' +\n'<td class=\"mono\">' + num(r.branches) + '</td>' +\n'<td class=\"mono\">' + num(r.boxOn) + '/' + num(r.boxTotal) + '</td>' +\n'<td style=\"min-width:120px\"><div style=\"display:flex;align-items:center;gap:6px\">' + onlineBarHtml(r.boxOn, r.boxTotal) + '<b class=\"mono\">' + (r.boxTotal ? r.onlinePct + '%' : '—') + '</b></div></td>' +\n'<td class=\"mono\">' + num(r.scanOk) + '/' + num(r.scanTotal) + '</td>' +\n'<td>' + (r.openAlerts ? core.cmisStatusTag('down', num(r.openAlerts)) : core.cmisStatusTag('ok', '0')) + '</td>' +\n'<td>' + esc(r.managers || (r.zoneId ? 'Chưa giao' : '—')) + '</td>' +\n'<td style=\"text-align:right\">' + (r.provinces && r.provinces.length ? ('<button type=\"button\" class=\"dev-mini-btn\" data-rep-toggle=\"' + esc(key) + '\">' + (open ? 'Thu gọn' : 'Chi tiết tỉnh') + '</button>') : '') + '</td>' +\n'</tr>';\nconst sub = open ? (r.provinces || []).map(function (p) {\nreturn '<tr class=\"ux-rep-prov\"><td></td><td><b>' + esc(p.provinceName) + '</b></td>' +\n'<td class=\"mono\">' + num(p.schools) + '</td><td class=\"mono\">' + num(p.branches) + '</td>' +\n'<td class=\"mono\">' + num(p.boxOn) + '/' + num(p.boxTotal) + '</td>' +\n'<td><div style=\"display:flex;align-items:center;gap:6px\">' + onlineBarHtml(p.boxOn, p.boxTotal) + '<span class=\"mono\">' + (p.boxTotal ? p.onlinePct + '%' : '—') + '</span></div></td>' +\n'<td class=\"mono\">' + num(p.scanOk) + '/' + num(p.scanTotal) + '</td>' +\n'<td class=\"mono\">' + num(p.openAlerts) + '</td><td></td><td></td></tr>';\n}).join('') : '';\nreturn main + sub;\n}).join('') : '<tr><td colspan=\"10\" class=\"panel-sub\" style=\"padding:18px;text-align:center\">Chưa có dữ liệu khu vực.</td></tr>') +\n'</tbody></table></div>' +\n'</div>';\nconst sortSel = document.getElementById('uxRepSort');\nif (sortSel) {\nsortSel.value = R.reportSort;\nsortSel.onchange = function () { R.reportSort = sortSel.value; renderReportPane(false); };\n}\ndocument.getElementById('btnRepRefresh').onclick = function () { renderReportPane(true); };\ndocument.getElementById('btnRepCsv').onclick = downloadReportCsv;\nmount.querySelectorAll('[data-rep-toggle]').forEach(function (b) {\nb.onclick = function () {\nconst k = b.getAttribute('data-rep-toggle');\nR.expandedReportZones[k] = !R.expandedReportZones[k];\nrenderReportPane(false);\n};\n});\nmount.querySelectorAll('[data-rep-open]').forEach(function (b) {\nb.onclick = function () {\nR.selectedZoneId = b.getAttribute('data-rep-open');\nactivate('zones');\n};\n});\n}\nasync function downloadReportCsv() {\ntry {\nconst headers = {};\nif (core.state.token) headers.Authorization = 'Bearer ' + core.state.token;\nconst resp = await fetch('/api/zones/report?format=csv', { credentials: 'same-origin', headers: headers });\nif (!resp.ok) throw new Error('HTTP ' + resp.status);\nconst blob = await resp.blob();\nconst url = URL.createObjectURL(blob);\nconst a = document.createElement('a');\nconst d = new Date();\na.href = url;\na.download = 'cmis_bao_cao_khu_vuc_' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.csv';\ndocument.body.appendChild(a);\na.click();\nsetTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 400);\ncore.toast('Đã xuất báo cáo khu vực (mở được bằng Excel).');\n} catch (e) {\ncore.toast('Không xuất được báo cáo: ' + (e && e.message ? e.message : 'lỗi mạng'), true);\n}\n}\nasync function openUserScopeModal(user) {\nif (!core || !user) return;\nif (!core.canUserMinRole('admin')) {\ncore.toast('Chỉ Quản trị viên được thay đổi phạm vi tài khoản.', true);\nreturn;\n}\nconst catalog = await loadCatalog();\nconst U = getUnits();\nconst sc = user.scope || {};\nconst sel = {\nzoneIds: new Set(sc.zoneIds || []),\nprovinceIds: new Set((sc.provinceIds && sc.provinceIds.length ? sc.provinceIds : (user.provinceIds || []))),\nwardIds: new Set(sc.wardIds || []),\nschoolIds: new Set(sc.schoolIds || []),\nbranchIds: new Set(sc.branchIds || [])\n};\nconst wardName = new Map();\ncatalog.forEach(function (p) { (p.wards || []).forEach(function (w) { wardName.set(w.id, w.name + ' (' + p.name + ')'); }); });\n(U.wards || []).forEach(function (w) { if (!wardName.has(w.id)) wardName.set(w.id, w.name); });\nlet activeTab = 'zoneIds';\nlet wardProv = catalog.length ? catalog[0].id : '';\nconst card = core.openCmisModal(\n'<h2 class=\"panel-title\" style=\"margin-bottom:4px\">Phạm vi phụ trách: ' + esc(user.name || user.username) + '</h2>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 10px\">Tài khoản chỉ thấy và điều khiển dữ liệu nằm trong <b>bất kỳ</b> mục nào được chọn dưới đây. Để trống toàn bộ = <b>Toàn quốc</b>.</p>' +\n(user.role === 'admin' ? '<div class=\"ux-viewer-strip\">Quản trị viên thường để Toàn quốc. Giới hạn phạm vi Admin chỉ nên dùng cho Admin cấp Tỉnh/Vùng.</div>' : '') +\n'<div id=\"uxScSummary\" class=\"ux-zn-preview\" style=\"margin:0 0 10px\"></div>' +\n'<div class=\"ux-tabs\" role=\"tablist\" id=\"uxScTabs\" style=\"margin-bottom:8px\">' +\n[['zoneIds', 'Vùng'], ['provinceIds', 'Tỉnh/Thành'], ['wardIds', 'Xã/Phường'], ['schoolIds', 'Trường'], ['branchIds', 'Phân hiệu']].map(function (t, i) {\nreturn '<button type=\"button\" role=\"tab\" class=\"ux-tab-btn' + (i === 0 ? ' is-active' : '') + '\" data-sc-tab=\"' + t[0] + '\">' + t[1] + ' <span class=\"ux-tab-pill\" data-sc-cnt=\"' + t[0] + '\">0</span></button>';\n}).join('') +\n'</div>' +\n'<div id=\"uxScToolbar\" style=\"display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:6px\"></div>' +\n'<div id=\"uxScList\" class=\"ux-zn-checklist\" style=\"max-height:300px\"></div>' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnScClearAll\">Bỏ chọn tất cả (Toàn quốc)</button>' +\n'<div style=\"display:flex;gap:8px\">' +\n'<button type=\"button\" class=\"btn btn-outline\" id=\"btnScCancel\">Hủy</button>' +\n'<button type=\"button\" class=\"btn btn-primary\" id=\"btnScSave\">Lưu phạm vi</button>' +\n'</div>' +\n'</div>',\n720\n);\nconst root = card || document;\nconst summarize = function () {\nconst parts = [];\nif (sel.zoneIds.size) parts.push(sel.zoneIds.size + ' vùng');\nif (sel.provinceIds.size) parts.push(sel.provinceIds.size + ' tỉnh');\nif (sel.wardIds.size) parts.push(sel.wardIds.size + ' xã/phường');\nif (sel.schoolIds.size) parts.push(sel.schoolIds.size + ' trường');\nif (sel.branchIds.size) parts.push(sel.branchIds.size + ' phân hiệu');\nconst box = root.querySelector('#uxScSummary');\nif (box) {\nbox.innerHTML = parts.length\n? ('<b>Phạm vi hiệu lực:</b> ' + esc(parts.join(' · ')))\n: '<span style=\"color:var(--warn-text)\"><b>Toàn quốc:</b> tài khoản sẽ thấy toàn bộ dữ liệu của hệ thống.</span>';\n}\nroot.querySelectorAll('[data-sc-cnt]').forEach(function (el) {\nel.textContent = String(sel[el.getAttribute('data-sc-cnt')].size);\n});\n};\nconst itemsFor = function (tab) {\nif (tab === 'zoneIds') return getZones().map(function (z) { return { id: z.id, label: z.name + (z.code ? ' (' + z.code + ')' : ''), sub: zoneCoverageText(z) }; });\nif (tab === 'provinceIds') return catalog.map(function (p) { return { id: p.id, label: p.name, sub: '' }; });\nif (tab === 'wardIds') {\nconst p = catalog.find(function (x) { return x.id === wardProv; });\nreturn p ? (p.wards || []).map(function (w) { return { id: w.id, label: w.name, sub: p.name }; }) : [];\n}\nif (tab === 'schoolIds') return (U.schools || []).map(function (s) { return { id: s.id, label: s.name, sub: (s.activeProvinceNames || []).join(', ') }; });\nreturn (U.branches || []).map(function (b) { return { id: b.id, label: (b.schoolName || '') + ' › ' + b.name, sub: [b.wardName, b.provinceName].filter(Boolean).join(', ') }; });\n};\nconst renderList = function () {\nconst tb = root.querySelector('#uxScToolbar');\nif (tb) {\ntb.style.gridTemplateColumns = activeTab === 'wardIds' ? '1fr 1fr' : '1fr';\ntb.innerHTML = (activeTab === 'wardIds'\n? '<select id=\"uxScWardProv\" class=\"input\" aria-label=\"Chọn tỉnh\">' + catalog.map(function (p) { return '<option value=\"' + esc(p.id) + '\"' + (p.id === wardProv ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select>'\n: '') + '<input id=\"uxScSearch\" class=\"input\" type=\"search\" placeholder=\"Tìm nhanh...\">';\nconst wps = root.querySelector('#uxScWardProv');\nif (wps) wps.onchange = function () { wardProv = wps.value; drawItems(); };\nconst ss = root.querySelector('#uxScSearch');\nif (ss) ss.oninput = drawItems;\n}\ndrawItems();\n};\nconst drawItems = function () {\nconst box = root.querySelector('#uxScList');\nif (!box) return;\nconst qv = stripAcc((root.querySelector('#uxScSearch') || {}).value || '');\nconst items = itemsFor(activeTab).filter(function (it) { return !qv || stripAcc(it.label + ' ' + it.sub).includes(qv) || sel[activeTab].has(it.id); }).slice(0, 400);\nconst extraSelectedWards = activeTab === 'wardIds'\n? Array.from(sel.wardIds).filter(function (wid) { return !items.some(function (it) { return it.id === wid; }); })\n: [];\nbox.innerHTML = (items.length || extraSelectedWards.length)\n? (extraSelectedWards.map(function (wid) {\nreturn '<label class=\"ux-zn-check\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-sc-item=\"' + esc(wid) + '\" checked><span>' + esc(wardName.get(wid) || wid) + ' <span class=\"panel-sub\">(đã chọn ở tỉnh khác)</span></span></label>';\n}).join('') +\nitems.map(function (it) {\nreturn '<label class=\"ux-zn-check\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-sc-item=\"' + esc(it.id) + '\"' + (sel[activeTab].has(it.id) ? ' checked' : '') + '><span>' + esc(it.label) + (it.sub ? ' <span class=\"panel-sub\">' + esc(it.sub) + '</span>' : '') + '</span></label>';\n}).join(''))\n: '<div class=\"panel-sub\" style=\"padding:8px\">' + (activeTab === 'zoneIds' ? 'Chưa có Vùng quản lý — tạo vùng ở mục 3. Khu vực & Đơn vị.' : 'Không có mục khớp.') + '</div>';\nbox.querySelectorAll('[data-sc-item]').forEach(function (inp) {\ninp.addEventListener('change', function () {\nconst id = inp.getAttribute('data-sc-item');\nif (inp.checked) sel[activeTab].add(id); else sel[activeTab].delete(id);\nsummarize();\n});\n});\n};\nroot.querySelectorAll('[data-sc-tab]').forEach(function (btn) {\nbtn.onclick = function () {\nactiveTab = btn.getAttribute('data-sc-tab');\nroot.querySelectorAll('[data-sc-tab]').forEach(function (b) { b.classList.toggle('is-active', b === btn); });\nrenderList();\n};\n});\nroot.querySelector('#btnScCancel').onclick = core.closeCmisModal;\nroot.querySelector('#btnScClearAll').onclick = function () {\nObject.keys(sel).forEach(function (k) { sel[k].clear(); });\nrenderList();\nsummarize();\n};\nroot.querySelector('#btnScSave').onclick = async function () {\nconst scopeBody = {};\nObject.keys(sel).forEach(function (k) { scopeBody[k] = Array.from(sel[k]); });\nconst isNationwide = Object.keys(scopeBody).every(function (k) { return !scopeBody[k].length; });\nif (isNationwide && user.role !== 'admin') {\nconst ok = await core.openDangerConfirmModal({\ntitle: 'Mở quyền Toàn quốc cho tài khoản \"' + user.username + '\"',\ntargetLabel: user.name + ' (' + user.username + ')',\nconsequences: ['Tài khoản sẽ thấy và (nếu là Kỹ thuật vận hành) điều khiển được toàn bộ TV Box của mọi Vùng/Tỉnh.'],\nchecks: ['Tôi xác nhận cấp phạm vi Toàn quốc cho tài khoản này.'],\nconfirmLabel: 'Cấp Toàn quốc'\n});\nif (!ok) return;\n}\nconst res = await core.api('PUT', '/api/users/' + encodeURIComponent(user.id), { scope: scopeBody });\nif (res && res.ok) {\ncore.closeCmisModal();\ncore.toast('Đã cập nhật phạm vi: ' + ((res.user && res.user.scopeSummary) || 'Toàn quốc'));\nR.usersCache = null;\ncore.renderCmisUsersTab(true);\ncore.refreshOverview();\n}\n};\nrenderList();\nsummarize();\n}\nfunction zoneOptionsHtml(current, allLabel) {\nconst zones = getZones();\nconst hasUnz = Boolean(((getUnits().unzoned || {}).stats || {}).branches);\nreturn '<option value=\"\">' + esc(allLabel) + '</option>' +\nzones.map(function (z) { return '<option value=\"' + esc(z.id) + '\"' + (z.id === current ? ' selected' : '') + '>' + esc(z.name) + '</option>'; }).join('') +\n(hasUnz ? '<option value=\"__none__\"' + (current === '__none__' ? ' selected' : '') + '>Chưa thuộc Vùng nào</option>' : '');\n}\nfunction syncFleetZoneSelect() {\nconst row = document.getElementById('fleetGeoQuickFilterRow');\nif (!row || !core) return;\nconst zones = getZones();\nlet sel = document.getElementById('fleetZoneSelect');\nif (!sel) {\nsel = document.createElement('select');\nsel.id = 'fleetZoneSelect';\nsel.className = 'input';\nsel.setAttribute('aria-label', 'Lọc theo Vùng quản lý');\nsel.style.cssText = 'min-height:32px;font-size:0.75rem;padding:3px 7px;grid-column:1 / -1';\nrow.insertBefore(sel, row.firstChild);\nsel.addEventListener('change', function () {\ncore.state.fleetZoneFilter = sel.value || '';\ncore.state.fleetPage = 1;\ncore.state.renderSigs['deviceList'] = '';\ncore.renderAll();\n});\n}\nconst cur = core.state.fleetZoneFilter || '';\nconst html = zoneOptionsHtml(cur, 'Tất cả Vùng quản lý');\nif (sel._lastHtml !== html) { sel._lastHtml = html; sel.innerHTML = html; }\nsel.value = cur;\nsel.hidden = !zones.length && !cur;\nconst fold = document.getElementById('fleetAdvFilterFold');\nif (fold && cur) fold.open = true;\n}\nfunction syncOverviewZoneStrip() {\nif (!core || UX.activePillar !== 'overview') return;\nconst ovSec = document.getElementById('main-tab-overview');\nif (!ovSec) return;\nconst zones = getZones();\nlet strip = document.getElementById('uxOverviewZoneStrip');\nif (!zones.length) { if (strip) strip.remove(); return; }\nconst anchor = ovSec.querySelector('.cmis-kpis-4');\nif (!anchor) return;\nif (!strip || strip.parentNode !== ovSec) {\nstrip = document.createElement('div');\nstrip.id = 'uxOverviewZoneStrip';\nstrip.className = 'panel ux-ov-zone-strip';\nanchor.insertAdjacentElement('afterend', strip);\n}\nconst sorted = zones.slice().sort(function (a, b) {\nconst pa = (a.stats && a.stats.boxTotal) ? pct(a.stats.boxOn, a.stats.boxTotal) : 101;\nconst pb = (b.stats && b.stats.boxTotal) ? pct(b.stats.boxOn, b.stats.boxTotal) : 101;\nreturn pa - pb;\n});\nconst sig = JSON.stringify(sorted.map(function (z) { return [z.id, z.name, z.color, z.stats && z.stats.boxOn, z.stats && z.stats.boxTotal, z.stats && z.stats.status]; }));\nif (strip._sig === sig) return;\nstrip._sig = sig;\nstrip.innerHTML =\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap\">' +\n'<h3 class=\"panel-title\">Tình trạng theo Vùng quản lý</h3>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnOvZoneReport\">Báo cáo khu vực</button>' +\n'</div>' +\n'<div class=\"ux-ov-zone-grid\">' +\nsorted.slice(0, 12).map(function (z) {\nconst st = z.stats || {};\nreturn '<button type=\"button\" class=\"ux-ov-zone-card\" data-ov-zone=\"' + esc(z.id) + '\" style=\"--zone-color:' + esc(z.color || '#2563eb') + '\">' +\n'<div style=\"display:flex;justify-content:space-between;gap:6px;align-items:center\"><b>' + esc(z.name) + '</b><span class=\"mono\">' + (st.boxTotal ? pct(st.boxOn, st.boxTotal) + '%' : '—') + '</span></div>' +\nonlineBarHtml(st.boxOn || 0, st.boxTotal || 0) +\n'<span class=\"panel-sub\">' + num(st.branches) + ' phân hiệu · Box ' + num(st.boxOn) + '/' + num(st.boxTotal) + '</span>' +\n'</button>';\n}).join('') +\n'</div>';\nconst rb = document.getElementById('btnOvZoneReport');\nif (rb) rb.onclick = function () { UX.navigate('zoneReport'); };\nstrip.querySelectorAll('[data-ov-zone]').forEach(function (b) {\nb.onclick = function () {\nR.selectedZoneId = b.getAttribute('data-ov-zone');\nUX.navigate('zones');\n};\n});\n}\nUX.modules.regions = {\ninit: function (c) {\ncore = c;\nif (!core.state.fleetZoneFilter) core.state.fleetZoneFilter = '';\nif (core.state.cmisDevicesTable && core.state.cmisDevicesTable.zone === undefined) core.state.cmisDevicesTable.zone = '';\nensureUnitsHeader();\n},\nactivate: activate,\nonRenderAll: function () {\nsyncFleetZoneSelect();\nsyncOverviewZoneStrip();\nif (UX.activePillar === 'units' && UX.unitsSubView === 'zones') {\nconst zPane = document.getElementById('uxZonesPane');\nconst active = document.activeElement;\nconst typing = active && zPane && zPane.contains(active) && active.tagName === 'INPUT';\nif (zPane && !zPane.hidden && !typing) {\nconst sig = JSON.stringify(getZones().map(function (z) { return [z.id, z.name, z.stats]; })) + '|' + JSON.stringify(((getUnits().unzoned || {}).stats) || {});\nif (zPane._sig !== sig) { zPane._sig = sig; renderZonesPane(); }\n}\n}\n},\nopenZoneModal: openZoneModal,\nopenUserScopeModal: openUserScopeModal,\nzoneOptionsHtml: function (cur, lbl) { return core ? zoneOptionsHtml(cur, lbl) : ''; },\nselectZone: function (zid) { R.selectedZoneId = zid || ''; }\n};\nif (window.__CMIS_CORE__ && typeof UX.bootstrap === 'function') {\nUX.bootstrap();\n}\n})();";
+const EMBEDDED_CMIS_UX_JS = "(function () {\n'use strict';\nfunction isLegacyRollbackRequested() {\ntry {\nconst sp = new URLSearchParams(window.location.search || '');\nif (sp.get('ui') === 'legacy') {\nlocalStorage.setItem('cmis_ui_mode', 'legacy');\nreturn true;\n}\nif (sp.get('ui') === 'v4') {\nlocalStorage.removeItem('cmis_ui_mode');\nreturn false;\n}\nreturn localStorage.getItem('cmis_ui_mode') === 'legacy';\n} catch (_) {\nreturn false;\n}\n}\nif (isLegacyRollbackRequested()) {\nwindow.__CMIS_UX_LEGACY__ = true;\nreturn;\n}\ndocument.documentElement.classList.add('cmis-ux-v4');\nconst UX = (window.__CMIS_UX__ = {\nversion: '4.7.0',\nactivePillar: 'overview',\ndevicesSubView: 'CONSOLE',    // CONSOLE | TABLE | ASSIGN\ndeviceDetailTab: 'control',   // control | localhost | config | history\nmonitoringView: 'geo',        // geo | lan | wall\nmonitoringLanSub: 'topo',     // topo | matrix | arch\nalertsSubTab: 'diagnostics',  // diagnostics | commands | events\nsettingsSubTab: 'profile',    // profile | system | users | security\nunitsSubView: 'zones',        // zones | tree | report\novDeckFilter: 'ALL',          // ALL | ONLINE | OFFLINE | UNSETUP\novDeckQuery: '',\nmonFilter: {\nzone: '',\nprov: '',\nward: '',\nschool: '',\nbranch: '',\ncat: 'ALL',\nhealth: 'ALL',\nq: ''\n},\nmodules: {},\nready: false\n});\nconst PILLARS = [\n{ id: 'overview',   label: 'Tổng quan',        mobileLabel: 'Tổng quan', minRole: 'viewer' },\n{ id: 'devices',    label: 'Thiết bị',         mobileLabel: 'Thiết bị',  minRole: 'viewer', badgeId: 'uxNavBadgeDevices' },\n{ id: 'units',      label: 'Khu vực & Đơn vị', mobileLabel: 'Khu vực',   minRole: 'viewer', badgeId: 'uxNavBadgeUnits' },\n{ id: 'monitoring', label: 'Giám sát',         mobileLabel: 'Giám sát',  minRole: 'viewer' },\n{ id: 'alerts',     label: 'Cảnh báo',         mobileLabel: 'Cảnh báo',  minRole: 'viewer', badgeId: 'uxNavBadgeAlerts' },\n{ id: 'settings',   label: 'Cài đặt',          mobileLabel: 'Cài đặt',   minRole: 'viewer' }\n];\nconst LEGACY_TO_PILLAR = {\noverview:   { pillar: 'overview' },\ndevices:    { pillar: 'devices' },\nfleet:      { pillar: 'devices' },\nassign:     { pillar: 'devices', devicesSubView: 'ASSIGN' },\nbatch:      { pillar: 'devices', devicesSubView: 'TABLE', openBulkHint: true },\nunits:      { pillar: 'units' },\nunitsTree:  { pillar: 'units', unitsSubView: 'tree' },\nzones:      { pillar: 'units', unitsSubView: 'zones' },\nzoneReport: { pillar: 'units', unitsSubView: 'report' },\nmonitoring: { pillar: 'monitoring' },\nmap:        { pillar: 'monitoring', monitoringView: 'geo' },\ntopo:       { pillar: 'monitoring', monitoringView: 'lan' },\nwall:       { pillar: 'monitoring', monitoringView: 'wall' },\nalerts:     { pillar: 'alerts', alertsSubTab: 'diagnostics' },\ncommands:   { pillar: 'alerts', alertsSubTab: 'commands' },\nevents:     { pillar: 'alerts', alertsSubTab: 'events' },\nsettings:   { pillar: 'settings' },\nprofile:    { pillar: 'settings', settingsSubTab: 'profile' },\nremote:     { pillar: 'settings', settingsSubTab: 'system' },\nusers:      { pillar: 'settings', settingsSubTab: 'users' },\nsecurity:   { pillar: 'settings', settingsSubTab: 'security' }\n};\nfunction removeNodeSafe(el) {\nif (!el) return;\nif (typeof el.remove === 'function') el.remove();\nelse if (el.parentNode && typeof el.parentNode.removeChild === 'function') el.parentNode.removeChild(el);\n}\nfunction stripAccentsLocal(s) {\nreturn String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();\n}\nfunction openPairBoxModal(core) {\nconst pm = document.getElementById('pairModal');\nif (pm) {\npm.hidden = false;\nconst inp = document.getElementById('pairCodeInput');\nif (inp && typeof inp.focus === 'function') inp.focus();\n} else if (core && core.openQuickSetupModal) {\ncore.openQuickSetupModal({ addNew: true });\n}\n}\nfunction triggerFleetCsvExport(core) {\ntry {\nconst a = document.createElement('a');\na.href = '/api/admin/reports/fleet-summary?format=csv';\na.download = 'cmis_kiem_ke_toan_he_thong.csv';\nif (document.body) document.body.appendChild(a);\nif (typeof a.click === 'function') a.click();\nremoveNodeSafe(a);\nif (core && core.toast) core.toast('Đang tải báo cáo kiểm kê toàn hệ thống (.csv)...');\nreturn;\n} catch (_) {}\nconst btn = document.getElementById('btnExportFleetCsv') || document.getElementById('btnFleetExportCsvTop');\nif (btn && typeof btn.click === 'function') {\nbtn.click();\n} else if (core) {\ncore.toast('Đang chuẩn bị tệp CSV danh sách TV Box...');\n}\n}\nasync function runFleetAutoHeal(core, scope, triggerBtn) {\nif (!core || !core.canUserMinRole('operator')) return;\nif (triggerBtn) triggerBtn.disabled = true;\nconst res = await core.api('POST', '/api/admin/diagnostics/auto-heal', { scope: scope || 'all' });\nif (triggerBtn) triggerBtn.disabled = false;\nif (res) {\ncore.toast(res.message || 'Đã kích hoạt tự khắc phục sự cố từ xa.', res.ok === false);\nawait core.refreshOverview();\nrenderOverviewCommandDeck(core, true);\n}\n}\nfunction openLiveTvLightboxModal(core, devId) {\nif (!core) return;\nconst d = (devId && typeof devId === 'object') ? devId : core.findDeviceFast(devId);\nif (!d) return;\nconst esc = core.escHtml;\nconst sid = core.getDevShortId(d);\nconst isPz = core.isPaluzzBox(d);\nconst canOp = core.canUserMinRole('operator');\nconst devKey = d.key || d.deviceId;\nconst stamp = Date.now();\ncore.openCmisModal(\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px\">' +\n'<div style=\"display:flex;align-items:center;gap:7px;flex-wrap:wrap\">' +\n'<span class=\"id-pill\">ID ' + esc(sid) + '</span>' +\n'<span class=\"sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '\">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +\n'<h2 class=\"panel-title\" style=\"font-size:1.03rem;margin:0\">' + esc(d.name || d.deviceName || 'Màn hình TV Box') + '</h2>' +\n'</div>' +\n(d.online ? core.cmisStatusTag('ok', 'Đang trực tuyến') : core.cmisStatusTag('down', 'Mất tín hiệu')) +\n'</div>' +\n'<div class=\"ux-tv-lightbox-frame\" id=\"uxTvLightboxFrame\">' +\n(d.online || d.hasScreenshot\n? ('<img id=\"uxTvLightboxImg\" alt=\"Ảnh chụp màn hình TV Box\" src=\"/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + stamp + '\">')\n: '<div class=\"panel-sub\" style=\"color:#cbd5e1;padding:20px;text-align:center\">TV Box hiện đang mất tín hiệu và chưa có ảnh chụp lưu tạm.</div>') +\n'</div>' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px\">' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap\">' +\n(d.online ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxTvLbCapture\">Chụp ảnh mới ngay</button>' : '') +\n(canOp && d.online && d.wsConnected ? '<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxTvLbLocalhost\">Mở Giao diện 1:1</button>' : '') +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxTvLbControl\">Mở Điều khiển đầy đủ</button>' +\n'</div>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxTvLbClose\">Đóng</button>' +\n'</div>',\n680\n);\nif (d.online) {\ncore.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/watch', { singleShot: true }).then(function () {\nsetTimeout(function () {\nconst img = document.getElementById('uxTvLightboxImg');\nif (img) img.src = '/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + Date.now();\n}, 700);\n}).catch(function () {});\n}\nconst capBtn = document.getElementById('btnUxTvLbCapture');\nif (capBtn) {\ncapBtn.onclick = async function () {\ncapBtn.disabled = true;\nawait core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/watch', { singleShot: true });\nsetTimeout(function () {\nconst img = document.getElementById('uxTvLightboxImg');\nif (img) img.src = '/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + Date.now();\ncapBtn.disabled = false;\ncore.toast('Đã chụp làm mới ảnh màn hình TV Box.');\n}, 750);\n};\n}\nconst lhBtn = document.getElementById('btnUxTvLbLocalhost');\nif (lhBtn) {\nlhBtn.onclick = function () {\ncore.closeCmisModal();\nUX.deviceDetailTab = 'localhost';\ncore.jumpToFleetDevice(d.deviceId);\nif (UX.modules.devices && UX.modules.devices.setDetailTab) UX.modules.devices.setDetailTab('localhost');\n};\n}\nconst ctlBtn = document.getElementById('btnUxTvLbControl');\nif (ctlBtn) {\nctlBtn.onclick = function () {\ncore.closeCmisModal();\nUX.deviceDetailTab = 'control';\ncore.jumpToFleetDevice(d.deviceId);\n};\n}\nconst clsBtn = document.getElementById('btnUxTvLbClose');\nif (clsBtn) clsBtn.onclick = core.closeCmisModal;\n}\nfunction getPillarSubItems(pillar, core) {\nconst canOp = core ? core.canUserMinRole('operator') : false;\nconst canAdm = core ? core.canUserMinRole('admin') : false;\nif (pillar === 'overview') {\nconst items = [\n{ key: 'ov-main', label: 'Bảng điều hành chung', active: true, run: function () { UX.navigate('overview'); } },\n{ key: 'ov-deck', label: 'Danh sách TV Box nhanh', active: false, run: function () {\nUX.navigate('overview');\nconst deck = document.getElementById('uxOverviewFleetDeck');\nif (deck && typeof deck.scrollIntoView === 'function') deck.scrollIntoView({ behavior: 'smooth', block: 'start' });\n} }\n];\nif (canOp) {\nitems.push({ key: 'ov-setup', label: '+ Setup trọn gói Box', active: false, run: function () { core.openQuickSetupModal({ addNew: true }); } });\n}\nitems.push({ key: 'ov-guide', label: 'Hướng dẫn vận hành', active: false, run: function () {\nconst gBtn = document.getElementById('btnOpenGuideCenter') || document.getElementById('btnOvOpenGuideHub');\nif (gBtn) gBtn.click();\n} });\nreturn items;\n}\nif (pillar === 'devices') {\nconst items = [\n{ key: 'dev-console', label: 'Danh sách & Điều khiển', active: UX.devicesSubView === 'CONSOLE', run: function () { UX.navigate('devices', { devicesSubView: 'CONSOLE' }); } },\n{ key: 'dev-table', label: 'Bảng 5.000+ máy', active: UX.devicesSubView === 'TABLE', run: function () { UX.navigate('devices', { devicesSubView: 'TABLE' }); } }\n];\nif (canOp) {\nitems.push({ key: 'dev-assign', label: 'Chờ gán phân hiệu', active: UX.devicesSubView === 'ASSIGN', run: function () { UX.navigate('devices', { devicesSubView: 'ASSIGN' }); } });\nitems.push({ key: 'dev-excel', label: 'Nhập hàng loạt Excel', active: false, run: function () { core.openBulkExcelSetupModal(); } });\n}\nreturn items;\n}\nif (pillar === 'units') {\nreturn [\n{ key: 'un-zones', label: '1. Vùng quản lý', active: UX.unitsSubView === 'zones', run: function () { UX.navigate('zones'); } },\n{ key: 'un-tree', label: '2. Cây đơn vị 4 cấp', active: UX.unitsSubView === 'tree', run: function () { UX.navigate('unitsTree'); } },\n{ key: 'un-report', label: '3. Báo cáo khu vực', active: UX.unitsSubView === 'report', run: function () { UX.navigate('zoneReport'); } }\n];\n}\nif (pillar === 'monitoring') {\nreturn [\n{ key: 'mon-geo', label: '1. Bản đồ vị trí', active: UX.monitoringView === 'geo', run: function () { UX.navigate('map'); } },\n{ key: 'mon-lan', label: '2. Sơ đồ mạng LAN', active: UX.monitoringView === 'lan', run: function () { UX.navigate('topo'); } },\n{ key: 'mon-wall', label: '3. Màn hình TV Wall', active: UX.monitoringView === 'wall', run: function () { UX.navigate('wall'); } }\n];\n}\nif (pillar === 'alerts') {\nreturn [\n{ key: 'al-diag', label: '1. Cảnh báo & Chẩn đoán', active: UX.alertsSubTab === 'diagnostics', run: function () { UX.navigate('alerts'); } },\n{ key: 'al-cmd', label: '2. Lịch sử lệnh', active: UX.alertsSubTab === 'commands', run: function () { UX.navigate('commands'); } },\n{ key: 'al-ev', label: '3. Nhật ký hệ thống', active: UX.alertsSubTab === 'events', run: function () { UX.navigate('events'); } }\n];\n}\nif (pillar === 'settings') {\nconst items = [\n{ key: 'set-prof', label: '1. Tài khoản của tôi', active: UX.settingsSubTab === 'profile', run: function () { UX.navigate('profile'); } }\n];\nif (canAdm) {\nitems.push({ key: 'set-sys', label: '2. Hệ thống, MongoDB & OTA', active: UX.settingsSubTab === 'system', run: function () { UX.navigate('remote'); } });\nitems.push({ key: 'set-usr', label: '3. Người dùng & Phân quyền', active: UX.settingsSubTab === 'users', run: function () { UX.navigate('users'); } });\nitems.push({ key: 'set-sec', label: '4. Bảo mật & Phiên', active: UX.settingsSubTab === 'security', run: function () { UX.navigate('security'); } });\n}\nreturn items;\n}\nreturn [];\n}\nfunction syncSidebarCountsAndSubNav(core) {\nconst sideNav = document.querySelector('#cmisSidebar nav');\nif (!sideNav) return;\nconst ov = core && core.state && core.state.overview;\nif (ov) {\nconst sum = ov.summary || {};\nconst totDev = Number(sum.totalDevices != null ? sum.totalDevices : (ov.devices || []).length) || 0;\nconst onDev = Number(sum.onlineDevices != null ? sum.onlineDevices : (ov.devices || []).filter(function (d) { return d.online; }).length) || 0;\nconst devCntEl = document.getElementById('uxSideCountDevices');\nif (devCntEl) {\ndevCntEl.hidden = totDev === 0;\ndevCntEl.textContent = onDev + '/' + totDev;\n}\nconst brCnt = Number(((ov.cmisUnits || {}).branches || []).length) || 0;\nconst unCntEl = document.getElementById('uxSideCountUnits');\nif (unCntEl) {\nunCntEl.hidden = brCnt === 0;\nunCntEl.textContent = String(brCnt);\n}\n}\nconst oldSub = document.getElementById('uxSideSubNav');\nremoveNodeSafe(oldSub);\nconst activeBtn = sideNav.querySelector('[data-ux-pillar=\"' + UX.activePillar + '\"]');\nif (!activeBtn) return;\nconst subItems = getPillarSubItems(UX.activePillar, core);\nif (!subItems.length) return;\nconst subWrap = document.createElement('div');\nsubWrap.id = 'uxSideSubNav';\nsubWrap.className = 'ux-side-subnav';\nsubWrap.setAttribute('role', 'group');\nsubWrap.setAttribute('aria-label', 'Phân mục con');\nsubWrap.innerHTML = subItems.map(function (it, idx) {\nreturn '<button type=\"button\" class=\"ux-side-subbtn' + (it.active ? ' is-active' : '') + '\" data-ux-subidx=\"' + idx + '\" data-ux-subkey=\"' + it.key + '\">' +\n'<span>' + it.label + '</span>' +\n'</button>';\n}).join('');\nactiveBtn.insertAdjacentElement('afterend', subWrap);\nsubWrap.querySelectorAll('[data-ux-subidx]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst item = subItems[Number(btn.getAttribute('data-ux-subidx'))];\nif (item && typeof item.run === 'function') item.run();\n});\n});\n}\nfunction buildSixPillarNavigation(core) {\nconst sideNav = document.querySelector('#cmisSidebar nav');\nif (sideNav) {\nsideNav.innerHTML =\n'<div class=\"cmis-nav-sec\">ĐIỀU HƯỚNG CHÍNH</div>' +\nPILLARS.map(function (p, idx) {\nlet badgeHtml = '';\nif (p.badgeId === 'uxNavBadgeAlerts') {\nbadgeHtml = '<span id=\"navBadgeAlerts\" class=\"cmis-badge\" hidden>0</span>';\n} else if (p.badgeId === 'uxNavBadgeDevices') {\nbadgeHtml = '<span style=\"display:inline-flex;align-items:center;gap:4px\">' +\n'<span id=\"uxSideCountDevices\" class=\"ux-side-count mono\" hidden>0/0</span>' +\n'<span id=\"navBadgePending\" class=\"cmis-badge is-blue\" hidden>0</span>' +\n'</span>';\n} else if (p.badgeId === 'uxNavBadgeUnits') {\nbadgeHtml = '<span id=\"uxSideCountUnits\" class=\"ux-side-count mono\" hidden>0</span>';\n}\nreturn '<button type=\"button\" class=\"cmis-nav-btn' + (idx === 0 ? ' is-active' : '') + '\" data-ux-pillar=\"' + p.id + '\" data-main-tab=\"' + p.id + '\"' + (idx === 0 ? ' aria-current=\"page\"' : '') + '>' +\n'<span>' + (idx + 1) + '. ' + p.label + '</span>' +\nbadgeHtml +\n'</button>';\n}).join('');\nsideNav.querySelectorAll('[data-ux-pillar]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst pId = btn.getAttribute('data-ux-pillar');\nif (pId === 'devices' && UX.devicesSubView === 'ASSIGN') {\nUX.devicesSubView = 'CONSOLE';\n}\nUX.navigate(pId, { fromNav: true });\n});\n});\n}\nconst botNav = document.getElementById('cmisBottomNav');\nif (botNav) {\nbotNav.innerHTML = PILLARS.map(function (p, idx) {\nconst dot = p.id === 'alerts' ? '<span id=\"botNavAlertBadge\" class=\"cmis-bnav-dot\" hidden>0</span>' : '';\nreturn '<button type=\"button\" class=\"cmis-bnav-btn' + (idx === 0 ? ' is-active' : '') + '\" data-ux-pillar=\"' + p.id + '\" data-main-tab=\"' + p.id + '\"' + (idx === 0 ? ' aria-current=\"page\"' : '') + '>' +\n'<span>' + p.mobileLabel + '</span>' + dot +\n'</button>';\n}).join('') +\n'<button id=\"btnBottomOpenMenu\" type=\"button\" class=\"cmis-bnav-btn\" aria-label=\"Mở menu\" hidden><span>Menu</span></button>';\nbotNav.querySelectorAll('[data-ux-pillar]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nUX.navigate(btn.getAttribute('data-ux-pillar'), { fromNav: true });\n});\n});\n}\nconst dropSecBtn = document.getElementById('btnMenuPersonalSec');\nif (dropSecBtn) {\ndropSecBtn.onclick = function () {\nif (document.getElementById('cmisUserDropdown')) document.getElementById('cmisUserDropdown').hidden = true;\nUX.navigate('profile');\n};\n}\nconst dropChgPwBtn = document.getElementById('btnMenuChangePass');\nif (dropChgPwBtn) {\ndropChgPwBtn.addEventListener('click', function (ev) {\nev.stopImmediatePropagation();\nif (document.getElementById('cmisUserDropdown')) document.getElementById('cmisUserDropdown').hidden = true;\nconst modal = document.getElementById('cmisDynamicModal');\nif (modal) modal.hidden = true;\nUX.navigate('profile');\n}, true);\n}\nconst dropUsersBtn = document.getElementById('btnMenuUsers');\nif (dropUsersBtn) {\ndropUsersBtn.onclick = function () {\nif (document.getElementById('cmisUserDropdown')) document.getElementById('cmisUserDropdown').hidden = true;\nUX.navigate('users');\n};\n}\nconst dropSysBtn = document.getElementById('btnMenuSettings');\nif (dropSysBtn) {\ndropSysBtn.onclick = function () {\nif (document.getElementById('cmisUserDropdown')) document.getElementById('cmisUserDropdown').hidden = true;\nUX.navigate('remote');\n};\n}\nsyncSidebarCountsAndSubNav(core);\n}\nfunction renderOverviewCommandDeck(core, force) {\nif (!core || UX.activePillar !== 'overview') return;\nconst ovSec = document.getElementById('main-tab-overview');\nconst ov = core.state.overview;\nif (!ovSec || !ov) return;\nlet deck = document.getElementById('uxOverviewCommandDeck');\nconst activeEl = document.activeElement;\nif (!force && deck && activeEl && deck.contains && deck.contains(activeEl) && activeEl.tagName === 'INPUT') {\nreturn;\n}\nconst canOp = core.canUserMinRole('operator');\nconst canAdm = core.canUserMinRole('admin');\nconst esc = core.escHtml;\nconst num = core.fmtNumVi;\nconst devs = Array.isArray(ov.devices) ? ov.devices : [];\nlet onCnt = 0;\nlet offCnt = 0;\nlet unsetupCnt = 0;\nlet maintCnt = 0;\nlet missingA11yOn = 0;\nlet stoppedPzOn = 0;\nlet pendingSyncOn = 0;\nfor (let i = 0; i < devs.length; i++) {\nconst di = devs[i];\nif (di.online) onCnt++;\nelse offCnt++;\nif (di.maintenance) maintCnt++;\nif (core.isDeviceNeedsSetup && core.isDeviceNeedsSetup(di)) unsetupCnt++;\nif (di.online && !di.maintenance) {\nif (di.accessibilityKnown && !di.accessibilityEnabled) missingA11yOn++;\nconst hasAcct = Boolean(di.loggedInUser || (di.config && di.config.username));\nif (core.isPaluzzBox(di) && !di.attendanceRunning && hasAcct) stoppedPzOn++;\nconst pCnt = core.isPaluzzBox(di) ? (di.pendingCheckInCount || 0) : (di.offlinePendingCards || 0);\nif (pCnt > 0) pendingSyncOn++;\n}\n}\nconst diagCount = Number(ov.cmisDiagCount != null ? ov.cmisDiagCount : 0) || 0;\nconst healableTotal = missingA11yOn + stoppedPzOn + pendingSyncOn;\nconst qNorm = stripAccentsLocal(UX.ovDeckQuery.trim());\nconst filtered = devs.filter(function (d) {\nif (UX.ovDeckFilter === 'ONLINE' && !d.online) return false;\nif (UX.ovDeckFilter === 'OFFLINE' && d.online) return false;\nif (UX.ovDeckFilter === 'UNSETUP' && !(core.isDeviceNeedsSetup && core.isDeviceNeedsSetup(d))) return false;\nif (UX.ovDeckFilter === 'MAINT' && !d.maintenance) return false;\nif (!qNorm) return true;\nconst hay = stripAccentsLocal([\ncore.getDevShortId(d), d.hwBoxId, d.name, d.deviceName, d.lanIp, d.mac,\nd.provinceName, d.wardName, d.schoolName, d.branchName, d.schoolGroup, d.loggedInUser, d.notes\n].filter(Boolean).join(' '));\nreturn hay.includes(qNorm);\n});\nconst sorted = filtered.slice().sort(function (a, b) {\nif (Boolean(a.online) !== Boolean(b.online)) return a.online ? 1 : -1;\nreturn String(core.getDevShortId(a)).localeCompare(String(core.getDevShortId(b)), 'vi', { numeric: true });\n});\nconst sig = JSON.stringify([\ncanOp, canAdm, UX.ovDeckFilter, UX.ovDeckQuery,\ndevs.length, onCnt, offCnt, unsetupCnt, maintCnt, healableTotal, diagCount,\nsorted.slice(0, 12).map(function (d) {\nreturn [d.deviceId, d.online, d.wsConnected, d.maintenance, d.name, d.deviceName, d.branchId, d.schoolGroup, d.lanIp, d.loggedInUser, d.attendanceRunning, d.accessibilityEnabled, d.scanOk, d.scanTotal];\n})\n]);\nconst zoneStrip = document.getElementById('uxOverviewZoneStrip');\nconst kpiRow = ovSec.querySelector('.cmis-kpis-4');\nconst anchor = zoneStrip || kpiRow;\nif (!deck || deck.parentNode !== ovSec) {\ndeck = document.createElement('div');\ndeck.id = 'uxOverviewCommandDeck';\ndeck.className = 'ux-ov-deck';\nif (anchor) anchor.insertAdjacentElement('afterend', deck);\nelse ovSec.appendChild(deck);\n} else if (!force && deck._sig === sig) {\nreturn;\n}\ndeck._sig = sig;\nconst rowsHtml = sorted.slice(0, 12).map(function (d) {\nconst sid = core.getDevShortId(d);\nconst isPz = core.isPaluzzBox(d);\nconst unitTxt = d.branchId\n? [d.schoolName, d.branchName].filter(Boolean).join(' › ')\n: (d.schoolGroup || 'Chưa gán phân hiệu');\nconst areaTxt = [d.wardName, d.provinceName].filter(Boolean).join(', ');\nconst acctTxt = d.loggedInUser || (d.config && d.config.username) || 'Chưa nạp TK';\nconst stHtml = d.maintenance\n? core.cmisStatusTag('warn', 'Đang bảo trì')\n: (d.online\n? core.cmisStatusTag('ok', isPz ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Đang bật (Dừng quét)') : 'Đang bật')\n: core.cmisStatusTag('down', 'Mất tín hiệu ' + core.cmisAgo(d.lastSeenMs)));\nreturn '<tr data-ov-dev-row=\"' + esc(d.deviceId) + '\">' +\n'<td style=\"white-space:nowrap\">' +\n'<span class=\"id-pill\">ID ' + esc(sid) + '</span>' +\n(d.hwBoxId ? (' <span class=\"hw-id-pill\">' + esc(d.hwBoxId) + '</span>') : '') +\n'</td>' +\n'<td>' +\n'<div style=\"display:flex;align-items:center;gap:8px\">' +\n'<img src=\"' + (isPz ? '/frontend/public/illustrations/scanner-face-fp.svg' : '/frontend/public/illustrations/tvbox-kiosk.svg') + '\" alt=\"\" class=\"cmis-illu is-gnode\">' +\n'<div style=\"min-width:0\">' +\n'<div style=\"display:flex;align-items:center;gap:6px;flex-wrap:wrap\">' +\n'<b>' + esc(d.name || d.deviceName || 'TV Box') + '</b>' +\n'<span class=\"sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '\">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +\n'</div>' +\n'<div class=\"panel-sub mono\" style=\"font-size:0.72rem\">' + esc(d.lanIp || d.mac || '—') + (d.appVersion ? (' · v' + esc(d.appVersion)) : '') + (d.scanTotal ? (' · Quét ' + (d.scanOk || 0) + '/' + d.scanTotal) : '') + '</div>' +\n'</div>' +\n'</div>' +\n'</td>' +\n'<td>' +\n'<div style=\"font-weight:600\">' + esc(unitTxt) + '</div>' +\n(areaTxt ? ('<div class=\"panel-sub\" style=\"font-size:0.72rem\">' + esc(areaTxt) + '</div>') : '') +\n'</td>' +\n'<td>' +\n'<div>' + esc(acctTxt) + '</div>' +\n(!d.accessibilityEnabled && d.accessibilityKnown\n? (canOp && d.online\n? '<button type=\"button\" class=\"dev-mini-btn\" style=\"margin-top:2px;color:var(--warn-text);border-color:var(--warn-border)\" data-ov-act=\"a11y\" data-dev=\"' + esc(d.deviceId) + '\">Bật Trợ năng</button>'\n: '<span class=\"tag tag-warn\" style=\"font-size:0.68rem;padding:1px 6px\">Chưa bật Trợ năng</span>')\n: '') +\n'</td>' +\n'<td>' + stHtml + '</td>' +\n'<td style=\"text-align:right;white-space:nowrap\">' +\n'<div style=\"display:inline-flex;gap:5px;flex-wrap:wrap;justify-content:flex-end\">' +\n((d.online || d.hasScreenshot) ? ('<button type=\"button\" class=\"dev-mini-btn\" data-ov-act=\"screen\" data-dev=\"' + esc(d.deviceId) + '\">Xem màn TV</button>') : '') +\n(canOp && d.online && !d.maintenance\n? ('<button type=\"button\" class=\"dev-mini-btn\" style=\"color:var(--primary-text);border-color:var(--primary)\" data-ov-act=\"run_now\" data-dev=\"' + esc(d.deviceId) + '\">' + (isPz ? (d.attendanceRunning ? 'Dừng trực' : 'Bật trực') : 'Mở TV') + '</button>')\n: '') +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ov-act=\"control\" data-dev=\"' + esc(d.deviceId) + '\">Điều khiển</button>' +\n(canOp && d.online && d.wsConnected ? ('<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-act=\"localhost\" data-dev=\"' + esc(d.deviceId) + '\">Giao diện 1:1</button>') : '') +\n(canOp ? ('<button type=\"button\" class=\"dev-mini-btn\" data-ov-act=\"setup\" data-dev=\"' + esc(d.deviceId) + '\">Setup</button>') : '') +\n(canOp ? ('<button type=\"button\" class=\"dev-mini-btn\" style=\"color:var(--err-text);border-color:var(--err-border)\" data-ov-act=\"reboot\" data-dev=\"' + esc(d.deviceId) + '\">Khởi động lại</button>') : '') +\n'</div>' +\n'</td>' +\n'</tr>';\n}).join('');\nconst hasHealthTodos = healableTotal > 0 || unsetupCnt > 0 || diagCount > 0;\nconst smartHealthHtml = devs.length > 0\n? ('<div id=\"uxOvSmartHealthStrip\" class=\"ux-smart-health-strip' + (hasHealthTodos ? '' : ' is-clean') + '\">' +\n'<div style=\"display:flex;align-items:center;gap:11px;min-width:0;flex:1 1 320px\">' +\n'<img src=\"' + (hasHealthTodos ? '/frontend/public/illustrations/overview-command-center.svg' : '/frontend/public/illustrations/security-shield-2fa.svg') + '\" alt=\"\" class=\"cmis-illu is-sm\">' +\n'<div style=\"min-width:0\">' +\n'<b style=\"font-size:0.86rem;display:block\">' +\n(hasHealthTodos\n? 'Trợ lý Giám sát &amp; Tự khắc phục thông minh — Phát hiện hạng mục cần xử lý nhanh'\n: 'Toàn bộ TV Box đang kết nối đạt chuẩn vận hành (Trợ năng · Cấu hình · Không có cảnh báo tồn)') +\n'</b>' +\n(hasHealthTodos\n? ('<div class=\"ux-smart-health-pills\">' +\n(missingA11yOn > 0 ? '<span class=\"tag tag-warn\">' + num(missingA11yOn) + ' Box chưa bật Trợ năng</span>' : '') +\n(stoppedPzOn > 0 ? '<span class=\"tag tag-warn\">' + num(stoppedPzOn) + ' Box tạm dừng trực 24/7</span>' : '') +\n(pendingSyncOn > 0 ? '<span class=\"tag tag-info\">' + num(pendingSyncOn) + ' Box chờ đẩy bù dữ liệu</span>' : '') +\n(unsetupCnt > 0 ? '<span class=\"tag tag-info\">' + num(unsetupCnt) + ' Box chưa cài xong Trường/TK</span>' : '') +\n(diagCount > 0 ? '<span class=\"tag tag-err\">' + num(diagCount) + ' chẩn đoán chưa xác nhận</span>' : '') +\n'</div>')\n: '') +\n'</div>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap\">' +\n(canOp && healableTotal > 0 ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnOvRunAutoHeal\">Tự khắc phục từ xa (' + num(healableTotal) + ')</button>' : '') +\n(unsetupCnt > 0 ? '<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnOvFilterUnsetup\">Xem máy chưa cài (' + num(unsetupCnt) + ')</button>' : '') +\n(diagCount > 0 ? '<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnOvGoDiagnostics\">Mở Chẩn đoán (' + num(diagCount) + ')</button>' : '') +\n'</div>' +\n'</div>')\n: '';\ndeck.innerHTML =\nsmartHealthHtml +\n'<div class=\"panel ux-ov-quick-actions\">' +\n'<div class=\"ux-ov-qa-head\">' +\n'<div>' +\n'<h3 class=\"panel-title\">Trung tâm thao tác nhanh toàn hệ thống</h3>' +\n'<span class=\"panel-sub\">Truy cập 1 chạm vào mọi nghiệp vụ quản lý Thiết bị, Khu vực, Giám sát và Máy chủ</span>' +\n'</div>' +\n'<span class=\"panel-sub mono\">Phím tắt tìm nhanh: Ctrl+K / Cmd+K</span>' +\n'</div>' +\n'<div class=\"ux-ov-qa-groups\">' +\n(canOp\n? ('<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ov-qa=\"setup\">+ Setup trọn gói Box</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" data-ov-qa=\"pair\">+ Ghép mã 6 số</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" data-ov-qa=\"excel\">Nhập Excel/CSV</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"autoheal\">Tự khắc phục từ xa</button>')\n: '') +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"table\">Bảng 5.000+ máy</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"csv\">Xuất kiểm kê (.csv)</button>' +\n(canAdm ? '<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"newzone\">+ Tạo Vùng quản lý</button>' : '') +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"tree\">Cây đơn vị 4 cấp</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"topo\">Sơ đồ mạng LAN</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"wall\">Màn hình TV Wall</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"events\">Nhật ký hệ thống</button>' +\n(canAdm\n? ('<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"backup\">Sao lưu Server ngay</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ov-qa=\"mongo\">MongoDB &amp; Tự cập nhật OTA</button>')\n: '') +\n'</div>' +\n'</div>' +\n'<div id=\"uxOverviewFleetDeck\" class=\"panel ux-ov-fleet-card\">' +\n'<div class=\"ux-ov-fleet-head\">' +\n'<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">' +\n'<h3 class=\"panel-title\">Danh sách &amp; Điều khiển nhanh TV Box (' + num(filtered.length) + '/' + num(devs.length) + ')</h3>' +\n'<div class=\"chip-strip\" style=\"margin:0\">' +\n'<button type=\"button\" class=\"filter-chip' + (UX.ovDeckFilter === 'ALL' ? ' is-active' : '') + '\" data-ov-flt=\"ALL\">Tất cả (' + num(devs.length) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (UX.ovDeckFilter === 'ONLINE' ? ' is-active' : '') + '\" data-ov-flt=\"ONLINE\">Đang bật (' + num(onCnt) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (UX.ovDeckFilter === 'OFFLINE' ? ' is-active' : '') + '\" data-ov-flt=\"OFFLINE\">Mất tín hiệu (' + num(offCnt) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (UX.ovDeckFilter === 'UNSETUP' ? ' is-active' : '') + '\" data-ov-flt=\"UNSETUP\">Chưa cài xong (' + num(unsetupCnt) + ')</button>' +\n(maintCnt > 0 || UX.ovDeckFilter === 'MAINT' ? ('<button type=\"button\" class=\"filter-chip' + (UX.ovDeckFilter === 'MAINT' ? ' is-active' : '') + '\" data-ov-flt=\"MAINT\">Đang bảo trì (' + num(maintCnt) + ')</button>') : '') +\n'</div>' +\n'</div>' +\n'<div style=\"display:flex;align-items:center;gap:6px;flex-wrap:wrap\">' +\n'<input id=\"uxOvFleetSearch\" type=\"search\" class=\"input\" style=\"min-height:33px;width:230px;padding:4px 10px;font-size:0.79rem\" placeholder=\"Tìm ID, tên Box, trường, IP...\" value=\"' + esc(UX.ovDeckQuery) + '\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnOvOpenFullDevices\">Mở không gian Thiết bị</button>' +\n'</div>' +\n'</div>' +\n(devs.length === 0\n? '<div class=\"ux-state-box\">Chưa có TV Box nào kết nối vào Server. Bấm <b>+ Setup trọn gói Box</b> hoặc <b>+ Ghép mã 6 số</b> để bắt đầu.</div>'\n: (sorted.length === 0\n? '<div class=\"ux-state-box\">Không có TV Box nào khớp bộ lọc hiện tại.</div>'\n: ('<div style=\"overflow-x:auto\"><table class=\"cmis-tbl\"><thead><tr><th>Mã định danh</th><th>TV Box &amp; Phần mềm</th><th>Trường › Phân hiệu</th><th>Tài khoản</th><th>Trạng thái</th><th style=\"text-align:right\">Thao tác nhanh</th></tr></thead><tbody>' +\nrowsHtml +\n'</tbody></table></div>' +\n(sorted.length > 12 ? ('<div class=\"panel-sub\" style=\"margin-top:8px\">Đang hiển thị 12/' + num(sorted.length) + ' thiết bị — mở mục <b>2. Thiết bị</b> để xem và chọn hàng loạt toàn bộ ' + num(devs.length) + ' máy.</div>') : '')))) +\n'</div>';\ndeck.querySelectorAll('[data-ov-qa]').forEach(function (btn) {\nbtn.onclick = async function () {\nconst act = btn.getAttribute('data-ov-qa');\nif (act === 'setup') core.openQuickSetupModal({ addNew: true });\nelse if (act === 'pair') openPairBoxModal(core);\nelse if (act === 'excel') core.openBulkExcelSetupModal();\nelse if (act === 'autoheal') await runFleetAutoHeal(core, 'all', btn);\nelse if (act === 'table') UX.navigate('devices', { devicesSubView: 'TABLE' });\nelse if (act === 'csv') triggerFleetCsvExport(core);\nelse if (act === 'newzone') {\nUX.navigate('zones');\nif (UX.modules.regions && UX.modules.regions.openZoneModal) UX.modules.regions.openZoneModal(null);\n} else if (act === 'tree') UX.navigate('unitsTree');\nelse if (act === 'topo') UX.navigate('topo');\nelse if (act === 'wall') UX.navigate('wall');\nelse if (act === 'events') UX.navigate('events');\nelse if (act === 'mongo') UX.navigate('remote');\nelse if (act === 'backup') {\nbtn.disabled = true;\nconst res = await core.api('POST', '/api/admin/backups/create', {});\nbtn.disabled = false;\nif (res && res.ok) {\ncore.toast(res.message || 'Đã tạo bản sao lưu trực tiếp trên ổ cứng Server!');\ncore.refreshOverview();\n}\n}\n};\n});\ndeck.querySelectorAll('[data-ov-flt]').forEach(function (btn) {\nbtn.onclick = function () {\nUX.ovDeckFilter = btn.getAttribute('data-ov-flt') || 'ALL';\nrenderOverviewCommandDeck(core, true);\n};\n});\nconst sInp = document.getElementById('uxOvFleetSearch');\nif (sInp) {\nsInp.oninput = function () {\nUX.ovDeckQuery = sInp.value || '';\nconst pos = sInp.selectionStart;\nrenderOverviewCommandDeck(core, true);\nconst nextInp = document.getElementById('uxOvFleetSearch');\nif (nextInp && typeof nextInp.focus === 'function') {\nnextInp.focus();\ntry { nextInp.setSelectionRange(pos, pos); } catch (_) {}\n}\n};\n}\nconst fullBtn = document.getElementById('btnOvOpenFullDevices');\nif (fullBtn) {\nfullBtn.onclick = function () { UX.navigate('devices', { devicesSubView: 'CONSOLE' }); };\n}\nconst healBtn = document.getElementById('btnOvRunAutoHeal');\nif (healBtn) {\nhealBtn.onclick = function () { runFleetAutoHeal(core, 'all', healBtn); };\n}\nconst unsetupBtn = document.getElementById('btnOvFilterUnsetup');\nif (unsetupBtn) {\nunsetupBtn.onclick = function () {\nUX.ovDeckFilter = 'UNSETUP';\nrenderOverviewCommandDeck(core, true);\n};\n}\nconst diagBtn = document.getElementById('btnOvGoDiagnostics');\nif (diagBtn) {\ndiagBtn.onclick = function () { UX.navigate('alerts'); };\n}\ndeck.querySelectorAll('[data-ov-act]').forEach(function (btn) {\nbtn.onclick = async function (ev) {\nev.stopPropagation();\nconst act = btn.getAttribute('data-ov-act');\nconst devId = btn.getAttribute('data-dev');\nconst d = core.findDeviceFast(devId);\nif (!d) return;\nconst isPz = core.isPaluzzBox(d);\nif (act === 'control') {\nUX.deviceDetailTab = 'control';\ncore.jumpToFleetDevice(d.deviceId);\n} else if (act === 'localhost') {\nUX.deviceDetailTab = 'localhost';\ncore.jumpToFleetDevice(d.deviceId);\nif (UX.modules.devices && UX.modules.devices.setDetailTab) {\nUX.modules.devices.setDetailTab('localhost');\n}\n} else if (act === 'screen') {\nopenLiveTvLightboxModal(core, d);\n} else if (act === 'a11y') {\nbtn.disabled = true;\nconst r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', {\ncommandType: isPz ? 'chamcong' : 'action',\npayload: { action: 'open_accessibility', payload: {} }\n});\nbtn.disabled = false;\nif (r) core.toast(r.message || 'Đã mở trang Trợ năng trên màn hình TV Box.');\n} else if (act === 'run_now') {\nbtn.disabled = true;\nconst cmdBody = isPz\n? { commandType: 'chamcong', payload: { action: d.attendanceRunning ? 'stop_attendance' : 'start_attendance', payload: {} } }\n: { commandType: 'action', payload: { action: 'connect_now', payload: {} } };\nconst r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', cmdBody);\nbtn.disabled = false;\nif (r) {\ncore.toast(r.message || 'Đã gửi lệnh điều khiển trực tiếp xuống TV Box.');\ncore.refreshOverview();\n}\n} else if (act === 'setup') {\ncore.openQuickSetupModal({ dev: d });\n} else if (act === 'reboot') {\ncore.openBoxSystemResetModal(d);\n}\n};\n});\n}\nfunction setupGlobalQuickCommands(core) {\nconst inp = document.getElementById('cmisGlobalSearch');\nconst box = document.getElementById('cmisGlobalResults');\nif (!inp || !box || inp._uxCmdBound) return;\ninp._uxCmdBound = true;\nfunction getQuickCommands() {\nconst canOp = core.canUserMinRole('operator');\nconst canAdm = core.canUserMinRole('admin');\nconst cmds = [\n{ title: '1. Tổng quan vận hành', sub: 'Bảng tổng quan, lộ trình 4 bước & danh sách Box nhanh', kw: 'tong quan overview trang chu', run: function () { UX.navigate('overview'); } },\n{ title: '2. Thiết bị › Danh sách & Điều khiển', sub: 'Điều khiển từ xa, màn hình trực tiếp, Localhost 1:1, cấu hình', kw: 'thiet bi danh sach dieu khien tv box', run: function () { UX.navigate('devices', { devicesSubView: 'CONSOLE' }); } },\n{ title: '2. Thiết bị › Bảng 5.000+ máy', sub: 'Quản lý bảng lớn, lọc nhiều tiêu chí & thao tác hàng loạt', kw: 'bang 5000 may hang loat table batch', run: function () { UX.navigate('devices', { devicesSubView: 'TABLE' }); } },\n{ title: '3. Khu vực › Vùng quản lý', sub: 'Phân chia cụm Tỉnh/Xã, giao Kỹ thuật viên phụ trách', kw: 'vung quan ly khu vuc mien tinh xa', run: function () { UX.navigate('zones'); } },\n{ title: '3. Khu vực › Cây đơn vị 4 cấp', sub: 'Tỉnh/Thành › Xã/Phường › Trường › Phân hiệu', kw: 'cay don vi truong phan hieu co so', run: function () { UX.navigate('unitsTree'); } },\n{ title: '3. Khu vực › Báo cáo khu vực', sub: 'So sánh tỷ lệ trực tuyến theo Vùng & xuất CSV', kw: 'bao cao khu vuc thong ke xuat csv', run: function () { UX.navigate('zoneReport'); } },\n{ title: '4. Giám sát › Bản đồ vị trí', sub: 'Theo dõi phân hiệu trực quan trên bản đồ', kw: 'ban do vi tri map', run: function () { UX.navigate('map'); } },\n{ title: '4. Giám sát › Sơ đồ mạng LAN', sub: 'Cây kết nối Server — Switch LAN — TV Box — Máy quét', kw: 'so do mang lan topology switch may quet', run: function () { UX.navigate('topo'); } },\n{ title: '4. Giám sát › Màn hình trực tiếp (TV Wall)', sub: 'Xem đồng thời nhiều màn hình TV Box theo yêu cầu', kw: 'tv wall man hinh truc tiep', run: function () { UX.navigate('wall'); } },\n{ title: '5. Cảnh báo & Chẩn đoán sự cố', sub: 'Danh sách cảnh báo mất mạng, đầu đọc thẻ, máy chấm công', kw: 'canh bao loi su co chan doan alert', run: function () { UX.navigate('alerts'); } },\n{ title: '5. Lịch sử lệnh điều khiển', sub: 'Tra cứu trạng thái các lệnh đã gửi xuống TV Box', kw: 'lich su lenh command queue', run: function () { UX.navigate('commands'); } },\n{ title: '5. Nhật ký hệ thống & Kiểm toán', sub: 'Sự kiện hệ thống, nhật ký máy chủ & kiểm toán bảo mật', kw: 'nhat ky he thong audit log su kien', run: function () { UX.navigate('events'); } },\n{ title: '6. Tài khoản của tôi · Đổi mật khẩu · 2FA · Sáng/Tối', sub: 'Bảo mật cá nhân, mã OTP 2 lớp & giao diện hiển thị', kw: 'tai khoan mat khau 2fa otp giao dien sang toi profile', run: function () { UX.navigate('profile'); } },\n{ title: 'Xuất danh sách TV Box (.csv)', sub: 'Tải bảng kiểm kê thiết bị mở bằng Excel', kw: 'xuat excel csv danh sach thiet bi', run: function () { triggerFleetCsvExport(core); } }\n];\nif (canOp) {\ncmds.unshift(\n{ title: '+ Setup trọn gói TV Box (4 cấp + Tài khoản)', sub: 'Gán trường/phân hiệu và nạp tài khoản đăng nhập cho Box', kw: 'setup tron goi cai dat them box moi', run: function () { core.openQuickSetupModal({ addNew: true }); } },\n{ title: '+ Ghép TV Box bằng Mã 6 số', sub: 'Nhập mã 6 số đang hiện trên màn hình TV tại trường', kw: 'ghep ma 6 so pair them tv box', run: function () { openPairBoxModal(core); } },\n{ title: 'Nhập hàng loạt từ Excel / CSV', sub: 'Dán bảng Excel 10 cột để tạo đơn vị & nạp cấu hình hàng loạt', kw: 'nhap excel csv bulk import hang loat', run: function () { core.openBulkExcelSetupModal(); } },\n{ title: 'Tự khắc phục sự cố từ xa (Auto-Heal)', sub: 'Tự động bật Trợ năng, bật lại trực 24/7 và đẩy bù dữ liệu tồn cho các Box đang bật', kw: 'auto heal tu khac phuc su co tu chua loi tro nang', run: function () { runFleetAutoHeal(core, 'all', null); } },\n{ title: '+ Tạo Trường & Phân hiệu mới', sub: 'Khai báo nhanh Trường học và nhiều Phân hiệu đa địa bàn', kw: 'tao truong phan hieu co so moi', run: function () { if (core.openCmisBulkBranchesModal) core.openCmisBulkBranchesModal({ id: '__NEW__' }); else UX.navigate('unitsTree'); } }\n);\n}\nif (canAdm) {\ncmds.push(\n{ title: '6. Hệ thống · MongoDB · Tự cập nhật GitHub OTA · Sao lưu', sub: 'Bảng trực quan Máy chủ 24/7, Tên miền cmis.io.vn, MongoDB & Sao lưu', kw: 'he thong server mongodb database github ota tu cap nhat sao luu backup tunnel cmis.io.vn', run: function () { UX.navigate('remote'); } },\n{ title: '6. Người dùng & Phân quyền theo Khu vực', sub: 'Tạo tài khoản Admin, Kỹ thuật vận hành, Chỉ xem & giao Vùng/Tỉnh', kw: 'nguoi dung tai khoan phan quyen admin operator viewer user', run: function () { UX.navigate('users'); } },\n{ title: '6. Trung tâm Bảo mật & Phiên đăng nhập', sub: 'Kiểm tra chuỗi băm Audit, khóa IP, quản lý phiên & duyệt Box mới', kw: 'bao mat phien dang nhap ip audit security', run: function () { UX.navigate('security'); } }\n);\n}\nreturn cmds;\n}\nfunction renderCommandMatches() {\nconst raw = (inp.value || '').trim();\nconst q = stripAccentsLocal(raw);\nconst allCmds = getQuickCommands();\nconst matched = q\n? allCmds.filter(function (c) {\nreturn stripAccentsLocal(c.title + ' ' + c.sub + ' ' + c.kw).includes(q);\n}).slice(0, 6)\n: allCmds.slice(0, 7);\nconst prevWrap = document.getElementById('uxGlobalQuickCommands');\nremoveNodeSafe(prevWrap);\nif (!matched.length) return;\nconst wrap = document.createElement('div');\nwrap.id = 'uxGlobalQuickCommands';\nwrap.className = 'ux-gsearch-cmds';\nwrap.innerHTML =\n'<div class=\"ux-gsearch-sec\">' + (q ? 'Chức năng &amp; Thao tác khớp từ khóa' : 'Chuyển nhanh chức năng &amp; Thao tác (Gõ từ khóa hoặc chọn ngay)') + '</div>' +\nmatched.map(function (c, idx) {\nreturn '<button type=\"button\" class=\"cmis-gres-item ux-gsearch-cmd-btn\" data-ux-gcmd=\"' + idx + '\">' +\n'<span class=\"tag tag-info\" style=\"font-size:0.68rem;padding:1px 6px;flex-shrink:0\">Lệnh nhanh</span>' +\n'<div style=\"min-width:0;flex:1\">' +\n'<b style=\"display:block;font-size:0.81rem\">' + core.escHtml(c.title) + '</b>' +\n'<span class=\"panel-sub\" style=\"display:block;font-size:0.72rem\">' + core.escHtml(c.sub) + '</span>' +\n'</div>' +\n'</button>';\n}).join('');\nif (!q) {\nbox.innerHTML = '';\nbox.appendChild(wrap);\nbox.hidden = false;\n} else {\nbox.appendChild(wrap);\nbox.hidden = false;\n}\nwrap.querySelectorAll('[data-ux-gcmd]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst item = matched[Number(btn.getAttribute('data-ux-gcmd'))];\nbox.hidden = true;\ninp.value = '';\nif (document.getElementById('cmisGsearchKbd')) document.getElementById('cmisGsearchKbd').hidden = false;\nif (item && typeof item.run === 'function') item.run();\n});\n});\n}\ninp.addEventListener('focus', function () {\nif (!(inp.value || '').trim()) {\nrenderCommandMatches();\n}\n});\ninp.addEventListener('input', function () {\nrenderCommandMatches();\n});\n}\nfunction hideAllWorkspaceSections() {\nconst rawSections = ['overview', 'map', 'wall', 'alerts', 'security', 'fleet', 'batch', 'assign', 'commands', 'units', 'users', 'remote'];\nrawSections.forEach(function (id) {\nconst el = document.getElementById('main-tab-' + id);\nif (el) el.hidden = true;\n});\n['uxMonitoringHeader', 'uxAlertsHeader', 'uxSettingsHeader', 'uxPersonalProfilePane', 'uxUnitsHeader', 'uxZonesPane', 'uxZoneReportPane', 'uxSystemEventsPane'].forEach(function (id) {\nconst el = document.getElementById(id);\nif (el) el.hidden = true;\n});\n}\nfunction syncPillarActiveButtons(pillar) {\ndocument.querySelectorAll('[data-ux-pillar]').forEach(function (btn) {\nconst isAct = btn.getAttribute('data-ux-pillar') === pillar;\nbtn.classList.toggle('is-active', isAct);\nif (isAct) btn.setAttribute('aria-current', 'page');\nelse btn.removeAttribute('aria-current');\n});\nif (window.__CMIS_CORE__) {\nsyncSidebarCountsAndSubNav(window.__CMIS_CORE__);\n}\n}\nUX.enforceUnifiedRbac = function (core) {\nconst canOp = core.canUserMinRole('operator');\nconst canAdm = core.canUserMinRole('admin');\ndocument.querySelectorAll('[data-ux-pillar]').forEach(function (el) {\nel.hidden = false;\n});\ndocument.querySelectorAll('[data-min-role]').forEach(function (el) {\nif (el.hasAttribute('data-ux-pillar')) return;\nconst req = el.getAttribute('data-min-role');\nel.hidden = !core.canUserMinRole(req);\n});\nconst viewerHiddenSelectors = [\n'#tvBoxDetailSection [data-dev-action]',\n'#tvBoxDetailSection [data-quick-domain]',\n'#tvBoxDetailSection #quickRouteGrid button',\n'#tvBoxDetailSection .danger-zone-strip',\n'#tvBoxDetailSection #remoteConfigForm button[type=\"submit\"]',\n'#tvBoxDetailSection #remoteTextForm',\n'#tvBoxDetailSection .dpad',\n'#tvBoxDetailSection [data-rkey]',\n'#tvBoxDetailSection #btnRemoteCheckOta',\n'#tvBoxDetailSection #btnRemoteInstallOta',\n'#chamCongDetailSection #btnCcScanLan',\n'#chamCongDetailSection #btnCcReconnectAll',\n'#chamCongDetailSection #btnCcPushMembers',\n'#chamCongDetailSection #btnCcStart',\n'#chamCongDetailSection [data-cc-sys]',\n'#chamCongDetailSection .danger-zone-strip',\n'#chamCongDetailSection #ccConfigForm button[type=\"submit\"]',\n'#chamCongDetailSection #ccAddTerminalForm',\n'#chamCongDetailSection .dpad',\n'#chamCongDetailSection #ccRemoteTextForm',\n'#chamCongDetailSection #btnCcCheckOta',\n'#chamCongDetailSection #btnCcInstallOta',\n'#btnToggleLiveScreen',\n'#btnCcToggleLiveScreen',\n'#btnWallToggleLivePage',\n'#btnWallStopAllStreams'\n];\nviewerHiddenSelectors.forEach(function (sel) {\ndocument.querySelectorAll(sel).forEach(function (el) {\nif (!canOp) {\nel.setAttribute('data-ux-viewer-hidden', '1');\nel.hidden = true;\n} else if (el.getAttribute('data-ux-viewer-hidden') === '1') {\nel.removeAttribute('data-ux-viewer-hidden');\nel.hidden = false;\n}\n});\n});\nlet vStrip = document.getElementById('uxViewerReadOnlyBanner');\nconst fleetSec = document.getElementById('main-tab-fleet');\nif (fleetSec) {\nif (!vStrip) {\nvStrip = document.createElement('div');\nvStrip.id = 'uxViewerReadOnlyBanner';\nvStrip.className = 'ux-viewer-strip';\nvStrip.textContent = 'Bạn đang đăng nhập bằng tài khoản Chỉ xem (Viewer) — có thể theo dõi trạng thái, sơ đồ, cảnh báo và lịch sử, nhưng không thể gửi lệnh điều khiển hay thay đổi cấu hình.';\nfleetSec.insertBefore(vStrip, fleetSec.firstChild);\n}\nvStrip.hidden = canOp;\n}\nif (!canAdm && UX.activePillar === 'settings' && UX.settingsSubTab !== 'profile') {\nUX.settingsSubTab = 'profile';\n}\nif (UX.modules.settings) UX.modules.settings.syncTabsVisibility();\nif (UX.modules.devices) UX.modules.devices.syncRbac();\nif (UX.modules.bulk) UX.modules.bulk.syncBar();\nsyncSidebarCountsAndSubNav(core);\n};\nUX.navigate = function (rawRoute, opts) {\nconst core = window.__CMIS_CORE__;\nif (!core) return;\nconst o = opts || {};\nconst mapped = LEGACY_TO_PILLAR[rawRoute] || { pillar: 'overview' };\nconst targetPillar = mapped.pillar;\nconst canOp = core.canUserMinRole('operator');\nconst canAdm = core.canUserMinRole('admin');\nif (mapped.devicesSubView === 'ASSIGN' && !canOp) {\ncore.toast('Tài khoản Chỉ xem (Viewer) không có quyền gán TV Box.', true);\nUX.devicesSubView = 'CONSOLE';\n} else if (mapped.devicesSubView) {\nUX.devicesSubView = mapped.devicesSubView;\n}\nif (o.devicesSubView) {\nUX.devicesSubView = (o.devicesSubView === 'ASSIGN' && !canOp) ? 'CONSOLE' : o.devicesSubView;\n}\nif (mapped.monitoringView) UX.monitoringView = mapped.monitoringView;\nif (o.monitoringView) UX.monitoringView = o.monitoringView;\nif (mapped.unitsSubView) UX.unitsSubView = mapped.unitsSubView;\nelse if (rawRoute === 'units' && !o.fromNav && !o.unitsSubView) UX.unitsSubView = 'tree';\nif (o.unitsSubView) UX.unitsSubView = o.unitsSubView;\nif (mapped.alertsSubTab) UX.alertsSubTab = mapped.alertsSubTab;\nif (o.alertsSubTab) UX.alertsSubTab = o.alertsSubTab;\nif (mapped.settingsSubTab) {\nif (mapped.settingsSubTab !== 'profile' && !canAdm) {\ncore.toast('Chỉ Quản trị viên (Admin) được mở phân mục cài đặt hệ thống này. Đang mở Tài khoản của tôi.', true);\nUX.settingsSubTab = 'profile';\n} else {\nUX.settingsSubTab = mapped.settingsSubTab;\n}\n} else if (targetPillar === 'settings') {\nif (!canAdm) UX.settingsSubTab = 'profile';\nelse if (!['profile', 'system', 'users', 'security'].includes(UX.settingsSubTab)) UX.settingsSubTab = 'system';\n}\nif (o.settingsSubTab) {\nUX.settingsSubTab = (o.settingsSubTab !== 'profile' && !canAdm) ? 'profile' : o.settingsSubTab;\n}\nif (targetPillar !== 'devices' && core.state.liveScreenActive) {\ncore.stopSelectedLiveScreen(false);\n}\nif (targetPillar !== 'monitoring' && (core.state.wallLiveStreamActive || core.state.wallManualLiveIds.size > 0)) {\ncore.stopAllWallLiveStreams(false);\n}\nUX.activePillar = targetPillar;\ndocument.documentElement.setAttribute('data-ux-pillar', targetPillar);\ncore.toggleMobileSidebar(false);\nhideAllWorkspaceSections();\nsyncPillarActiveButtons(targetPillar);\nif (targetPillar === 'overview') {\ncore.state.mainTab = 'overview';\nconst sec = document.getElementById('main-tab-overview');\nif (sec) sec.hidden = false;\ncore.state.renderSigs['cmisOverviewTab'] = '';\ncore.renderCmisOverviewTab();\nif (UX.modules.settings && UX.modules.settings.onRenderAll) UX.modules.settings.onRenderAll();\nif (UX.modules.regions && UX.modules.regions.onRenderAll) UX.modules.regions.onRenderAll();\nrenderOverviewCommandDeck(core, true);\n} else if (targetPillar === 'devices') {\nif (UX.modules.devices) UX.modules.devices.activate(UX.devicesSubView, o);\n} else if (targetPillar === 'units') {\ncore.state.mainTab = 'units';\nif (UX.modules.regions && UX.modules.regions.activate) {\nUX.modules.regions.activate(UX.unitsSubView);\n} else {\nconst sec = document.getElementById('main-tab-units');\nif (sec) sec.hidden = false;\ncore.renderCmisUnitsTab();\n}\n} else if (targetPillar === 'monitoring') {\nif (UX.modules.monitoring) UX.modules.monitoring.activate(UX.monitoringView);\n} else if (targetPillar === 'alerts') {\nif (UX.modules.alerts) UX.modules.alerts.activate(UX.alertsSubTab);\n} else if (targetPillar === 'settings') {\nif (UX.modules.settings) UX.modules.settings.activate(UX.settingsSubTab);\n}\nif (mapped.openBulkHint && canOp) {\ncore.toast('Tích chọn trực tiếp các TV Box trên danh sách để hiện Thanh Điều khiển hàng loạt.');\n}\nUX.enforceUnifiedRbac(core);\n};\nUX.bootstrap = function () {\nconst core = window.__CMIS_CORE__;\nif (!core || UX.ready) return;\nUX.ready = true;\nbuildSixPillarNavigation(core);\nsetupGlobalQuickCommands(core);\ncore.setSwitchMainTabDelegate(function (tabName, opts) {\nUX.navigate(tabName, opts);\n});\nif (UX.modules.devices && UX.modules.devices.init) UX.modules.devices.init(core);\nif (UX.modules.bulk && UX.modules.bulk.init) UX.modules.bulk.init(core);\nif (UX.modules.monitoring && UX.modules.monitoring.init) UX.modules.monitoring.init(core);\nif (UX.modules.alerts && UX.modules.alerts.init) UX.modules.alerts.init(core);\nif (UX.modules.settings && UX.modules.settings.init) UX.modules.settings.init(core);\nif (UX.modules.guide && UX.modules.guide.init) UX.modules.guide.init(core);\nif (UX.modules.regions && UX.modules.regions.init) UX.modules.regions.init(core);\ncore.hooks.onAfterApplyRbac.push(function () {\nUX.enforceUnifiedRbac(core);\n});\ncore.hooks.onAfterRenderAll.push(function () {\nif (UX.modules.devices && UX.modules.devices.onRenderAll) UX.modules.devices.onRenderAll();\nif (UX.modules.bulk && UX.modules.bulk.onRenderAll) UX.modules.bulk.onRenderAll();\nif (UX.modules.monitoring && UX.modules.monitoring.onRenderAll) UX.modules.monitoring.onRenderAll();\nif (UX.modules.alerts && UX.modules.alerts.onRenderAll) UX.modules.alerts.onRenderAll();\nif (UX.modules.settings && UX.modules.settings.onRenderAll) UX.modules.settings.onRenderAll();\nif (UX.modules.guide && UX.modules.guide.onRenderAll) UX.modules.guide.onRenderAll();\nif (UX.modules.regions && UX.modules.regions.onRenderAll) UX.modules.regions.onRenderAll();\nrenderOverviewCommandDeck(core, false);\nsyncSidebarCountsAndSubNav(core);\nUX.enforceUnifiedRbac(core);\n});\ncore.hooks.onAfterSelectDevice.push(function (dev) {\nif (UX.modules.devices && UX.modules.devices.onDeviceSelected) UX.modules.devices.onDeviceSelected(dev);\nUX.enforceUnifiedRbac(core);\n});\nUX.enforceUnifiedRbac(core);\nconst appEl = document.getElementById('appView');\nif (appEl && !appEl.hidden) {\nUX.navigate(core.state.mainTab || 'overview');\n}\n};\nUX.registerModule = function (name, mod) {\nUX.modules[name] = mod;\nif (UX.ready && window.__CMIS_CORE__ && mod && typeof mod.init === 'function' && !mod.__uxInited) {\nmod.__uxInited = true;\nmod.init(window.__CMIS_CORE__);\n}\n};\nUX.openPairBoxModal = function () { openPairBoxModal(window.__CMIS_CORE__); };\nUX.triggerFleetCsvExport = function () { triggerFleetCsvExport(window.__CMIS_CORE__); };\nUX.openLiveTvLightbox = function (devId) { openLiveTvLightboxModal(window.__CMIS_CORE__, devId); };\nUX.runFleetAutoHeal = function (scope, btn) { return runFleetAutoHeal(window.__CMIS_CORE__, scope, btn); };\nwindow.addEventListener('cmis-core-ready', function () {\nif (window.__CMIS_CORE__) UX.bootstrap();\n});\ndocument.addEventListener('DOMContentLoaded', function () {\nif (window.__CMIS_CORE__) UX.bootstrap();\n});\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nlet lastHistoryDevKey = '';\nlet historyCache = { key: '', items: [], loading: false };\nfunction ensureDevicesModeHeader() {\nconst fleetSec = document.getElementById('main-tab-fleet');\nif (!fleetSec) return;\nconst oldConsoleBtn = document.getElementById('btnFleetSubModeConsole');\nconst oldTableBtn = document.getElementById('btnFleetSubModeTable');\nif (oldConsoleBtn && !document.getElementById('btnFleetSubModeAssign')) {\noldConsoleBtn.textContent = 'Danh sách & Điều khiển';\nif (oldTableBtn) oldTableBtn.textContent = 'Bảng 5.000+ máy';\nconst switchWrap = oldConsoleBtn.parentElement;\nif (switchWrap) {\nconst assignBtn = document.createElement('button');\nassignBtn.id = 'btnFleetSubModeAssign';\nassignBtn.type = 'button';\nassignBtn.className = 'box-mode-btn';\nassignBtn.setAttribute('data-min-role', 'operator');\nassignBtn.innerHTML = 'Chờ gán phân hiệu <span id=\"uxAssignSubCount\" class=\"ux-tab-pill\" hidden>0</span>';\nassignBtn.addEventListener('click', function () {\nUX.navigate('devices', { devicesSubView: 'ASSIGN' });\n});\nswitchWrap.appendChild(assignBtn);\n}\noldConsoleBtn.onclick = function () {\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n};\nif (oldTableBtn) {\noldTableBtn.onclick = function () {\nUX.navigate('devices', { devicesSubView: 'TABLE' });\n};\n}\n}\n}\nfunction ensureDevicesQuickToolbar() {\nconst fleetSec = document.getElementById('main-tab-fleet');\nconst tblWrap = document.getElementById('cmisDevicesTableModeWrap');\nconst splitWrap = document.getElementById('fleetConsoleSplitWrap');\nconst anchor = tblWrap || splitWrap;\nif (!fleetSec || !anchor || document.getElementById('uxDevicesQuickToolbar')) return;\nconst bar = document.createElement('div');\nbar.id = 'uxDevicesQuickToolbar';\nbar.className = 'panel ux-dev-qbar';\nconst bulkBar = document.getElementById('cmisContextualBulkBar');\nif (bulkBar && bulkBar.parentNode === anchor.parentNode) {\nanchor.parentNode.insertBefore(bar, bulkBar);\n} else {\nanchor.parentNode.insertBefore(bar, anchor);\n}\n}\nfunction renderDevicesQuickToolbar() {\nif (!core || !core.state.overview) return;\nensureDevicesQuickToolbar();\nconst bar = document.getElementById('uxDevicesQuickToolbar');\nif (!bar) return;\nif (UX.devicesSubView === 'ASSIGN') {\nbar.hidden = true;\nreturn;\n}\nbar.hidden = false;\nconst devs = core.state.overview.devices || [];\nconst canOp = core.canUserMinRole('operator');\nconst isTable = UX.devicesSubView === 'TABLE';\nconst T = core.state.cmisDevicesTable || {};\nconst curHealth = isTable ? (T.status || '') : (core.state.healthFilter || 'ALL');\nconst curCat = isTable ? (T.cat || 'ALL') : (core.state.categoryFilter || 'ALL');\nlet onCnt = 0;\nlet offCnt = 0;\nlet unsetupCnt = 0;\nlet maintCnt = 0;\nlet cardCnt = 0;\nlet pzCnt = 0;\nfor (let i = 0; i < devs.length; i++) {\nconst d = devs[i];\nif (d.online) onCnt++;\nelse offCnt++;\nif (d.maintenance) maintCnt++;\nif (core.isDeviceNeedsSetup && core.isDeviceNeedsSetup(d)) unsetupCnt++;\nif (core.isPaluzzBox(d)) pzCnt++;\nelse cardCnt++;\n}\nconst sig = JSON.stringify([canOp, isTable, curHealth, curCat, devs.length, onCnt, offCnt, unsetupCnt, maintCnt, cardCnt, pzCnt]);\nif (bar._sig === sig) return;\nbar._sig = sig;\nconst num = core.fmtNumVi;\nconst isAllActive = (isTable ? !curHealth : curHealth === 'ALL') && curCat === 'ALL';\nconst isOnActive = isTable ? curHealth === 'ok' : curHealth === 'ONLINE';\nconst isOffActive = isTable ? curHealth === 'down' : curHealth === 'OFFLINE';\nconst isSetupActive = isTable ? curHealth === 'pending' : curHealth === 'UNSETUP';\nconst isMaintActive = isTable ? curHealth === 'maint' : curHealth === 'MAINT';\nbar.innerHTML =\n'<div class=\"ux-dev-qbar-filters\">' +\n'<button type=\"button\" class=\"filter-chip' + (isAllActive ? ' is-active' : '') + '\" data-ux-dflt=\"ALL\">Tất cả (' + num(devs.length) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (isOnActive ? ' is-active' : '') + '\" data-ux-dflt=\"ONLINE\">Đang bật (' + num(onCnt) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (isOffActive ? ' is-active' : '') + '\" data-ux-dflt=\"OFFLINE\">Mất tín hiệu (' + num(offCnt) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (isSetupActive ? ' is-active' : '') + '\" data-ux-dflt=\"UNSETUP\">Chưa cài xong (' + num(unsetupCnt) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (isMaintActive ? ' is-active' : '') + '\" data-ux-dflt=\"MAINT\">Bảo trì (' + num(maintCnt) + ')</button>' +\n'<span class=\"ux-bulk-sep\" aria-hidden=\"true\"></span>' +\n'<button type=\"button\" class=\"filter-chip' + (curCat === 'TV_BOX' ? ' is-active' : '') + '\" data-ux-dcat=\"TV_BOX\">PM Quẹt thẻ (' + num(cardCnt) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (curCat === 'PALUZZ_BOX' ? ' is-active' : '') + '\" data-ux-dcat=\"PALUZZ_BOX\">PM Chấm công (' + num(pzCnt) + ')</button>' +\n'</div>' +\n'<div class=\"ux-dev-qbar-actions\">' +\n(canOp\n? ('<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxDevBarQuickSetup\">+ Setup trọn gói</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxDevBarPair\">+ Ghép mã 6 số</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxDevBarExcel\">Nhập Excel/CSV</button>')\n: '') +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxDevBarExportCsv\">Xuất kiểm kê (.csv)</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxDevBarRefresh\">Làm mới</button>' +\n'</div>';\nbar.querySelectorAll('[data-ux-dflt]').forEach(function (btn) {\nbtn.onclick = function () {\nconst f = btn.getAttribute('data-ux-dflt');\nif (f === 'ALL') {\ncore.state.healthFilter = 'ALL';\ncore.state.categoryFilter = 'ALL';\nif (core.state.cmisDevicesTable) {\ncore.state.cmisDevicesTable.status = '';\ncore.state.cmisDevicesTable.cat = 'ALL';\ncore.state.cmisDevicesTable.page = 1;\n}\n} else if (f === 'ONLINE') {\ncore.state.healthFilter = 'ONLINE';\nif (core.state.cmisDevicesTable) { core.state.cmisDevicesTable.status = 'ok'; core.state.cmisDevicesTable.page = 1; }\n} else if (f === 'OFFLINE') {\ncore.state.healthFilter = 'OFFLINE';\nif (core.state.cmisDevicesTable) { core.state.cmisDevicesTable.status = 'down'; core.state.cmisDevicesTable.page = 1; }\n} else if (f === 'UNSETUP') {\ncore.state.healthFilter = 'UNSETUP';\nif (core.state.cmisDevicesTable) { core.state.cmisDevicesTable.status = 'pending'; core.state.cmisDevicesTable.page = 1; }\n} else if (f === 'MAINT') {\ncore.state.healthFilter = 'MAINT';\nif (core.state.cmisDevicesTable) { core.state.cmisDevicesTable.status = 'maint'; core.state.cmisDevicesTable.page = 1; }\n}\ncore.state.fleetPage = 1;\ncore.state.renderSigs['deviceList'] = '';\nbar._sig = '';\ncore.renderAll();\n};\n});\nbar.querySelectorAll('[data-ux-dcat]').forEach(function (btn) {\nbtn.onclick = function () {\nconst c = btn.getAttribute('data-ux-dcat');\nconst nextCat = curCat === c ? 'ALL' : c;\ncore.state.categoryFilter = nextCat;\nif (core.state.cmisDevicesTable) {\ncore.state.cmisDevicesTable.cat = nextCat;\ncore.state.cmisDevicesTable.page = 1;\n}\ncore.state.fleetPage = 1;\ncore.state.renderSigs['deviceList'] = '';\nbar._sig = '';\ncore.renderAll();\n};\n});\nconst btnSetup = document.getElementById('btnUxDevBarQuickSetup');\nif (btnSetup) btnSetup.onclick = function () { core.openQuickSetupModal({ addNew: true }); };\nconst btnPair = document.getElementById('btnUxDevBarPair');\nif (btnPair) btnPair.onclick = function () { if (UX.openPairBoxModal) UX.openPairBoxModal(); };\nconst btnExcel = document.getElementById('btnUxDevBarExcel');\nif (btnExcel) btnExcel.onclick = function () { core.openBulkExcelSetupModal(); };\nconst btnCsv = document.getElementById('btnUxDevBarExportCsv');\nif (btnCsv) btnCsv.onclick = function () { if (UX.triggerFleetCsvExport) UX.triggerFleetCsvExport(); };\nconst btnRef = document.getElementById('btnUxDevBarRefresh');\nif (btnRef) {\nbtnRef.onclick = async function () {\nbtnRef.disabled = true;\nawait core.refreshOverview();\nbtnRef.disabled = false;\ncore.toast('Đã làm mới danh sách và trạng thái TV Box.');\n};\n}\n}\nfunction ensureDetailTabsBar() {\nconst detailPanel = document.getElementById('deviceDetailPanel');\nconst headerCard = document.getElementById('detHeaderCard');\nif (!detailPanel || !headerCard || document.getElementById('cmisDevDetailTabs')) return;\nconst oldSwitch = document.getElementById('detViewModeSwitch');\nif (oldSwitch) oldSwitch.hidden = true;\nconst quickStrip = document.createElement('div');\nquickStrip.id = 'uxDevQuickSummaryStrip';\nquickStrip.className = 'ux-dev-qstrip';\nquickStrip.hidden = true;\nconst tabsBar = document.createElement('div');\ntabsBar.id = 'cmisDevDetailTabs';\ntabsBar.className = 'ux-dev-tabs';\ntabsBar.setAttribute('role', 'tablist');\ntabsBar.setAttribute('aria-label', 'Không gian chi tiết TV Box');\ntabsBar.innerHTML =\n'<button type=\"button\" role=\"tab\" class=\"ux-dev-tab is-active\" data-dev-tab=\"control\" aria-selected=\"true\">1. Điều khiển</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-dev-tab\" data-dev-tab=\"localhost\" aria-selected=\"false\">2. Giao diện gốc 1:1</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-dev-tab\" data-dev-tab=\"config\" aria-selected=\"false\">3. Cấu hình &amp; Cập nhật</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-dev-tab\" data-dev-tab=\"history\" aria-selected=\"false\">4. Lịch sử &amp; Kỹ thuật</button>';\nheaderCard.insertAdjacentElement('afterend', quickStrip);\nquickStrip.insertAdjacentElement('afterend', tabsBar);\nconst cfgPane = document.createElement('div');\ncfgPane.id = 'uxDevConfigPane';\ncfgPane.hidden = true;\nconst histPane = document.createElement('div');\nhistPane.id = 'uxDevHistoryPane';\nhistPane.hidden = true;\nconst embedWrap = document.getElementById('liveLocalhostEmbedWrap');\nif (embedWrap) {\nembedWrap.insertAdjacentElement('afterend', cfgPane);\ncfgPane.insertAdjacentElement('afterend', histPane);\n} else {\ndetailPanel.appendChild(cfgPane);\ndetailPanel.appendChild(histPane);\n}\ntabsBar.querySelectorAll('[data-dev-tab]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nsetDeviceDetailTab(btn.getAttribute('data-dev-tab'));\n});\n});\n}\nfunction getSelectedDeviceObj() {\nif (!core || !core.state.selectedDeviceId) return null;\nreturn core.findDeviceFast(core.state.selectedDeviceId);\n}\nfunction renderDeviceQuickSummaryStrip(dev) {\nconst strip = document.getElementById('uxDevQuickSummaryStrip');\nif (!strip || !core) return;\nif (!dev) {\nstrip.hidden = true;\nstrip._sig = '';\nreturn;\n}\nstrip.hidden = false;\nconst canOp = core.canUserMinRole('operator');\nconst isPz = core.isPaluzzBox(dev);\nconst esc = core.escHtml;\nconst sid = core.getDevShortId(dev);\nconst hwCode = dev.hwBoxId || dev.mac || '—';\nconst lanTxt = (dev.lanIp || dev.ip || '—') + (dev.lanPort ? (':' + dev.lanPort) : '');\nconst unitTxt = dev.branchId\n? [dev.provinceName, dev.wardName, dev.schoolName, dev.branchName].filter(Boolean).join(' › ')\n: (dev.schoolGroup || 'Chưa gán đơn vị 4 cấp');\nconst acctTxt = dev.loggedInUser || (dev.config && dev.config.username) || 'Chưa nạp tài khoản';\nconst a11yOk = Boolean(dev.accessibilityEnabled);\nconst a11yTxt = a11yOk ? 'Đã bật' : (dev.accessibilityKnown ? 'Chưa bật' : 'Chưa báo');\nconst pwrTxt = dev.rootStatusText || (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Tiêu chuẩn'));\nconst boxPath = dev.boxConsolePath || ('/box/' + encodeURIComponent(dev.boxSlug || sid) + '/');\nconst sig = JSON.stringify([\ndev.deviceId, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.hasScreenshot), hwCode, lanTxt,\nunitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, pwrTxt, boxPath\n]);\nif (strip._sig === sig) return;\nstrip._sig = sig;\nstrip.innerHTML =\n'<div class=\"ux-dev-qstrip-facts\">' +\n'<span class=\"ux-qfact\"><span>Mã cứng:</span><b class=\"mono\">' + esc(hwCode) + '</b></span>' +\n'<span class=\"ux-qfact\"><span>IP LAN:</span><b class=\"mono\">' + esc(lanTxt) + '</b></span>' +\n'<span class=\"ux-qfact\"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +\n'<span class=\"ux-qfact\"><span>Tài khoản:</span><b>' + esc(acctTxt) + '</b></span>' +\n'<span class=\"ux-qfact\"><span>Trợ năng:</span><b style=\"color:' + (a11yOk ? 'var(--ok-text)' : 'var(--warn-text)') + '\">' + esc(a11yTxt) + '</b>' +\n(!a11yOk && canOp ? ' <button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxStripEnableA11y\">Bật 1 bước</button>' : '') +\n'</span>' +\n'<span class=\"ux-qfact\"><span>Quyền nguồn:</span><b>' + esc(pwrTxt) + '</b></span>' +\n(dev.maintenance ? '<span class=\"tag tag-warn\">Đang bảo trì</span>' : '') +\n'</div>' +\n'<div class=\"ux-dev-qstrip-btns\">' +\n((dev.online || dev.hasScreenshot) ? '<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxStripViewScreen\">Xem màn TV</button>' : '') +\n(canOp\n? ('<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxStripToggleMaint\">' + (dev.maintenance ? 'Tắt Bảo trì' : 'Bật Bảo trì') + '</button>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxStripQuickSetup\">' + (dev.branchId ? 'Đổi phân hiệu / TK' : 'Gán phân hiệu &amp; TK') + '</button>' +\n((dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false)\n? ('<a class=\"dev-mini-btn\" href=\"' + esc(boxPath) + '\" target=\"_blank\" rel=\"noopener\">Mở tab Localhost riêng</a>')\n: ''))\n: '') +\n'</div>';\nconst btnA11y = document.getElementById('btnUxStripEnableA11y');\nif (btnA11y) {\nbtnA11y.onclick = function () {\ncore.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} });\n};\n}\nconst btnSc = document.getElementById('btnUxStripViewScreen');\nif (btnSc) {\nbtnSc.onclick = function () {\nif (UX.openLiveTvLightbox) UX.openLiveTvLightbox(dev);\n};\n}\nconst btnMt = document.getElementById('btnUxStripToggleMaint');\nif (btnMt) {\nbtnMt.onclick = async function () {\nbtnMt.disabled = true;\nconst r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/maintenance', {\nmaintenance: !dev.maintenance\n});\nbtnMt.disabled = false;\nif (r) {\ncore.toast(r.message || 'Đã cập nhật trạng thái bảo trì TV Box.');\nawait core.refreshOverview();\n}\n};\n}\nconst btnQs = document.getElementById('btnUxStripQuickSetup');\nif (btnQs) {\nbtnQs.onclick = function () {\ncore.openQuickSetupModal({ dev: dev });\n};\n}\n}\nfunction renderConfigTab(dev) {\nconst mount = document.getElementById('uxDevConfigPane');\nif (!mount || !dev) return;\nconst isPz = core.isPaluzzBox(dev);\nconst canOp = core.canUserMinRole('operator');\nconst canAdm = core.canUserMinRole('admin');\nconst whereTxt = dev.branchId\n? [dev.provinceName, dev.wardName, dev.schoolName, dev.branchName].filter(Boolean).join(' › ')\n: (dev.schoolGroup || 'Chưa gán đơn vị 4 cấp');\nconst acctTxt = dev.loggedInUser || (dev.config && dev.config.username) || 'Chưa cài tài khoản';\nconst curVer = dev.appVersion || dev.versionName || '—';\nconst latestVer = dev.updateLatestVersion || '';\nmount.innerHTML =\n'<div class=\"ux-dev-pane-grid\">' +\n'<div class=\"panel\">' +\n'<h3 class=\"panel-title\" style=\"margin-bottom:6px\">Định danh, Phân hiệu &amp; Tài khoản trường</h3>' +\n'<div class=\"cmis-kv-grid\" style=\"margin-bottom:12px\">' +\n'<div class=\"cmis-kv-cell\"><span>Mã định danh &amp; Tên Box</span><b>ID ' + core.escHtml(core.getDevShortId(dev)) + ' · ' + core.escHtml(dev.deviceName) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Phần mềm</span><b>' + (isPz ? 'PM Chấm công (paluzz)' : 'PM Quẹt thẻ (cardreader)') + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Đơn vị / Phân hiệu</span><b>' + core.escHtml(whereTxt) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Tài khoản đang lưu</span><b>' + core.escHtml(acctTxt) + '</b></div>' +\n'</div>' +\n(canOp\n? ('<div class=\"btn-grid-2\" style=\"margin-bottom:12px\">' +\n'<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btnUxCfgFullSetup\">Setup trọn gói (4 cấp + Tài khoản)</button>' +\n'<button type=\"button\" class=\"btn btn-secondary btn-sm\" id=\"btnUxCfgRename\">Đổi tên &amp; Nhóm nhanh</button>' +\n'</div>' +\n'<form id=\"uxDevInlineConfigForm\" style=\"border-top:1px solid var(--border);padding-top:10px\">' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxCfgSysDomain\">' + (isPz ? 'Chế độ hệ thống' : 'Cổng Web đích') + '</label>' +\n'<select id=\"uxCfgSysDomain\" class=\"input\">' +\n'<option value=\"DONTRA\"' + ((isPz ? (dev.appMode === 'DONTRA') : String((dev.config && dev.config.targetUrl) || '').includes('dontrahs')) ? ' selected' : '') + '>Đón Trả (dontrahs.com)</option>' +\n'<option value=\"DIEMDANH\"' + ((isPz ? (dev.appMode === 'DIEMDANH') : String((dev.config && dev.config.targetUrl) || '').includes('diemdanhhs')) ? ' selected' : '') + '>Điểm Danh (diemdanhhs.com)</option>' +\n'<option value=\"PALUZZ\"' + ((isPz ? (dev.appMode === 'PALUZZ' || !dev.appMode) : String((dev.config && dev.config.targetUrl) || '').includes('paluzz')) ? ' selected' : '') + '>PALUZZ (paluzz.com)</option>' +\n'</select>' +\n'</div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxCfgUsername\">Tài khoản trường</label>' +\n'<input id=\"uxCfgUsername\" class=\"input\" type=\"text\" value=\"' + core.escHtml(dev.loggedInUser || (dev.config && dev.config.username) || '') + '\" placeholder=\"Nhập tài khoản trường\">' +\n'</div>' +\n'</div>' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxCfgPassword\">Mật khẩu mới (để trống = giữ mật khẩu cũ)</label>' +\n'<input id=\"uxCfgPassword\" class=\"input\" type=\"password\" placeholder=\"Giữ nguyên mật khẩu hiện tại\">' +\n'</div>' +\n(!isPz\n? ('<div class=\"field\"><label class=\"label\" for=\"uxCfgAutoRoute\">Trang tự mở trên TV</label>' +\n'<select id=\"uxCfgAutoRoute\" class=\"input\">' +\n'<option value=\"/check-in-out\"' + (((dev.config && dev.config.autoRouteAfterLogin) || '/check-in-out') === '/check-in-out' ? ' selected' : '') + '>Quẹt thẻ (/check-in-out)</option>' +\n'<option value=\"/tin-hieu-toan-truong\"' + ((dev.config && dev.config.autoRouteAfterLogin) === '/tin-hieu-toan-truong' ? ' selected' : '') + '>Tín hiệu toàn trường</option>' +\n'<option value=\"/tin-hieu-don-tra\"' + ((dev.config && dev.config.autoRouteAfterLogin) === '/tin-hieu-don-tra' ? ' selected' : '') + '>Tín hiệu đón trả</option>' +\n'<option value=\"/danh-sach-don-tra\"' + ((dev.config && dev.config.autoRouteAfterLogin) === '/danh-sach-don-tra' ? ' selected' : '') + '>Danh sách đón trả</option>' +\n'</select>' +\n'</div>')\n: ('<div class=\"field\"><label class=\"label\" for=\"uxCfgDeviceName\">Tên hiển thị Box</label>' +\n'<input id=\"uxCfgDeviceName\" class=\"input\" type=\"text\" value=\"' + core.escHtml(dev.deviceName || '') + '\">' +\n'</div>')) +\n'</div>' +\n'<button type=\"submit\" class=\"btn btn-primary btn-sm\" style=\"width:100%\">Lưu cấu hình &amp; Đồng bộ xuống TV Box</button>' +\n'</form>')\n: '<div class=\"ux-viewer-strip\" style=\"margin:0\">Chế độ Chỉ xem — không thể thay đổi cấu hình TV Box.</div>') +\n'</div>' +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px\">' +\n'<h3 class=\"panel-title\">Cập nhật phần mềm (OTA) &amp; Quản trị Box</h3>' +\n'<span class=\"tag ' + (dev.updateAvailable ? 'tag-warn' : 'tag-ok') + ' mono\">v' + core.escHtml(curVer) + (dev.updateAvailable && latestVer ? (' › v' + core.escHtml(latestVer)) : '') + '</span>' +\n'</div>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 10px\">' + core.escHtml(dev.updateMessage || (dev.updateAvailable ? ('Đã có bản mới v' + latestVer + ' sẵn sàng cập nhật ngầm từ GitHub.') : 'Ứng dụng trên TV Box đang ở phiên bản mới nhất.')) + '</p>' +\n(canOp\n? ('<div class=\"btn-grid-2\" style=\"margin-bottom:10px\">' +\n'<button type=\"button\" class=\"btn btn-secondary btn-sm\" id=\"btnUxCfgCheckOta\">Kiểm tra bản mới</button>' +\n'<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btnUxCfgInstallOta\">Cập nhật APK ngay</button>' +\n'<button type=\"button\" class=\"btn btn-outline btn-sm\" id=\"btnUxCfgOpenA11y\">Bật Trợ năng (1 bước)</button>' +\n'<button type=\"button\" class=\"btn btn-outline btn-sm\" id=\"btnUxCfgUnlockRoot\">Mở khóa quyền Root/Nguồn</button>' +\n'</div>' +\n'<form id=\"uxDevMaintNotesForm\" style=\"border-top:1px solid var(--border);padding:10px 0;margin-bottom:8px\">' +\n'<label style=\"display:flex;align-items:center;gap:7px;font-size:0.81rem;font-weight:700;cursor:pointer;margin-bottom:8px\">' +\n'<input id=\"uxCfgMaintChk\" type=\"checkbox\"' + (dev.maintenance ? ' checked' : '') + '>' +\n'<span>Bật chế độ Bảo trì (tạm ngưng cảnh báo mất tín hiệu khi đem sửa / nghỉ hè)</span>' +\n'</label>' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxCfgCustomTag\">Nhãn vị trí / Phân loại</label>' +\n'<input id=\"uxCfgCustomTag\" class=\"input\" type=\"text\" value=\"' + core.escHtml(dev.customTag || '') + '\" placeholder=\"VD: Cổng chính, Nhà hiệu bộ\">' +\n'</div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxCfgOpsNotes\">Ghi chú vận hành</label>' +\n'<input id=\"uxCfgOpsNotes\" class=\"input\" type=\"text\" value=\"' + core.escHtml(dev.notes || '') + '\" placeholder=\"VD: Đang thay nguồn 12V\">' +\n'</div>' +\n'</div>' +\n'<button type=\"submit\" class=\"btn btn-secondary btn-sm\" style=\"width:100%\">Lưu trạng thái Bảo trì &amp; Ghi chú</button>' +\n'</form>' +\n'<div class=\"danger-zone-strip\">' +\n'<div class=\"danger-zone-title\"><span>Thao tác nguy hiểm trên TV Box</span></div>' +\n'<div class=\"btn-grid-2\">' +\n'<button type=\"button\" class=\"btn btn-danger btn-sm\" id=\"btnUxCfgReboot\">Khởi động lại nguồn cứng</button>' +\n(canAdm ? '<button type=\"button\" class=\"btn btn-danger btn-sm\" id=\"btnUxCfgDelete\">Xóa Box khỏi hệ thống</button>' : '<span></span>') +\n'</div>' +\n'</div>')\n: '') +\n'</div>' +\n'</div>';\nconst foldId = isPz ? 'ccAccountConfigFold' : 'tvAccountConfigFold';\nconst existingFormFold = document.getElementById(foldId);\nif (existingFormFold) {\nexistingFormFold.open = true;\n}\nif (document.getElementById('btnUxCfgFullSetup')) {\ndocument.getElementById('btnUxCfgFullSetup').onclick = function () {\ncore.openQuickSetupModal({ dev: dev });\n};\n}\nif (document.getElementById('btnUxCfgRename')) {\ndocument.getElementById('btnUxCfgRename').onclick = function () {\ncore.openClassifyModal(dev);\n};\n}\nif (document.getElementById('uxDevInlineConfigForm')) {\ndocument.getElementById('uxDevInlineConfigForm').onsubmit = async function (ev) {\nev.preventDefault();\nconst sysVal = document.getElementById('uxCfgSysDomain').value;\nconst userVal = document.getElementById('uxCfgUsername').value.trim();\nconst passVal = document.getElementById('uxCfgPassword').value;\nconst urlMap = { DONTRA: 'https://dontrahs.com', DIEMDANH: 'https://diemdanhhs.com', PALUZZ: 'https://paluzz.com' };\nif (isPz) {\nconst dName = document.getElementById('uxCfgDeviceName') ? document.getElementById('uxCfgDeviceName').value.trim() : '';\nconst payload = { appMode: sysVal };\nif (userVal) payload.username = userVal;\nif (passVal) payload.password = passVal;\nconst r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/command', {\ncommandType: 'chamcong',\npayload: { action: 'update_config', payload: payload }\n});\nif (dName && dName !== dev.deviceName) {\nawait core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/classify', {\ndeviceName: dName,\nschoolGroup: dev.schoolGroup || '',\ncustomTag: dev.customTag || '',\nnotes: dev.notes || ''\n});\n}\nif (r) {\ncore.toast(r.message || 'Đã lưu cấu hình và gửi xuống Box Chấm công.');\ncore.refreshOverview();\n}\n} else {\nconst routeVal = document.getElementById('uxCfgAutoRoute') ? document.getElementById('uxCfgAutoRoute').value : '/check-in-out';\nconst body = {\ntargetUrl: urlMap[sysVal] || 'https://dontrahs.com',\nautoRouteAfterLogin: routeVal,\nusername: userVal,\npassword: passVal,\nkeepExistingPassword: !passVal,\nconnectNow: true\n};\nconst r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/config', body);\nif (r) {\ncore.toast(r.message || 'Đã lưu cấu hình và đồng bộ xuống Box Quẹt thẻ.');\ncore.refreshOverview();\n}\n}\n};\n}\nif (document.getElementById('btnUxCfgCheckOta')) {\ndocument.getElementById('btnUxCfgCheckOta').onclick = function () {\nconst b = document.getElementById(isPz ? 'btnCcCheckOta' : 'btnRemoteCheckOta');\nif (b) b.click();\n};\n}\nif (document.getElementById('btnUxCfgInstallOta')) {\ndocument.getElementById('btnUxCfgInstallOta').onclick = function () {\nconst b = document.getElementById(isPz ? 'btnCcInstallOta' : 'btnRemoteInstallOta');\nif (b) b.click();\n};\n}\nif (document.getElementById('btnUxCfgOpenA11y')) {\ndocument.getElementById('btnUxCfgOpenA11y').onclick = function () {\ncore.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} });\n};\n}\nif (document.getElementById('btnUxCfgUnlockRoot')) {\ndocument.getElementById('btnUxCfgUnlockRoot').onclick = function () {\ncore.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'unlock_system_permissions', payload: {} });\n};\n}\nif (document.getElementById('btnUxCfgReboot')) {\ndocument.getElementById('btnUxCfgReboot').onclick = function () {\ncore.openBoxSystemResetModal(dev);\n};\n}\nif (document.getElementById('btnUxCfgDelete')) {\ndocument.getElementById('btnUxCfgDelete').onclick = function () {\nconst delBtn = document.getElementById('btnDeleteDevice');\nif (delBtn) delBtn.click();\n};\n}\nif (document.getElementById('uxDevMaintNotesForm')) {\ndocument.getElementById('uxDevMaintNotesForm').onsubmit = async function (ev) {\nev.preventDefault();\nconst nextMaint = Boolean(document.getElementById('uxCfgMaintChk') && document.getElementById('uxCfgMaintChk').checked);\nconst nextTag = document.getElementById('uxCfgCustomTag') ? document.getElementById('uxCfgCustomTag').value.trim() : '';\nconst nextNotes = document.getElementById('uxCfgOpsNotes') ? document.getElementById('uxCfgOpsNotes').value.trim() : '';\nconst r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/maintenance', {\nmaintenance: nextMaint,\ncustomTag: nextTag,\nnotes: nextNotes\n});\nif (r) {\ncore.toast(r.message || 'Đã lưu trạng thái Bảo trì & Ghi chú vận hành.');\nawait core.refreshOverview();\nrenderConfigTab(getSelectedDeviceObj() || dev);\n}\n};\n}\n}\nasync function loadAndRenderDeviceHistory(dev, forceReload) {\nconst mount = document.getElementById('uxDevHistoryPane');\nif (!mount || !dev) return;\nconst devKey = dev.key || dev.deviceId;\nif (forceReload || historyCache.key !== devKey) {\nhistoryCache = { key: devKey, items: [], loading: true };\nrenderHistoryHtml(dev);\ntry {\nconst r = await core.api('GET', '/api/commands?deviceKey=' + encodeURIComponent(devKey));\nconst allCmds = (r && Array.isArray(r.commands)) ? r.commands : [];\nconst matched = allCmds.filter(function (c) {\nreturn c.deviceKey === dev.key || c.deviceKey === dev.deviceId;\n});\nif (historyCache.key === devKey) {\nhistoryCache = { key: devKey, items: matched.slice(0, 40), loading: false };\nrenderHistoryHtml(dev);\n}\n} catch (_) {\nif (historyCache.key === devKey) {\nhistoryCache.loading = false;\nrenderHistoryHtml(dev);\n}\n}\n} else {\nrenderHistoryHtml(dev);\n}\n}\nfunction renderHistoryHtml(dev) {\nconst mount = document.getElementById('uxDevHistoryPane');\nif (!mount || !dev) return;\nconst isPz = core.isPaluzzBox(dev);\nconst logs = Array.isArray(dev.logs) ? dev.logs.slice(0, 40) : [];\nconst cmds = historyCache.key === (dev.key || dev.deviceId) ? historyCache.items : [];\nmount.innerHTML =\n'<div class=\"ux-dev-pane-grid\">' +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap\">' +\n'<h3 class=\"panel-title\">Thông số kỹ thuật &amp; Phần cứng</h3>' +\n'<div style=\"display:flex;gap:6px;align-items:center\">' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxHistCopyProfile\">Chép hồ sơ kỹ thuật</button>' +\n'<span class=\"tag mono\">ID ' + core.escHtml(core.getDevShortId(dev)) + '</span>' +\n'</div>' +\n'</div>' +\n'<div class=\"cmis-kv-grid\">' +\n'<div class=\"cmis-kv-cell\"><span>MAC / Mã ghép</span><b class=\"mono\">' + core.escHtml(dev.mac || '—') + (dev.pairingCode ? (' · ' + core.escHtml(dev.pairingCode)) : '') + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>IP LAN / WAN</span><b class=\"mono\">' + core.escHtml(dev.lanIp || dev.ip || '—') + (dev.lanPort ? (':' + dev.lanPort) : '') + '</b><span>' + core.escHtml(dev.publicIp || '') + '</span></div>' +\n'<div class=\"cmis-kv-cell\"><span>Trợ năng TV</span><b>' + (dev.accessibilityEnabled ? 'Đã bật sẵn sàng' : (dev.accessibilityKnown ? 'CHƯA BẬT (Bắt buộc)' : 'Chưa báo')) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Quyền nguồn / Root</span><b>' + core.escHtml(dev.rootStatusText || (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Chưa Root'))) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Địa chỉ Localhost</span><b class=\"mono\">' + core.escHtml(dev.webConsoleUrl || ('/box/' + core.getDevShortId(dev) + '/')) + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Tín hiệu gần nhất</span><b>' + core.escHtml(core.cmisAgo(dev.lastSeenMs)) + '</b></div>' +\n'</div>' +\n'<div style=\"margin-top:12px;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px\">' +\n'<span class=\"label\" style=\"margin:0\">Nhật ký trực tiếp trên Box (' + logs.length + ')</span>' +\n(core.canUserMinRole('operator') ? '<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxHistClearLogs\">Xóa log</button>' : '') +\n'</div>' +\n'<div class=\"log-box mono\" style=\"max-height:190px\">' +\n(logs.length\n? logs.map(function (it) {\nreturn '<div class=\"log-line\">[' + core.escHtml(it.time || '--:--') + '] ' + core.escHtml(it.message || '') + '</div>';\n}).join('')\n: '<div class=\"panel-sub\">Chưa có dòng nhật ký nào.</div>') +\n'</div>' +\n'</div>' +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px\">' +\n'<h3 class=\"panel-title\">Lịch sử lệnh đã gửi tới Box này</h3>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxHistRefreshCmds\">Làm mới</button>' +\n'</div>' +\n(historyCache.loading\n? '<div class=\"ux-state-box\">Đang tải lịch sử lệnh của TV Box...</div>'\n: (cmds.length\n? ('<div style=\"overflow-x:auto;max-height:340px;overflow-y:auto\"><table class=\"ux-cmd-mini-tbl\"><thead><tr><th>Thời gian</th><th>Lệnh</th><th>Trạng thái</th><th>Người gửi</th></tr></thead><tbody>' +\ncmds.map(function (c) {\nconst stKey = c.status === 'done' || c.status === 'ok' ? 'ok' : (c.status === 'failed' || c.status === 'error' ? 'down' : 'warn');\nconst stLbl = c.status === 'queued' ? 'Hàng đợi' : (c.status === 'done' || c.status === 'ok' ? 'Hoàn tất' : (c.status === 'failed' || c.status === 'error' ? 'Thất bại' : c.status));\nreturn '<tr>' +\n'<td class=\"mono\" style=\"white-space:nowrap\">' + core.escHtml(core.cmisAgo(c.createdMs || c.createdAtMs || c.atMs)) + '</td>' +\n'<td><b>' + core.escHtml(c.label || c.action || c.commandType || 'Lệnh') + '</b>' + (c.message ? ('<div class=\"panel-sub\" style=\"font-size:0.7rem\">' + core.escHtml(c.message) + '</div>') : '') + '</td>' +\n'<td>' + core.cmisStatusTag(stKey, stLbl) + '</td>' +\n'<td>' + core.escHtml(c.requestedBy || c.by || 'Hệ thống') + '</td>' +\n'</tr>';\n}).join('') +\n'</tbody></table></div>')\n: '<div class=\"ux-state-box\">Chưa có lệnh điều khiển nào được gửi xuống TV Box này.</div>')) +\n'</div>' +\n'</div>';\nif (document.getElementById('btnUxHistRefreshCmds')) {\ndocument.getElementById('btnUxHistRefreshCmds').onclick = function () {\nloadAndRenderDeviceHistory(dev, true);\n};\n}\nif (document.getElementById('btnUxHistCopyProfile')) {\ndocument.getElementById('btnUxHistCopyProfile').onclick = async function () {\nconst txt = [\n'ID: ' + core.getDevShortId(dev) + (dev.hwBoxId ? (' (' + dev.hwBoxId + ')') : ''),\n'Tên Box: ' + (dev.name || dev.deviceName || ''),\n'Phần mềm: ' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + ' v' + (dev.appVersion || ''),\n'Đơn vị: ' + (dev.branchId ? [dev.provinceName, dev.wardName, dev.schoolName, dev.branchName].filter(Boolean).join(' > ') : (dev.schoolGroup || 'Chưa gán')),\n'IP LAN / MAC: ' + (dev.lanIp || '') + ' / ' + (dev.mac || ''),\n'Trợ năng: ' + (dev.accessibilityEnabled ? 'Đã bật' : 'Chưa bật') + ' | Quyền nguồn: ' + (dev.rootStatusText || 'Chưa Root')\n].join('\\n');\ntry {\nif (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(txt);\n} catch (_) {}\ncore.toast('Đã sao chép hồ sơ kỹ thuật TV Box.');\n};\n}\nif (document.getElementById('btnUxHistClearLogs')) {\ndocument.getElementById('btnUxHistClearLogs').onclick = function () {\nconst b = document.getElementById(isPz ? 'btnCcClearLogs' : '');\nif (b) b.click();\nelse core.sendDeviceCommand('action', { action: 'clear_logs', payload: {} });\n};\n}\n}\nfunction setDeviceDetailTab(tabName) {\nif (!['control', 'localhost', 'config', 'history'].includes(tabName)) tabName = 'control';\nUX.deviceDetailTab = tabName;\nconst dev = getSelectedDeviceObj();\nconst isPz = dev ? core.isPaluzzBox(dev) : false;\nrenderDeviceQuickSummaryStrip(dev);\ndocument.querySelectorAll('#cmisDevDetailTabs [data-dev-tab]').forEach(function (btn) {\nconst isAct = btn.getAttribute('data-dev-tab') === tabName;\nbtn.classList.toggle('is-active', isAct);\nbtn.setAttribute('aria-selected', isAct ? 'true' : 'false');\n});\nconst tvSec = document.getElementById('tvBoxDetailSection');\nconst ccSec = document.getElementById('chamCongDetailSection');\nconst lhWrap = document.getElementById('liveLocalhostEmbedWrap');\nconst addrBar = document.getElementById('detLocalhostAddrBar');\nconst cfgPane = document.getElementById('uxDevConfigPane');\nconst histPane = document.getElementById('uxDevHistoryPane');\nconst techPanel = document.getElementById('devTechDetailsPanel');\nif (tabName === 'localhost') {\nif (!core.canUserMinRole('operator')) {\ncore.toast('Tài khoản Chỉ xem (Viewer) không được mở giao diện điều khiển gốc Localhost 1:1.', true);\nsetDeviceDetailTab('control');\nreturn;\n}\ncore.state.detailViewMode = 'LOCALHOST';\nif (core.state.liveScreenActive) core.stopSelectedLiveScreen(false);\ncore.renderSelectedDevice();\nif (tvSec) tvSec.hidden = true;\nif (ccSec) ccSec.hidden = true;\nif (cfgPane) cfgPane.hidden = true;\nif (histPane) histPane.hidden = true;\nif (techPanel) techPanel.hidden = true;\nif (addrBar) addrBar.hidden = false;\nif (lhWrap) lhWrap.hidden = !(dev && dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false);\nreturn;\n}\ncore.state.detailViewMode = 'QUICK';\nif (lhWrap) lhWrap.hidden = true;\nif (addrBar) addrBar.hidden = true;\nconst reloadLhBtn = document.getElementById('btnReloadLocalhostFrame');\nif (reloadLhBtn) reloadLhBtn.hidden = true;\nif (techPanel) techPanel.hidden = true;\nif (tabName === 'control') {\nif (cfgPane) cfgPane.hidden = true;\nif (histPane) histPane.hidden = true;\nif (tvSec) tvSec.hidden = !dev || isPz;\nif (ccSec) ccSec.hidden = !dev || !isPz;\n} else if (tabName === 'config') {\nif (tvSec) tvSec.hidden = true;\nif (ccSec) ccSec.hidden = true;\nif (histPane) histPane.hidden = true;\nif (cfgPane) cfgPane.hidden = false;\nif (dev) renderConfigTab(dev);\n} else if (tabName === 'history') {\nif (tvSec) tvSec.hidden = true;\nif (ccSec) ccSec.hidden = true;\nif (cfgPane) cfgPane.hidden = true;\nif (histPane) histPane.hidden = false;\nif (dev) loadAndRenderDeviceHistory(dev, lastHistoryDevKey !== (dev.key || dev.deviceId));\nlastHistoryDevKey = dev ? (dev.key || dev.deviceId) : '';\n}\n}\nUX.modules.devices = {\ninit: function (c) {\ncore = c;\nif (core && core.state && !core.state.cmisDevicesTable) {\ncore.state.cmisDevicesTable = { status: '', zone: '', prov: '', ward: '', school: '', branch: '', cat: 'ALL', q: '', page: 1, perPage: 50 };\n}\nensureDevicesModeHeader();\nensureDevicesQuickToolbar();\nensureDetailTabsBar();\n},\nsyncRbac: function () {\nconst assignBtn = document.getElementById('btnFleetSubModeAssign');\nif (assignBtn && core) assignBtn.hidden = !core.canUserMinRole('operator');\nconst lhTab = document.querySelector('#cmisDevDetailTabs [data-dev-tab=\"localhost\"]');\nif (lhTab && core) lhTab.hidden = !core.canUserMinRole('operator');\nrenderDevicesQuickToolbar();\nrenderDeviceQuickSummaryStrip(getSelectedDeviceObj());\n},\nactivate: function (subView) {\nif (!core) return;\nensureDevicesModeHeader();\nensureDevicesQuickToolbar();\nensureDetailTabsBar();\nconst mode = subView || UX.devicesSubView || 'CONSOLE';\nUX.devicesSubView = mode;\nconst fleetSec = document.getElementById('main-tab-fleet');\nconst assignSec = document.getElementById('main-tab-assign');\nconst splitWrap = document.getElementById('fleetConsoleSplitWrap');\nconst tableWrap = document.getElementById('cmisDevicesTableModeWrap');\nif (fleetSec) fleetSec.hidden = false;\nif (document.getElementById('btnFleetSubModeConsole')) {\ndocument.getElementById('btnFleetSubModeConsole').classList.toggle('is-active', mode === 'CONSOLE');\n}\nif (document.getElementById('btnFleetSubModeTable')) {\ndocument.getElementById('btnFleetSubModeTable').classList.toggle('is-active', mode === 'TABLE');\n}\nif (document.getElementById('btnFleetSubModeAssign')) {\ndocument.getElementById('btnFleetSubModeAssign').classList.toggle('is-active', mode === 'ASSIGN');\n}\nif (mode === 'ASSIGN') {\ncore.state.mainTab = 'assign';\nif (splitWrap) splitWrap.hidden = true;\nif (tableWrap) tableWrap.hidden = true;\nif (assignSec) assignSec.hidden = false;\nrenderDevicesQuickToolbar();\ncore.renderCmisAssignTab();\n} else {\ncore.state.mainTab = 'fleet';\ncore.state.fleetSubMode = mode;\nif (assignSec) assignSec.hidden = true;\nif (splitWrap) splitWrap.hidden = mode !== 'CONSOLE';\nif (tableWrap) tableWrap.hidden = mode !== 'TABLE';\ncore.renderAll();\nrenderDevicesQuickToolbar();\ncore.syncSelectedLiveScreenControlsUi();\nif (mode === 'CONSOLE') {\nsetDeviceDetailTab(UX.deviceDetailTab);\n}\n}\n},\nonDeviceSelected: function (dev) {\nrenderDeviceQuickSummaryStrip(dev);\nif (UX.activePillar === 'devices' && UX.devicesSubView === 'CONSOLE') {\nif (dev && core.state.detailViewMode === 'LOCALHOST') {\nUX.deviceDetailTab = 'localhost';\n}\nsetDeviceDetailTab(UX.deviceDetailTab);\n}\n},\nonRenderAll: function () {\nif (!core || !core.state.overview) return;\nconst pendCnt = (core.state.overview.devices || []).filter(function (d) { return !d.branchId; }).length;\nconst pill = document.getElementById('uxAssignSubCount');\nif (pill) {\npill.hidden = pendCnt === 0;\npill.textContent = String(pendCnt);\n}\nrenderDevicesQuickToolbar();\nif (UX.activePillar === 'devices' && UX.devicesSubView === 'CONSOLE') {\nconst dev = getSelectedDeviceObj();\nrenderDeviceQuickSummaryStrip(dev);\nif (dev && UX.deviceDetailTab === 'config') renderConfigTab(dev);\nif (dev && UX.deviceDetailTab === 'history') renderHistoryHtml(dev);\n}\n},\nsetDetailTab: setDeviceDetailTab\n};\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nconst selectedIds = new Set();\nfunction getAllDevices() {\nreturn (core && core.state.overview && Array.isArray(core.state.overview.devices))\n? core.state.overview.devices\n: [];\n}\nfunction getSelectedDevices() {\nconst map = new Map();\ngetAllDevices().forEach(function (d) { map.set(d.deviceId, d); });\nconst out = [];\nselectedIds.forEach(function (id) {\nif (map.has(id)) out.push(map.get(id));\n});\nreturn out;\n}\nfunction getVisibleFilteredDevices() {\nconst all = getAllDevices();\nif (!core) return [];\nconst s = core.state;\nif (UX.devicesSubView === 'TABLE') {\nconst T = s.cmisDevicesTable || {};\nreturn all.filter(function (d) {\nif (T.status && d.status !== T.status) return false;\nif (T.zone && (T.zone === '__none__' ? Boolean(d.zoneId) : d.zoneId !== T.zone)) return false;\nif (T.prov && d.provinceId !== T.prov) return false;\nif (T.ward && d.wardId !== T.ward) return false;\nif (T.school && d.unitSchoolId !== T.school) return false;\nif (T.branch && d.branchId !== T.branch) return false;\nconst cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';\nif (T.cat && T.cat !== 'ALL' && cat !== T.cat) return false;\nif (T.q && !core.matchesShortIdOrText(d, T.q, '')) return false;\nreturn true;\n});\n}\nreturn all.filter(function (d) {\nconst cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';\nif (s.fleetZoneFilter && (s.fleetZoneFilter === '__none__' ? Boolean(d.zoneId) : d.zoneId !== s.fleetZoneFilter)) return false;\nif (s.categoryFilter && s.categoryFilter !== 'ALL' && cat !== s.categoryFilter) return false;\nif (s.healthFilter === 'ONLINE' && !d.online) return false;\nif (s.healthFilter === 'OFFLINE' && d.online) return false;\nif (s.healthFilter === 'UNSETUP' && !core.isDeviceNeedsSetup(d)) return false;\nif (s.healthFilter === 'MAINT' && !d.maintenance) return false;\nif (s.fleetProvinceFilter && d.provinceId !== s.fleetProvinceFilter) return false;\nif (s.fleetWardFilter && d.wardId !== s.fleetWardFilter) return false;\nif (s.fleetBranchFilter && d.branchId !== s.fleetBranchFilter) return false;\nif (s.schoolFilter && d.unitSchoolId !== s.schoolFilter && d.schoolGroup !== s.schoolFilter) return false;\nif (s.searchQuery && !core.matchesShortIdOrText(d, s.searchQuery, '')) return false;\nreturn true;\n});\n}\nfunction ensureBulkBarDom() {\nconst fleetSec = document.getElementById('main-tab-fleet');\nif (!fleetSec || document.getElementById('cmisContextualBulkBar')) return;\nconst bar = document.createElement('div');\nbar.id = 'cmisContextualBulkBar';\nbar.className = 'ux-bulk-bar';\nbar.hidden = true;\nbar.setAttribute('role', 'region');\nbar.setAttribute('aria-label', 'Điều khiển hàng loạt theo ngữ cảnh');\nbar.innerHTML =\n'<div class=\"ux-bulk-top\">' +\n'<div class=\"ux-bulk-scope\">' +\n'<b id=\"uxBulkCountTxt\">Đã chọn 0 TV Box</b>' +\n'<span id=\"uxBulkSplitPill\" class=\"tag tag-info\"></span>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap\">' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxBulkSelFiltered\">Chọn tất cả khớp lọc</button>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxBulkSelOnline\">Chỉ giữ máy đang bật</button>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxBulkClear\">Bỏ chọn</button>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-bulk-actions\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" data-ux-bulk-cmd=\"start_or_open\" data-ux-bulk-lbl=\"Bật trực / Mở màn hình Đón Trả\">Bật trực / Mở TV</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" data-ux-bulk-cmd=\"reload_or_scan\" data-ux-bulk-lbl=\"Dò máy LAN / Tải lại trang\">Dò LAN / Tải lại</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxBulkAssignBranch\">Gán Phân hiệu</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxBulkEditConfig\">Đổi cấu hình</button>' +\n'<details id=\"uxBulkMoreFold\" class=\"ux-bulk-more\">' +\n'<summary class=\"btn btn-sm btn-outline\">Thao tác khác &amp; Nguy hiểm ▾</summary>' +\n'<div class=\"ux-bulk-more-tray\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" data-ux-bulk-cmd=\"screenshot\" data-ux-bulk-lbl=\"Chụp làm mới màn hình TV\">Chụp màn TV</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" data-ux-bulk-cmd=\"sync_offline\" data-ux-bulk-lbl=\"Đẩy bù dữ liệu tồn\">Đẩy bù dữ liệu</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ux-bulk-cmd=\"open_accessibility\" data-ux-bulk-lbl=\"Bật Trợ năng 1 bước\">Bật Trợ năng</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ux-bulk-cmd=\"install_update\" data-ux-bulk-lbl=\"Cập nhật APK OTA mới nhất\">Cập nhật OTA</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ux-bulk-cmd=\"maintenance_on\" data-ux-bulk-lbl=\"Bật chế độ Bảo trì\">Bật Bảo trì</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" data-ux-bulk-cmd=\"maintenance_off\" data-ux-bulk-lbl=\"Tắt chế độ Bảo trì\">Tắt Bảo trì</button>' +\n'<span class=\"ux-bulk-sep\" aria-hidden=\"true\"></span>' +\n'<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ux-bulk-cmd=\"reset_app\" data-ux-bulk-lbl=\"Mở lại phần mềm đồng loạt\">Mở lại App</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-danger\" data-ux-bulk-cmd=\"reboot_device\" data-ux-bulk-lbl=\"Khởi động lại cứng TV Box\">Khởi động lại Box</button>' +\n'</div>' +\n'</details>' +\n'</div>' +\n'<div id=\"ctxBatchReportMount\"></div>';\nconst tblWrap = document.getElementById('cmisDevicesTableModeWrap');\nconst splitWrap = document.getElementById('fleetConsoleSplitWrap');\nconst anchor = tblWrap || splitWrap;\nif (anchor && anchor.parentNode === fleetSec) {\nfleetSec.insertBefore(bar, anchor);\n} else {\nfleetSec.insertBefore(bar, fleetSec.firstChild);\n}\nconst listContainer = document.getElementById('deviceListContainer');\nif (listContainer && !document.getElementById('uxListSelRow')) {\nconst selRow = document.createElement('div');\nselRow.id = 'uxListSelRow';\nselRow.className = 'ux-list-sel-row';\nselRow.setAttribute('data-min-role', 'operator');\nselRow.innerHTML =\n'<label style=\"display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700\">' +\n'<input id=\"chkUxSelectPageCards\" type=\"checkbox\" class=\"ux-dev-chk\"> Chọn nhiều Box để thao tác hàng loạt' +\n'</label>' +\n'<span id=\"uxListSelCount\" class=\"mono\" style=\"font-weight:700;color:var(--primary-text)\"></span>';\nlistContainer.parentNode.insertBefore(selRow, listContainer);\ndocument.getElementById('chkUxSelectPageCards').addEventListener('change', function (ev) {\nconst checked = Boolean(ev.target.checked);\ndocument.querySelectorAll('#deviceListContainer [data-ux-dev-chk]').forEach(function (inp) {\nconst did = inp.getAttribute('data-ux-dev-chk');\nif (did) {\nif (checked) selectedIds.add(did);\nelse selectedIds.delete(did);\n}\n});\nsyncBar();\ndecorateRenderedLists();\n});\n}\ndocument.getElementById('btnUxBulkSelFiltered').onclick = function () {\nconst pool = getVisibleFilteredDevices();\npool.forEach(function (d) { selectedIds.add(d.deviceId); });\nsyncBar();\ndecorateRenderedLists();\ncore.toast('Đã chọn toàn bộ ' + pool.length + ' TV Box khớp bộ lọc hiện tại.');\n};\ndocument.getElementById('btnUxBulkSelOnline').onclick = function () {\nconst sel = getSelectedDevices().filter(function (d) { return d.online; });\nselectedIds.clear();\nsel.forEach(function (d) { selectedIds.add(d.deviceId); });\nsyncBar();\ndecorateRenderedLists();\n};\ndocument.getElementById('btnUxBulkClear').onclick = function () {\nselectedIds.clear();\nsyncBar();\ndecorateRenderedLists();\n};\nbar.querySelectorAll('[data-ux-bulk-cmd]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nexecuteUnifiedBulkCommand(\nbtn.getAttribute('data-ux-bulk-cmd'),\nbtn.getAttribute('data-ux-bulk-lbl')\n);\n});\n});\ndocument.getElementById('btnUxBulkAssignBranch').onclick = openContextualBatchAssignModal;\ndocument.getElementById('btnUxBulkEditConfig').onclick = openContextualBatchConfigModal;\n}\nasync function executeUnifiedBulkCommand(ucmd, label) {\nif (!core || !core.canUserMinRole('operator')) return;\nconst devs = getSelectedDevices();\nif (!devs.length) {\ncore.toast('Hãy tích chọn ít nhất 1 TV Box trước.', true);\nreturn;\n}\nconst tvIds = devs.filter(function (d) { return !core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });\nconst pzIds = devs.filter(function (d) { return core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });\nif (ucmd === 'reboot_device' || ucmd === 'reset_app') {\nconst isHard = ucmd === 'reboot_device';\nconst ok = await core.openDangerConfirmModal({\ntitle: (isHard ? 'Khởi động lại cứng đồng loạt ' : 'Mở lại phần mềm đồng loạt ') + devs.length + ' TV Box',\ntargetLabel: devs.length + ' TV Box đang chọn (' + tvIds.length + ' PM Quẹt thẻ · ' + pzIds.length + ' PM Chấm công)',\nconsequences: isHard\n? [\n'Tắt và bật lại nguồn điện trên toàn bộ ' + devs.length + ' TV Box đã chọn (~30-60 giây).',\n'Các máy đang ngoại tuyến sẽ nhận lệnh ngay khi có mạng trở lại.'\n]\n: ['Khởi động lại tiến trình phần mềm trên ' + devs.length + ' TV Box, tạm gián đoạn vài giây.'],\nchecks: [\n'Tôi đã kiểm tra đúng ' + devs.length + ' TV Box trong phạm vi chọn.',\n'Tôi xác nhận thực hiện lệnh đồng loạt này.'\n],\nconfirmLabel: isHard ? ('Khởi động lại ' + devs.length + ' Box') : ('Mở lại App trên ' + devs.length + ' Box')\n});\nif (!ok) return;\n}\nconst res = await core.api('POST', '/api/admin/batch', {\ntargets: devs.map(function (d) { return d.deviceId; }),\noperation: 'unified_action',\nunifiedAction: ucmd\n});\nif (res) {\nconst rptMount = document.getElementById('ctxBatchReportMount');\nif (rptMount && core.buildBatchExecReportHtml) {\nrptMount.innerHTML = core.buildBatchExecReportHtml(res, 'btnCloseCtxBatchRpt');\nconst closeB = document.getElementById('btnCloseCtxBatchRpt');\nif (closeB) closeB.onclick = function () { rptMount.innerHTML = ''; };\n}\ncore.toast(res.message || ('Đã gửi \"' + label + '\" tới ' + devs.length + ' TV Box.'));\ncore.refreshOverview();\n}\n}\nfunction openContextualBatchAssignModal() {\nconst devs = getSelectedDevices();\nif (!devs.length) return;\nconst U = (core.state.overview && core.state.overview.cmisUnits) || { schools: [], branches: [], provinces: [], wards: [] };\nconst branchOpts = (U.branches || []).map(function (b) {\nconst sc = (U.schools || []).find(function (s) { return s.id === b.schoolId; });\nconst prov = (U.provinces || []).find(function (p) { return p.id === b.provinceId; });\nconst label = [sc ? sc.name : '', b.name, prov ? ('(' + prov.name + ')') : ''].filter(Boolean).join(' › ');\nreturn '<option value=\"' + core.escHtml(b.id) + '\">' + core.escHtml(label) + '</option>';\n}).join('');\ncore.openCmisModal(\n'<h2 class=\"panel-title\" style=\"margin-bottom:6px\">Gán Phân hiệu hàng loạt (' + devs.length + ' TV Box)</h2>' +\n'<p class=\"panel-sub\" style=\"margin-bottom:12px\">Gán toàn bộ các máy đang tích chọn vào cùng 1 Phân hiệu của Trường.</p>' +\n'<form id=\"uxBulkAssignForm\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBulkBranchSel\">Chọn Trường › Phân hiệu đích *</label>' +\n'<select id=\"uxBulkBranchSel\" class=\"input\" required><option value=\"\">-- Chọn Phân hiệu --</option>' + branchOpts + '</select>' +\n'</div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBulkLocInp\">Vị trí lắp đặt chung (tùy chọn)</label>' +\n'<input id=\"uxBulkLocInp\" class=\"input\" type=\"text\" placeholder=\"VD: Cổng chính\">' +\n'</div>' +\n'<div class=\"btn-grid-2\" style=\"margin-top:12px\">' +\n'<button type=\"button\" class=\"btn btn-outline\" id=\"btnUxBulkAssignCancel\">Hủy</button>' +\n'<button type=\"submit\" class=\"btn btn-primary\">Gán ' + devs.length + ' TV Box</button>' +\n'</div>' +\n'</form>'\n);\ndocument.getElementById('btnUxBulkAssignCancel').onclick = core.closeCmisModal;\ndocument.getElementById('uxBulkAssignForm').onsubmit = async function (ev) {\nev.preventDefault();\nconst bId = document.getElementById('uxBulkBranchSel').value;\nconst loc = document.getElementById('uxBulkLocInp').value.trim();\nif (!bId) return;\nconst res = await core.api('POST', '/api/devices/batch-assign', {\ndeviceKeys: devs.map(function (d) { return d.key || d.deviceId; }),\nbranchId: bId,\nlocation: loc\n});\nif (res && res.ok) {\ncore.closeCmisModal();\ncore.toast(res.message || ('Đã gán thành công ' + devs.length + ' TV Box!'));\nselectedIds.clear();\nsyncBar();\nawait core.refreshOverview();\n}\n};\n}\nfunction openContextualBatchConfigModal() {\nconst devs = getSelectedDevices();\nif (!devs.length) return;\nconst tvIds = devs.filter(function (d) { return !core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });\nconst pzIds = devs.filter(function (d) { return core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });\ncore.openCmisModal(\n'<h2 class=\"panel-title\" style=\"margin-bottom:6px\">Đổi cấu hình hàng loạt (' + devs.length + ' TV Box)</h2>' +\n'<p class=\"panel-sub\" style=\"margin-bottom:12px\">Áp dụng cho ' + tvIds.length + ' Box Quẹt thẻ và ' + pzIds.length + ' Box Chấm công đang chọn. Để trống trường nào sẽ giữ nguyên giá trị cũ.</p>' +\n'<form id=\"uxBulkCfgForm\">' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBkSys\">Hệ thống áp dụng</label>' +\n'<select id=\"uxBkSys\" class=\"input\">' +\n'<option value=\"\">Giữ nguyên</option>' +\n'<option value=\"DONTRA\">Đón Trả (dontrahs.com)</option>' +\n'<option value=\"DIEMDANH\">Điểm Danh (diemdanhhs.com)</option>' +\n'<option value=\"PALUZZ\">PALUZZ (paluzz.com)</option>' +\n'</select>' +\n'</div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBkRoute\">Trang mặc định (PM Quẹt thẻ)</label>' +\n'<select id=\"uxBkRoute\" class=\"input\">' +\n'<option value=\"\">Giữ nguyên</option>' +\n'<option value=\"/check-in-out\">Quẹt thẻ (/check-in-out)</option>' +\n'<option value=\"/tin-hieu-toan-truong\">Tín hiệu toàn trường</option>' +\n'<option value=\"/tin-hieu-don-tra\">Tín hiệu đón trả</option>' +\n'</select>' +\n'</div>' +\n'</div>' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBkUser\">Tài khoản trường</label><input id=\"uxBkUser\" class=\"input\" type=\"text\" placeholder=\"Trống = giữ nguyên\"></div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxBkPass\">Mật khẩu trường</label><input id=\"uxBkPass\" class=\"input\" type=\"password\" placeholder=\"Trống = giữ nguyên\"></div>' +\n'</div>' +\n'<div class=\"btn-grid-2\" style=\"margin-top:12px\">' +\n'<button type=\"button\" class=\"btn btn-outline\" id=\"btnUxBkCfgCancel\">Hủy</button>' +\n'<button type=\"submit\" class=\"btn btn-primary\">Áp dụng cho ' + devs.length + ' Box</button>' +\n'</div>' +\n'</form>'\n);\ndocument.getElementById('btnUxBkCfgCancel').onclick = core.closeCmisModal;\ndocument.getElementById('uxBulkCfgForm').onsubmit = async function (ev) {\nev.preventDefault();\nconst sys = document.getElementById('uxBkSys').value;\nconst route = document.getElementById('uxBkRoute').value;\nconst user = document.getElementById('uxBkUser').value.trim();\nconst pass = document.getElementById('uxBkPass').value;\nconst urlMap = { DONTRA: 'https://dontrahs.com', DIEMDANH: 'https://diemdanhhs.com', PALUZZ: 'https://paluzz.com' };\nif (tvIds.length) {\nconst tvPayload = { keepExistingPassword: true, connectNow: true };\nif (sys && urlMap[sys]) tvPayload.targetUrl = urlMap[sys];\nif (route) tvPayload.autoRouteAfterLogin = route;\nif (user) tvPayload.username = user;\nif (pass) tvPayload.password = pass;\nawait core.api('POST', '/api/admin/batch', { targets: tvIds, operation: 'config', config: tvPayload });\n}\nif (pzIds.length) {\nconst pzPayload = {};\nif (sys) pzPayload.appMode = sys;\nif (user) pzPayload.username = user;\nif (pass) pzPayload.password = pass;\nawait core.api('POST', '/api/admin/batch', { targets: pzIds, operation: 'command', commandType: 'chamcong', payload: { action: 'update_config', payload: pzPayload } });\n}\ncore.closeCmisModal();\ncore.toast('Đã đẩy cấu hình hàng loạt tới ' + devs.length + ' TV Box!');\nawait core.refreshOverview();\n};\n}\nfunction syncBar() {\nconst bar = document.getElementById('cmisContextualBulkBar');\nif (!bar || !core) return;\nconst canOp = core.canUserMinRole('operator');\nif (!canOp) {\nselectedIds.clear();\nbar.hidden = true;\nreturn;\n}\nconst validMap = new Set(getAllDevices().map(function (d) { return d.deviceId; }));\nArray.from(selectedIds).forEach(function (id) {\nif (!validMap.has(id)) selectedIds.delete(id);\n});\nconst devs = getSelectedDevices();\nconst shouldShow = UX.activePillar === 'devices' && UX.devicesSubView !== 'ASSIGN' && devs.length > 0;\nbar.hidden = !shouldShow;\nconst tvCnt = devs.filter(function (d) { return !core.isPaluzzBox(d); }).length;\nconst pzCnt = devs.length - tvCnt;\nconst filtCnt = getVisibleFilteredDevices().length;\nif (document.getElementById('uxBulkCountTxt')) {\ndocument.getElementById('uxBulkCountTxt').textContent = 'Đã chọn ' + devs.length + ' TV Box';\n}\nif (document.getElementById('uxBulkSplitPill')) {\ndocument.getElementById('uxBulkSplitPill').textContent = tvCnt + ' Quẹt thẻ · ' + pzCnt + ' Chấm công';\n}\nif (document.getElementById('btnUxBulkSelFiltered')) {\ndocument.getElementById('btnUxBulkSelFiltered').textContent = 'Chọn tất cả khớp lọc (' + filtCnt + ')';\n}\nif (document.getElementById('uxListSelCount')) {\ndocument.getElementById('uxListSelCount').textContent = devs.length > 0 ? ('Đã chọn ' + devs.length) : '';\n}\n}\nfunction decorateRenderedLists() {\nif (!core) return;\nconst canOp = core.canUserMinRole('operator');\ndocument.querySelectorAll('#deviceListContainer .dev-item[data-ux-dev-id]').forEach(function (card) {\nconst did = card.getAttribute('data-ux-dev-id');\nlet chkWrap = card.querySelector('.ux-dev-chk-wrap');\nif (!canOp) {\nif (chkWrap) {\nif (typeof chkWrap.remove === 'function') chkWrap.remove();\nelse if (chkWrap.parentNode) chkWrap.parentNode.removeChild(chkWrap);\n}\ncard.classList.remove('is-bulk-checked');\nreturn;\n}\nif (!chkWrap) {\nconst nameWrap = card.querySelector('.dev-name');\nif (nameWrap) {\nchkWrap = document.createElement('label');\nchkWrap.className = 'ux-dev-chk-wrap';\nchkWrap.title = 'Tích chọn để điều khiển hàng loạt';\nconst inp = document.createElement('input');\ninp.type = 'checkbox';\ninp.className = 'ux-dev-chk';\ninp.setAttribute('data-ux-dev-chk', did);\ninp.addEventListener('click', function (ev) { ev.stopPropagation(); });\ninp.addEventListener('change', function (ev) {\nev.stopPropagation();\nif (inp.checked) selectedIds.add(did);\nelse selectedIds.delete(did);\ncard.classList.toggle('is-bulk-checked', inp.checked);\nsyncBar();\n});\nchkWrap.addEventListener('click', function (ev) { ev.stopPropagation(); });\nchkWrap.appendChild(inp);\nnameWrap.insertBefore(chkWrap, nameWrap.firstChild);\n}\n}\nconst inp = card.querySelector('.ux-dev-chk');\nconst isChk = selectedIds.has(did);\nif (inp) inp.checked = isChk;\ncard.classList.toggle('is-bulk-checked', isChk);\n});\nconst tbl = document.querySelector('#cmisDevTblMount table.cmis-tbl');\nif (tbl && canOp) {\nconst theadTr = tbl.querySelector('thead tr');\nif (theadTr && !theadTr.querySelector('.ux-tbl-chk-th')) {\nconst th = document.createElement('th');\nth.className = 'ux-tbl-chk-th';\nth.style.width = '34px';\nconst allChk = document.createElement('input');\nallChk.type = 'checkbox';\nallChk.className = 'ux-dev-chk';\nallChk.title = 'Chọn tất cả dòng trên trang này';\nallChk.addEventListener('change', function () {\ntbl.querySelectorAll('tbody input[data-ux-tbl-chk]').forEach(function (c) {\nconst did = c.getAttribute('data-ux-tbl-chk');\nc.checked = allChk.checked;\nif (allChk.checked) selectedIds.add(did);\nelse selectedIds.delete(did);\n});\nsyncBar();\n});\nth.appendChild(allChk);\ntheadTr.insertBefore(th, theadTr.firstChild);\n}\ntbl.querySelectorAll('tbody tr[data-ux-row-dev-id]').forEach(function (tr) {\nconst did = tr.getAttribute('data-ux-row-dev-id');\nif (!tr.querySelector('.ux-tbl-chk-td')) {\nconst td = document.createElement('td');\ntd.className = 'ux-tbl-chk-td';\ntd.setAttribute('data-stop-row', '1');\nconst inp = document.createElement('input');\ninp.type = 'checkbox';\ninp.className = 'ux-dev-chk';\ninp.setAttribute('data-ux-tbl-chk', did);\ninp.checked = selectedIds.has(did);\ninp.addEventListener('click', function (ev) { ev.stopPropagation(); });\ninp.addEventListener('change', function () {\nif (inp.checked) selectedIds.add(did);\nelse selectedIds.delete(did);\nsyncBar();\n});\ntd.appendChild(inp);\ntr.insertBefore(td, tr.firstChild);\n} else {\nconst inp = tr.querySelector('input[data-ux-tbl-chk]');\nif (inp) inp.checked = selectedIds.has(did);\n}\n});\n}\n}\nUX.modules.bulk = {\ninit: function (c) {\ncore = c;\nensureBulkBarDom();\n},\nonRenderAll: function () {\nensureBulkBarDom();\ndecorateRenderedLists();\nsyncBar();\n},\nsyncBar: syncBar,\ngetSelectedIds: function () { return Array.from(selectedIds); },\nselectIds: function (ids) {\nselectedIds.clear();\n(ids || []).forEach(function (id) { selectedIds.add(id); });\ndecorateRenderedLists();\nsyncBar();\n},\nselectIdsAndOpen: function (ids) {\nselectedIds.clear();\n(ids || []).forEach(function (id) { if (id) selectedIds.add(id); });\nUX.navigate('devices', { devicesSubView: 'TABLE' });\ndecorateRenderedLists();\nsyncBar();\n}\n};\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nlet queryDebounceTimer = null;\nfunction ensureMonitoringHeaderDom() {\nconst mapSec = document.getElementById('main-tab-map');\nif (!mapSec || document.getElementById('uxMonitoringHeader')) return;\nconst wrap = document.createElement('div');\nwrap.id = 'uxMonitoringHeader';\nwrap.hidden = true;\nwrap.innerHTML =\n'<div class=\"ux-subbar\">' +\n'<div class=\"ux-subbar-title\">' +\n'<h1>Giám sát hệ thống</h1>' +\n'<div class=\"ux-tabs\" role=\"tablist\" aria-label=\"Chế độ xem Giám sát\">' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn is-active\" data-mon-view=\"geo\">Bản đồ &amp; Sơ đồ cây</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-mon-view=\"lan\">Sơ đồ LAN &amp; Ma trận</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-mon-view=\"wall\">Màn hình trực tiếp (TV Wall)</button>' +\n'</div>' +\n'</div>' +\n'<div id=\"uxMonLanSubWrap\" class=\"ux-tabs\" hidden>' +\n'<button type=\"button\" class=\"ux-tab-btn is-active\" data-mon-lansub=\"topo\">Sơ đồ dây LAN</button>' +\n'<button type=\"button\" class=\"ux-tab-btn\" data-mon-lansub=\"matrix\">Ma trận 5.000+ Box</button>' +\n'<button type=\"button\" class=\"ux-tab-btn\" data-mon-lansub=\"arch\">Kiến trúc luồng</button>' +\n'</div>' +\n'</div>' +\n'<div id=\"cmisMonFilterBar\" class=\"ux-mon-bar\" aria-label=\"Bộ lọc chung toàn khu vực Giám sát\">' +\n'<div class=\"ux-mon-filters-primary\">' +\n'<select id=\"uxMonZone\" class=\"input\" aria-label=\"Lọc theo Vùng quản lý\"><option value=\"\">Tất cả Vùng</option></select>' +\n'<input id=\"uxMonQuery\" class=\"input\" type=\"search\" placeholder=\"Tìm ID (001..5000), tên Box, IP...\">' +\n'<select id=\"uxMonSchool\" class=\"input\" aria-label=\"Lọc theo Trường\"><option value=\"\">Tất cả Trường</option></select>' +\n'<select id=\"uxMonCat\" class=\"input\" aria-label=\"Lọc theo phần mềm\">' +\n'<option value=\"ALL\">Tất cả phần mềm</option>' +\n'<option value=\"TV_BOX\">PM Quẹt thẻ</option>' +\n'<option value=\"PALUZZ_BOX\">PM Chấm công</option>' +\n'</select>' +\n'<select id=\"uxMonHealth\" class=\"input\" aria-label=\"Lọc theo trạng thái\">' +\n'<option value=\"ALL\">Mọi trạng thái</option>' +\n'<option value=\"ONLINE\">Đang bật (Trực tuyến)</option>' +\n'<option value=\"OFFLINE\">Đang tắt (Mất tín hiệu)</option>' +\n'<option value=\"ALERT\">Có cảnh báo / Lỗi</option>' +\n'</select>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxMonToggleGeo\" aria-expanded=\"false\">Địa bàn ▾</button>' +\n'</div>' +\n'<div id=\"uxMonGeoRow\" class=\"ux-mon-filters-geo\" hidden>' +\n'<select id=\"uxMonProv\" class=\"input\" aria-label=\"Lọc theo Tỉnh/Thành phố\"><option value=\"\">Tất cả Tỉnh / Thành phố</option></select>' +\n'<select id=\"uxMonWard\" class=\"input\" aria-label=\"Lọc theo Xã/Phường\"><option value=\"\">Tất cả Xã / Phường</option></select>' +\n'<select id=\"uxMonBranch\" class=\"input\" aria-label=\"Lọc theo Phân hiệu\"><option value=\"\">Tất cả Phân hiệu</option></select>' +\n'</div>' +\n'<div class=\"ux-mon-meta\">' +\n'<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">' +\n'<span id=\"uxMonMatchSummary\" class=\"panel-sub\" style=\"font-weight:700\">Bộ lọc chung đang áp dụng cho cả Bản đồ, Sơ đồ LAN và TV Wall</span>' +\n'<span id=\"uxMonKpiStrip\" class=\"ux-mon-kpis\"></span>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;align-items:center;flex-wrap:wrap\">' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxMonBulkFiltered\" data-min-role=\"operator\">Điều khiển hàng loạt nhóm này</button>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxMonOpenDevices\">Mở trong mục Thiết bị</button>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxMonClearFilter\" hidden>Xóa bộ lọc</button>' +\n'</div>' +\n'</div>' +\n'</div>';\nmapSec.parentNode.insertBefore(wrap, mapSec);\nconst toggleGeoBtn = document.getElementById('btnUxMonToggleGeo');\nconst geoRow = document.getElementById('uxMonGeoRow');\nif (toggleGeoBtn && geoRow) {\ntoggleGeoBtn.addEventListener('click', function () {\nconst nextOpen = geoRow.hidden;\ngeoRow.hidden = !nextOpen;\ntoggleGeoBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');\ntoggleGeoBtn.classList.toggle('is-active', nextOpen);\n});\n}\nwrap.querySelectorAll('[data-mon-view]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactivateView(btn.getAttribute('data-mon-view'));\n});\n});\nwrap.querySelectorAll('[data-mon-lansub]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nUX.monitoringLanSub = btn.getAttribute('data-mon-lansub');\nactivateView('lan');\n});\n});\ndocument.getElementById('uxMonZone').addEventListener('change', function (e) {\nUX.monFilter.zone = e.target.value || '';\nUX.monFilter.prov = '';\nUX.monFilter.ward = '';\nUX.monFilter.branch = '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonProv').addEventListener('change', function (e) {\nUX.monFilter.prov = e.target.value || '';\nUX.monFilter.ward = '';\nUX.monFilter.branch = '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonWard').addEventListener('change', function (e) {\nUX.monFilter.ward = e.target.value || '';\nUX.monFilter.branch = '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonSchool').addEventListener('change', function (e) {\nUX.monFilter.school = e.target.value || '';\nUX.monFilter.branch = '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonBranch').addEventListener('change', function (e) {\nUX.monFilter.branch = e.target.value || '';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonCat').addEventListener('change', function (e) {\nUX.monFilter.cat = e.target.value || 'ALL';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonHealth').addEventListener('change', function (e) {\nUX.monFilter.health = e.target.value || 'ALL';\napplySharedFiltersAndRender();\n});\ndocument.getElementById('uxMonQuery').addEventListener('input', function (e) {\nUX.monFilter.q = e.target.value || '';\nif (queryDebounceTimer) clearTimeout(queryDebounceTimer);\nqueryDebounceTimer = setTimeout(applySharedFiltersAndRender, 120);\n});\ndocument.getElementById('btnUxMonClearFilter').addEventListener('click', function () {\nObject.assign(UX.monFilter, { zone: '', prov: '', ward: '', school: '', branch: '', cat: 'ALL', health: 'ALL', q: '' });\napplySharedFiltersAndRender();\n});\ndocument.getElementById('btnUxMonOpenDevices').addEventListener('click', function () {\nconst f = UX.monFilter;\ncore.state.fleetZoneFilter = f.zone || '';\ncore.state.fleetProvinceFilter = f.prov || '';\ncore.state.fleetWardFilter = f.ward || '';\ncore.state.schoolFilter = f.school || '';\ncore.state.fleetBranchFilter = f.branch || '';\ncore.state.categoryFilter = f.cat || 'ALL';\ncore.state.healthFilter = f.health || 'ALL';\ncore.state.searchQuery = f.q || '';\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n});\nconst wallSec = document.getElementById('main-tab-wall');\nif (wallSec) {\nconst firstFlex = wallSec.querySelector('.panel > div:first-child');\nif (firstFlex) firstFlex.classList.add('wall-legacy-filter-row');\n}\n}\nfunction populateFilterSelects() {\nif (!core || !core.state.overview) return;\nconst U = core.state.overview.cmisUnits || { provinces: [], wards: [], schools: [], branches: [] };\nconst f = UX.monFilter;\nconst fillSel = function (id, placeholder, list, current) {\nconst sel = document.getElementById(id);\nif (!sel) return;\nconst html = '<option value=\"\">' + placeholder + '</option>' + list.map(function (x) {\nreturn '<option value=\"' + core.escHtml(x.id) + '\">' + core.escHtml(x.name) + '</option>';\n}).join('');\nif (sel._lastOptHtml !== html) {\nsel._lastOptHtml = html;\nsel.innerHTML = html;\n}\nsel.value = list.some(function (x) { return x.id === current; }) ? current : '';\n};\nconst wardsList = (U.wards || []).filter(function (w) { return !f.prov || w.provinceId === f.prov; });\nconst schoolsList = (U.schools || []).filter(function (sc) {\nif (f.ward) {\nreturn sc.wardId === f.ward || (Array.isArray(sc.activeWardIds) && sc.activeWardIds.includes(f.ward));\n}\nif (f.prov) {\nreturn sc.headProvinceId === f.prov || (Array.isArray(sc.activeProvinceIds) && sc.activeProvinceIds.includes(f.prov));\n}\nreturn true;\n});\nconst branchesList = (U.branches || []).filter(function (b) {\nif (f.school && b.schoolId !== f.school) return false;\nif (f.ward && b.wardId !== f.ward) return false;\nif (f.prov && b.provinceId !== f.prov) return false;\nreturn true;\n});\nfillSel('uxMonProv', 'Tất cả Tỉnh / Thành phố', U.provinces || [], f.prov);\nconst zSel = document.getElementById('uxMonZone');\nif (zSel) {\nconst zHtml = (UX.modules.regions && UX.modules.regions.zoneOptionsHtml) ? UX.modules.regions.zoneOptionsHtml(f.zone || '', 'Tất cả Vùng') : '<option value=\"\">Tất cả Vùng</option>';\nif (zSel._lastOptHtml !== zHtml) { zSel._lastOptHtml = zHtml; zSel.innerHTML = zHtml; }\nzSel.value = f.zone || '';\nzSel.hidden = !(U.zones && U.zones.length) && !f.zone;\n}\nfillSel('uxMonWard', 'Tất cả Xã / Phường', wardsList, f.ward);\nfillSel('uxMonSchool', 'Tất cả Trường', schoolsList, f.school);\nfillSel('uxMonBranch', 'Tất cả Phân hiệu', branchesList, f.branch);\nif (document.getElementById('uxMonCat')) document.getElementById('uxMonCat').value = f.cat || 'ALL';\nif (document.getElementById('uxMonHealth')) document.getElementById('uxMonHealth').value = f.health || 'ALL';\nif (document.getElementById('uxMonQuery') && document.activeElement !== document.getElementById('uxMonQuery')) {\ndocument.getElementById('uxMonQuery').value = f.q || '';\n}\nconst allDevs = core.state.overview.devices || [];\nconst matched = allDevs.filter(function (d) {\nif (f.zone && (f.zone === '__none__' ? Boolean(d.zoneId) : d.zoneId !== f.zone)) return false;\nif (f.prov && d.provinceId !== f.prov) return false;\nif (f.ward && d.wardId !== f.ward) return false;\nif (f.school && d.unitSchoolId !== f.school) return false;\nif (f.branch && d.branchId !== f.branch) return false;\nconst cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';\nif (f.cat && f.cat !== 'ALL' && cat !== f.cat) return false;\nif (f.health === 'ONLINE' && !d.online) return false;\nif (f.health === 'OFFLINE' && d.online) return false;\nif (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn') return false;\nif (f.q && !core.matchesShortIdOrText(d, f.q, '')) return false;\nreturn true;\n});\nconst hasGeoFilter = Boolean(f.prov || f.ward || f.branch);\nconst geoRow = document.getElementById('uxMonGeoRow');\nconst geoBtn = document.getElementById('btnUxMonToggleGeo');\nif (hasGeoFilter && geoRow && geoRow.hidden) {\ngeoRow.hidden = false;\nif (geoBtn) geoBtn.setAttribute('aria-expanded', 'true');\n}\nif (geoBtn) {\ngeoBtn.textContent = hasGeoFilter ? 'Địa bàn (Đang lọc) ▾' : 'Địa bàn ▾';\n}\nconst hasFilter = Boolean(f.zone || f.prov || f.ward || f.school || f.branch || (f.cat && f.cat !== 'ALL') || (f.health && f.health !== 'ALL') || f.q);\nif (document.getElementById('btnUxMonClearFilter')) document.getElementById('btnUxMonClearFilter').hidden = !hasFilter;\nif (document.getElementById('uxMonMatchSummary')) {\ndocument.getElementById('uxMonMatchSummary').textContent =\n'Đang giám sát ' + core.fmtNumVi(matched.length) + ' / ' + core.fmtNumVi(allDevs.length) + ' TV Box (bộ lọc dùng chung cả 3 chế độ)';\n}\nlet mOn = 0;\nlet mOff = 0;\nlet mWarn = 0;\nlet mScanOk = 0;\nlet mScanTot = 0;\nfor (let i = 0; i < matched.length; i++) {\nconst md = matched[i];\nif (md.online) mOn++;\nelse mOff++;\nif (md.status === 'down' || md.status === 'warn') mWarn++;\nmScanOk += Number(md.scanOk) || 0;\nmScanTot += Number(md.scanTotal) || 0;\n}\nconst kpiEl = document.getElementById('uxMonKpiStrip');\nif (kpiEl) {\nkpiEl.innerHTML =\n'<span class=\"tag tag-ok\">Bật: ' + core.fmtNumVi(mOn) + '</span>' +\n'<span class=\"tag ' + (mOff > 0 ? 'tag-err' : '') + '\">Tắt: ' + core.fmtNumVi(mOff) + '</span>' +\n(mWarn > 0 ? '<span class=\"tag tag-warn\">Cảnh báo: ' + core.fmtNumVi(mWarn) + '</span>' : '') +\n(mScanTot > 0 ? '<span class=\"tag tag-info\">Máy quét: ' + core.fmtNumVi(mScanOk) + '/' + core.fmtNumVi(mScanTot) + '</span>' : '');\n}\nconst bulkBtn = document.getElementById('btnUxMonBulkFiltered');\nif (bulkBtn) {\nbulkBtn.hidden = !core.canUserMinRole('operator') || matched.length === 0;\nbulkBtn.onclick = function () {\nconst ids = matched.map(function (d) { return d.deviceId; });\nif (UX.modules.bulk && UX.modules.bulk.selectIdsAndOpen) {\nUX.modules.bulk.selectIdsAndOpen(ids);\ncore.toast('Đã chuyển ' + ids.length + ' TV Box đang giám sát sang Điều khiển hàng loạt.');\n}\n};\n}\n}\nfunction syncSharedFilterIntoCoreState() {\nif (!core) return;\nconst f = UX.monFilter;\nconst cm = core.state.cmisMap;\ncm.zoneFilter = f.zone || '';\ncm.p = f.prov || '';\ncm.w = f.ward || '';\ncm.s = f.school || '';\ncm.b = f.branch || '';\ncm.provFilter = f.prov || '';\ncm.wardFilter = f.ward || '';\ncm.schoolFilter = f.school || '';\ncm.branchFilter = f.branch || '';\ncm.sw = f.cat === 'TV_BOX' ? 'CARD' : (f.cat === 'PALUZZ_BOX' ? 'BIO' : 'ALL');\ncm.health = f.health === 'ONLINE' ? 'ONLINE' : (f.health === 'OFFLINE' ? 'OFFLINE' : (f.health === 'ALERT' ? 'ISSUE' : 'ALL'));\ncm.issues = f.health === 'ALERT' || f.health === 'OFFLINE';\ncm.q = f.q || '';\ncore.state.wallZoneFilter = f.zone || '';\ncore.state.wallProvFilter = f.prov || '';\ncore.state.wallWardFilter = f.ward || '';\ncore.state.wallSchoolIdFilter = f.school || '';\ncore.state.wallBranchFilter = f.branch || '';\ncore.state.wallCatFilter = f.cat || 'ALL';\ncore.state.wallHealthFilter = f.health || 'ALL';\ncore.state.wallOnlyOnline = f.health === 'ONLINE';\ncore.state.wallSearchQuery = f.q || '';\ncore.state.wallGroupFilter = '';\ncore.state.wallPage = 1;\n}\nfunction applySharedFiltersAndRender() {\npopulateFilterSelects();\nsyncSharedFilterIntoCoreState();\nif (UX.activePillar !== 'monitoring') return;\nif (UX.monitoringView === 'wall') {\ncore.state.renderSigs['tvWallGrid'] = '';\ncore.renderAll();\n} else {\ncore.renderCmisMapTab();\n}\n}\nfunction activateView(viewMode) {\nif (!core) return;\nensureMonitoringHeaderDom();\nconst v = ['geo', 'lan', 'wall'].includes(viewMode) ? viewMode : 'geo';\nUX.monitoringView = v;\nconst hdr = document.getElementById('uxMonitoringHeader');\nconst mapSec = document.getElementById('main-tab-map');\nconst wallSec = document.getElementById('main-tab-wall');\nconst lanSubWrap = document.getElementById('uxMonLanSubWrap');\nif (hdr) hdr.hidden = false;\nif (lanSubWrap) lanSubWrap.hidden = v !== 'lan';\ndocument.querySelectorAll('#uxMonitoringHeader [data-mon-view]').forEach(function (btn) {\nbtn.classList.toggle('is-active', btn.getAttribute('data-mon-view') === v);\n});\ndocument.querySelectorAll('#uxMonLanSubWrap [data-mon-lansub]').forEach(function (btn) {\nbtn.classList.toggle('is-active', btn.getAttribute('data-mon-lansub') === UX.monitoringLanSub);\n});\npopulateFilterSelects();\nsyncSharedFilterIntoCoreState();\nif (v === 'wall') {\nif (mapSec) mapSec.hidden = true;\nif (wallSec) wallSec.hidden = false;\ncore.state.mainTab = 'wall';\ncore.state.renderSigs['tvWallGrid'] = '';\ncore.renderAll();\ncore.syncWallStreamControlsUi();\n} else {\nif (core.state.wallLiveStreamActive || core.state.wallManualLiveIds.size > 0) {\ncore.stopAllWallLiveStreams(false);\n}\nif (wallSec) wallSec.hidden = true;\nif (mapSec) mapSec.hidden = false;\ncore.state.mainTab = 'map';\nconst targetMapMode = (v === 'geo') ? 'geo' : (UX.monitoringLanSub === 'matrix' ? 'matrix' : (UX.monitoringLanSub === 'arch' ? 'arch' : 'full'));\nif (core.state.cmisMap.viewMode !== targetMapMode) {\ncore.state.cmisMap.viewMode = targetMapMode;\nif (core.destroyCmisLeafletMap) core.destroyCmisLeafletMap();\nif (mapSec) mapSec.innerHTML = '';\n}\ncore.renderCmisMapTab();\nif (v === 'geo') {\nsetTimeout(function () {\nif (core.state.cmisMap.leaflet) core.state.cmisMap.leaflet.invalidateSize();\n}, 90);\n}\n}\n}\nUX.modules.monitoring = {\ninit: function (c) {\ncore = c;\nensureMonitoringHeaderDom();\n},\nactivate: activateView,\nsetScopeAndOpen: function (scope) {\nconst sc = scope || {};\nUX.monFilter.zone = sc.zone !== undefined ? sc.zone : '';\nUX.monFilter.prov = sc.prov !== undefined ? sc.prov : '';\nUX.monFilter.ward = sc.ward !== undefined ? sc.ward : '';\nUX.monFilter.school = sc.school !== undefined ? sc.school : '';\nUX.monFilter.branch = sc.branch !== undefined ? sc.branch : '';\nif (sc.cat !== undefined) UX.monFilter.cat = sc.cat;\nif (sc.health !== undefined) UX.monFilter.health = sc.health;\nif (sc.q !== undefined) UX.monFilter.q = sc.q;\nUX.navigate('monitoring', { monitoringView: sc.view || 'geo' });\n},\nonRenderAll: function () {\nif (UX.activePillar === 'monitoring') {\npopulateFilterSelects();\n}\n}\n};\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nconst evState = {\nfilter: 'ALL',     // ALL | ERROR | WARN | OK | AUDIT\nquery: '',\nauditItems: [],\nauditLoaded: false,\nauditLoading: false\n};\nfunction stripAccentsEv(s) {\nreturn String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();\n}\nfunction ensureAlertsHeaderDom() {\nconst alertsSec = document.getElementById('main-tab-alerts');\nif (!alertsSec || document.getElementById('uxAlertsHeader')) return;\nconst hdr = document.createElement('div');\nhdr.id = 'uxAlertsHeader';\nhdr.className = 'ux-subbar';\nhdr.hidden = true;\nhdr.innerHTML =\n'<div class=\"ux-subbar-title\">' +\n'<h1>Cảnh báo &amp; Lịch sử hoạt động</h1>' +\n'<div class=\"ux-tabs\" role=\"tablist\" aria-label=\"Phân mục Cảnh báo\">' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn is-active\" data-alerts-sub=\"diagnostics\">Cảnh báo &amp; Chẩn đoán <span id=\"uxAlertsSubCount\" class=\"ux-tab-pill is-danger\" hidden>0</span></button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-alerts-sub=\"commands\">Lịch sử lệnh &amp; Hoạt động</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-alerts-sub=\"events\">Nhật ký hệ thống &amp; Kiểm toán <span id=\"uxEventsSubCount\" class=\"ux-tab-pill\" hidden>0</span></button>' +\n'</div>' +\n'</div>';\nconst evPane = document.createElement('section');\nevPane.id = 'uxSystemEventsPane';\nevPane.hidden = true;\nalertsSec.parentNode.insertBefore(hdr, alertsSec);\nalertsSec.parentNode.insertBefore(evPane, alertsSec);\nhdr.querySelectorAll('[data-alerts-sub]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactivateAlerts(btn.getAttribute('data-alerts-sub'));\n});\n});\n}\nasync function loadAuditLogsIfAdmin(force) {\nif (!core || !core.canUserMinRole('admin')) return;\nif (evState.auditLoading || (evState.auditLoaded && !force)) return;\nevState.auditLoading = true;\ntry {\nconst r = await core.api('GET', '/api/audit');\nif (r && Array.isArray(r.audit)) {\nevState.auditItems = r.audit;\nevState.auditLoaded = true;\n}\n} catch (_) {}\nevState.auditLoading = false;\nif (UX.activePillar === 'alerts' && UX.alertsSubTab === 'events') {\nrenderSystemEventsPane(true);\n}\n}\nfunction collectUnifiedSystemEvents() {\nif (!core || !core.state.overview) return [];\nconst ov = core.state.overview;\nconst isAdm = core.canUserMinRole('admin');\nconst out = [];\nconst fEvents = Array.isArray(ov.fleetEvents) ? ov.fleetEvents : [];\nfor (let i = 0; i < fEvents.length; i++) {\nconst e = fEvents[i];\nconst lvl = String(e.level || 'INFO').toUpperCase();\nconst tone = (lvl === 'ERROR' || lvl === 'CRITICAL') ? 'ERROR' : (lvl === 'WARN' || lvl === 'WARNING' ? 'WARN' : 'OK');\nout.push({\nsource: 'Sự kiện thiết bị',\ntone: tone,\nbadgeLabel: tone === 'ERROR' ? 'Sự cố' : (tone === 'WARN' ? 'Cảnh báo' : 'Hoạt động'),\ntimeText: e.time || (e.atMs ? core.cmisAgo(e.atMs) : '—'),\nsortMs: Number(e.atMs || 0) || (Date.now() - i * 1000),\ntitle: e.title || 'Sự kiện hệ thống',\ndetail: e.detail || e.message || '',\nactor: 'Hệ thống',\ndeviceId: e.deviceId || ''\n});\n}\nconst diagItems = (ov.cmisDiagnostics && Array.isArray(ov.cmisDiagnostics.items)) ? ov.cmisDiagnostics.items : [];\nfor (let j = 0; j < diagItems.length; j++) {\nconst d = diagItems[j];\nif (d.deviceCategory === 'SERVER') {\nconst isCrit = d.level === 'critical';\nout.push({\nsource: 'Máy chủ CMIS',\ntone: isCrit ? 'ERROR' : 'WARN',\nbadgeLabel: isCrit ? 'Lỗi Server' : 'Cảnh báo Server',\ntimeText: d.timeText || (d.atMs ? core.cmisAgo(d.atMs) : 'Gần đây'),\nsortMs: Number(d.atMs || 0) || (Date.now() - j * 500),\ntitle: (d.code ? ('[' + d.code + '] ') : '') + (d.title || 'Cảnh báo máy chủ'),\ndetail: [d.detail, d.fixHint ? ('Khuyến nghị: ' + d.fixHint) : ''].filter(Boolean).join(' — '),\nactor: d.sourceLabel || 'Server',\ndeviceId: ''\n});\n}\n}\nif (isAdm && Array.isArray(evState.auditItems)) {\nfor (let k = 0; k < evState.auditItems.length; k++) {\nconst a = evState.auditItems[k];\nout.push({\nsource: 'Kiểm toán bảo mật',\ntone: 'AUDIT',\nbadgeLabel: 'Kiểm toán',\ntimeText: a.time || (a.atMs ? core.cmisAgo(a.atMs) : '—'),\nsortMs: Number(a.atMs || a.ts || 0) || (Date.now() - k * 800),\ntitle: a.action || 'Thao tác quản trị',\ndetail: [a.target, a.ip ? ('IP: ' + a.ip) : '', a.hash ? ('SHA: ' + String(a.hash).slice(0, 10)) : ''].filter(Boolean).join(' · '),\nactor: a.actor || a.user || 'admin',\ndeviceId: ''\n});\n}\n}\nout.sort(function (a, b) { return b.sortMs - a.sortMs; });\nreturn out;\n}\nfunction exportSystemEventsCsv(rows) {\nif (!rows || !rows.length) {\ncore.toast('Chưa có dòng nhật ký nào để xuất CSV.', true);\nreturn;\n}\nconst escCsv = function (v) {\nconst s = String(v == null ? '' : v).replace(/\"/g, '\"\"');\nreturn '\"' + s + '\"';\n};\nconst lines = ['\"Thời gian\",\"Phân loại\",\"Nguồn\",\"Nội dung\",\"Chi tiết\",\"Người thực hiện\"'];\nrows.forEach(function (r) {\nlines.push([r.timeText, r.badgeLabel, r.source, r.title, r.detail, r.actor].map(escCsv).join(','));\n});\ntry {\nconst blob = new Blob(['\\uFEFF' + lines.join('\\r\\n')], { type: 'text/csv;charset=utf-8' });\nconst url = URL.createObjectURL(blob);\nconst a = document.createElement('a');\na.href = url;\na.download = 'cmis_nhat_ky_he_thong.csv';\ndocument.body.appendChild(a);\na.click();\nsetTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 400);\ncore.toast('Đã xuất tệp CSV nhật ký hệ thống (' + rows.length + ' dòng).');\n} catch (_) {\ncore.toast('Đã chuẩn bị dữ liệu nhật ký CSV.');\n}\n}\nfunction renderSystemEventsPane(force) {\nconst mount = document.getElementById('uxSystemEventsPane');\nif (!mount || !core) return;\nconst activeEl = document.activeElement;\nif (!force && activeEl && mount.contains && mount.contains(activeEl) && activeEl.tagName === 'INPUT') {\nreturn;\n}\nconst isAdm = core.canUserMinRole('admin');\nif (isAdm && !evState.auditLoaded && !evState.auditLoading) {\nloadAuditLogsIfAdmin(false);\n}\nconst allRows = collectUnifiedSystemEvents();\nlet errCnt = 0, warnCnt = 0, okCnt = 0, audCnt = 0;\nallRows.forEach(function (r) {\nif (r.tone === 'ERROR') errCnt++;\nelse if (r.tone === 'WARN') warnCnt++;\nelse if (r.tone === 'AUDIT') audCnt++;\nelse okCnt++;\n});\nconst qNorm = stripAccentsEv(evState.query.trim());\nconst filtered = allRows.filter(function (r) {\nif (evState.filter !== 'ALL' && r.tone !== evState.filter) return false;\nif (!qNorm) return true;\nreturn stripAccentsEv(r.source + ' ' + r.title + ' ' + r.detail + ' ' + r.actor + ' ' + r.timeText).includes(qNorm);\n});\nconst esc = core.escHtml;\nconst num = core.fmtNumVi;\nmount.innerHTML =\n'<div class=\"panel ux-events-bar\">' +\n'<div style=\"display:flex;align-items:center;gap:6px;flex-wrap:wrap\">' +\n'<button type=\"button\" class=\"filter-chip' + (evState.filter === 'ALL' ? ' is-active' : '') + '\" data-ux-evf=\"ALL\">Tất cả (' + num(allRows.length) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (evState.filter === 'ERROR' ? ' is-active' : '') + '\" data-ux-evf=\"ERROR\">Sự cố &amp; Lỗi (' + num(errCnt) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (evState.filter === 'WARN' ? ' is-active' : '') + '\" data-ux-evf=\"WARN\">Cảnh báo (' + num(warnCnt) + ')</button>' +\n'<button type=\"button\" class=\"filter-chip' + (evState.filter === 'OK' ? ' is-active' : '') + '\" data-ux-evf=\"OK\">Hoạt động (' + num(okCnt) + ')</button>' +\n(isAdm ? ('<button type=\"button\" class=\"filter-chip' + (evState.filter === 'AUDIT' ? ' is-active' : '') + '\" data-ux-evf=\"AUDIT\">Kiểm toán bảo mật (' + num(audCnt) + ')</button>') : '') +\n'</div>' +\n'<div style=\"display:flex;align-items:center;gap:6px;flex-wrap:wrap\">' +\n'<input id=\"uxSysEvSearch\" type=\"search\" class=\"input\" style=\"min-height:33px;width:230px;padding:4px 10px;font-size:0.79rem\" placeholder=\"Tìm sự kiện, tài khoản, IP, Box...\" value=\"' + esc(evState.query) + '\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxSysEvExportCsv\">Xuất nhật ký (.csv)</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxSysEvRefresh\">Làm mới</button>' +\n'</div>' +\n'</div>' +\n'<div class=\"panel\">' +\n(filtered.length === 0\n? '<div class=\"ux-state-box\">Không có dòng nhật ký nào khớp bộ lọc hiện tại.</div>'\n: ('<div style=\"overflow-x:auto;max-height:560px;overflow-y:auto\"><table class=\"cmis-tbl\"><thead><tr><th>Thời gian</th><th>Mức độ</th><th>Nguồn</th><th>Sự kiện / Hành động</th><th>Thực hiện</th><th style=\"text-align:right\">Liên kết</th></tr></thead><tbody>' +\nfiltered.slice(0, 150).map(function (r) {\nconst stKey = r.tone === 'ERROR' ? 'down' : (r.tone === 'WARN' ? 'warn' : (r.tone === 'AUDIT' ? 'info' : 'ok'));\nreturn '<tr>' +\n'<td class=\"mono\" style=\"white-space:nowrap;font-size:0.76rem\">' + esc(r.timeText) + '</td>' +\n'<td>' + core.cmisStatusTag(stKey, r.badgeLabel) + '</td>' +\n'<td style=\"white-space:nowrap;font-weight:600\">' + esc(r.source) + '</td>' +\n'<td><b>' + esc(r.title) + '</b>' + (r.detail ? ('<div class=\"panel-sub\" style=\"font-size:0.74rem;margin-top:2px\">' + esc(r.detail) + '</div>') : '') + '</td>' +\n'<td class=\"mono\" style=\"font-size:0.76rem\">' + esc(r.actor) + '</td>' +\n'<td style=\"text-align:right;white-space:nowrap\">' +\n(r.deviceId ? ('<button type=\"button\" class=\"dev-mini-btn\" data-ux-ev-dev=\"' + esc(r.deviceId) + '\">Mở Box</button>') : '<span class=\"panel-sub\">—</span>') +\n'</td>' +\n'</tr>';\n}).join('') +\n'</tbody></table></div>')) +\n'</div>';\nmount.querySelectorAll('[data-ux-evf]').forEach(function (btn) {\nbtn.onclick = function () {\nevState.filter = btn.getAttribute('data-ux-evf') || 'ALL';\nrenderSystemEventsPane(true);\n};\n});\nconst sInp = document.getElementById('uxSysEvSearch');\nif (sInp) {\nsInp.oninput = function () {\nevState.query = sInp.value || '';\nconst pos = sInp.selectionStart;\nrenderSystemEventsPane(true);\nconst nxt = document.getElementById('uxSysEvSearch');\nif (nxt && typeof nxt.focus === 'function') {\nnxt.focus();\ntry { nxt.setSelectionRange(pos, pos); } catch (_) {}\n}\n};\n}\nconst expBtn = document.getElementById('btnUxSysEvExportCsv');\nif (expBtn) expBtn.onclick = function () { exportSystemEventsCsv(filtered); };\nconst refBtn = document.getElementById('btnUxSysEvRefresh');\nif (refBtn) {\nrefBtn.onclick = async function () {\nrefBtn.disabled = true;\nawait core.refreshOverview();\nif (isAdm) await loadAuditLogsIfAdmin(true);\nrefBtn.disabled = false;\nrenderSystemEventsPane(true);\ncore.toast('Đã làm mới nhật ký hệ thống & kiểm toán.');\n};\n}\nmount.querySelectorAll('[data-ux-ev-dev]').forEach(function (btn) {\nbtn.onclick = function () {\ncore.jumpToFleetDevice(btn.getAttribute('data-ux-ev-dev'));\n};\n});\n}\nfunction activateAlerts(subTab) {\nif (!core) return;\nensureAlertsHeaderDom();\nconst t = (subTab === 'commands' || subTab === 'events') ? subTab : 'diagnostics';\nUX.alertsSubTab = t;\nconst hdr = document.getElementById('uxAlertsHeader');\nconst alSec = document.getElementById('main-tab-alerts');\nconst cmdSec = document.getElementById('main-tab-commands');\nconst evPane = document.getElementById('uxSystemEventsPane');\nif (hdr) hdr.hidden = false;\nhdr.querySelectorAll('[data-alerts-sub]').forEach(function (b) {\nb.classList.toggle('is-active', b.getAttribute('data-alerts-sub') === t);\n});\nif (t === 'commands') {\nif (alSec) alSec.hidden = true;\nif (evPane) evPane.hidden = true;\nif (cmdSec) cmdSec.hidden = false;\ncore.state.mainTab = 'commands';\ncore.renderCmisCommandsTab(true);\n} else if (t === 'events') {\nif (alSec) alSec.hidden = true;\nif (cmdSec) cmdSec.hidden = true;\nif (evPane) evPane.hidden = false;\ncore.state.mainTab = 'alerts';\nrenderSystemEventsPane(true);\n} else {\nif (cmdSec) cmdSec.hidden = true;\nif (evPane) evPane.hidden = true;\nif (alSec) alSec.hidden = false;\ncore.state.mainTab = 'alerts';\nensureAlertsAutoHealBar();\ncore.renderCmisAlertsTab(true);\n}\n}\nfunction ensureAlertsAutoHealBar() {\nif (!core) return;\nconst alSec = document.getElementById('main-tab-alerts');\nif (!alSec) return;\nlet bar = document.getElementById('uxAlertsAutoHealBar');\nif (!bar) {\nbar = document.createElement('div');\nbar.id = 'uxAlertsAutoHealBar';\nbar.className = 'panel ux-alerts-healbar';\nalSec.insertBefore(bar, alSec.firstChild);\n}\nconst ov = core.state.overview || {};\nconst canOp = core.canUserMinRole('operator');\nconst items = (ov.cmisDiagnostics && Array.isArray(ov.cmisDiagnostics.items)) ? ov.cmisDiagnostics.items : [];\nconst infoIds = items.filter(function (x) { return !x.acked && x.level === 'info'; }).map(function (x) { return x.id; });\nconst sig = [canOp, items.length, infoIds.length].join('|');\nif (bar._sig === sig) return;\nbar._sig = sig;\nbar.innerHTML =\n'<div style=\"min-width:0;flex:1 1 280px\">' +\n'<b style=\"font-size:0.85rem\">Trung tâm Phản ứng &amp; Tự khắc phục sự cố từ xa</b>' +\n'<div class=\"panel-sub\" style=\"font-size:0.75rem\">Tự động mở Trợ năng, kích hoạt lại trực 24/7, kết nối lại máy quét LAN và đẩy bù dữ liệu trên toàn bộ TV Box trực tuyến.</div>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap\">' +\n(canOp ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxAlAutoHeal\">Tự khắc phục sự cố từ xa</button>' : '') +\n(canOp && infoIds.length > 0 ? '<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxAlAckInfo\">Xác nhận nhanh log thông tin (' + core.fmtNumVi(infoIds.length) + ')</button>' : '') +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxAlExportInventory\">Xuất kiểm kê (.csv)</button>' +\n'</div>';\nconst healBtn = document.getElementById('btnUxAlAutoHeal');\nif (healBtn) {\nhealBtn.onclick = function () {\nif (UX.runFleetAutoHeal) UX.runFleetAutoHeal('all', healBtn);\n};\n}\nconst ackBtn = document.getElementById('btnUxAlAckInfo');\nif (ackBtn) {\nackBtn.onclick = async function () {\nackBtn.disabled = true;\nconst r = await core.api('POST', '/api/diagnostics/ack-bulk', { ids: infoIds });\nackBtn.disabled = false;\nif (r) {\ncore.toast(r.message || 'Đã xác nhận các mục thông tin.');\nawait core.refreshOverview();\nbar._sig = '';\nensureAlertsAutoHealBar();\ncore.renderCmisAlertsTab(true);\n}\n};\n}\nconst expBtn = document.getElementById('btnUxAlExportInventory');\nif (expBtn) {\nexpBtn.onclick = function () {\nif (UX.triggerFleetCsvExport) UX.triggerFleetCsvExport();\n};\n}\n}\nUX.modules.alerts = {\ninit: function (c) {\ncore = c;\nensureAlertsHeaderDom();\n},\nactivate: activateAlerts,\nonRenderAll: function () {\nif (!core || !core.state.overview) return;\nconst ov = core.state.overview;\nconst diagCnt = Number(ov.cmisDiagCount != null\n? ov.cmisDiagCount\n: (((ov.cmisDiagnostics && ov.cmisDiagnostics.items) || []).filter(function (x) { return !x.acked; }).length));\nconst legacyCnt = (ov.activeAlerts || ov.cmisAlerts || []).filter(function (a) { return !a.ack; }).length;\nconst alCnt = Math.max(diagCnt || 0, legacyCnt || 0);\nconst p = document.getElementById('uxAlertsSubCount');\nif (p) {\np.hidden = alCnt === 0;\np.textContent = String(alCnt);\n}\nconst evCnt = (ov.fleetEvents || []).length;\nconst ep = document.getElementById('uxEventsSubCount');\nif (ep) {\nep.hidden = evCnt === 0;\nep.textContent = String(evCnt);\n}\nif (UX.activePillar === 'alerts') {\nif (UX.alertsSubTab === 'events') renderSystemEventsPane(false);\nelse if (UX.alertsSubTab === 'diagnostics') ensureAlertsAutoHealBar();\n}\n}\n};\nfunction ensureSettingsHeaderDom() {\nconst remoteSec = document.getElementById('main-tab-remote');\nif (!remoteSec || document.getElementById('uxSettingsHeader')) return;\nconst hdr = document.createElement('div');\nhdr.id = 'uxSettingsHeader';\nhdr.className = 'ux-subbar';\nhdr.hidden = true;\nhdr.innerHTML =\n'<div class=\"ux-subbar-title\">' +\n'<h1>Cài đặt &amp; Quản trị</h1>' +\n'<div class=\"ux-tabs\" role=\"tablist\" aria-label=\"Phân mục Cài đặt\">' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn is-active\" data-settings-sub=\"profile\">Tài khoản của tôi</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-settings-sub=\"system\" data-settings-admin=\"1\">Hệ thống &amp; OTA</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-settings-sub=\"users\" data-settings-admin=\"1\">Người dùng &amp; Phân quyền</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-settings-sub=\"security\" data-settings-admin=\"1\">Bảo mật &amp; Phiên</button>' +\n'</div>' +\n'</div>';\nconst profilePane = document.createElement('section');\nprofilePane.id = 'uxPersonalProfilePane';\nprofilePane.hidden = true;\nremoteSec.parentNode.insertBefore(hdr, remoteSec);\nremoteSec.parentNode.insertBefore(profilePane, remoteSec);\nconst secCard = document.getElementById('secActiveSessionsBadge');\nif (secCard) {\nconst colStack = secCard.closest('.stack');\nif (colStack) colStack.classList.add('ux-legacy-dup-sec');\n}\nconst alertForm = document.getElementById('centralAlertsForm');\nif (alertForm && alertForm.parentElement && !document.getElementById('uxCompactAlertFold')) {\nconst alertPanel = alertForm.closest('.panel');\nif (alertPanel) {\nconst fold = document.createElement('details');\nfold.id = 'uxCompactAlertFold';\nfold.className = 'adv-fold';\nfold.style.marginTop = '8px';\nconst sum = document.createElement('summary');\nsum.textContent = 'Cấu hình kênh gửi cảnh báo (Email · Telegram · Webhook)';\nfold.appendChild(sum);\nalertForm.parentNode.insertBefore(fold, alertForm);\nfold.appendChild(alertForm);\nconst enChk = document.getElementById('caEnabled');\nif (enChk && enChk.checked) fold.open = true;\n}\n}\nhdr.querySelectorAll('[data-settings-sub]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactivateSettings(btn.getAttribute('data-settings-sub'));\n});\n});\n}\nasync function renderPersonalProfilePane() {\nconst mount = document.getElementById('uxPersonalProfilePane');\nif (!mount || !core) return;\nconst u = core.state.currentUser || (core.state.overview && core.state.overview.currentUser) || {};\nconst roleLabel = u.role === 'admin'\n? ('Quản trị viên · ' + (u.isPrimaryAdmin === false ? 'Admin phụ' : 'Admin chính'))\n: (u.role === 'operator' ? 'Kỹ thuật vận hành (Operator)' : 'Chỉ xem (Viewer)');\nconst scopeTxt = u.scopeSummary || ((Array.isArray(u.provinceIds) && u.provinceIds.length > 0) ? (u.provinceIds.length + ' Tỉnh/Thành được phân công') : 'Toàn quốc');\nmount.innerHTML = '<div class=\"ux-state-box\">Đang tải thông tin tài khoản và bảo mật cá nhân...</div>';\nconst data = await core.api('GET', '/api/auth/security-self');\nconst sec = (data && data.ok) ? data : { totpEnabled: false, recoveryLeft: 0, sessions: [] };\nconst guideMod = UX.modules.guide || {};\nconst curThemeMode = guideMod.getThemeMode ? guideMod.getThemeMode() : 'light';\nconst curDensity = guideMod.getDensityMode ? guideMod.getDensityMode() : 'comfortable';\nconst curSideStyle = guideMod.getSidebarStyle ? guideMod.getSidebarStyle() : 'adaptive';\nconst dsIllustrations = [\n{ title: 'Màn hình Đăng nhập', sub: 'login-campus-hero.svg', src: '/frontend/public/illustrations/login-campus-hero.svg' },\n{ title: 'Bản vẽ đấu nối 4 tầng', sub: 'wiring-guide-banner.svg', src: '/frontend/public/illustrations/wiring-guide-banner.svg' },\n{ title: 'Bàn điều hành 24/7', sub: 'overview-command-center.svg', src: '/frontend/public/illustrations/overview-command-center.svg' },\n{ title: 'Chờ kết nối / Setup', sub: 'empty-devices-setup.svg', src: '/frontend/public/illustrations/empty-devices-setup.svg' },\n{ title: 'Bảo mật 2FA & RBAC', sub: 'security-shield-2fa.svg', src: '/frontend/public/illustrations/security-shield-2fa.svg' },\n{ title: 'Máy chủ & MongoDB', sub: 'server-cloud.svg', src: '/frontend/public/illustrations/server-cloud.svg' },\n{ title: 'Switch LAN trường', sub: 'lan-switch.svg', src: '/frontend/public/illustrations/lan-switch.svg' },\n{ title: 'Trạm TV Box Kiosk', sub: 'tvbox-kiosk.svg', src: '/frontend/public/illustrations/tvbox-kiosk.svg' },\n{ title: 'Đầu đọc thẻ USB', sub: 'scanner-usb-rfid.svg', src: '/frontend/public/illustrations/scanner-usb-rfid.svg' },\n{ title: 'Máy Mặt & Vân tay', sub: 'scanner-face-fp.svg', src: '/frontend/public/illustrations/scanner-face-fp.svg' },\n{ title: 'Vùng & Tỉnh/Xã', sub: 'unit-zone-province.svg', src: '/frontend/public/illustrations/unit-zone-province.svg' },\n{ title: 'Trường & Phân hiệu', sub: 'unit-school-campus.svg', src: '/frontend/public/illustrations/unit-school-campus.svg' }\n];\nmount.innerHTML =\n'<div class=\"ux-profile-grid\">' +\n'<div class=\"panel\">' +\n'<h2 class=\"panel-title\" style=\"margin-bottom:8px\">Thông tin tài khoản &amp; Đổi mật khẩu</h2>' +\n'<div class=\"cmis-kv-grid\" style=\"margin-bottom:12px\">' +\n'<div class=\"cmis-kv-cell\"><span>Tài khoản</span><b class=\"mono\">@' + core.escHtml(u.username || 'admin') + '</b></div>' +\n'<div class=\"cmis-kv-cell\"><span>Vai trò &amp; Phạm vi</span><b>' + core.escHtml(roleLabel) + ' · ' + core.escHtml(scopeTxt) + '</b></div>' +\n'</div>' +\n'<form id=\"uxProfilePwForm\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxProfCurPw\">Mật khẩu hiện tại</label><input id=\"uxProfCurPw\" class=\"input\" type=\"password\" required autocomplete=\"current-password\"></div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxProfNewPw\">Mật khẩu mới (tối thiểu 8 ký tự, có chữ hoa/thường &amp; số)</label><input id=\"uxProfNewPw\" class=\"input\" type=\"password\" required autocomplete=\"new-password\"></div>' +\n'<button type=\"submit\" class=\"btn btn-primary btn-sm\" style=\"width:100%\">Cập nhật mật khẩu cá nhân</button>' +\n'</form>' +\n'</div>' +\n'<div class=\"stack\">' +\n'<div class=\"panel\" id=\"uxDesignSystemStudioPanel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px\">' +\n'<h2 class=\"panel-title\">Studio Giao diện &amp; CMIS Design System</h2>' +\n'<span class=\"tag tag-info\">WCAG 2.2 AA · Apple HIG · M3</span>' +\n'</div>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 10px\">Tùy chỉnh nền Sáng/Tối, mật độ bảng 5.000+ TV Box và thanh Menu trái. Toàn bộ token màu và thang chữ được chuẩn hóa đồng nhất.</p>' +\n'<div class=\"ux-theme-switcher\" role=\"group\" aria-label=\"Chọn giao diện hiển thị\">' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curThemeMode === 'light' ? ' is-active' : '') + '\" data-ux-theme-choice=\"light\">Giao diện Sáng</button>' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curThemeMode === 'dark' ? ' is-active' : '') + '\" data-ux-theme-choice=\"dark\">Giao diện Tối</button>' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curThemeMode === 'auto' ? ' is-active' : '') + '\" data-ux-theme-choice=\"auto\">Theo hệ điều hành</button>' +\n'</div>' +\n'<div class=\"ux-ds-pref-row\">' +\n'<div class=\"ux-ds-pref-box\">' +\n'<span class=\"ux-ds-pref-lbl\">Mật độ không gian làm việc</span>' +\n'<div class=\"ux-theme-switcher\" role=\"group\" aria-label=\"Chọn mật độ hiển thị\">' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curDensity === 'comfortable' ? ' is-active' : '') + '\" data-ux-density-choice=\"comfortable\">Thoáng chuẩn</button>' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curDensity === 'compact' ? ' is-active' : '') + '\" data-ux-density-choice=\"compact\">Thu gọn (5.000+ Box)</button>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-ds-pref-box\">' +\n'<span class=\"ux-ds-pref-lbl\">Phong cách thanh Menu trái</span>' +\n'<div class=\"ux-theme-switcher\" role=\"group\" aria-label=\"Chọn phong cách thanh Menu trái\">' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curSideStyle === 'adaptive' ? ' is-active' : '') + '\" data-ux-sidebar-choice=\"adaptive\">Đồng bộ Sáng / Tối</button>' +\n'<button type=\"button\" class=\"ux-theme-opt' + (curSideStyle === 'dark' ? ' is-active' : '') + '\" data-ux-sidebar-choice=\"dark\">Tương phản tối</button>' +\n'</div>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-step-legend\">' +\n'<span class=\"ux-step-legend-pill is-done\">Đã xong (Xanh lá dịu)</span>' +\n'<span class=\"ux-step-legend-pill is-next\">Bước làm ngay (Xanh dương)</span>' +\n'<span class=\"ux-step-legend-pill is-pending\">Bước chờ (Trung tính)</span>' +\n'<span class=\"ux-step-legend-pill is-danger\">Cảnh báo / Nguy hiểm (Đỏ)</span>' +\n'</div>' +\n'<details id=\"uxDesignSystemCatalogFold\" class=\"adv-fold\" style=\"margin-top:10px;padding:8px 11px\">' +\n'<summary style=\"font-size:0.8rem;font-weight:700\">Thư viện 12 Hình minh họa kỹ thuật &amp; Đặc tả Design Tokens (.json)</summary>' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px\">' +\n'<span class=\"panel-sub\" style=\"font-size:0.74rem\">Bộ minh họa vector chuẩn kiến trúc phần cứng &amp; đơn vị (nhẹ, sắc nét ở mọi độ phóng đại, đóng gói offline 100%).</span>' +\n'<a href=\"/frontend/design-system/tokens.json\" target=\"_blank\" rel=\"noopener\" class=\"btn btn-sm btn-outline\">Mở tokens.json</a>' +\n'</div>' +\n'<div class=\"ux-ds-illu-grid\">' +\ndsIllustrations.map(function (it) {\nreturn '<div class=\"ux-ds-illu-card\">' +\n'<img src=\"' + it.src + '\" alt=\"' + core.escHtml(it.title) + '\">' +\n'<div style=\"min-width:0\"><b>' + core.escHtml(it.title) + '</b><span class=\"mono\">' + core.escHtml(it.sub) + '</span></div>' +\n'</div>';\n}).join('') +\n'</div>' +\n'</details>' +\n'</div>' +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px\">' +\n'<div style=\"display:flex;align-items:center;gap:10px;min-width:0\">' +\n'<img src=\"/frontend/public/illustrations/security-shield-2fa.svg\" alt=\"Bảo mật 2FA\" class=\"cmis-illu is-sm\">' +\n'<h2 class=\"panel-title\">Xác thực 2 lớp (2FA) &amp; Phiên đăng nhập của tôi</h2>' +\n'</div>' +\n'<span class=\"tag ' + (sec.totpEnabled ? 'tag-ok' : 'tag-warn') + '\">' + (sec.totpEnabled ? 'Đã bật 2FA' : 'Chưa bật 2FA') + '</span>' +\n'</div>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 12px\">Bảo vệ tài khoản của bạn bằng mã OTP 6 số (Google Authenticator / Authy) và quản lý các thiết bị đang đăng nhập.</p>' +\n'<div class=\"btn-grid-2\" style=\"margin-bottom:12px\">' +\n'<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btnUxOpenSelf2faModal\">Thiết lập / Quản lý 2FA &amp; Phiên</button>' +\n'<button type=\"button\" class=\"btn btn-outline btn-sm\" id=\"btnUxProfLogoutOthers\">Đăng xuất thiết bị khác</button>' +\n'</div>' +\n'<div class=\"panel-sub\" style=\"font-size:0.78rem\">Số phiên hoạt động hiện tại: <b>' + ((sec.sessions && sec.sessions.length) || 1) + '</b>' + (sec.totpEnabled ? (' · Mã khôi phục còn lại: <b>' + (sec.recoveryLeft || 0) + '</b>') : '') + '</div>' +\n'</div>' +\n'</div>' +\n'</div>';\nmount.querySelectorAll('[data-ux-theme-choice]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst nextMode = btn.getAttribute('data-ux-theme-choice');\nif (UX.modules.guide && UX.modules.guide.setThemeMode) {\nUX.modules.guide.setThemeMode(nextMode);\ncore.toast('Đã chuyển sang ' + btn.textContent + '.');\n}\n});\n});\nmount.querySelectorAll('[data-ux-density-choice]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst nextD = btn.getAttribute('data-ux-density-choice');\nif (UX.modules.guide && UX.modules.guide.setDensityMode) {\nUX.modules.guide.setDensityMode(nextD);\ncore.toast('Đã áp dụng mật độ: ' + btn.textContent + '.');\n}\n});\n});\nmount.querySelectorAll('[data-ux-sidebar-choice]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst nextS = btn.getAttribute('data-ux-sidebar-choice');\nif (UX.modules.guide && UX.modules.guide.setSidebarStyle) {\nUX.modules.guide.setSidebarStyle(nextS);\ncore.toast('Đã áp dụng phong cách thanh Menu: ' + btn.textContent + '.');\n}\n});\n});\ndocument.getElementById('uxProfilePwForm').onsubmit = async function (ev) {\nev.preventDefault();\nconst cur = document.getElementById('uxProfCurPw').value;\nconst nxt = document.getElementById('uxProfNewPw').value;\nconst res = await core.api('POST', '/api/auth/password', { currentPassword: cur, newPassword: nxt });\nif (res && res.ok) {\ncore.toast(res.message || 'Đã cập nhật mật khẩu thành công!');\ndocument.getElementById('uxProfCurPw').value = '';\ndocument.getElementById('uxProfNewPw').value = '';\n}\n};\ndocument.getElementById('btnUxOpenSelf2faModal').onclick = function () {\ncore.openPersonalSecurityModal();\n};\ndocument.getElementById('btnUxProfLogoutOthers').onclick = async function () {\nconst res = await core.api('POST', '/api/auth/security-self', { action: 'revoke_other_sessions' });\nif (res && res.ok) {\ncore.toast(res.message || 'Đã đăng xuất toàn bộ thiết bị khác.');\nrenderPersonalProfilePane();\n}\n};\n}\nfunction syncSettingsTabsVisibility() {\nif (!core) return;\nconst isAdm = core.canUserMinRole('admin');\ndocument.querySelectorAll('#uxSettingsHeader [data-settings-admin]').forEach(function (btn) {\nbtn.hidden = !isAdm;\n});\n}\nfunction activateSettings(subTab) {\nif (!core) return;\nensureSettingsHeaderDom();\nsyncSettingsTabsVisibility();\nconst isAdm = core.canUserMinRole('admin');\nlet target = ['profile', 'system', 'users', 'security'].includes(subTab) ? subTab : (isAdm ? 'system' : 'profile');\nif (target !== 'profile' && !isAdm) target = 'profile';\nUX.settingsSubTab = target;\nconst hdr = document.getElementById('uxSettingsHeader');\nconst profEl = document.getElementById('uxPersonalProfilePane');\nconst remEl = document.getElementById('main-tab-remote');\nconst usrEl = document.getElementById('main-tab-users');\nconst secEl = document.getElementById('main-tab-security');\nconst anchorEl = target === 'users' ? usrEl : (target === 'security' ? secEl : remEl);\nif (hdr && anchorEl && anchorEl.parentNode) {\nif (hdr.nextSibling !== (profEl || anchorEl) || (profEl && profEl.nextSibling !== anchorEl)) {\nanchorEl.parentNode.insertBefore(hdr, anchorEl);\nif (profEl) anchorEl.parentNode.insertBefore(profEl, anchorEl);\n}\n}\nif (hdr) hdr.hidden = false;\nhdr.querySelectorAll('[data-settings-sub]').forEach(function (b) {\nb.classList.toggle('is-active', b.getAttribute('data-settings-sub') === target);\n});\nif (profEl) profEl.hidden = target !== 'profile';\nif (remEl) remEl.hidden = target !== 'system';\nif (usrEl) usrEl.hidden = target !== 'users';\nif (secEl) secEl.hidden = target !== 'security';\nif (target === 'profile') {\ncore.state.mainTab = 'profile';\nrenderPersonalProfilePane();\n} else if (target === 'system') {\ncore.state.mainTab = 'remote';\ncore.state.renderSigs['cmisSettingsTop'] = '';\ncore.renderAll();\nif (core.state.overview) core.renderCmisSettingsTopPanel(core.state.overview);\nrenderServerVisualCockpit(true);\n} else if (target === 'users') {\ncore.state.mainTab = 'users';\ncore.renderCmisUsersTab(true);\n} else if (target === 'security') {\ncore.state.mainTab = 'security';\ncore.renderCmisSecurityCenterTab(true);\n}\n}\nfunction fmtUptimeVi(sec) {\nconst s = Math.max(0, Math.floor(Number(sec) || 0));\nconst d = Math.floor(s / 86400);\nconst h = Math.floor((s % 86400) / 3600);\nconst m = Math.floor((s % 3600) / 60);\nif (d > 0) return d + ' ngày ' + h + ' giờ';\nif (h > 0) return h + ' giờ ' + m + ' phút';\nreturn Math.max(1, m) + ' phút';\n}\nfunction meterHtml(pctVal, tone) {\nconst p = Math.max(2, Math.min(100, Math.round(Number(pctVal) || 0)));\nconst cls = tone || (p >= 85 ? 'is-err' : (p >= 65 ? 'is-warn' : 'is-ok'));\nreturn '<div class=\"ux-srv-meter ' + cls + '\"><span style=\"width:' + p + '%\"></span></div>';\n}\nfunction copyTextSafe(txt, label) {\nif (!txt) return;\nif (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {\nnavigator.clipboard.writeText(txt).then(function () {\ncore.toast('Đã chép ' + (label || 'địa chỉ') + ': ' + txt);\n}).catch(function () {\ncore.toast(txt);\n});\n} else {\ncore.toast('Địa chỉ: ' + txt);\n}\n}\nfunction syncOverviewServerBar() {\nif (!core || !core.state.overview) return;\nconst ovSec = document.getElementById('main-tab-overview');\nif (!ovSec) return;\nconst isAdm = core.canUserMinRole('admin');\nlet bar = document.getElementById('uxOverviewServerBar');\nif (!isAdm || UX.activePillar !== 'overview') {\nif (bar) bar.hidden = true;\nreturn;\n}\nconst ov = core.state.overview;\nconst sh = ov.serverHealth || {};\nconst tun = ov.tunnel || {};\nconst as = ov.autoStart || {};\nconst ota = ov.serverOta || {};\nconst mg = ov.mongodb || {};\nconst lanUrl = (Array.isArray(ov.lanUrls) && ov.lanUrls[0]) || sh.mdnsUrl || ('http://127.0.0.1:' + (ov.port || 5008));\nconst pubUrl = ov.activeAccessUrl || ('https://' + (ov.primaryDomain || 'cmis.io.vn'));\nconst sig = JSON.stringify([\nov.serverVersion, Math.floor((sh.uptimeSeconds || ov.uptimeSeconds || 0) / 60),\nsh.rssMb, sh.dbSizeKb, sh.wsDeviceConnections, sh.udpBeaconActive,\ntun.running, pubUrl, lanUrl, as.enabled, ota.branch, ota.updateAvailable, mg.connected, mg.dbName, mg.mongoVersion\n]);\nif (!bar) {\nbar = document.createElement('div');\nbar.id = 'uxOverviewServerBar';\nbar.className = 'panel ux-ov-srv-bar';\nif (ovSec.firstChild) ovSec.insertBefore(bar, ovSec.firstChild);\nelse ovSec.appendChild(bar);\n}\nbar.hidden = false;\nif (bar._sig === sig) return;\nbar._sig = sig;\nconst esc = core.escHtml;\nbar.innerHTML =\n'<div class=\"ux-ov-srv-main\">' +\n'<div class=\"ux-ov-srv-tags\">' +\n'<span class=\"tag tag-ok\">Máy chủ v' + esc(ov.serverVersion || '4.3.0') + ' · ' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</span>' +\n'<span class=\"tag ' + (mg.connected ? 'tag-ok' : 'tag-info') + '\">' + (mg.connected ? ('MongoDB: ' + esc(mg.dbName || 'cmis') + (mg.mongoVersion ? (' v' + esc(mg.mongoVersion)) : '')) : 'DB: JSON dự phòng') + '</span>' +\n'<span class=\"tag ' + (tun.running ? 'tag-ok' : 'tag-info') + '\">' + (tun.running ? ('Internet: ' + esc(pubUrl)) : ('LAN: ' + esc(lanUrl.replace(/^https?:\\/\\//, '')))) + '</span>' +\n'<span class=\"tag ' + (sh.udpBeaconActive !== false ? 'tag-ok' : 'tag-warn') + '\">Dò LAN: ' + (sh.udpBeaconActive !== false ? 'Bật' : 'Tắt') + '</span>' +\n'<span class=\"tag ' + (as.enabled ? 'tag-ok' : 'tag-warn') + '\">24/7: ' + (as.enabled ? 'Đã bật' : 'Chưa bật') + '</span>' +\n'<span class=\"tag ' + (ota.updateAvailable ? 'tag-warn' : (ota.autoUpdateEnabled !== false ? 'tag-ok' : 'tag-info')) + '\">OTA: ' + esc(ota.branch || 'server-stable') + (ota.updateAvailable ? (' (Có v' + esc(ota.latestVersion || '') + ')') : (ota.autoUpdateEnabled !== false ? ' · Tự động' : ' · Tắt')) + '</span>' +\n(sh.rssMb ? ('<span class=\"panel-sub mono\" style=\"white-space:nowrap\">RAM ' + esc(String(sh.rssMb)) + ' MB</span>') : '') +\n'</div>' +\n'<div class=\"ux-ov-srv-btns\">' +\n(ota.updateAvailable ? ('<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnOvApplyOtaNow\">Cập nhật Server v' + esc(ota.latestVersion || '') + '</button>') : '') +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnOvCopySrvLink\">Chép link</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnOvOpenSrvCockpit\">Bảng điều khiển Máy chủ</button>' +\n'</div>' +\n'</div>';\nconst cpBtn = document.getElementById('btnOvCopySrvLink');\nif (cpBtn) cpBtn.onclick = function () { copyTextSafe(tun.running ? pubUrl : lanUrl, 'địa chỉ máy chủ'); };\nconst goBtn = document.getElementById('btnOvOpenSrvCockpit');\nif (goBtn) goBtn.onclick = function () { UX.navigate('remote'); };\nconst upOvBtn = document.getElementById('btnOvApplyOtaNow');\nif (upOvBtn) {\nupOvBtn.onclick = async function () {\nupOvBtn.disabled = true;\nconst res = await core.api('POST', '/api/admin/server-ota', { action: 'install' });\nupOvBtn.disabled = false;\nif (res) core.toast(res.message || 'Đang tự cập nhật nóng Server Tổng...');\n};\n}\n}\nfunction renderServerVisualCockpit(force) {\nif (!core || !core.canUserMinRole('admin')) return;\nif (UX.activePillar !== 'settings' || UX.settingsSubTab !== 'system') return;\nconst remSec = document.getElementById('main-tab-remote');\nconst ov = core.state.overview;\nif (!remSec || !ov) return;\nlet mount = document.getElementById('uxServerVisualCockpit');\nif (!mount) {\nmount = document.createElement('div');\nmount.id = 'uxServerVisualCockpit';\nmount.className = 'ux-srv-cockpit';\nconst topMount = document.getElementById('cmisSettingsTopMount');\nif (topMount && topMount.parentNode === remSec) remSec.insertBefore(mount, topMount);\nelse if (remSec.firstChild) remSec.insertBefore(mount, remSec.firstChild);\nelse remSec.appendChild(mount);\n}\nconst active = document.activeElement;\nif (!force && active && mount.contains && mount.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'SELECT')) {\nreturn;\n}\nconst esc = core.escHtml;\nconst num = core.fmtNumVi;\nconst sh = ov.serverHealth || {};\nconst tun = ov.tunnel || {};\nconst as = ov.autoStart || {};\nconst ota = ov.serverOta || {};\nconst mg = ov.mongodb || {};\nconst sch = ov.schedules || {};\nconst bks = Array.isArray(ov.localBackups) ? ov.localBackups : [];\nconst lanUrl = (Array.isArray(ov.lanUrls) && ov.lanUrls[0]) || ('http://127.0.0.1:' + (ov.port || 5008));\nconst mdnsUrl = ov.mdnsUrl || sh.mdnsUrl || ('http://cmis.local:' + (ov.port || 5008));\nconst pubUrl = tun.detectedUrl || ov.activeAccessUrl || ('https://' + (ov.primaryDomain || 'cmis.io.vn'));\nconst sig = JSON.stringify([\nov.serverVersion, Math.floor((sh.uptimeSeconds || ov.uptimeSeconds || 0) / 30),\nsh.rssMb, sh.heapUsedMb, sh.dbSizeKb, sh.wsDeviceConnections, sh.wsAdminConnections,\nsh.activeScreenStreams, sh.udpBeaconActive, sh.mdnsActive,\ntun.running, tun.installing, tun.binaryInstalled, tun.mode, pubUrl, tun.message, ov.hasCloudflareToken,\nas.enabled, as.platformLabel, ota.status, ota.currentVersion, ota.currentSha, ota.productFileCount, ota.productSha,\nota.latestVersion, ota.updateAvailable, ota.autoUpdateEnabled, ota.branch, ota.repo, ota.intervalMinutes, ota.hasGithubToken,\nota.lastCheckedText, ota.message, ota.hasRollbackBackup, ota.rollbackVersion,\nmg.enabled, mg.connected, mg.mongoVersion, mg.maskedUri, mg.dbName, mg.pingMs, mg.totalDocuments, mg.storageSizeKb, mg.lastSyncedText, mg.lastError,\nsch.morningSyncEnabled, sch.morningSyncTime, sch.nightlyOtaEnabled, sch.nightlyOtaTime, sch.dailyReportEnabled, sch.dailyReportTime,\nbks.map(function (b) { return [b.name, b.sizeKb, b.modifiedAtMs]; })\n]);\nif (!force && mount._sig === sig) return;\nmount._sig = sig;\nconst ramPct = Math.min(100, Math.round(((sh.rssMb || 60) / 512) * 100));\nconst streamMax = sh.maxScreenStreams || 12;\nconst streamCur = sh.activeScreenStreams || 0;\nconst streamPct = Math.round((streamCur / streamMax) * 100);\nconst lastRun = sch.lastRunByJob || {};\nmount.innerHTML =\n'<div id=\"uxSrvQuickJumpBar\" class=\"ux-srv-jumpbar\" role=\"navigation\" aria-label=\"Nhảy nhanh tới phân khu cài đặt hệ thống\">' +\n'<span class=\"ux-srv-jump-lbl\">Đi nhanh tới:</span>' +\n'<button type=\"button\" class=\"ux-srv-jump-pill\" data-srv-jump=\"uxSrvCardHero\">Sức khỏe Server</button>' +\n'<button type=\"button\" class=\"ux-srv-jump-pill\" data-srv-jump=\"uxSrvCardNet\">1. Mạng &amp; Tên miền</button>' +\n'<button type=\"button\" class=\"ux-srv-jump-pill\" data-srv-jump=\"uxSrvCardSched\">2. Lịch 24/7</button>' +\n'<button type=\"button\" class=\"ux-srv-jump-pill\" data-srv-jump=\"uxSrvCardBackup\">3. Sao lưu</button>' +\n'<button type=\"button\" class=\"ux-srv-jump-pill\" data-srv-jump=\"uxSrvCardOta\">4. GitHub Auto-OTA</button>' +\n'<button type=\"button\" class=\"ux-srv-jump-pill\" data-srv-jump=\"uxSrvCardMongo\">5. MongoDB</button>' +\n'<button type=\"button\" class=\"ux-srv-jump-pill\" data-srv-jump=\"uxCompactAlertFold\">6. Email &amp; Telegram</button>' +\n'</div>' +\n'<div id=\"uxSrvCardHero\" class=\"panel ux-srv-hero\">' +\n'<div class=\"ux-srv-hero-head\">' +\n'<div style=\"display:flex;align-items:center;gap:12px;flex:1 1 420px;min-width:0\">' +\n'<img src=\"/frontend/public/illustrations/overview-command-center.svg\" alt=\"Bảng điều khiển Máy chủ 24/7\" class=\"cmis-illu is-lg\">' +\n'<div style=\"min-width:0\">' +\n'<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">' +\n'<h2 class=\"panel-title\" style=\"font-size:1.06rem;margin:0\">Bảng trực quan Trạng thái &amp; Điều khiển Máy chủ 24/7</h2>' +\n'<span class=\"tag tag-ok\">Đang chạy v' + esc(ov.serverVersion || '4.7.0') + '</span>' +\n(ov.watchdogActive ? '<span class=\"tag tag-info\">Watchdog tự phục hồi 1.5s</span>' : '<span class=\"tag\">Chế độ trực tiếp</span>') +\n'</div>' +\n'<p class=\"panel-sub\" style=\"margin:3px 0 0\">Máy chủ: <b>' + esc(sh.hostname || 'CMIS-Server') + '</b> · ' + esc(sh.platform || '') + ' · Node ' + esc(sh.nodeVersion || '') + ' · Thời gian chạy liên tục: <b>' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</b></p>' +\n'</div>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap\">' +\n(as.supported !== false\n? ('<button type=\"button\" class=\"btn btn-sm ' + (as.enabled ? 'btn-outline' : 'btn-primary') + '\" id=\"btnUxSrvToggleAutostart\">' + (as.enabled ? 'Đã bật tự chạy 24/7 (Tắt)' : 'Bật tự chạy cùng máy 24/7') + '</button>')\n: '') +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxSrvExportFleetCsv\">Xuất kiểm kê (.csv)</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxSrvCheckOtaNow\">Kiểm tra bản mới</button>' +\n(ota.updateAvailable ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxSrvApplyOtaNow\">Cập nhật lên v' + esc(ota.latestVersion) + '</button>' : '') +\n'</div>' +\n'</div>' +\n'<div class=\"cmis-kpis-4\" style=\"margin-top:10px;margin-bottom:0\">' +\n'<div class=\"cmis-kpi-box\"><div>' +\n'<div class=\"kpi-label\">Bộ nhớ RAM Máy chủ</div>' +\n'<div class=\"cmis-kpi-val\">' + esc(String(sh.rssMb || 0)) + ' <span style=\"font-size:0.88rem;color:var(--text-muted)\">MB</span></div>' +\nmeterHtml(ramPct) +\n'<div class=\"panel-sub\">Heap JS: ' + esc(String(sh.heapUsedMb || 0)) + ' MB · Ổn định</div>' +\n'</div></div>' +\n'<div class=\"cmis-kpi-box\"><div>' +\n'<div class=\"kpi-label\">Cơ sở dữ liệu &amp; Sao lưu</div>' +\n(mg.connected\n? ('<div class=\"cmis-kpi-val\">MongoDB <span style=\"font-size:0.86rem;color:var(--ok-text)\">v' + esc(mg.mongoVersion || '7') + '</span></div>' +\nmeterHtml(Math.min(100, Math.max(12, Math.round((mg.totalDocuments || 10) / 10))), 'is-ok') +\n'<div class=\"panel-sub\">DB <b class=\"mono\">' + esc(mg.dbName || 'cmis') + '</b> · ' + num(mg.totalDocuments || 0) + ' bản ghi · ' + num(bks.length) + ' sao lưu</div>')\n: ('<div class=\"cmis-kpi-val\">' + esc(String(sh.dbSizeKb || 0)) + ' <span style=\"font-size:0.88rem;color:var(--text-muted)\">KB</span></div>' +\nmeterHtml(Math.min(100, Math.max(8, Math.round((sh.dbSizeKb || 10) / 200))), 'is-ok') +\n'<div class=\"panel-sub\">' + num(bks.length) + ' bản sao lưu tự động trên đĩa</div>')) +\n'</div></div>' +\n'<div class=\"cmis-kpi-box\"><div>' +\n'<div class=\"kpi-label\">Kết nối Thời gian thực</div>' +\n'<div class=\"cmis-kpi-val\">' + num(sh.wsDeviceConnections || 0) + ' <span style=\"font-size:0.88rem;color:var(--text-muted)\">Box WS</span></div>' +\nmeterHtml(streamPct || 6, streamCur >= streamMax ? 'is-warn' : 'is-ok') +\n'<div class=\"panel-sub\">' + num(sh.wsAdminConnections || 1) + ' phiên Web · ' + streamCur + '/' + streamMax + ' luồng hình trực tiếp</div>' +\n'</div></div>' +\n'<div class=\"cmis-kpi-box\"><div>' +\n'<div class=\"kpi-label\">Dịch vụ Mạng &amp; Kênh OTA</div>' +\n'<div style=\"display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 6px\">' +\n'<span class=\"tag ' + (sh.udpBeaconActive !== false ? 'tag-ok' : 'tag-warn') + '\">LAN UDP :53541</span>' +\n'<span class=\"tag ' + (sh.mdnsActive !== false ? 'tag-ok' : 'tag-warn') + '\">cmis.local</span>' +\n'<span class=\"tag ' + (tun.running ? 'tag-ok' : 'tag-info') + '\">' + (tun.running ? 'Tunnel Bật' : 'Chỉ LAN') + '</span>' +\n'</div>' +\n'<div class=\"panel-sub\">Kênh OTA: <b class=\"mono\">' + esc(ota.branch || 'server-stable') + '</b>' + (ota.lastCheckedText ? (' · dò lúc ' + esc(ota.lastCheckedText)) : '') + '</div>' +\n'</div></div>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-srv-grid-3\">' +\n'<div id=\"uxSrvCardNet\" class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap\">' +\n'<h3 class=\"panel-title\">1. Kết nối Mạng LAN &amp; Tên miền Internet</h3>' +\n'<span class=\"tag ' + (tun.running ? 'tag-ok' : (tun.installing ? 'tag-warn' : 'tag-info')) + '\">' +\n(tun.running ? 'Internet trực tuyến' : (tun.installing ? 'Đang cài Cloudflared...' : 'Mạng nội bộ LAN')) +\n'</span>' +\n'</div>' +\n'<div class=\"ux-srv-url-list\">' +\n'<div class=\"ux-srv-url-row\"><span>Tên miền từ xa</span><code class=\"mono\">' + esc(pubUrl) + '</code><button type=\"button\" class=\"dev-mini-btn\" data-ux-copy=\"' + esc(pubUrl) + '\">Chép</button></div>' +\n'<div class=\"ux-srv-url-row\"><span>Mạng LAN nội bộ</span><code class=\"mono\">' + esc(lanUrl) + '</code><button type=\"button\" class=\"dev-mini-btn\" data-ux-copy=\"' + esc(lanUrl) + '\">Chép</button></div>' +\n'<div class=\"ux-srv-url-row\"><span>Tên máy cố định</span><code class=\"mono\">' + esc(mdnsUrl) + '</code><button type=\"button\" class=\"dev-mini-btn\" data-ux-copy=\"' + esc(mdnsUrl) + '\">Chép</button></div>' +\n'</div>' +\n(tun.message ? ('<div class=\"panel-sub\" style=\"margin:8px 0;font-size:0.74rem\">' + esc(tun.message) + '</div>') : '') +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-top:8px\">' +\n(!tun.binaryInstalled ? '<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxTunInstallBin\">Tự cài Cloudflared</button>' : '') +\n(ov.hasCloudflareToken ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxTunStartToken\">' + (tun.running && tun.mode === 'TOKEN' ? 'Kết nối lại Tên miền' : 'Bật Tên miền cmis.io.vn') + '</button>' : '') +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxTunStartQuick\">Link từ xa nhanh</button>' +\n(tun.running ? '<button type=\"button\" class=\"btn btn-sm btn-danger\" id=\"btnUxTunStop\">Tạm dừng</button>' : '') +\n'</div>' +\n'<details class=\"adv-fold\" style=\"margin-top:8px\">' +\n'<summary>Đổi Cloudflare Tunnel Token (tên miền riêng)</summary>' +\n'<div style=\"display:flex;gap:6px;margin-top:6px\">' +\n'<input id=\"uxSrvCfTokenInp\" type=\"password\" class=\"input mono\" style=\"min-height:32px;font-size:0.75rem\" placeholder=\"' + (ov.hasCloudflareToken ? 'Đã nạp sẵn Token — dán mới nếu muốn thay' : 'Dán Cloudflare Tunnel Token...') + '\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxTunSaveToken\">Lưu &amp; Bật</button>' +\n'</div>' +\n'</details>' +\n'</div>' +\n'<div id=\"uxSrvCardSched\" class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px\">' +\n'<h3 class=\"panel-title\">2. Lịch tự động vận hành 24/7</h3>' +\n'<span class=\"tag tag-info\">Tự chạy hằng ngày</span>' +\n'</div>' +\n'<div class=\"ux-srv-sched-list\">' +\n'<div class=\"ux-srv-sched-row\">' +\n'<label><input type=\"checkbox\" id=\"uxSchMorningChk\"' + (sch.morningSyncEnabled !== false ? ' checked' : '') + '> <b>Đánh thức &amp; đồng bộ sáng</b></label>' +\n'<div style=\"display:flex;gap:5px;align-items:center\">' +\n'<input type=\"time\" id=\"uxSchMorningTime\" class=\"input mono\" style=\"width:96px;min-height:30px;padding:2px 6px;font-size:0.76rem\" value=\"' + esc(sch.morningSyncTime || '05:45') + '\">' +\n'<button type=\"button\" class=\"dev-mini-btn\" data-ux-run-job=\"morning_sync\" title=\"Lần chạy cuối: ' + esc(lastRun.morning_sync || 'chưa chạy') + '\">Chạy ngay</button>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-srv-sched-row\">' +\n'<label><input type=\"checkbox\" id=\"uxSchNightOtaChk\"' + (sch.nightlyOtaEnabled !== false ? ' checked' : '') + '> <b>Tự dò &amp; cập nhật OTA đêm</b></label>' +\n'<div style=\"display:flex;gap:5px;align-items:center\">' +\n'<input type=\"time\" id=\"uxSchNightOtaTime\" class=\"input mono\" style=\"width:96px;min-height:30px;padding:2px 6px;font-size:0.76rem\" value=\"' + esc(sch.nightlyOtaTime || '02:30') + '\">' +\n'<button type=\"button\" class=\"dev-mini-btn\" data-ux-run-job=\"nightly_ota\" title=\"Lần chạy cuối: ' + esc(lastRun.nightly_ota || 'chưa chạy') + '\">Chạy ngay</button>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-srv-sched-row\">' +\n'<label><input type=\"checkbox\" id=\"uxSchReportChk\"' + (sch.dailyReportEnabled ? ' checked' : '') + '> <b>Báo cáo tổng kết cuối ngày</b></label>' +\n'<div style=\"display:flex;gap:5px;align-items:center\">' +\n'<input type=\"time\" id=\"uxSchReportTime\" class=\"input mono\" style=\"width:96px;min-height:30px;padding:2px 6px;font-size:0.76rem\" value=\"' + esc(sch.dailyReportTime || '18:00') + '\">' +\n'<button type=\"button\" class=\"dev-mini-btn\" data-ux-run-job=\"daily_report\" title=\"Lần chạy cuối: ' + esc(lastRun.daily_report || 'chưa chạy') + '\">Chạy ngay</button>' +\n'</div>' +\n'</div>' +\n'</div>' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxSaveSchedules\" style=\"width:100%;margin-top:10px\">Lưu lịch trình 24/7</button>' +\n'</div>' +\n'<div id=\"uxSrvCardBackup\" class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap\">' +\n'<h3 class=\"panel-title\">3. Kho sao lưu trên ổ cứng Server</h3>' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxCreateLocalSnap\">+ Tạo bản sao lưu ngay</button>' +\n'</div>' +\n(bks.length\n? ('<div class=\"ux-srv-bk-list\">' +\nbks.slice(0, 5).map(function (b) {\nreturn '<div class=\"ux-srv-bk-row\">' +\n'<div style=\"min-width:0\">' +\n'<b class=\"mono\" style=\"font-size:0.76rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\" title=\"' + esc(b.name) + '\">' + esc(b.name) + '</b>' +\n'<span class=\"panel-sub\" style=\"font-size:0.71rem\">' + esc(b.modifiedAtText || '') + ' · ' + esc(String(b.sizeKb || 0)) + ' KB' + (b.deviceCount != null ? (' · ' + num(b.deviceCount) + ' máy') : '') + '</span>' +\n'</div>' +\n'<div style=\"display:flex;gap:4px;flex-shrink:0\">' +\n'<button type=\"button\" class=\"dev-mini-btn\" data-ux-bk-dl=\"' + esc(b.name) + '\">Tải</button>' +\n'<button type=\"button\" class=\"dev-mini-btn\" style=\"color:var(--err-text);border-color:var(--err-border)\" data-ux-bk-restore=\"' + esc(b.name) + '\">Khôi phục</button>' +\n'</div>' +\n'</div>';\n}).join('') +\n'</div>')\n: '<div class=\"ux-state-box\" style=\"padding:12px\">Chưa có snapshot cục bộ — bấm \"+ Tạo bản sao lưu ngay\" để lưu tức thì trên Server.</div>') +\n'</div>' +\n'<div id=\"uxSrvCardOta\" class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap\">' +\n'<h3 class=\"panel-title\">4. Tự động cập nhật Server Tổng (OTA 24/7)</h3>' +\n'<span class=\"tag ' + (ota.status === 'ERROR' ? 'tag-err' : (ota.updateAvailable ? 'tag-warn' : (ota.autoUpdateEnabled !== false ? 'tag-ok' : ''))) + '\">' +\n(ota.updateAvailable\n? ('Có code mới v' + esc(ota.latestVersion || ''))\n: (ota.autoUpdateEnabled !== false ? 'Tự động GitHub: Bật' : 'Tự động: Tắt')) +\n'</span>' +\n'</div>' +\n'<label class=\"ux-srv-sched-row\" style=\"margin-bottom:6px;cursor:pointer\">' +\n'<span style=\"display:flex;align-items:center;gap:7px\"><input type=\"checkbox\" id=\"uxOtaAutoToggle\"' + (ota.autoUpdateEnabled !== false ? ' checked' : '') + '> <b>Tự kéo code mới Backend + Frontend &amp; khởi động nóng</b></span>' +\n'</label>' +\n'<div class=\"ux-srv-url-list\" style=\"margin-bottom:7px\">' +\n'<div class=\"ux-srv-url-row\" style=\"grid-template-columns:82px minmax(0,1fr)\">' +\n'<span>Repo GitHub</span>' +\n'<input id=\"uxOtaRepoInput\" type=\"text\" class=\"input mono\" style=\"min-height:29px;padding:2px 8px;font-size:0.75rem\" value=\"' + esc(ota.repo || 'danhhoa20005/cardreader') + '\" placeholder=\"owner/repo\">' +\n'</div>' +\n'<div class=\"ux-srv-url-row\" style=\"grid-template-columns:82px minmax(0,1fr) 92px auto\">' +\n'<span>Kênh &amp; Chu kỳ</span>' +\n'<select id=\"uxOtaBranchSelect\" class=\"input\" style=\"min-height:29px;padding:2px 6px;font-size:0.75rem\">' +\n'<option value=\"server-stable\"' + ((ota.branch || 'server-stable') === 'server-stable' ? ' selected' : '') + '>server-stable (Đã qua CI test)</option>' +\n'<option value=\"server\"' + (ota.branch === 'server' ? ' selected' : '') + '>server (Code mới trực tiếp)</option>' +\n((ota.branch && ota.branch !== 'server-stable' && ota.branch !== 'server')\n? ('<option value=\"' + esc(ota.branch) + '\" selected>' + esc(ota.branch) + ' (Tùy chỉnh)</option>')\n: '') +\n'</select>' +\n'<select id=\"uxOtaIntervalSelect\" class=\"input\" style=\"min-height:29px;padding:2px 6px;font-size:0.75rem\" aria-label=\"Chu kỳ tự dò GitHub\">' +\n[1, 3, 5, 10, 15, 30].map(function (m) {\nconst curM = Number(ota.intervalMinutes || 3);\nreturn '<option value=\"' + m + '\"' + (curM === m ? ' selected' : '') + '>' + m + ' phút/lần</option>';\n}).join('') +\n'</select>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxOtaSaveChannel\">Lưu kênh</button>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-srv-ota-meta\">' +\n'<div>Đang chạy: <b class=\"mono\">v' + esc(ota.currentVersion || ov.serverVersion || '4.2.0') + '</b>' +\n(ota.productFileCount ? (' · <b>' + num(ota.productFileCount) + '</b> tệp Backend/Frontend') : '') +\n(ota.currentSha ? (' <span class=\"panel-sub mono\">(' + esc(ota.currentSha) + ')</span>') : '') +\n(ota.lastCheckedText ? (' · Dò lúc ' + esc(ota.lastCheckedText)) : '') +\n'</div>' +\n(ota.message ? ('<div class=\"panel-sub\" style=\"margin-top:3px;color:' + (ota.status === 'ERROR' ? 'var(--err-text)' : 'var(--text-muted)') + '\">' + esc(ota.message) + '</div>') : '') +\n'</div>' +\n'<details class=\"adv-fold\" style=\"margin-top:7px\">' +\n'<summary>GitHub Token (tùy chọn cho Repo Private / 5.000 lượt dò/giờ)</summary>' +\n'<div style=\"display:flex;gap:6px;margin-top:6px\">' +\n'<input id=\"uxOtaGhTokenInp\" type=\"password\" class=\"input mono\" style=\"min-height:30px;font-size:0.75rem\" placeholder=\"' + (ota.hasGithubToken ? 'Đã lưu GitHub Token — nhập mới nếu muốn đổi' : 'ghp_... (để trống nếu dùng Repo Public)') + '\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxOtaSaveGhToken\">Lưu Token</button>' +\n'</div>' +\n'</details>' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-top:9px\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxOtaCheckInstallNow\">Kiểm tra &amp; Cập nhật ngay</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxOtaSyncAllThree\">Đồng bộ cả Server + TV Box</button>' +\n(ota.hasRollbackBackup\n? ('<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxOtaRollback\" style=\"color:var(--err-text);border-color:var(--err-border)\">Quay về bản trước' + (ota.rollbackVersion ? (' (v' + esc(ota.rollbackVersion) + ')') : '') + '</button>')\n: '') +\n'</div>' +\n'</div>' +\n'<div id=\"uxSrvCardMongo\" class=\"panel ux-srv-span-2\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap\">' +\n'<div>' +\n'<h3 class=\"panel-title\">5. Cơ sở dữ liệu MongoDB (12 Collections chuẩn hóa 24/7)</h3>' +\n'<div class=\"panel-sub\">Lưu trữ chính thức trên MongoDB (Local mongod hoặc MongoDB Atlas Cloud) + tự giữ bản sao dự phòng JSON cục bộ chống mất dữ liệu.</div>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;align-items:center;flex-wrap:wrap\">' +\n'<span class=\"tag ' + (mg.connected ? 'tag-ok' : (mg.lastError ? 'tag-warn' : 'tag-info')) + '\">' +\n(mg.connected\n? ('Đã kết nối MongoDB' + (mg.mongoVersion ? (' v' + esc(mg.mongoVersion)) : '') + ' · ' + esc(String(mg.pingMs || 1)) + 'ms')\n: (mg.enabled ? 'Chưa kết nối (Đang chạy dự phòng JSON)' : 'Đang tắt MongoDB')) +\n'</span>' +\n(mg.localMongodManaged ? '<span class=\"tag tag-info\">Tự quản lý mongod nền</span>' : '') +\n'</div>' +\n'</div>' +\n'<div class=\"ux-dev-pane-grid\" style=\"margin-bottom:8px\">' +\n'<div class=\"ux-srv-url-list\">' +\n'<div class=\"ux-srv-url-row\" style=\"grid-template-columns:92px minmax(0,1fr)\">' +\n'<span>MongoDB URI</span>' +\n'<input id=\"uxMongoUriInput\" type=\"text\" class=\"input mono\" style=\"min-height:31px;padding:3px 8px;font-size:0.76rem\" value=\"' + esc(mg.editableUri || '') + '\" placeholder=\"' + esc(mg.hasCredentialsInUri ? (mg.maskedUri + ' (nhập mới nếu muốn thay)') : 'mongodb://127.0.0.1:27017/cmis hoặc mongodb+srv://...') + '\">' +\n'</div>' +\n'<div class=\"ux-srv-url-row\" style=\"grid-template-columns:92px minmax(0,1fr) auto\">' +\n'<span>Tên Database</span>' +\n'<input id=\"uxMongoDbInput\" type=\"text\" class=\"input mono\" style=\"min-height:31px;padding:3px 8px;font-size:0.76rem\" value=\"' + esc(mg.dbName || 'cmis') + '\" placeholder=\"cmis\">' +\n'<label style=\"display:inline-flex;align-items:center;gap:5px;font-size:0.76rem;cursor:pointer;padding:0 4px\"><input id=\"uxMongoEnabledChk\" type=\"checkbox\"' + (mg.enabled !== false ? ' checked' : '') + '> Bật 24/7</label>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-top:4px\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxMongoPing\">Kiểm tra kết nối</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxMongoConnect\">Lưu &amp; Kết nối MongoDB</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxMongoSyncNow\">Đồng bộ toàn bộ ngay</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxMongoImportLegacy\">Gộp dữ liệu JSON &amp; Sao lưu cũ</button>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-srv-ota-meta\">' +\n'<div style=\"margin-bottom:5px\">Trạng thái: <b>' + (mg.connected ? ('Hoạt động (' + esc(mg.maskedUri || 'mongodb://127.0.0.1:27017/cmis') + ')') : esc(mg.lastError || 'Chưa kết nối')) + '</b>' +\n(mg.lastSyncedText ? (' · Đồng bộ lúc <span class=\"mono\">' + esc(mg.lastSyncedText) + '</span>') : '') +\n'</div>' +\n'<div style=\"display:flex;gap:5px;flex-wrap:wrap\">' +\n['devices', 'users', 'zones', 'provinces', 'wards', 'schools', 'branches', 'sessions', 'commands', 'audit_logs', 'system_events', 'system_meta'].map(function (col) {\nconst cnt = (mg.collections && mg.collections[col] != null) ? mg.collections[col] : 0;\nreturn '<span class=\"tag mono\" style=\"font-size:0.7rem\">' + esc(col) + ': ' + num(cnt) + '</span>';\n}).join('') +\n'</div>' +\n'</div>' +\n'</div>' +\n'</div>' +\n'</div>';\nmount.querySelectorAll('[data-srv-jump]').forEach(function (btn) {\nbtn.onclick = function () {\nconst targetId = btn.getAttribute('data-srv-jump');\nconst targetEl = document.getElementById(targetId);\nif (targetEl) {\nif (targetEl.tagName === 'DETAILS') targetEl.open = true;\nif (typeof targetEl.scrollIntoView === 'function') {\ntargetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });\n}\n}\n};\n});\nmount.querySelectorAll('[data-ux-copy]').forEach(function (btn) {\nbtn.onclick = function () { copyTextSafe(btn.getAttribute('data-ux-copy'), 'địa chỉ'); };\n});\nconst btnAuto = document.getElementById('btnUxSrvToggleAutostart');\nif (btnAuto) {\nbtnAuto.onclick = async function () {\nif (as.enabled) {\nconst ok = await core.openDangerConfirmModal({\ntitle: 'Tắt chế độ Tự khởi động Server 24/7 cùng máy tính',\ntargetLabel: as.platformLabel || 'Dịch vụ tự khởi động hệ điều hành',\nconsequences: ['Khi máy tính mất điện bật lại hoặc khởi động lại hệ điều hành, Server sẽ KHÔNG tự bật ngầm cho đến khi mở lại.'],\nconfirmLabel: 'Tắt tự khởi động'\n});\nif (!ok) return;\n}\nconst res = await core.api('POST', '/api/admin/autostart', { action: as.enabled ? 'uninstall' : 'install' });\nif (res && res.ok) {\ncore.toast(res.message || 'Đã cập nhật cấu hình tự khởi động 24/7.');\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnChkOta = document.getElementById('btnUxSrvCheckOtaNow');\nconst expSrvCsvBtn = document.getElementById('btnUxSrvExportFleetCsv');\nif (expSrvCsvBtn) {\nexpSrvCsvBtn.onclick = function () {\nif (UX.triggerFleetCsvExport) UX.triggerFleetCsvExport();\n};\n}\nif (btnChkOta) {\nbtnChkOta.onclick = async function () {\nbtnChkOta.disabled = true;\nbtnChkOta.textContent = 'Đang kiểm tra...';\nconst res = await core.api('POST', '/api/admin/server-ota', { action: 'check', autoApply: false });\nbtnChkOta.disabled = false;\nbtnChkOta.textContent = 'Kiểm tra bản mới';\nif (res) {\ncore.toast(res.message || 'Đã kiểm tra kênh server-stable.');\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnAppOta = document.getElementById('btnUxSrvApplyOtaNow');\nif (btnAppOta) {\nbtnAppOta.onclick = async function () {\nconst res = await core.api('POST', '/api/admin/server-ota', { action: 'install' });\nif (res) core.toast(res.message || 'Đang áp dụng bản cập nhật...');\n};\n}\nconst chkOtaAuto = document.getElementById('uxOtaAutoToggle');\nif (chkOtaAuto) {\nchkOtaAuto.onchange = async function () {\nconst res = await core.api('POST', '/api/admin/server-ota', {\naction: 'settings',\nautoUpdateServerFromGithub: Boolean(chkOtaAuto.checked)\n});\nif (res) {\ncore.toast(res.message || 'Đã lưu chế độ tự cập nhật Server Tổng.');\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnOtaSaveCh = document.getElementById('btnUxOtaSaveChannel');\nif (btnOtaSaveCh) {\nbtnOtaSaveCh.onclick = async function () {\nconst sel = document.getElementById('uxOtaBranchSelect');\nconst repoInp = document.getElementById('uxOtaRepoInput');\nconst intSel = document.getElementById('uxOtaIntervalSelect');\nconst br = (sel && sel.value) ? sel.value : 'server-stable';\nconst repoVal = (repoInp && repoInp.value) ? repoInp.value.trim() : 'danhhoa20005/cardreader';\nconst minsVal = (intSel && intSel.value) ? Number(intSel.value) : 3;\nconst res = await core.api('POST', '/api/admin/server-ota', {\naction: 'settings',\nautoUpdateServerFromGithub: Boolean((document.getElementById('uxOtaAutoToggle') || {}).checked),\nserverGithubRepo: repoVal,\nserverGithubBranch: br,\nserverOtaIntervalMinutes: minsVal\n});\nif (res) {\ncore.toast(res.message || ('Đã lưu nguồn GitHub ' + repoVal + ' @ ' + br + '.'));\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnOtaSaveTok = document.getElementById('btnUxOtaSaveGhToken');\nif (btnOtaSaveTok) {\nbtnOtaSaveTok.onclick = async function () {\nconst tokVal = ((document.getElementById('uxOtaGhTokenInp') || {}).value || '').trim();\nconst res = await core.api('POST', '/api/admin/server-ota', {\naction: 'settings',\nserverGithubToken: tokVal,\nclearGithubToken: tokVal === ''\n});\nif (res) {\ncore.toast(tokVal ? 'Đã mã hóa & lưu GitHub Token trên Server!' : 'Đã xóa GitHub Token (dùng chế độ Repo Public).');\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnOtaCheckInstall = document.getElementById('btnUxOtaCheckInstallNow');\nif (btnOtaCheckInstall) {\nbtnOtaCheckInstall.onclick = async function () {\nbtnOtaCheckInstall.disabled = true;\nbtnOtaCheckInstall.textContent = 'Đang dò & cập nhật...';\nconst res = await core.api('POST', '/api/admin/server-ota', { action: 'install' });\nbtnOtaCheckInstall.disabled = false;\nbtnOtaCheckInstall.textContent = 'Kiểm tra & Cập nhật ngay';\nif (res) {\ncore.toast(res.message || 'Đã kiểm tra & đồng bộ bản mới nhất từ GitHub.');\nif (!res.updated) {\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n}\n};\n}\nconst btnOtaSyncAll = document.getElementById('btnUxOtaSyncAllThree');\nif (btnOtaSyncAll) {\nbtnOtaSyncAll.onclick = async function () {\nbtnOtaSyncAll.disabled = true;\nconst res = await core.api('POST', '/api/admin/server-ota', { action: 'sync_all_three' });\nbtnOtaSyncAll.disabled = false;\nif (res) {\ncore.toast(res.message || 'Đã kích hoạt đồng bộ OTA cho cả Server Tổng & toàn bộ TV Box.');\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnOtaRollback = document.getElementById('btnUxOtaRollback');\nif (btnOtaRollback) {\nbtnOtaRollback.onclick = async function () {\nconst ok = await core.openDangerConfirmModal({\ntitle: 'Khôi phục Server Tổng về phiên bản trước (.bak)',\ntargetLabel: 'Bản sao lưu Server ổn định ' + (ota.rollbackVersion ? ('v' + ota.rollbackVersion) : '.bak'),\nconsequences: [\n'Hệ thống sẽ tự tạo snapshot dữ liệu pre-rollback, khôi phục file Server về bản .bak trước đó và khởi động nóng trong 0.5 giây.',\n'Toàn bộ cơ sở dữ liệu Trường, Phân hiệu, Vùng và TV Box được giữ nguyên 100%.'\n],\nconfirmLabel: 'Khôi phục & Khởi động nóng'\n});\nif (!ok) return;\nbtnOtaRollback.disabled = true;\nconst res = await core.api('POST', '/api/admin/server-ota', { action: 'rollback' });\nbtnOtaRollback.disabled = false;\nif (res) core.toast(res.message || 'Đang khôi phục Server về bản trước...');\n};\n}\nconst btnMgPing = document.getElementById('btnUxMongoPing');\nif (btnMgPing) {\nbtnMgPing.onclick = async function () {\nbtnMgPing.disabled = true;\nconst uVal = ((document.getElementById('uxMongoUriInput') || {}).value || '').trim();\nconst dVal = ((document.getElementById('uxMongoDbInput') || {}).value || '').trim() || 'cmis';\nconst res = await core.api('POST', '/api/admin/mongodb', { action: 'ping', uri: uVal, dbName: dVal });\nbtnMgPing.disabled = false;\nif (res) core.toast(res.message || 'Đã kiểm tra kết nối MongoDB.', !res.ok);\n};\n}\nconst btnMgConn = document.getElementById('btnUxMongoConnect');\nif (btnMgConn) {\nbtnMgConn.onclick = async function () {\nbtnMgConn.disabled = true;\nconst uVal = ((document.getElementById('uxMongoUriInput') || {}).value || '').trim();\nconst dVal = ((document.getElementById('uxMongoDbInput') || {}).value || '').trim() || 'cmis';\nconst enVal = Boolean((document.getElementById('uxMongoEnabledChk') || {}).checked);\nconst res = await core.api('POST', '/api/admin/mongodb', {\naction: 'connect',\nenabled: enVal,\nuri: uVal,\ndbName: dVal\n});\nbtnMgConn.disabled = false;\nif (res) {\ncore.toast(res.message || 'Đã cập nhật cấu hình MongoDB.', !res.ok);\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnMgSync = document.getElementById('btnUxMongoSyncNow');\nif (btnMgSync) {\nbtnMgSync.onclick = async function () {\nbtnMgSync.disabled = true;\nconst res = await core.api('POST', '/api/admin/mongodb', { action: 'sync_now' });\nbtnMgSync.disabled = false;\nif (res) {\ncore.toast(res.message || 'Đã đồng bộ dữ liệu lên MongoDB.', !res.ok);\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnMgImp = document.getElementById('btnUxMongoImportLegacy');\nif (btnMgImp) {\nbtnMgImp.onclick = async function () {\nbtnMgImp.disabled = true;\nconst res = await core.api('POST', '/api/admin/mongodb', { action: 'import_legacy' });\nbtnMgImp.disabled = false;\nif (res) {\ncore.toast(res.message || 'Đã gộp toàn bộ dữ liệu cũ vào MongoDB.', !res.ok);\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnTunBin = document.getElementById('btnUxTunInstallBin');\nif (btnTunBin) {\nbtnTunBin.onclick = async function () {\nbtnTunBin.disabled = true;\nconst res = await core.api('POST', '/api/admin/tunnel', { action: 'install_binary' });\nbtnTunBin.disabled = false;\nif (res) { core.toast(res.message || 'Đã cài đặt Cloudflared.'); await core.refreshOverview(); renderServerVisualCockpit(true); }\n};\n}\nconst btnTunTok = document.getElementById('btnUxTunStartToken');\nif (btnTunTok) {\nbtnTunTok.onclick = async function () {\nconst res = await core.api('POST', '/api/admin/tunnel', { action: 'start' });\nif (res) { core.toast(res.message || 'Đang kết nối Tên miền...'); await core.refreshOverview(); renderServerVisualCockpit(true); }\n};\n}\nconst btnTunQuick = document.getElementById('btnUxTunStartQuick');\nif (btnTunQuick) {\nbtnTunQuick.onclick = async function () {\nconst res = await core.api('POST', '/api/admin/tunnel', { action: 'quick' });\nif (res) { core.toast(res.message || 'Đang khởi tạo link từ xa nhanh...'); await core.refreshOverview(); renderServerVisualCockpit(true); }\n};\n}\nconst btnTunStop = document.getElementById('btnUxTunStop');\nif (btnTunStop) {\nbtnTunStop.onclick = async function () {\nconst ok = await core.openDangerConfirmModal({\ntitle: 'Tạm dừng kết nối Cloudflare Tunnel ra Internet',\ntargetLabel: pubUrl,\nconsequences: ['Các TV Box ở khác mạng LAN (ngoài Internet/4G) và quản trị từ xa qua tên miền sẽ tạm dừng kết nối cho đến khi bật lại.'],\nconfirmLabel: 'Tạm dừng Tunnel'\n});\nif (!ok) return;\nconst res = await core.api('POST', '/api/admin/tunnel', { action: 'stop' });\nif (res) { core.toast(res.message || 'Đã tạm dừng Tunnel.'); await core.refreshOverview(); renderServerVisualCockpit(true); }\n};\n}\nconst btnTunSave = document.getElementById('btnUxTunSaveToken');\nif (btnTunSave) {\nbtnTunSave.onclick = async function () {\nconst tok = ((document.getElementById('uxSrvCfTokenInp') || {}).value || '').trim();\nif (!tok) { core.toast('Hãy dán Cloudflare Tunnel Token trước khi lưu.', true); return; }\nconst res = await core.api('POST', '/api/admin/tunnel', { action: 'start', token: tok });\nif (res && res.ok) {\ncore.toast(res.message || 'Đã lưu Token và bật kết nối Tên miền!');\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nconst btnSaveSch = document.getElementById('btnUxSaveSchedules');\nif (btnSaveSch) {\nbtnSaveSch.onclick = async function () {\nconst res = await core.api('POST', '/api/admin/schedules', {\naction: 'save',\nmorningSyncEnabled: Boolean((document.getElementById('uxSchMorningChk') || {}).checked),\nmorningSyncTime: (document.getElementById('uxSchMorningTime') || {}).value || '05:45',\nnightlyOtaEnabled: Boolean((document.getElementById('uxSchNightOtaChk') || {}).checked),\nnightlyOtaTime: (document.getElementById('uxSchNightOtaTime') || {}).value || '02:30',\ndailyReportEnabled: Boolean((document.getElementById('uxSchReportChk') || {}).checked),\ndailyReportTime: (document.getElementById('uxSchReportTime') || {}).value || '18:00'\n});\nif (res && res.ok) {\ncore.toast(res.message || 'Đã lưu lịch trình tự động 24/7!');\nawait core.refreshOverview();\n}\n};\n}\nmount.querySelectorAll('[data-ux-run-job]').forEach(function (btn) {\nbtn.onclick = async function () {\nconst jobId = btn.getAttribute('data-ux-run-job');\nbtn.disabled = true;\nconst res = await core.api('POST', '/api/admin/schedules', { action: 'run_now', jobId: jobId });\nbtn.disabled = false;\nif (res) { core.toast(res.message || 'Đã thực thi tác vụ lập lịch.'); await core.refreshOverview(); renderServerVisualCockpit(true); }\n};\n});\nconst btnSnap = document.getElementById('btnUxCreateLocalSnap');\nif (btnSnap) {\nbtnSnap.onclick = async function () {\nbtnSnap.disabled = true;\nconst res = await core.api('POST', '/api/admin/backups/create', {});\nbtnSnap.disabled = false;\nif (res && res.ok) {\ncore.toast(res.message || 'Đã tạo bản sao lưu trực tiếp trên ổ cứng Server!');\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n}\nmount.querySelectorAll('[data-ux-bk-dl]').forEach(function (btn) {\nbtn.onclick = async function () {\nconst name = btn.getAttribute('data-ux-bk-dl');\ntry {\nconst headers = {};\nif (core.state.token) headers.Authorization = 'Bearer ' + core.state.token;\nconst resp = await fetch('/api/admin/backups/download?name=' + encodeURIComponent(name), { credentials: 'same-origin', headers: headers });\nif (!resp.ok) throw new Error('HTTP ' + resp.status);\nconst blob = await resp.blob();\nconst url = URL.createObjectURL(blob);\nconst a = document.createElement('a');\na.href = url;\na.download = name;\ndocument.body.appendChild(a);\na.click();\nsetTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 400);\ncore.toast('Đã tải bản sao lưu ' + name);\n} catch (e) {\ncore.toast('Không tải được bản sao lưu: ' + (e && e.message ? e.message : 'lỗi mạng'), true);\n}\n};\n});\nmount.querySelectorAll('[data-ux-bk-restore]').forEach(function (btn) {\nbtn.onclick = async function () {\nconst name = btn.getAttribute('data-ux-bk-restore');\nconst ok = await core.openDangerConfirmModal({\ntitle: 'Khôi phục dữ liệu từ bản sao lưu \"' + name + '\"',\ntargetLabel: name,\nconsequences: [\n'Hệ thống sẽ tự động chụp 1 bản sao lưu an toàn trạng thái hiện tại (pre-restore) trước khi khôi phục.',\n'Dữ liệu đơn vị, khu vực và cấu hình thiết bị từ bản sao lưu sẽ được gộp an toàn vào Server.'\n],\nchecks: ['Tôi xác nhận khôi phục bản sao lưu \"' + name + '\" này.'],\nconfirmLabel: 'Khôi phục an toàn'\n});\nif (!ok) return;\nconst res = await core.api('POST', '/api/admin/backups/restore-local', { name: name, mode: 'merge' });\nif (res && res.ok) {\ncore.toast(res.message || ('Đã khôi phục bản sao lưu ' + name));\nawait core.refreshOverview();\nrenderServerVisualCockpit(true);\n}\n};\n});\n}\nUX.modules.settings = {\ninit: function (c) {\ncore = c;\nensureSettingsHeaderDom();\nsyncSettingsTabsVisibility();\n},\nonRenderAll: function () {\nsyncOverviewServerBar();\nrenderServerVisualCockpit(false);\n},\nsyncTabsVisibility: syncSettingsTabsVisibility,\nactivate: activateSettings\n};\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nconst THEME_MODE_KEY = 'cr_central_theme_mode'; // 'light' | 'dark' | 'auto' (default: 'light')\nconst THEME_VALUE_KEY = 'cr_central_theme';\nconst DENSITY_MODE_KEY = 'cmis_ds_density'; // 'comfortable' | 'compact'\nconst SIDEBAR_STYLE_KEY = 'cmis_ds_sidebar_style'; // 'adaptive' | 'dark'\nconst DEFAULT_LIGHT_MIGRATED_KEY = 'cmis_default_light_v2';\nconst CHECKLIST_KEY = 'cmis_v4_deploy_checklist';\nconst COMPLETED_TOURS_KEY = 'cmis_v4_completed_tours';\nfunction getSystemPrefersDark() {\ntry {\nreturn Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);\n} catch (_) {\nreturn false;\n}\n}\nfunction getStoredThemeMode() {\ntry {\nconst m = localStorage.getItem(THEME_MODE_KEY);\nif (m === 'light' || m === 'dark' || m === 'auto') return m;\nconst legacy = localStorage.getItem(THEME_VALUE_KEY);\nif (legacy === 'light' || legacy === 'dark') return legacy;\n} catch (_) {}\nreturn 'light';\n}\nfunction getStoredDensityMode() {\ntry {\nconst d = localStorage.getItem(DENSITY_MODE_KEY);\nif (d === 'compact' || d === 'comfortable') return d;\n} catch (_) {}\nreturn 'comfortable';\n}\nfunction applyDensityMode(mode) {\nconst clean = mode === 'compact' ? 'compact' : 'comfortable';\ndocument.documentElement.setAttribute('data-density', clean);\ntry { localStorage.setItem(DENSITY_MODE_KEY, clean); } catch (_) {}\ndocument.querySelectorAll('[data-ux-density-choice]').forEach(function (el) {\nel.classList.toggle('is-active', el.getAttribute('data-ux-density-choice') === clean);\n});\nreturn clean;\n}\nfunction getStoredSidebarStyle() {\ntry {\nconst s = localStorage.getItem(SIDEBAR_STYLE_KEY);\nif (s === 'dark' || s === 'adaptive') return s;\n} catch (_) {}\nreturn 'adaptive';\n}\nfunction applySidebarStyle(style) {\nconst clean = style === 'dark' ? 'dark' : 'adaptive';\ndocument.documentElement.setAttribute('data-sidebar-style', clean);\ntry { localStorage.setItem(SIDEBAR_STYLE_KEY, clean); } catch (_) {}\ndocument.querySelectorAll('[data-ux-sidebar-choice]').forEach(function (el) {\nel.classList.toggle('is-active', el.getAttribute('data-ux-sidebar-choice') === clean);\n});\nreturn clean;\n}\nfunction applyThemeMode(mode) {\nconst cleanMode = (mode === 'light' || mode === 'dark' || mode === 'auto') ? mode : 'light';\nconst resolved = cleanMode === 'auto' ? (getSystemPrefersDark() ? 'dark' : 'light') : cleanMode;\ndocument.documentElement.setAttribute('data-theme', resolved);\ndocument.documentElement.setAttribute('data-theme-mode', cleanMode);\nconst metaTc = document.getElementById('metaThemeColor');\nif (metaTc) metaTc.setAttribute('content', resolved === 'dark' ? '#090d16' : '#f4f6fb');\ntry {\nlocalStorage.setItem(THEME_MODE_KEY, cleanMode);\nlocalStorage.setItem(THEME_VALUE_KEY, resolved);\nlocalStorage.setItem('cr_simple_theme', resolved);\n} catch (_) {}\nconst btn = document.getElementById('btnTheme');\nif (btn) {\nbtn.textContent = resolved === 'light' ? 'Nền: Sáng' : 'Nền: Tối';\nbtn.setAttribute('aria-label', 'Đổi giao diện nền (đang ' + (resolved === 'light' ? 'Sáng' : 'Tối') + ')');\nbtn.setAttribute('aria-pressed', resolved === 'dark' ? 'true' : 'false');\nbtn.title = 'Đang dùng giao diện ' + (resolved === 'dark' ? 'Tối' : 'Sáng') +\n(cleanMode === 'auto' ? ' (Theo hệ điều hành)' : '') + ' — Bấm để chuyển đổi';\n}\nconst loginThemeBtn = document.getElementById('btnLoginThemeToggle');\nif (loginThemeBtn) {\nloginThemeBtn.textContent = resolved === 'light' ? 'Giao diện: Sáng' : 'Giao diện: Tối';\n}\ntry {\nconst fr = document.getElementById('liveBoxLocalhostFrame');\nif (fr && fr.contentDocument && fr.contentDocument.documentElement) {\nfr.contentDocument.documentElement.setAttribute('data-theme', resolved);\n}\n} catch (_) {}\ndocument.querySelectorAll('[data-ux-theme-choice]').forEach(function (el) {\nel.classList.toggle('is-active', el.getAttribute('data-ux-theme-choice') === cleanMode);\n});\ndocument.querySelectorAll('[data-login-theme]').forEach(function (el) {\nel.classList.toggle('is-active', el.getAttribute('data-login-theme') === cleanMode);\n});\nreturn resolved;\n}\nfunction ensureLoginThemeToggle() {\ndocument.querySelectorAll('[data-login-theme]').forEach(function (btn) {\nif (btn.getAttribute('data-ds-bound') === '1') return;\nbtn.setAttribute('data-ds-bound', '1');\nbtn.addEventListener('click', function () {\napplyThemeMode(btn.getAttribute('data-login-theme') || 'light');\n});\n});\nconst existingBtn = document.getElementById('btnLoginThemeToggle');\nif (existingBtn) {\nif (existingBtn.getAttribute('data-ds-bound') !== '1') {\nexistingBtn.setAttribute('data-ds-bound', '1');\nexistingBtn.addEventListener('click', function () {\nconst next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';\napplyThemeMode(next);\n});\n}\nreturn;\n}\nconst loginPane = document.querySelector('#loginView .cmis-login-pane');\nif (!loginPane) return;\nif (loginPane.style) loginPane.style.position = 'relative';\nconst b = document.createElement('button');\nb.id = 'btnLoginThemeToggle';\nb.type = 'button';\nb.className = 'btn btn-sm btn-outline ux-login-theme-btn';\nb.setAttribute('data-ds-bound', '1');\nconst cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';\nb.textContent = cur === 'light' ? 'Giao diện: Sáng' : 'Giao diện: Tối';\nb.addEventListener('click', function () {\nconst next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';\napplyThemeMode(next);\n});\nloginPane.appendChild(b);\n}\nfunction bindThemeListeners() {\ntry {\nif (localStorage.getItem(DEFAULT_LIGHT_MIGRATED_KEY) !== '1') {\nlocalStorage.setItem(DEFAULT_LIGHT_MIGRATED_KEY, '1');\nlocalStorage.setItem('cmis_default_light_v1', '1');\nlocalStorage.setItem(THEME_MODE_KEY, 'light');\nlocalStorage.setItem(THEME_VALUE_KEY, 'light');\nlocalStorage.setItem('cr_simple_theme', 'light');\n}\n} catch (_) {}\nensureLoginThemeToggle();\napplyThemeMode(getStoredThemeMode());\napplyDensityMode(getStoredDensityMode());\napplySidebarStyle(getStoredSidebarStyle());\ntry {\nconst mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');\nif (mq && typeof mq.addEventListener === 'function' && !mq.__cmisBound) {\nmq.__cmisBound = true;\nmq.addEventListener('change', function () {\nif (getStoredThemeMode() === 'auto') applyThemeMode('auto');\n});\n}\n} catch (_) {}\n}\nconst V4_CONTEXT_GUIDES = {\noverview: {\ntitle: '1. Tổng quan vận hành',\ntips: [\n'Theo dõi Lộ trình 4 bước trên đầu trang: màu Xanh lá là Đã xong, màu Xanh dương là Bước cần làm ngay, màu Xám là Bước chờ.',\n'Nhấp vào 4 thẻ số liệu hoặc tên Tỉnh/Thành để mở thẳng danh sách Thiết bị, Giám sát hoặc Cảnh báo tương ứng.',\n'Bấm phím tắt Ctrl+K / ⌘K để tìm theo mã ID (001..5000), tên Trường, Phân hiệu, MAC hoặc IP LAN và mở Chi tiết Box chỉ trong 2 thao tác.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn (60s)',\nctaTour: 'tour_overview'\n},\ndevices: {\ntitle: '2. Thiết bị & Không gian Chi tiết 4 tab',\ntips: [\n'Chuyển linh hoạt giữa 3 chế độ: Danh sách & Điều khiển (chia 2 cột), Bảng 5.000+ máy (lọc sâu) và Chờ gán phân hiệu.',\n'Mọi thao tác cho 1 TV Box nằm gọn trong 4 tab Chi tiết: 1. Điều khiển | 2. Giao diện gốc 1:1 | 3. Cấu hình & Cập nhật | 4. Lịch sử & Kỹ thuật.',\n'Tích chọn ô vuông ở cột trái hoặc trên bảng để hiện Thanh Điều khiển hàng loạt theo ngữ cảnh (tự ẩn khi bỏ chọn).'\n],\nctaLabel: 'Chạy Tour Thiết bị & Lệnh hàng loạt',\nctaTour: 'tour_v4_workflow'\n},\nassign: {\ntitle: '2. Thiết bị › Chờ gán phân hiệu',\ntips: [\n'Hỗ trợ chọn 2 chiều: chọn Trường trước (kể cả Trường liên tỉnh) để xem đủ Phân hiệu, hoặc lọc theo Tỉnh › Phường/Xã.',\n'Tích nhiều TV Box cùng lúc để gán hàng loạt và tự sinh mã tên chuẩn theo phân hiệu.',\n'Cũng có thể tích chọn trực tiếp trong Danh sách Thiết bị rồi bấm \"Gán Phân hiệu\" trên Thanh Điều khiển hàng loạt.'\n],\nctaLabel: 'Chạy Tour Trường Đa Tỉnh/Xã',\nctaTour: 'tour_multiprov'\n},\nunits: {\ntitle: '3. Khu vực & Đơn vị › Cây đơn vị (2 trục)',\ntips: [\n'Trục \"Theo Trường (Đa tỉnh/xã)\" gom toàn bộ phân hiệu ở nhiều Tỉnh/Xã về đúng 1 nút Trường duy nhất, không bị trùng lặp.',\n'Trục \"Theo Địa bàn (Tỉnh › Xã › PH)\" hiển thị đúng các phân hiệu nằm tại từng xã cùng số liệu Box thực tế.',\n'Nhấp vào bất kỳ TV Box nào trong cây đơn vị để mở thẳng Không gian Chi tiết thiết bị 4 tab.'\n],\nctaLabel: 'Chạy Tour Trường Đa Tỉnh/Xã',\nctaTour: 'tour_multiprov'\n},\nzones: {\ntitle: '3. Khu vực & Đơn vị › Vùng quản lý',\ntips: [\n'Vùng tự đặt tên (VD: Miền Bắc, Cụm Thanh Hóa 1), gồm nhiều Tỉnh trọn vẹn và/hoặc từng Xã/Phường riêng lẻ.',\n'Mỗi Tỉnh và mỗi Xã chỉ thuộc tối đa 1 Vùng; Xã/Phường được gán riêng luôn ưu tiên hơn Tỉnh chứa nó — số liệu không bao giờ bị nhân đôi.',\n'Giao Người phụ trách ngay trong Vùng: tài khoản được chọn chỉ thấy và điều khiển TV Box thuộc vùng đó.'\n],\nctaLabel: 'Chạy Tour Khu vực & Phân quyền',\nctaTour: 'tour_regions'\n},\nzoneReport: {\ntitle: '3. Khu vực & Đơn vị › Báo cáo khu vực',\ntips: [\n'Bảng tổng hợp theo Vùng và từng Tỉnh trong Vùng: số trường, phân hiệu, TV Box bật/tổng, tỉ lệ trực tuyến, máy quét và cảnh báo chưa xử lý.',\n'Sắp xếp theo tỉ lệ trực tuyến thấp nhất để ưu tiên xử lý khu vực đang gặp sự cố.',\n'Bấm \"Xuất Excel (CSV)\" để gửi báo cáo định kỳ — dữ liệu luôn theo đúng phạm vi tài khoản của bạn.'\n],\nctaLabel: 'Chạy Tour Khu vực & Phân quyền',\nctaTour: 'tour_regions'\n},\nmonitoring: {\ntitle: '4. Giám sát hợp nhất (1 Bộ lọc chung cho 3 chế độ)',\ntips: [\n'Thanh bộ lọc chung phía trên (Tỉnh, Xã, Trường, Phân hiệu, Phần mềm, Trạng thái, Từ khóa) tự giữ nguyên khi chuyển giữa Bản đồ, Sơ đồ LAN/Ma trận và TV Wall.',\n'Màn hình trực tiếp (TV Wall) mặc định TẮT luồng ngầm để tối ưu hiệu năng 5.000+ Box — chỉ bật theo yêu cầu (Chụp 1 ảnh hoặc Trực tiếp 90s).',\n'Bấm \"Mở trong mục Thiết bị\" ngay trên thanh lọc để chuyển nguyên tập Box đang lọc sang thao tác điều khiển.'\n],\nctaLabel: 'Chạy Tour Giám sát & Xử lý sự cố',\nctaTour: 'tour_control_troubleshoot'\n},\nalerts: {\ntitle: '5. Cảnh báo & Lịch sử hoạt động',\ntips: [\n'Tab \"Cảnh báo & Chẩn đoán\" tự phát hiện 6 nhóm lỗi kèm nguyên nhân, cách khắc phục và nút mở thẳng Chi tiết Box hoặc Sơ đồ LAN.',\n'Tab \"Lịch sử lệnh & Hoạt động\" lưu toàn bộ lệnh gửi từ Web Tổng; nhấp trực tiếp vào tên Box để mở Không gian Chi tiết của máy đó.',\n'Sau khi xử lý xong sự cố, bấm \"Đã xử lý\" để xác nhận và làm sạch hàng đợi cảnh báo.'\n],\nctaLabel: 'Chạy Tour Giám sát & Xử lý sự cố',\nctaTour: 'tour_control_troubleshoot'\n},\ncommands: {\ntitle: '5. Cảnh báo › Lịch sử lệnh & Hoạt động',\ntips: [\n'Tra cứu toàn bộ lệnh đã gửi qua WebSocket / Hàng đợi Offline kèm thời gian, người thực hiện và kết quả phản hồi từ Box.',\n'Nhấp trực tiếp vào tên TV Box ở bất kỳ dòng lệnh nào để mở ngay Không gian Chi tiết của Box đó.',\n'Muốn xem lịch sử riêng của 1 TV Box, mở Tab \"4. Lịch sử & Kỹ thuật\" trong Chi tiết thiết bị.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn',\nctaTour: 'tour_overview'\n},\nevents: {\ntitle: '5. Cảnh báo › Nhật ký hệ thống & Kiểm toán',\ntips: [\n'Hợp nhất toàn bộ sự kiện thiết bị (kết nối, khởi động lại, cập nhật), cảnh báo máy chủ và nhật ký kiểm toán bảo mật của Admin tại một nơi duy nhất.',\n'Lọc nhanh 1 chạm theo mức độ (Sự cố & Lỗi, Cảnh báo, Hoạt động, Kiểm toán bảo mật) hoặc gõ từ khóa để tra cứu theo tên Box, IP, tài khoản.',\n'Bấm \"Xuất nhật ký (.csv)\" để tải bảng đối soát mở trực tiếp bằng Excel.'\n],\nctaLabel: 'Chạy Tour Giám sát & Xử lý sự cố',\nctaTour: 'tour_control_troubleshoot'\n},\nprofile: {\ntitle: '6. Cài đặt › Tài khoản của tôi & Giao diện',\ntips: [\n'Mọi vai trò (Admin, Operator, Viewer) đều có thể đổi mật khẩu cá nhân, bật Xác thực 2 lớp (2FA) và đăng xuất thiết bị khác tại đây.',\n'Chọn chế độ giao diện Sáng / Tối / Tự động theo máy để làm việc thoải mái cả ban ngày lẫn phòng trực 24/7.',\n'Nhấp vào bảng màu quy ước trạng thái bước để nắm nhanh ý nghĩa màu sắc trên toàn hệ thống.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn',\nctaTour: 'tour_overview'\n},\nsystem: {\ntitle: '6. Cài đặt › Hệ thống & OTA (Quản trị viên)',\ntips: [\n'Quản lý tên miền truy cập từ xa, cấu hình thông báo cảnh báo (Email/Telegram/Webhook), sao lưu dữ liệu và tự động cập nhật Server từ GitHub.',\n'Các cài đặt mật khẩu cá nhân đã được tách gọn sang tab \"Tài khoản của tôi\" để tránh trùng lặp.',\n'Mọi thao tác nguy hiểm trên hệ thống đều có hộp thoại cảnh báo đỏ yêu cầu xác nhận rõ ràng.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn',\nctaTour: 'tour_overview'\n},\nusers: {\ntitle: '6. Cài đặt › Người dùng & Phân quyền khu vực (Quản trị viên)',\ntips: [\n'Hệ thống có 3 vai trò đồng nhất từ giao diện tới API: Quản trị viên (Admin), Kỹ thuật vận hành (Operator) và Chỉ xem (Viewer).',\n'Bấm nút \"Phạm vi\" ở từng tài khoản để giao theo Vùng, Tỉnh, Xã/Phường, Trường hoặc từng Phân hiệu — tài khoản chỉ thấy đúng dữ liệu trong phạm vi được giao.',\n'Hệ thống tự chặn mọi thao tác (xóa Vùng, gỡ người phụ trách) có thể vô tình biến tài khoản thành Toàn quốc.'\n],\nctaLabel: 'Chạy Tour Khu vực & Phân quyền',\nctaTour: 'tour_regions'\n},\nsecurity: {\ntitle: '6. Cài đặt › Bảo mật & Phiên (Quản trị viên)',\ntips: [\n'Bật bắt buộc 2FA, duyệt TV Box mới, khóa mật khẩu mạnh và quản lý mã kết nối Agent Key.',\n'Thu hồi phiên đăng nhập nghi vấn từ xa và kiểm tra chuỗi băm Nhật ký kiểm toán (SHA-256).',\n'Toàn bộ mật khẩu trường và bản sao lưu tự động đều được mã hóa AES-256-GCM.'\n],\nctaLabel: 'Chạy Tour 6 menu chuẩn',\nctaTour: 'tour_overview'\n}\n};\nconst V4_TOURS = {\ntour_overview: [\n{\npillar: 'overview',\ntarget: '#cmisSidebar nav',\ntitle: 'Hệ thống 6 Menu phẳng chuẩn tác vụ',\nbody: 'Toàn bộ nghiệp vụ được gom rõ vào 6 mục: 1. Tổng quan, 2. Thiết bị, 3. Khu vực & Đơn vị, 4. Giám sát, 5. Cảnh báo và 6. Cài đặt — không chồng chéo, tìm đúng chức năng trong 1 nhấp.'\n},\n{\npillar: 'overview',\ntarget: '#cmisGlobalSearch',\ntitle: 'Tìm và mở bất kỳ TV Box nào trong ≤ 3 thao tác (Ctrl+K)',\nbody: 'Gõ mã ID (001..5000), tên Trường, Phân hiệu, địa chỉ MAC hoặc IP LAN để nhảy thẳng vào Không gian Chi tiết 4 tab của chiếc Box đó.'\n},\n{\npillar: 'devices',\ntarget: '#fleetConsoleSplitWrap',\ntitle: '2. Thiết bị — Mọi thao tác đơn máy & hàng loạt tại 1 chỗ',\nbody: 'Cột trái chọn Box (có ô tích chọn nhiều để bật Thanh Điều khiển hàng loạt theo ngữ cảnh). Cột phải là Không gian Chi tiết 4 tab: Điều khiển, Localhost 1:1, Cấu hình & OTA, Lịch sử.'\n},\n{\npillar: 'units',\nunitsSubView: 'zones',\ntarget: '#uxUnitsHeader',\ntitle: '3. Khu vực & Đơn vị — Vùng quản lý, Cây đơn vị, Báo cáo',\nbody: 'Gom nhiều Tỉnh/Xã thành Vùng có người phụ trách, quản lý Trường đa Tỉnh trên Cây 2 trục và xem Báo cáo tỉ lệ trực tuyến theo từng khu vực.'\n},\n{\npillar: 'monitoring',\ntarget: '#cmisMonFilterBar',\ntitle: '4. Giám sát — 1 Bộ lọc chung xuyên suốt 3 chế độ xem',\nbody: 'Chọn Tỉnh/Xã/Trường/Phân hiệu/Phần mềm một lần trên thanh lọc chung rồi chuyển tự do giữa Bản đồ GPS, Sơ đồ LAN & Ma trận và TV Wall mà không bị mất bộ lọc.'\n},\n{\npillar: 'alerts',\ntarget: '#uxAlertsHeader',\ntitle: '5. Cảnh báo & 6. Cài đặt phân quyền đồng nhất',\nbody: 'Cảnh báo liên kết thẳng tới Chi tiết Box và Lịch sử lệnh. Mục 6. Cài đặt tự phân quyền 4 tab: ai cũng đổi được mật khẩu & Theme Sáng/Tối ở Tài khoản của tôi; quản trị hệ thống dành riêng cho Admin.'\n}\n],\ntour_v4_workflow: [\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#btnFleetSubModeConsole',\ntitle: 'Bước 1: Chuyển nhanh 3 chế độ danh sách Thiết bị',\nbody: 'Dùng \"Danh sách & Điều khiển\" cho thao tác thường ngày, \"Bảng 5.000+ máy\" khi lọc quy mô lớn và \"Chờ gán phân hiệu\" cho các Box mới cắm mạng.'\n},\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#cmisDevDetailTabs',\ntitle: 'Bước 2: Không gian Chi tiết 4 tab cho từng TV Box',\nbody: 'Tab 1 (Điều khiển nhanh & Màn hình theo yêu cầu), Tab 2 (Giao diện gốc Localhost 1:1), Tab 3 (Sửa cấu hình giữ mật khẩu + Cập nhật APK OTA), Tab 4 (Thông số & Lịch sử lệnh riêng Box).'\n},\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#uxListSelRow',\ntitle: 'Bước 3: Tích chọn nhiều Box để mở Thanh Điều khiển hàng loạt',\nbody: 'Chỉ cần tích từ 1 TV Box trở lên, Thanh Điều khiển hàng loạt sẽ tự hiện ghim trên đầu để Bật trực, Dò LAN, Đẩy bù, Cập nhật OTA, Gán Phân hiệu hoặc Khởi động lại đồng loạt.'\n},\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#detBoxStepWizardMount',\ntitle: 'Bước 4: Đọc màu 3 bước vận hành của từng Box',\nbody: 'Màu Xanh lá = Đã xong · Màu Xanh dương = Bước cần làm ngay (bấm nút xanh bên phải) · Màu Xám = Bước tiếp theo. Khi đủ 3/3 bước, dải sẽ tự thu gọn thành 1 dòng xanh gọn gàng.'\n}\n],\ntour_multiprov: [\n{\npillar: 'units',\nunitsSubView: 'tree',\ntarget: '[data-ut-axis=\"ORG\"]',\ntitle: 'Bước 1: Chọn trục \"Theo Trường (Đa tỉnh/xã)\"',\nbody: 'Trường là đơn vị chủ quản độc lập, không bị khóa vào 1 Xã duy nhất. Mọi phân hiệu ở Hà Nội, Thanh Hóa hay TP.HCM đều nằm dưới 1 nút Trường thống nhất.'\n},\n{\npillar: 'units',\nunitsSubView: 'tree',\ntarget: '.unit-explorer-split',\ntitle: 'Bước 2: Tạo Trường & Khai báo nhiều Phân hiệu liên tỉnh',\nbody: 'Bấm \"+ Tạo Trường mới\" và nhập mỗi dòng 1 phân hiệu theo mẫu: \"Tên Phân hiệu | Tỉnh/Thành | Phường/Xã\". Hệ thống tự tạo đủ danh mục Tỉnh/Xã tương ứng.'\n},\n{\npillar: 'units',\nunitsSubView: 'tree',\ntarget: '[data-ut-axis=\"GEO\"]',\ntitle: 'Bước 3: Đối chiếu theo Địa bàn hành chính (Tỉnh › Xã › PH)',\nbody: 'Mỗi Xã chỉ liệt kê đúng các Phân hiệu đóng trên địa bàn xã đó kèm số Box thực tế, có nút mở toàn Trường 1 chạm.'\n},\n{\npillar: 'devices',\ndevicesSubView: 'ASSIGN',\ntarget: '#main-tab-assign',\ntitle: 'Bước 4: Gán Box vào Phân hiệu ngay trong mục Thiết bị',\nbody: 'Mở tab con \"Chờ gán phân hiệu\" trong 2. Thiết bị (hoặc tích nhiều Box rồi bấm \"Gán Phân hiệu\") để gán nhanh hàng loạt theo Trường hoặc Địa bàn.'\n}\n],\ntour_setup_box: [\n{\npillar: 'overview',\ntarget: '#cmisQuickStartBanner',\ntitle: 'Bước 1: Theo dõi Lộ trình 4 bước trên Tổng quan',\nbody: 'Bảng 4 bước tự đánh dấu xanh những bước hệ thống đã hoàn tất và tô xanh dương đúng bước tiếp theo bạn cần bấm.'\n},\n{\npillar: 'overview',\ntarget: '#btnOpenPairModal',\ntitle: 'Bước 2: Setup trọn gói TV Box (+ Setup Box)',\nbody: 'Nhập Mã 6 số trên TV hoặc tạo trước theo địa chỉ MAC dưới đáy máy, điền đủ 4 cấp Đơn vị, Vị trí lắp đặt, Hệ thống và Tài khoản trường.'\n},\n{\npillar: 'devices',\ndevicesSubView: 'CONSOLE',\ntarget: '#cmisDevDetailTabs',\ntitle: 'Bước 3: Bật Trợ năng (1 bước) & Nạp quyền cập nhật ngầm',\nbody: 'Mở Tab \"3. Cấu hình & Cập nhật\" để bấm \"Bật Trợ năng (1 bước)\" hoặc chạy file Cai_Dat_TVBox_1_Lan_Vinh_Vien khi xuất kho (cấp Device Owner không cần Root).'\n},\n{\npillar: 'overview',\ntarget: '#main-tab-overview',\ntitle: 'Bước 4: Cắm điện tại trường là tự trực 24/7',\nbody: 'Ngay khi TV Box tại trường có mạng, cấu hình chờ tự động đồng bộ xuống máy và chuyển trạng thái Xanh trực tuyến trên bảng Tổng quan.'\n}\n],\ntour_control_troubleshoot: [\n{\npillar: 'monitoring',\nmonitoringView: 'geo',\ntarget: '#cmisMonFilterBar',\ntitle: 'Bước 1: Lọc phạm vi một lần trên Thanh lọc chung Giám sát',\nbody: 'Chọn Tỉnh, Xã, Trường, Phân hiệu hoặc trạng thái \"Có cảnh báo / Đang tắt\" để khoanh vùng nhanh giữa hàng nghìn TV Box.'\n},\n{\npillar: 'monitoring',\nmonitoringView: 'lan',\ntarget: '#uxMonLanSubWrap',\ntitle: 'Bước 2: Xem Sơ đồ dây LAN, Ma trận 5.000+ Box & Kiến trúc',\nbody: 'Kiểm tra trực quan từng đầu đọc USB, máy Khuôn mặt Hikvision và máy Vân tay FK; nhấp vào bất kỳ máy nào sẽ mở thẳng Chi tiết 4 tab.'\n},\n{\npillar: 'monitoring',\nmonitoringView: 'wall',\ntarget: '#main-tab-wall',\ntitle: 'Bước 3: Màn hình trực tiếp (TV Wall) theo yêu cầu — 0 tải nền',\nbody: 'Chụp nhanh 1 ảnh cho cả trang hoặc bật trực tiếp tối đa 12 máy trong 90 giây (tự tắt khi chuyển mục khác để tiết kiệm băng thông).'\n},\n{\npillar: 'alerts',\nalertsSubTab: 'diagnostics',\ntarget: '#uxAlertsHeader',\ntitle: 'Bước 4: Chẩn đoán sự cố & Xử lý trực tiếp từ Cảnh báo',\nbody: 'Vào 5. Cảnh báo để xem nguyên nhân lỗi, bấm \"Điều khiển Box\" mở thẳng máy bị lỗi hoặc chuyển sang \"Lịch sử lệnh & Hoạt động\" để đối soát.'\n}\n],\ntour_regions: [\n{\npillar: 'units',\nunitsSubView: 'zones',\ntarget: '#uxZonesPane',\ntitle: 'Bước 1: Vùng quản lý — danh sách bên trái, chi tiết bên phải',\nbody: 'Mỗi Vùng hiển thị phạm vi địa bàn, số phân hiệu, thanh tỉ lệ trực tuyến và người phụ trách. Mục \"Chưa thuộc Vùng nào\" gom các địa bàn cần gán.'\n},\n{\npillar: 'units',\nunitsSubView: 'zones',\ntarget: '#btnRgCreate, #btnRgCreateFirst, #btnUxUnitsNewZone',\ntitle: 'Bước 2: Tạo Vùng từ Tỉnh trọn vẹn hoặc từng Xã/Phường',\nbody: 'Đặt tên, chọn màu nhận diện, tick Tỉnh và/hoặc Xã. Địa bàn đã thuộc Vùng khác bị khóa, và ô \"Xem trước\" cho biết số phân hiệu / TV Box sẽ thuộc Vùng trước khi lưu.'\n},\n{\npillar: 'settings',\nsettingsSubTab: 'users',\ntarget: '#main-tab-users',\ntitle: 'Bước 3: Giao phạm vi cho tài khoản theo 5 cấp',\nbody: 'Bấm \"Phạm vi\" ở từng tài khoản để giao theo Vùng, Tỉnh, Xã/Phường, Trường hoặc Phân hiệu. Tài khoản chỉ thấy và điều khiển đúng phần được giao — kiểm soát đồng nhất từ giao diện tới API.'\n},\n{\npillar: 'units',\nunitsSubView: 'report',\ntarget: '#uxZoneReportPane',\ntitle: 'Bước 4: Báo cáo khu vực & Xuất Excel',\nbody: 'So sánh tỉ lệ trực tuyến, máy quét và cảnh báo giữa các Vùng / Tỉnh, sắp xếp khu vực yếu nhất lên đầu và xuất CSV mở bằng Excel.'\n}\n]\n};\nconst PLAYBOOK_CATS = [\n{ id: 'ALL', label: 'Tất cả' },\n{ id: 'setup', label: 'Lắp đặt mới' },\n{ id: 'v4ux', label: '6 Menu v4.0.0' },\n{ id: 'ops', label: 'Vận hành & Sự cố' },\n{ id: 'sec', label: 'Bảo mật & Giao diện' }\n];\nconst V4_PLAYBOOKS = [\n{\nid: 'pb_v4_architecture',\ncat: 'v4ux',\ntag: 'Mới · Chuẩn v4.0.0',\nkeywords: '6 menu v4.0.0 chi tiet thiet bi 4 tab dieu khien hang loat ngu canh bo loc chung giam sat quay lui legacy',\ntitle: '0. Cách sử dụng 6 Menu mới, Chi tiết 4 Tab & Điều khiển hàng loạt theo ngữ cảnh',\nhtml:\n'<ol>' +\n'<li><b>6 Menu phẳng cố định:</b> <code>1. Tổng quan</code> → <code>2. Thiết bị</code> → <code>3. Đơn vị</code> → <code>4. Giám sát</code> → <code>5. Cảnh báo</code> → <code>6. Cài đặt</code>. Không còn các tab phụ trùng lặp.</li>' +\n'<li><b>1 Không gian Chi tiết thiết bị 4 tab:</b> Chọn Box ở bất kỳ đâu cũng mở chung 4 tab: <b>1. Điều khiển</b> (lệnh nhanh + màn hình theo yêu cầu) · <b>2. Giao diện gốc 1:1</b> (<code>/box/001/</code>) · <b>3. Cấu hình &amp; Cập nhật</b> (sửa tài khoản giữ mật khẩu cũ + cập nhật APK OTA) · <b>4. Lịch sử &amp; Kỹ thuật</b> (thông số mạng, quyền nguồn và lịch sử lệnh riêng Box).</li>' +\n'<li><b>Điều khiển hàng loạt theo ngữ cảnh:</b> Vào <b>2. Thiết bị</b>, tích chọn từ 1 Box trở lên ở cột trái hoặc Bảng 5.000+ máy → <b>Thanh Điều khiển hàng loạt</b> tự ghim phía trên. Bỏ chọn là tự ẩn gọn.</li>' +\n'<li><b>Giám sát 1 bộ lọc chung:</b> Trong <b>4. Giám sát</b>, chọn Tỉnh/Xã/Trường/Phân hiệu/Trạng thái 1 lần rồi chuyển tự do giữa Bản đồ GPS, Sơ đồ LAN/Ma trận và TV Wall mà không cần lọc lại.</li>' +\n'</ol>',\nactionLbl: 'Chạy Tour 6 menu mới',\nactionFn: function () { closeGuideModal(); startV4Tour('tour_v4_workflow'); }\n},\n{\nid: 'pb_accessibility_1step',\ncat: 'setup',\ntag: 'Bắt buộc · 1 bước',\nkeywords: 'bat tro nang 1 buoc accessibility khong can root bat buoc remote tv',\ntitle: '1. Bật Trợ năng TV Box trong 1 bước (Bắt buộc — Không cần Root)',\nhtml:\n'<ol>' +\n'<li><b>Ngay trên TV Box:</b> Khi chưa bật Trợ năng, ứng dụng hiện rõ cảnh báo bắt buộc. Bấm <b>OK</b> trên Remote vào nút <b>Bật Trợ năng ngay (1 bước)</b> rồi gạt sang <b>BẬT (ON)</b> — ứng dụng tự mở lại ngay.</li>' +\n'<li><b>Hoặc gửi lệnh từ Web Tổng:</b> Mở Box trong <b>2. Thiết bị → Tab 3. Cấu hình &amp; Cập nhật</b> → bấm <b>Bật Trợ năng (1 bước)</b> để màn hình TV tại trường mở sẵn đúng mục Trợ năng.</li>' +\n'</ol>',\nactionLbl: 'Mở mục 2. Thiết bị',\nactionFn: function () { closeGuideModal(); UX.navigate('devices'); }\n},\n{\nid: 'pb_zero_touch',\ncat: 'setup',\ntag: 'Lắp mới 4 bước',\nkeywords: 'xuat kho lap dat moi quy trinh 4 buoc day du thong tin cam dien dung luon setup box',\ntitle: '2. Quy trình chuẩn 4 bước khi cài đặt mới 1 TV Box (Đủ 100% thông tin)',\nhtml:\n'<ol>' +\n'<li><b>Bước 1 — Tạo Trường &amp; Phân hiệu:</b> Vào <b>3. Đơn vị</b> tạo Trường (hỗ trợ nhiều phân hiệu khác Tỉnh/Xã).</li>' +\n'<li><b>Bước 2 — Cắm mạng &amp; Bật Trợ năng TV:</b> Cắm điện, mạng LAN/Wi-Fi và gạt BẬT Trợ năng trên TV Box (hoặc chạy bộ mở khóa Device Owner khi xuất kho).</li>' +\n'<li><b>Bước 3 — Setup đầy đủ thông tin:</b> Bấm <b>+ Setup Box</b> trên thanh đỉnh, điền đủ 4 cấp đơn vị, tên Box, vị trí lắp đặt, hệ thống (Đón Trả / Điểm Danh / PALUZZ), tài khoản &amp; mật khẩu trường.</li>' +\n'<li><b>Bước 4 — Vận hành 24/7:</b> Cắm đầu đọc thẻ USB hoặc kết nối máy Khuôn mặt/Vân tay cùng mạng LAN; kiểm tra trạng thái Xanh trực tuyến trên <b>1. Tổng quan</b>.</li>' +\n'</ol>',\nactionLbl: 'Mở + Setup Box ngay',\nactionFn: function () { closeGuideModal(); if (core.canUserMinRole('operator')) core.openQuickSetupModal({ addNew: true }); }\n},\n{\nid: 'pb_device_owner',\ncat: 'setup',\ntag: 'Thay Root 100%',\nkeywords: 'root device owner mo khoa 1 lan vinh vien cap nhat ngam khong hoi hop thoai tat bat nguon khoi dong lai cung',\ntitle: '3. Mở khóa Device Owner 1 lần (Tự cập nhật APK ngầm & Khởi động lại cứng)',\nhtml:\n'<p>Không cần up ROM Root rủi ro treo logo khi triển khai số lượng lớn:</p>' +\n'<ul>' +\n'<li>Chạy 1 lần file <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien</code> (.bat trên Windows / .command trên Mac) trong thư mục <code>Server_TrungTam</code> khi xuất kho để cấp quyền <b>Device Owner chính chủ Google</b>.</li>' +\n'<li><b>Lợi ích vĩnh viễn:</b> Tự cập nhật APK mới ngầm 100% không hiện bảng hỏi Cập nhật/Hủy; tắt bật nguồn cứng từ xa tự vào thẳng phần mềm; trạng thái báo <code>Chưa Root · Device Owner</code>.</li>' +\n'<li>Với Box đã Root sẵn, bấm <b>Mở khóa quyền Root/Nguồn</b> trong <b>Tab 3. Cấu hình &amp; Cập nhật</b> của Chi tiết thiết bị.</li>' +\n'</ul>'\n},\n{\nid: 'pb_multi_prov',\ncat: 'v4ux',\ntag: 'Đa Tỉnh / Đa Xã',\nkeywords: 'truong nhieu phan hieu tinh khac nhau xa khac nhau lien tinh da xa cay don vi 2 truc org geo',\ntitle: '4. Quản lý 1 Trường có nhiều Phân hiệu ở nhiều Tỉnh/Thành hoặc Phường/Xã',\nhtml:\n'<ul>' +\n'<li>Vào <b>3. Đơn vị</b> → bấm <b>+ Tạo Trường mới</b>. Có thể để trống xã trụ sở và nhập nhiều phân hiệu theo mẫu: <code>Cơ sở Cầu Giấy | Hà Nội | Phường Cầu Giấy</code>, mỗi cơ sở một dòng.</li>' +\n'<li><b>Trục Theo Trường:</b> Gom toàn bộ cơ sở liên tỉnh về đúng 1 nút Trường để theo dõi tổng và phát lệnh toàn trường.</li>' +\n'<li><b>Trục Theo Địa bàn:</b> Mỗi Xã chỉ hiển thị đúng phân hiệu đóng tại Xã đó — không nhân bản nút Trường, không lệch số liệu.</li>' +\n'</ul>',\nactionLbl: 'Mở mục 3. Đơn vị',\nactionFn: function () { closeGuideModal(); UX.navigate('unitsTree'); }\n},\n{\nid: 'pb_two_apps',\ncat: 'ops',\ntag: '2 Phần mềm & 3 Máy',\nkeywords: 'phan biet 2 phan mem quet the usb cham cong khuon mat hikvision van tay fk 8686 8080',\ntitle: '5. Phân biệt 2 Phần mềm TV Box & 3 Loại máy quét đầu cuối',\nhtml:\n'<ul>' +\n'<li><b>PM Quẹt thẻ (CardReader · cổng <code>:8686</code> · nhãn Xanh dương sáng):</b> Dành cho TV Box cắm trực tiếp 1–5 <b>Đầu đọc thẻ từ/RFID USB</b> tại cổng trường (Đón Trả / Điểm Danh / PALUZZ Web).</li>' +\n'<li><b>PM Chấm công (Paluzz · cổng <code>:8080</code> · nhãn Xanh lam đậm):</b> Dành cho TV Box làm cầu nối LAN 24/7 đọc dữ liệu từ <b>Máy Khuôn mặt Hikvision (cổng 80/443)</b> và <b>Máy Vân tay FKAttend (cổng 5005)</b>.</li>' +\n'</ul>'\n},\n{\nid: 'pb_bulk_excel',\ncat: 'setup',\ntag: 'Hàng trăm Box / 10s',\nkeywords: 'nhap excel csv hang loat mac gop truong da tinh truoc khi cam dien',\ntitle: '6. Nhập bảng Excel / CSV cài sẵn hàng trăm TV Box trước khi gửi trường',\nhtml:\n'<ul>' +\n'<li>Dán trực tiếp các cột từ Excel (<code>MAC / Mã Box</code>, <code>Tỉnh</code>, <code>Xã</code>, <code>Tên Trường</code>, <code>Phân hiệu</code>, <code>Vị trí</code>, <code>Hệ thống</code>, <code>Tài khoản</code>, <code>Mật khẩu</code>).</li>' +\n'<li>Các dòng cùng Tên Trường nhưng khác Tỉnh/Xã được tự động gom chung vào 1 Trường chủ quản.</li>' +\n'<li>Luôn bấm <b>Kiểm tra thử</b> trước khi Áp dụng để rà soát lỗi chính tả tên Xã/Tỉnh.</li>' +\n'</ul>',\nactionLbl: 'Mở Nhập Excel / CSV',\nactionFn: function () { closeGuideModal(); if (core.canUserMinRole('operator') && core.openBulkExcelSetupModal) core.openBulkExcelSetupModal(); }\n},\n{\nid: 'pb_localhost_ondemand',\ncat: 'ops',\ntag: 'Tối ưu 5.000+ Box',\nkeywords: 'localhost 1:1 /box/001 man hinh truc tiep theo yeu cau 90s 12 luong tiet kiem tai server tv wall',\ntitle: '7. Localhost 1:1 từng máy & Màn hình trực tiếp theo yêu cầu (0 tải nền)',\nhtml:\n'<ul>' +\n'<li>Mở <b>2. Thiết bị → Tab 2. Giao diện gốc 1:1</b> để truy cập đường hầm riêng của đúng chiếc Box đó (<code>/box/001/</code>), loại bỏ hoàn toàn nhầm lẫn đồng bộ nhân sự giữa các trường.</li>' +\n'<li>Màn hình trực tiếp (cả trong Chi tiết Box lẫn <b>4. Giám sát → TV Wall</b>) mặc định TẮT (0 luồng nền) để máy chủ vận hành mượt 5.000+ Box; chỉ bấm <b>Chụp 1 ảnh</b> hoặc <b>Mở trực tiếp (90s)</b> khi cần xem.</li>' +\n'</ul>',\nactionLbl: 'Mở mục 4. Giám sát',\nactionFn: function () { closeGuideModal(); UX.navigate('monitoring'); }\n},\n{\nid: 'pb_troubleshoot',\ncat: 'ops',\ntag: 'Xử lý sự cố nhanh',\nkeywords: 'mat tin hieu offline day bu the luu tam treo do quet lan khoi dong lai canh bao',\ntitle: '8. Xử lý nhanh 4 tình huống sự cố thường gặp tại trường học',\nhtml:\n'<ul>' +\n'<li><b>Box mất tín hiệu (Đỏ):</b> Vẫn có thể chỉnh cấu hình ở <b>Tab 3. Cấu hình &amp; Cập nhật</b> — lệnh sẽ xếp hàng đợi Offline và tự nạp xuống ngay khi trường có điện/mạng lại.</li>' +\n'<li><b>Tồn thẻ / lượt chấm lưu tạm:</b> Dùng nút <b>Đẩy bù dữ liệu</b> (đơn lẻ hoặc trên Thanh Điều khiển hàng loạt) để xả hàng đợi lên Cloud.</li>' +\n'<li><b>Máy khuôn mặt / vân tay rớt mạng LAN:</b> Bấm <b>Dò LAN / Kết nối lại máy quét</b>; quá trình dò có nút dừng tức thì, không gây đơ ứng dụng.</li>' +\n'<li><b>Ứng dụng treo sau nhiều ngày chạy liên tục:</b> Ưu tiên <b>Mở lại App</b> (3 giây); nếu cần làm mới phần cứng hãy bấm <b>Khởi động lại nguồn cứng</b> (35–50 giây, có hộp thoại xác nhận đỏ).</li>' +\n'</ul>',\nactionLbl: 'Mở mục 5. Cảnh báo',\nactionFn: function () { closeGuideModal(); UX.navigate('alerts'); }\n},\n{\nid: 'pb_security_shortcuts',\ncat: 'sec',\ntag: 'RBAC, Theme & Phím tắt',\nkeywords: 'bao mat 2fa otp phan quyen ktv theo tinh theme sang toi mau sac phim tat ctrl k cmd k esc',\ntitle: '9. Phân quyền 3 vai trò, Quy ước màu & Theme Sáng/Tối và Phím tắt nhanh',\nhtml:\n'<ul>' +\n'<li><b>Phân quyền đồng nhất:</b> <b>Admin</b> (toàn quyền) · <b>Operator</b> (điều khiển &amp; cài đặt trong phạm vi Tỉnh được giao) · <b>Viewer</b> (chỉ xem toàn bộ trạng thái, đơn vị, sơ đồ, cảnh báo, lịch sử — không thể thay đổi).</li>' +\n'<li><b>Quy ước màu sắc trạng thái bước:</b> Xanh lá dịu = <b>Đã xong</b> · Xanh dương chủ đạo = <b>Bước cần làm ngay / Thao tác chính</b> · Xám trung tính = <b>Bước chờ sau</b> · Đỏ cảnh báo = <b>Lỗi mất kết nối / Thao tác nguy hiểm</b>.</li>' +\n'<li><b>Giao diện Sáng / Tối / Tự động:</b> Đổi nhanh bằng nút <b>Nền: Sáng / Nền: Tối</b> trên thanh đỉnh hoặc chọn chi tiết trong <b>6. Cài đặt → Tài khoản của tôi</b>.</li>' +\n'<li><b>Phím tắt bàn phím:</b> <code>Ctrl+K / ⌘K</code> Tìm toàn cục · <code>/</code> Tìm tại trang · <code>?</code> hoặc <code>F1</code> Mở Hướng dẫn · <code>← / →</code> Chuyển bước Tour · <code>Esc</code> Đóng hộp thoại.</li>' +\n'</ul>',\nactionLbl: 'Mở 6. Cài đặt › Tài khoản & Giao diện',\nactionFn: function () { closeGuideModal(); UX.navigate('profile'); }\n},\n{\nid: 'pb_regions',\ncat: 'v4ux',\ntag: 'Khu vực · Phân quyền 5 cấp',\nkeywords: 'vung cum khu vuc mien bac phan quyen pham vi nguoi phu trach bao cao khu vuc xa phuong truong phan hieu',\ntitle: '10. Phân chia khu vực: Vùng quản lý, Người phụ trách & Phạm vi tài khoản',\nhtml:\n'<ol>' +\n'<li><b>Tạo Vùng:</b> Vào <b>3. Khu vực &amp; Đơn vị → Vùng quản lý</b> → <b>+ Tạo vùng</b>. Chọn Tỉnh trọn vẹn và/hoặc từng Xã/Phường (VD: <code>Cụm Thanh Hóa 1</code> = 12 xã phía Bắc tỉnh).</li>' +\n'<li><b>Quy tắc chống chồng chéo:</b> mỗi Tỉnh / mỗi Xã chỉ thuộc 1 Vùng; Xã được gán riêng luôn ưu tiên hơn Tỉnh chứa nó; phân hiệu thuộc Vùng theo đúng Xã đặt phân hiệu.</li>' +\n'<li><b>Giao người phụ trách:</b> chọn tài khoản Kỹ thuật vận hành / Chỉ xem ngay trong hộp thoại Vùng, hoặc bấm <b>Phạm vi</b> tại <b>6. Cài đặt → Người dùng</b> để giao chi tiết theo Vùng, Tỉnh, Xã, Trường hoặc Phân hiệu.</li>' +\n'<li><b>An toàn phân quyền:</b> hệ thống tự chặn xóa Vùng / gỡ người phụ trách nếu việc đó khiến tài khoản vô tình thành Toàn quốc.</li>' +\n'<li><b>Lọc & Báo cáo:</b> bộ lọc Vùng có sẵn ở Thiết bị, Bảng 5.000+ máy và Giám sát; <b>Báo cáo khu vực</b> xuất được Excel (CSV).</li>' +\n'</ol>',\nactionLbl: 'Mở Vùng quản lý',\nactionFn: function () { closeGuideModal(); UX.navigate('zones'); }\n}\n];\nconst DEPLOY_CHECKLIST_ITEMS = [\n{ id: 'ck_units', label: '1. Đã tạo Trường và đủ các Phân hiệu trong mục 3. Đơn vị' },\n{ id: 'ck_unlock', label: '2. Đã bật Trợ năng 1 bước (hoặc nạp quyền Device Owner 10 giây khi xuất kho)' },\n{ id: 'ck_setup', label: '3. Đã điền đủ 4 cấp Đơn vị, Vị trí, Hệ thống và Tài khoản trường cho TV Box' },\n{ id: 'ck_scanner', label: '4. Đã kiểm tra đầu đọc USB / máy Khuôn mặt / Vân tay báo Xanh trong 2. Thiết bị' },\n{ id: 'ck_2fa', label: '5. Đã đổi mật khẩu mặc định và bật Xác thực 2 lớp (2FA) trong 6. Cài đặt' }\n];\nlet activeGuideTab = 'now'; // 'now' | 'tours' | 'playbooks'\nlet activeGuideCat = 'ALL';\nlet activeV4Tour = null;\nlet activeSpotlightEl = null;\nlet guideSearchTimer = null;\nfunction loadCompletedTours() {\ntry { return JSON.parse(localStorage.getItem(COMPLETED_TOURS_KEY) || '{}') || {}; }\ncatch (_) { return {}; }\n}\nfunction markTourCompleted(tourId) {\nconst cur = loadCompletedTours();\ncur[tourId] = Date.now();\ntry { localStorage.setItem(COMPLETED_TOURS_KEY, JSON.stringify(cur)); } catch (_) {}\n}\nfunction loadChecklistState() {\ntry {\nreturn JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}') || {};\n} catch (_) {\nreturn {};\n}\n}\nfunction saveChecklistState(obj) {\ntry { localStorage.setItem(CHECKLIST_KEY, JSON.stringify(obj || {})); } catch (_) {}\n}\nfunction resolveCurrentContextKey() {\nif (UX.activePillar === 'devices') {\nreturn UX.devicesSubView === 'ASSIGN' ? 'assign' : 'devices';\n}\nif (UX.activePillar === 'monitoring') return 'monitoring';\nif (UX.activePillar === 'alerts') {\nreturn UX.alertsSubTab === 'commands' ? 'commands' : (UX.alertsSubTab === 'events' ? 'events' : 'alerts');\n}\nif (UX.activePillar === 'settings') {\nreturn UX.settingsSubTab || 'profile';\n}\nif (UX.activePillar === 'units') {\nreturn UX.unitsSubView === 'zones' ? 'zones' : (UX.unitsSubView === 'report' ? 'zoneReport' : 'units');\n}\nreturn UX.activePillar || 'overview';\n}\nfunction buildLiveSystemSmartHint() {\nif (!core || !core.state.overview) return '';\nconst ov = core.state.overview;\nconst devs = ov.devices || [];\nconst noA11y = devs.filter(function (d) { return d.online && d.accessibilityKnown && !d.accessibilityEnabled; }).length;\nconst unassigned = devs.filter(function (d) { return !d.branchId; }).length;\nconst offline = devs.filter(function (d) { return !d.online; }).length;\nconst parts = [];\nif (noA11y > 0) parts.push(noA11y + ' Box chưa bật Trợ năng TV');\nif (unassigned > 0) parts.push(unassigned + ' Box chưa gán phân hiệu');\nif (offline > 0) parts.push(offline + ' Box đang mất tín hiệu');\nif (!parts.length) {\nreturn devs.length > 0\n? 'Trạng thái hiện tại: toàn bộ ' + core.fmtNumVi(devs.length) + ' TV Box đang sẵn sàng hoạt động ổn định.'\n: 'Hệ thống mới chưa có TV Box — hãy bắt đầu từ Bước 1 (Tạo Trường & Phân hiệu) hoặc bấm \"+ Setup Box\".';\n}\nreturn 'Gợi ý cần xử lý ngay trên hệ thống: ' + parts.join(' · ') + '.';\n}\nfunction buildAdvisorActionsHtml() {\nif (!core || !core.state.overview) return '';\nconst ov = core.state.overview;\nconst devs = ov.devices || [];\nconst schools = (ov.cmisUnits && ov.cmisUnits.schools) || [];\nconst canOp = core.canUserMinRole('operator');\nconst noA11y = devs.filter(function (d) { return d.online && d.accessibilityKnown && !d.accessibilityEnabled; });\nconst unassigned = devs.filter(function (d) { return !d.branchId; });\nconst offline = devs.filter(function (d) { return !d.online; });\nconst items = [];\nif (!schools.length && canOp) {\nitems.push({ cls: 'is-warn', text: 'Chưa có Trường / Phân hiệu nào trong hệ thống.', btnId: 'btnAdvGoUnits', btnLbl: 'Tạo Trường ngay' });\n}\nif (noA11y.length > 0) {\nitems.push({ cls: 'is-warn', text: 'Có ' + noA11y.length + ' TV Box đang bật nhưng chưa bật Trợ năng (bắt buộc).', btnId: 'btnAdvGoA11y', btnLbl: 'Mở Box để bật 1 bước' });\n}\nif (unassigned.length > 0 && canOp) {\nitems.push({ cls: 'is-warn', text: 'Có ' + unassigned.length + ' TV Box mới chưa gán vào Trường / Phân hiệu.', btnId: 'btnAdvGoAssign', btnLbl: 'Gán phân hiệu ngay' });\n}\nif (offline.length > 0) {\nitems.push({ cls: '', text: 'Có ' + offline.length + ' TV Box đang mất tín hiệu hoặc tắt nguồn.', btnId: 'btnAdvGoOffline', btnLbl: 'Xem máy mất tín hiệu' });\n}\nif (!items.length) {\nreturn '<div class=\"ux-advisor-list\"><div class=\"ux-advisor-item is-ok\"><b>Hệ thống sẵn sàng: toàn bộ ' + core.fmtNumVi(devs.length) + ' TV Box đang ổn định, không có việc tồn đọng.</b></div></div>';\n}\nreturn '<div class=\"ux-advisor-list\">' + items.map(function (it) {\nreturn '<div class=\"ux-advisor-item ' + it.cls + '\"><span>' + core.escHtml(it.text) + '</span>' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"' + it.btnId + '\">' + core.escHtml(it.btnLbl) + '</button></div>';\n}).join('') + '</div>';\n}\nfunction setGuideModalTab(tabName) {\nactiveGuideTab = ['now', 'tours', 'playbooks'].includes(tabName) ? tabName : 'now';\ndocument.querySelectorAll('#uxGuideTabsBar [data-ux-gtab]').forEach(function (btn) {\nconst isAct = btn.getAttribute('data-ux-gtab') === activeGuideTab;\nbtn.classList.toggle('is-active', isAct);\nbtn.setAttribute('aria-selected', isAct ? 'true' : 'false');\n});\nconst pNow = document.getElementById('uxGuidePaneNow');\nconst pTours = document.getElementById('uxGuidePaneTours');\nconst pPbs = document.getElementById('uxGuidePanePlaybooks');\nif (pNow) pNow.hidden = activeGuideTab !== 'now';\nif (pTours) pTours.hidden = activeGuideTab !== 'tours';\nif (pPbs) pPbs.hidden = activeGuideTab !== 'playbooks';\n}\nfunction renderTourGridCards() {\nconst toursGrid = document.querySelector('#cmisGuideModal .cmis-guide-tours-grid');\nif (!toursGrid) return;\nconst doneMap = loadCompletedTours();\nconst specs = [\n{ id: 'tour_overview', title: 'Tour 1: Toàn cảnh 6 Menu mới (60 giây)', steps: '6 bước', tagCls: 'tag-info', desc: 'Làm quen nhanh 6 phân hệ phẳng, tìm kiếm Ctrl+K, Chi tiết 4 tab, Giám sát & Cài đặt RBAC.' },\n{ id: 'tour_v4_workflow', title: 'Tour 2: Chi tiết 4 Tab & Lệnh hàng loạt', steps: '4 bước', tagCls: 'tag-info', desc: 'Cách thao tác 4 tab của 1 Box và tích chọn nhiều Box để bật Thanh Điều khiển hàng loạt.' },\n{ id: 'tour_multiprov', title: 'Tour 3: Trường có Phân hiệu đa Tỉnh / Xã', steps: '4 bước', tagCls: 'tag-ok', desc: 'Tạo 1 Trường liên tỉnh không trùng lặp trên cây 2 trục và gán Box 2 chiều chuẩn xác.' },\n{ id: 'tour_setup_box', title: 'Tour 4: Cài mới 4 bước & Mở khóa không Root', steps: '4 bước', tagCls: 'tag-warn', desc: 'Quy trình xuất kho, bật Trợ năng 1 bước, nạp Device Owner và setup trọn gói theo MAC / Mã 6 số.' },\n{ id: 'tour_control_troubleshoot', title: 'Tour 5: Giám sát 1 Bộ lọc chung, TV Wall 90s & Xử lý sự cố', steps: '4 bước', tagCls: '', desc: 'Lọc 1 lần xem cả Bản đồ, Sơ đồ LAN/Ma trận, Màn hình TV Wall tiết kiệm tải và xử lý lỗi từ Cảnh báo.' },\n{ id: 'tour_regions', title: 'Tour 6: Phân chia khu vực & Phân quyền 5 cấp', steps: '4 bước', tagCls: 'tag-info', desc: 'Tạo Vùng quản lý, giao người phụ trách, phạm vi tài khoản theo Vùng/Tỉnh/Xã/Trường/Phân hiệu và Báo cáo khu vực.' }\n];\ntoursGrid.innerHTML = specs.map(function (t) {\nconst done = Boolean(doneMap[t.id]);\nreturn '<button type=\"button\" class=\"cmis-guide-tour-btn' + (t.span2 ? ' ux-tour-btn-span2' : '') + '\" data-v4-tour=\"' + t.id + '\">' +\n'<div class=\"ux-tour-btn-head\"><b>' + t.title + '</b>' +\n'<span class=\"tag ' + (done ? 'tag-ok' : t.tagCls) + '\">' + (done ? 'Đã xem xong' : t.steps) + '</span>' +\n'</div>' +\n'<span class=\"panel-sub\">' + t.desc + '</span>' +\n'</button>';\n}).join('');\ntoursGrid.querySelectorAll('[data-v4-tour]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nstartV4Tour(btn.getAttribute('data-v4-tour'));\n});\n});\n}\nfunction upgradeGuideModalStructure() {\nconst modal = document.getElementById('cmisGuideModal');\nif (!modal || modal.getAttribute('data-ux-v4-guide') === '1') return;\nmodal.setAttribute('data-ux-v4-guide', '1');\nconst ctxBox = document.getElementById('cmisGuideContextualBox');\nconst toursGrid = modal.querySelector('.cmis-guide-tours-grid');\nconst searchInput = document.getElementById('cmisGuideSearchInput');\nconst pbList = document.getElementById('cmisGuidePlaybookList');\nif (ctxBox && !document.getElementById('uxGuideTabsBar')) {\nconst tabsBar = document.createElement('div');\ntabsBar.id = 'uxGuideTabsBar';\ntabsBar.className = 'ux-guide-tabs';\ntabsBar.setAttribute('role', 'tablist');\ntabsBar.innerHTML =\n'<button type=\"button\" role=\"tab\" class=\"ux-guide-tab is-active\" data-ux-gtab=\"now\" aria-selected=\"true\">1. Việc cần làm ngay</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-guide-tab\" data-ux-gtab=\"tours\" aria-selected=\"false\">2. Chỉ từng nút (6 Tour)</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-guide-tab\" data-ux-gtab=\"playbooks\" aria-selected=\"false\">3. Cẩm nang &amp; Checklist</button>';\nctxBox.parentNode.insertBefore(tabsBar, ctxBox);\nconst paneNow = document.createElement('div');\npaneNow.id = 'uxGuidePaneNow';\nconst paneTours = document.createElement('div');\npaneTours.id = 'uxGuidePaneTours';\npaneTours.hidden = true;\nconst panePlaybooks = document.createElement('div');\npanePlaybooks.id = 'uxGuidePanePlaybooks';\npanePlaybooks.hidden = true;\ntabsBar.insertAdjacentElement('afterend', paneNow);\npaneNow.insertAdjacentElement('afterend', paneTours);\npaneTours.insertAdjacentElement('afterend', panePlaybooks);\npaneNow.appendChild(ctxBox);\nconst goalBox = document.createElement('div');\ngoalBox.id = 'uxGuideGoalBox';\ngoalBox.innerHTML =\n'<b style=\"font-size:0.84rem;display:block;margin-bottom:4px\">Bạn đang muốn làm gì ngay bây giờ?</b>' +\n'<div class=\"ux-goal-grid\">' +\n'<button type=\"button\" class=\"ux-goal-card\" data-ux-goal=\"setup\"><b>Lắp mới 1 TV Box từ đầu</b><span>Mở quy trình 4 bước &amp; Setup Box</span></button>' +\n'<button type=\"button\" class=\"ux-goal-card\" data-ux-goal=\"multiprov\"><b>Tạo Trường nhiều Phân hiệu đa Tỉnh/Xã</b><span>Xem cách gộp 1 Trường không trùng lặp</span></button>' +\n'<button type=\"button\" class=\"ux-goal-card\" data-ux-goal=\"bulk\"><b>Điều khiển nhiều Box cùng lúc</b><span>Hướng dẫn chọn nhiều &amp; Thanh hàng loạt</span></button>' +\n'<button type=\"button\" class=\"ux-goal-card\" data-ux-goal=\"fix\"><b>Xử lý Box mất mạng / rớt máy quét</b><span>Mở quy trình chẩn đoán &amp; khắc phục nhanh</span></button>' +\n'</div>';\npaneNow.appendChild(goalBox);\nconst wiringCard = document.createElement('div');\nwiringCard.id = 'uxGuideWiringBanner';\nwiringCard.className = 'ux-wiring-banner-card';\nwiringCard.style.marginTop = '12px';\nwiringCard.innerHTML =\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px\">' +\n'<b style=\"font-size:0.83rem\">Sơ đồ minh họa đấu nối vật lý chuẩn tại cổng trường &amp; đồng bộ Web Tổng</b>' +\n'<span class=\"tag tag-info\">4 tầng chuẩn CMIS</span>' +\n'</div>' +\n'<img src=\"/frontend/public/illustrations/wiring-guide-banner.svg\" alt=\"Sơ đồ đấu nối vật lý chuẩn CMIS\" style=\"width:100%;height:auto;display:block;border-radius:9px;border:1px solid var(--border)\">';\npaneNow.appendChild(wiringCard);\ngoalBox.querySelectorAll('[data-ux-goal]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nconst g = btn.getAttribute('data-ux-goal');\nif (g === 'setup') startV4Tour('tour_setup_box');\nelse if (g === 'multiprov') startV4Tour('tour_multiprov');\nelse if (g === 'bulk') startV4Tour('tour_v4_workflow');\nelse if (g === 'fix') startV4Tour('tour_control_troubleshoot');\n});\n});\nif (toursGrid) {\npaneTours.appendChild(toursGrid);\n}\nif (searchInput && searchInput.parentNode) {\npanePlaybooks.appendChild(searchInput.parentNode);\n}\nif (pbList) {\npanePlaybooks.appendChild(pbList);\n}\ntabsBar.querySelectorAll('[data-ux-gtab]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nsetGuideModalTab(btn.getAttribute('data-ux-gtab'));\n});\n});\n}\nrenderTourGridCards();\nif (searchInput && !document.getElementById('uxGuideCatBar')) {\nconst catBar = document.createElement('div');\ncatBar.id = 'uxGuideCatBar';\ncatBar.className = 'ux-guide-cat-bar';\ncatBar.setAttribute('role', 'tablist');\ncatBar.setAttribute('aria-label', 'Nhóm chuyên đề hướng dẫn');\ncatBar.innerHTML = PLAYBOOK_CATS.map(function (c, i) {\nreturn '<button type=\"button\" role=\"tab\" class=\"ux-guide-cat-btn' + (i === 0 ? ' is-active' : '') + '\" data-guide-cat=\"' + c.id + '\">' + c.label + '</button>';\n}).join('');\nsearchInput.parentNode.insertBefore(catBar, searchInput);\ncatBar.querySelectorAll('[data-guide-cat]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactiveGuideCat = btn.getAttribute('data-guide-cat') || 'ALL';\ncatBar.querySelectorAll('[data-guide-cat]').forEach(function (b) {\nb.classList.toggle('is-active', b.getAttribute('data-guide-cat') === activeGuideCat);\n});\nrenderV4Playbooks(searchInput.value);\n});\n});\nsearchInput.oninput = function () {\nif (guideSearchTimer) clearTimeout(guideSearchTimer);\nguideSearchTimer = setTimeout(function () {\nrenderV4Playbooks(searchInput.value);\n}, 100);\n};\n}\nif (pbList && !document.getElementById('uxGuideChecklistWrap')) {\nconst ckWrap = document.createElement('details');\nckWrap.id = 'uxGuideChecklistWrap';\nckWrap.className = 'cmis-playbook-item ux-guide-checklist';\nckWrap.innerHTML =\n'<summary>' +\n'<span>Danh sách tự kiểm tra trước khi bàn giao trường (Checklist 5 bước)</span>' +\n'<span id=\"uxGuideChecklistBadge\" class=\"tag tag-info\">0/5</span>' +\n'</summary>' +\n'<div id=\"uxGuideChecklistBody\" class=\"ux-checklist-body\"></div>';\npbList.insertAdjacentElement('afterend', ckWrap);\n}\nconst tourCard = document.getElementById('cmisGuideTourCard');\nif (tourCard && !document.getElementById('uxTourProgressTrack')) {\nconst progTrack = document.createElement('div');\nprogTrack.id = 'uxTourProgressTrack';\nprogTrack.className = 'ux-tour-progress-track';\nprogTrack.innerHTML = '<div id=\"uxTourProgressFill\" class=\"ux-tour-progress-fill\" style=\"width:0%\"></div>';\nconst titleEl = document.getElementById('cmisTourStepTitle');\nif (titleEl && titleEl.parentNode) {\ntitleEl.parentNode.insertBefore(progTrack, titleEl);\n}\n}\nconst rebindBtn = function (id, fn) {\nconst el = document.getElementById(id);\nif (!el) return;\nconst clone = el.cloneNode(true);\nel.parentNode.replaceChild(clone, el);\nclone.addEventListener('click', fn);\n};\nrebindBtn('btnOpenGuideCenter', function () { openGuideModal(); });\nrebindBtn('btnMenuOpenGuide', function () {\nconst dd = document.getElementById('cmisUserDropdown');\nif (dd) dd.hidden = true;\nopenGuideModal();\n});\nrebindBtn('btnCloseGuideModal', closeGuideModal);\nrebindBtn('btnGuideCloseBottom', closeGuideModal);\nrebindBtn('btnTourClose', stopV4Tour);\nrebindBtn('btnTourPrev', function () {\nif (activeV4Tour && activeV4Tour.idx > 0) {\nactiveV4Tour.idx--;\nrenderV4TourStep();\n}\n});\nrebindBtn('btnTourNext', function () {\nif (!activeV4Tour) return;\nconst steps = V4_TOURS[activeV4Tour.id] || [];\nif (activeV4Tour.idx < steps.length - 1) {\nactiveV4Tour.idx++;\nrenderV4TourStep();\n} else {\nmarkTourCompleted(activeV4Tour.id);\nrenderTourGridCards();\nstopV4Tour();\nif (core) core.toast('Đã hoàn thành Tour hướng dẫn! Bạn có thể bấm phím ? bất kỳ lúc nào để mở lại.');\n}\n});\n}\nfunction renderChecklist() {\nconst body = document.getElementById('uxGuideChecklistBody');\nconst badge = document.getElementById('uxGuideChecklistBadge');\nif (!body) return;\nconst saved = loadChecklistState();\nlet doneCnt = 0;\nbody.innerHTML = DEPLOY_CHECKLIST_ITEMS.map(function (it) {\nconst isCk = Boolean(saved[it.id]);\nif (isCk) doneCnt++;\nreturn '<label class=\"ux-check-row' + (isCk ? ' is-checked' : '') + '\">' +\n'<input type=\"checkbox\" class=\"ux-dev-chk\" data-ux-ck=\"' + it.id + '\"' + (isCk ? ' checked' : '') + '>' +\n'<span>' + core.escHtml(it.label) + '</span>' +\n'</label>';\n}).join('') +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px solid var(--border)\">' +\n'<span class=\"panel-sub\" style=\"font-size:0.74rem\">Tiến độ tự lưu trên trình duyệt này</span>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnUxResetChecklist\">Đặt lại</button>' +\n'</div>';\nif (badge) {\nbadge.textContent = doneCnt + '/' + DEPLOY_CHECKLIST_ITEMS.length;\nbadge.className = 'tag ' + (doneCnt === DEPLOY_CHECKLIST_ITEMS.length ? 'tag-ok' : 'tag-info');\n}\nbody.querySelectorAll('[data-ux-ck]').forEach(function (inp) {\ninp.addEventListener('change', function () {\nconst cur = loadChecklistState();\ncur[inp.getAttribute('data-ux-ck')] = Boolean(inp.checked);\nsaveChecklistState(cur);\nrenderChecklist();\n});\n});\nconst resetBtn = document.getElementById('btnUxResetChecklist');\nif (resetBtn) {\nresetBtn.onclick = function () {\nsaveChecklistState({});\nrenderChecklist();\n};\n}\n}\nfunction renderV4Playbooks(queryRaw) {\nconst mount = document.getElementById('cmisGuidePlaybookList');\nif (!mount || !core) return;\nconst q = String(queryRaw || '').trim().toLowerCase();\nconst matched = V4_PLAYBOOKS.filter(function (pb) {\nif (activeGuideCat !== 'ALL' && pb.cat !== activeGuideCat) return false;\nif (!q) return true;\nconst hay = (pb.title + ' ' + pb.tag + ' ' + pb.keywords + ' ' + pb.html.replace(/<[^>]+>/g, ' ')).toLowerCase();\nreturn hay.includes(q);\n});\nconst cntEl = document.getElementById('cmisGuideMatchCount');\nif (cntEl) cntEl.textContent = matched.length + '/' + V4_PLAYBOOKS.length + ' chuyên đề';\nif (!matched.length) {\nmount.innerHTML = '<div class=\"ux-state-box\">Không có mục hướng dẫn khớp từ khóa — thử gõ: <b>6 menu</b>, <b>trợ năng</b>, <b>đa tỉnh</b>, <b>device owner</b>, <b>theme</b> hoặc <b>mất tín hiệu</b>.</div>';\nreturn;\n}\nmount.innerHTML = matched.map(function (pb, idx) {\nconst shouldOpen = Boolean(q) || idx === 0;\nreturn '<details class=\"cmis-playbook-item\"' + (shouldOpen ? ' open' : '') + '>' +\n'<summary>' +\n'<span>' + core.escHtml(pb.title) + '</span>' +\n'<span class=\"tag tag-info\" style=\"font-size:0.68rem;flex-shrink:0\">' + core.escHtml(pb.tag) + '</span>' +\n'</summary>' +\n'<div class=\"cmis-playbook-body\">' +\npb.html +\n(pb.actionLbl\n? ('<div style=\"margin-top:9px\"><button type=\"button\" class=\"btn btn-sm btn-primary\" data-v4-pb-act=\"' + core.escHtml(pb.id) + '\">' + core.escHtml(pb.actionLbl) + '</button></div>')\n: '') +\n'</div>' +\n'</details>';\n}).join('');\nmount.querySelectorAll('[data-v4-pb-act]').forEach(function (btn) {\nbtn.onclick = function () {\nconst found = V4_PLAYBOOKS.find(function (x) { return x.id === btn.getAttribute('data-v4-pb-act'); });\nif (found && typeof found.actionFn === 'function') found.actionFn();\n};\n});\n}\nfunction openGuideModal(initialSearch) {\nupgradeGuideModalStructure();\nstopV4Tour();\nconst modal = document.getElementById('cmisGuideModal');\nif (!modal || !core) return;\nconst ctxKey = resolveCurrentContextKey();\nconst ctx = V4_CONTEXT_GUIDES[ctxKey] || V4_CONTEXT_GUIDES.overview;\nconst ctxBox = document.getElementById('cmisGuideContextualBox');\nconst smartHint = buildLiveSystemSmartHint();\nif (ctxBox) {\nctxBox.innerHTML =\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px\">' +\n'<b class=\"ux-guide-ctx-title\">Đang xem: ' + core.escHtml(ctx.title) + '</b>' +\n(ctx.ctaTour ? ('<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnV4GuideCtxTour\">' + core.escHtml(ctx.ctaLabel) + '</button>') : '') +\n'</div>' +\n(smartHint ? ('<div class=\"ux-guide-live-hint\">' + core.escHtml(smartHint) + '</div>') : '') +\nbuildAdvisorActionsHtml() +\n'<ul style=\"margin:6px 0 0;padding-left:18px;font-size:0.81rem;line-height:1.54\">' +\nctx.tips.map(function (t) { return '<li>' + core.escHtml(t) + '</li>'; }).join('') +\n'</ul>';\nconst ctaBtn = document.getElementById('btnV4GuideCtxTour');\nif (ctaBtn) {\nctaBtn.onclick = function () { startV4Tour(ctx.ctaTour); };\n}\nif (document.getElementById('btnAdvGoUnits')) {\ndocument.getElementById('btnAdvGoUnits').onclick = function () { closeGuideModal(); UX.navigate('unitsTree'); };\n}\nif (document.getElementById('btnAdvGoA11y')) {\ndocument.getElementById('btnAdvGoA11y').onclick = function () {\ncloseGuideModal();\ncore.state.healthFilter = 'ALERT';\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n};\n}\nif (document.getElementById('btnAdvGoAssign')) {\ndocument.getElementById('btnAdvGoAssign').onclick = function () {\ncloseGuideModal();\nUX.navigate('devices', { devicesSubView: 'ASSIGN' });\n};\n}\nif (document.getElementById('btnAdvGoOffline')) {\ndocument.getElementById('btnAdvGoOffline').onclick = function () {\ncloseGuideModal();\ncore.state.healthFilter = 'OFFLINE';\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n};\n}\n}\nconst inp = document.getElementById('cmisGuideSearchInput');\nconst qInit = typeof initialSearch === 'string' ? initialSearch.trim() : '';\nif (inp) inp.value = qInit;\nif (qInit) activeGuideCat = 'ALL';\ndocument.querySelectorAll('#uxGuideCatBar [data-guide-cat]').forEach(function (b) {\nb.classList.toggle('is-active', b.getAttribute('data-guide-cat') === activeGuideCat);\n});\nrenderTourGridCards();\nrenderV4Playbooks(qInit);\nrenderChecklist();\nsetGuideModalTab(qInit ? 'playbooks' : 'now');\nconst restoreBtn = document.getElementById('btnGuideRestoreQuickStart');\nif (restoreBtn) restoreBtn.hidden = !core.state.guideQuickStartHidden;\nmodal.hidden = false;\nif (inp && qInit) inp.focus();\n}\nfunction closeGuideModal() {\nconst modal = document.getElementById('cmisGuideModal');\nif (modal) modal.hidden = true;\n}\nfunction clearSpotlight() {\nif (activeSpotlightEl) {\nactiveSpotlightEl.classList.remove('guide-spotlight-active');\nactiveSpotlightEl = null;\n}\n}\nfunction positionTourCard(targetEl) {\nconst card = document.getElementById('cmisGuideTourCard');\nif (!card || card.hidden) return;\nconst vw = window.innerWidth || 1024;\nconst vh = window.innerHeight || 768;\nconst cr = card.getBoundingClientRect ? card.getBoundingClientRect() : { width: 376, height: 220 };\nconst cw = cr.width || Math.min(376, vw - 24);\nconst ch = cr.height || 220;\nif (!targetEl || vw <= 640 || !targetEl.getBoundingClientRect) {\ncard.style.left = Math.max(12, Math.round((vw - cw) / 2)) + 'px';\ncard.style.top = Math.max(12, vh - ch - (vw <= 900 ? 78 : 20)) + 'px';\nreturn;\n}\nconst r = targetEl.getBoundingClientRect();\nif (r.width <= 0 && r.height <= 0) {\ncard.style.left = Math.max(12, Math.round((vw - cw) / 2)) + 'px';\ncard.style.top = Math.max(16, Math.round((vh - ch) / 2)) + 'px';\nreturn;\n}\nlet top = r.bottom + 14;\nif (top + ch > vh - 16) top = r.top - ch - 14;\nif (top < 14) top = Math.max(14, Math.min(vh - ch - 16, 76));\nlet left = r.left;\nif (left + cw > vw - 14) left = vw - cw - 14;\nif (left < 14) left = 14;\ncard.style.left = Math.round(left) + 'px';\ncard.style.top = Math.round(top) + 'px';\n}\nfunction renderV4TourStep() {\nconst card = document.getElementById('cmisGuideTourCard');\nclearSpotlight();\nif (!activeV4Tour || !card || !core) return;\nconst steps = V4_TOURS[activeV4Tour.id] || [];\nif (!steps.length || activeV4Tour.idx < 0 || activeV4Tour.idx >= steps.length) {\nstopV4Tour();\nreturn;\n}\nconst step = steps[activeV4Tour.idx];\nconst navOpts = {};\nif (step.devicesSubView) navOpts.devicesSubView = step.devicesSubView;\nif (step.monitoringView) navOpts.monitoringView = step.monitoringView;\nif (step.alertsSubTab) navOpts.alertsSubTab = step.alertsSubTab;\nif (step.unitsSubView) navOpts.unitsSubView = step.unitsSubView;\nif (step.settingsSubTab) navOpts.settingsSubTab = step.settingsSubTab;\nif (step.pillar) UX.navigate(step.pillar, navOpts);\nconst pct = Math.round(((activeV4Tour.idx + 1) / steps.length) * 100);\nconst badgeEl = document.getElementById('cmisTourStepBadge');\nconst titleEl = document.getElementById('cmisTourStepTitle');\nconst bodyEl = document.getElementById('cmisTourStepBody');\nconst dotsEl = document.getElementById('cmisTourDots');\nconst fillEl = document.getElementById('uxTourProgressFill');\nconst prevBtn = document.getElementById('btnTourPrev');\nconst nextBtn = document.getElementById('btnTourNext');\nif (badgeEl) badgeEl.textContent = 'Bước ' + (activeV4Tour.idx + 1) + ' / ' + steps.length;\nif (titleEl) titleEl.textContent = step.title;\nif (bodyEl) bodyEl.textContent = step.body;\nif (fillEl) fillEl.style.width = pct + '%';\nif (dotsEl) {\ndotsEl.innerHTML = steps.map(function (_, i) {\nconst cls = i < activeV4Tour.idx ? 'is-done' : (i === activeV4Tour.idx ? 'is-on' : '');\nreturn '<span class=\"cmis-tour-dot ' + cls + '\"></span>';\n}).join('');\n}\nif (prevBtn) prevBtn.disabled = activeV4Tour.idx === 0;\nif (nextBtn) nextBtn.textContent = (activeV4Tour.idx === steps.length - 1) ? 'Hoàn tất' : 'Tiếp theo';\ncard.hidden = false;\nsetTimeout(function () {\nif (!activeV4Tour) return;\nlet targetEl = step.target ? document.querySelector(step.target) : null;\nif (targetEl && targetEl.hidden) targetEl = null;\nif (targetEl) {\nactiveSpotlightEl = targetEl;\ntargetEl.classList.add('guide-spotlight-active');\ntry { targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); } catch (_) {}\n}\npositionTourCard(targetEl);\n}, 60);\n}\nfunction startV4Tour(tourId) {\nupgradeGuideModalStructure();\ncloseGuideModal();\nconst id = V4_TOURS[tourId] ? tourId : 'tour_overview';\nif (id === 'tour_setup_box' && core && core.state.guideQuickStartHidden) {\ncore.state.guideQuickStartHidden = false;\ntry { localStorage.removeItem('cmis_hide_quickstart'); } catch (_) {}\ncore.state.renderSigs['cmisOverviewTab'] = '';\ncore.renderCmisOverviewTab();\n}\nactiveV4Tour = { id: id, idx: 0 };\nrenderV4TourStep();\n}\nfunction stopV4Tour() {\nactiveV4Tour = null;\nclearSpotlight();\nconst card = document.getElementById('cmisGuideTourCard');\nif (card) card.hidden = true;\n}\nfunction syncOverviewGuideButtons() {\nconst tBtn = document.getElementById('btnOvStartInteractiveTour');\nif (tBtn && !tBtn.getAttribute('data-v4-bound')) {\ntBtn.setAttribute('data-v4-bound', '1');\ntBtn.onclick = function () { startV4Tour('tour_overview'); };\n}\nconst hBtn = document.getElementById('btnOvOpenGuideHub');\nif (hBtn && !hBtn.getAttribute('data-v4-bound')) {\nhBtn.setAttribute('data-v4-bound', '1');\nhBtn.onclick = function () { openGuideModal(); };\n}\n}\nUX.modules.guide = {\ninit: function (c) {\ncore = c;\nbindThemeListeners();\nupgradeGuideModalStructure();\nsyncOverviewGuideButtons();\ndocument.addEventListener('keydown', function (ev) {\nconst tag = ev.target && ev.target.tagName ? ev.target.tagName.toLowerCase() : '';\nconst inField = tag === 'input' || tag === 'textarea' || tag === 'select';\nif (activeV4Tour) {\nif (ev.key === 'ArrowRight') {\nev.preventDefault();\nconst b = document.getElementById('btnTourNext');\nif (b) b.click();\n} else if (ev.key === 'ArrowLeft') {\nev.preventDefault();\nconst b = document.getElementById('btnTourPrev');\nif (b) b.click();\n} else if (ev.key === 'Escape') {\nstopV4Tour();\n}\nreturn;\n}\nif (!inField && (ev.key === '?' || ev.key === 'F1')) {\nev.preventDefault();\nopenGuideModal();\n}\n});\n},\nonRenderAll: function () {\nsyncOverviewGuideButtons();\n},\nopenGuide: openGuideModal,\ncloseGuide: closeGuideModal,\nsetGuideTab: setGuideModalTab,\nstartTour: startV4Tour,\nstopTour: stopV4Tour,\ngetThemeMode: getStoredThemeMode,\nsetThemeMode: applyThemeMode,\ngetDensityMode: getStoredDensityMode,\nsetDensityMode: applyDensityMode,\ngetSidebarStyle: getStoredSidebarStyle,\nsetSidebarStyle: applySidebarStyle,\ngetDesignSystemState: function () {\nreturn {\nthemeMode: getStoredThemeMode(),\nresolvedTheme: document.documentElement.getAttribute('data-theme') || 'light',\ndensity: getStoredDensityMode(),\nsidebarStyle: getStoredSidebarStyle()\n};\n},\ngetCompletedTours: loadCompletedTours,\ngetTours: function () { return V4_TOURS; },\ngetPlaybooks: function () { return V4_PLAYBOOKS; },\ngetContexts: function () { return V4_CONTEXT_GUIDES; }\n};\nif (typeof document !== 'undefined' && document.documentElement) {\nbindThemeListeners();\n}\n})();\n(function () {\n'use strict';\nconst UX = window.__CMIS_UX__;\nif (!UX) return;\nlet core = null;\nconst R = {\nselectedZoneId: '',\nzoneQuery: '',\nreport: null,\nreportLoading: false,\nreportSort: 'online_asc',\nexpandedReportZones: {},\ncatalog: null,\ncatalogLoading: null,\nusersCache: null\n};\nconst UNZONED_ID = '__unzoned__';\nconst PALETTE = [\n['#2563eb', 'Xanh dương'], ['#0891b2', 'Xanh ngọc'], ['#7c3aed', 'Tím'], ['#db2777', 'Hồng'],\n['#ea580c', 'Cam'], ['#ca8a04', 'Vàng đất'], ['#16a34a', 'Xanh lá'], ['#475569', 'Xám đá']\n];\nfunction getUnits() {\nreturn (core && core.state.overview && core.state.overview.cmisUnits) || { zones: [], unzoned: { stats: {} }, provinces: [], wards: [], schools: [], branches: [], total: {} };\n}\nfunction getZones() { return getUnits().zones || []; }\nfunction getCurrentUser() { return (core && (core.state.currentUser || (core.state.overview && core.state.overview.currentUser))) || {}; }\nfunction isGlobalUser() {\nconst u = getCurrentUser();\nconst sc = u.scope || {};\nconst keys = ['zoneIds', 'provinceIds', 'wardIds', 'schoolIds', 'branchIds'];\nconst hasScope = keys.some(function (k) { return Array.isArray(sc[k]) && sc[k].length > 0; }) || (Array.isArray(u.provinceIds) && u.provinceIds.length > 0);\nreturn !hasScope;\n}\nfunction canManageZones() { return Boolean(core && core.canUserMinRole('admin') && isGlobalUser()); }\nfunction pct(on, tot) { return tot > 0 ? Math.round((on / tot) * 1000) / 10 : 0; }\nfunction esc(s) { return core.escHtml(s); }\nfunction num(n) { return core.fmtNumVi(n || 0); }\nfunction stripAcc(s) {\nreturn String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();\n}\nfunction statusTag(st) {\nconst map = { ok: ['ok', 'Ổn định'], warn: ['warn', 'Có cảnh báo'], down: ['down', 'Có máy mất kết nối'], maint: ['maint', 'Bảo trì'], empty: ['maint', 'Chưa có Box'] };\nconst m = map[st] || map.empty;\nreturn core.cmisStatusTag(m[0], m[1]);\n}\nfunction onlineBarHtml(on, tot) {\nconst p = pct(on, tot);\nconst cls = !tot ? 'is-empty' : (p >= 98 ? 'is-good' : (p >= 90 ? 'is-mid' : 'is-low'));\nreturn '<div class=\"ux-rg-bar ' + cls + '\" title=\"' + p + '% trực tuyến\"><span style=\"width:' + (tot ? p : 0) + '%\"></span></div>';\n}\nfunction loadCatalog() {\nif (R.catalog) return Promise.resolve(R.catalog);\nif (R.catalogLoading) return R.catalogLoading;\nR.catalogLoading = core.api('GET', '/api/vn-catalog').then(function (r) {\nR.catalog = (r && Array.isArray(r.provinces)) ? r.provinces : [];\nR.catalogLoading = null;\nreturn R.catalog;\n}).catch(function () { R.catalogLoading = null; return []; });\nreturn R.catalogLoading;\n}\nfunction loadUsers(force) {\nif (R.usersCache && !force) return Promise.resolve(R.usersCache);\nreturn core.api('GET', '/api/users').then(function (r) {\nR.usersCache = (r && Array.isArray(r.users)) ? r.users : [];\nreturn R.usersCache;\n}).catch(function () { return []; });\n}\nfunction ensureUnitsHeader() {\nconst unitsSec = document.getElementById('main-tab-units');\nif (!unitsSec || document.getElementById('uxUnitsHeader')) return;\nconst hdr = document.createElement('div');\nhdr.id = 'uxUnitsHeader';\nhdr.className = 'ux-subbar';\nhdr.hidden = true;\nhdr.innerHTML =\n'<div class=\"ux-subbar-title\">' +\n'<h1>Khu vực &amp; Đơn vị</h1>' +\n'<div class=\"ux-tabs\" role=\"tablist\" aria-label=\"Phân mục Khu vực & Đơn vị\">' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn is-active\" data-units-sub=\"zones\">1. Vùng quản lý</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-units-sub=\"tree\">2. Cây đơn vị</button>' +\n'<button type=\"button\" role=\"tab\" class=\"ux-tab-btn\" data-units-sub=\"report\">3. Báo cáo khu vực</button>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-units-hdr-right\">' +\n'<span id=\"uxUnitsScopeNote\" class=\"panel-sub\" style=\"font-weight:600\"></span>' +\n'<div id=\"uxUnitsHeaderActions\" class=\"ux-units-hdr-btns\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnUxUnitsNewZone\" hidden>+ Tạo Vùng</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnUxUnitsNewSchool\" hidden>+ Tạo Trường &amp; Phân hiệu</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxUnitsManageTree\">Cây đơn vị 4 cấp</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxUnitsAutoImport\" hidden>Đồng bộ từ Nhóm Trường</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnUxUnitsExportCsv\">Xuất báo cáo (.csv)</button>' +\n'</div>' +\n'</div>';\nunitsSec.parentNode.insertBefore(hdr, unitsSec);\nconst zonesPane = document.createElement('section');\nzonesPane.id = 'uxZonesPane';\nzonesPane.hidden = true;\nconst reportPane = document.createElement('section');\nreportPane.id = 'uxZoneReportPane';\nreportPane.hidden = true;\nunitsSec.parentNode.insertBefore(zonesPane, unitsSec);\nunitsSec.parentNode.insertBefore(reportPane, unitsSec);\nhdr.querySelectorAll('[data-units-sub]').forEach(function (btn) {\nbtn.addEventListener('click', function () {\nactivate(btn.getAttribute('data-units-sub'));\n});\n});\nconst btnNz = document.getElementById('btnUxUnitsNewZone');\nif (btnNz) btnNz.onclick = function () { openZoneModal(null); };\nconst btnNs = document.getElementById('btnUxUnitsNewSchool');\nif (btnNs) {\nbtnNs.onclick = function () {\nif (core && core.openCmisBulkBranchesModal) core.openCmisBulkBranchesModal({ id: '__NEW__' });\nelse activate('tree');\n};\n}\nconst btnTree = document.getElementById('btnUxUnitsManageTree');\nif (btnTree) btnTree.onclick = function () { activate('tree'); };\nconst btnAuto = document.getElementById('btnUxUnitsAutoImport');\nif (btnAuto) {\nbtnAuto.onclick = async function () {\nbtnAuto.disabled = true;\nconst res = await core.api('POST', '/api/units/auto-import-groups', { autoAssign: true });\nbtnAuto.disabled = false;\nif (res) {\ncore.toast(res.message || 'Đã tự động đồng bộ Trường & Phân hiệu từ Nhóm Trường hiện có.');\nawait core.refreshOverview();\nactivate(UX.unitsSubView || 'tree');\n}\n};\n}\nconst btnCsv = document.getElementById('btnUxUnitsExportCsv');\nif (btnCsv) btnCsv.onclick = function () { downloadReportCsv(); };\n}\nfunction syncUnitsHeaderActions() {\nif (!core) return;\nconst isAdm = core.canUserMinRole('admin');\nconst canOp = core.canUserMinRole('operator');\nconst canZn = canManageZones();\nconst btnNz = document.getElementById('btnUxUnitsNewZone');\nif (btnNz) btnNz.hidden = !canZn;\nconst btnNs = document.getElementById('btnUxUnitsNewSchool');\nif (btnNs) btnNs.hidden = !canOp;\nconst btnAuto = document.getElementById('btnUxUnitsAutoImport');\nif (btnAuto) btnAuto.hidden = !isAdm;\nconst btnTree = document.getElementById('btnUxUnitsManageTree');\nif (btnTree) btnTree.hidden = UX.unitsSubView === 'tree';\n}\nfunction activate(sub) {\nif (!core) return;\nensureUnitsHeader();\nconst s = ['zones', 'tree', 'report'].includes(sub) ? sub : 'zones';\nUX.unitsSubView = s;\nsyncUnitsHeaderActions();\nconst hdr = document.getElementById('uxUnitsHeader');\nconst zPane = document.getElementById('uxZonesPane');\nconst rPane = document.getElementById('uxZoneReportPane');\nconst tree = document.getElementById('main-tab-units');\nif (hdr) {\nhdr.hidden = false;\nhdr.querySelectorAll('[data-units-sub]').forEach(function (b) {\nconst on = b.getAttribute('data-units-sub') === s;\nb.classList.toggle('is-active', on);\nb.setAttribute('aria-selected', on ? 'true' : 'false');\n});\n}\nconst note = document.getElementById('uxUnitsScopeNote');\nif (note) {\nconst u = getCurrentUser();\nnote.textContent = 'Phạm vi của bạn: ' + (u.scopeSummary || 'Toàn quốc');\n}\nif (zPane) zPane.hidden = s !== 'zones';\nif (rPane) rPane.hidden = s !== 'report';\nif (tree) tree.hidden = s !== 'tree';\ncore.state.mainTab = 'units';\nif (s === 'tree') {\ncore.renderCmisUnitsTab();\n} else if (s === 'zones') {\nrenderZonesPane();\n} else {\nrenderReportPane(true);\n}\n}\nfunction zoneCoverageText(z) {\nconst parts = [];\nif (z.provinceIds && z.provinceIds.length) parts.push(z.provinceIds.length + ' tỉnh trọn vẹn');\nif (z.wardIds && z.wardIds.length) parts.push(z.wardIds.length + ' xã/phường riêng');\nreturn parts.join(' · ') || 'Chưa có địa bàn';\n}\nfunction renderZonesPane() {\nconst mount = document.getElementById('uxZonesPane');\nif (!mount || !core) return;\nconst zones = getZones();\nconst U = getUnits();\nconst unz = (U.unzoned && U.unzoned.stats) || {};\nconst canManage = canManageZones();\nconst q = stripAcc(R.zoneQuery);\nif (!zones.length) {\nmount.innerHTML =\n'<div class=\"panel ux-rg-empty\">' +\n'<h2 class=\"panel-title\" style=\"font-size:1.05rem;margin-bottom:6px\">Chưa có Vùng quản lý nào</h2>' +\n'<p class=\"panel-sub\" style=\"max-width:66ch;margin:0 auto 12px\">Vùng quản lý giúp gom nhiều Tỉnh/Thành hoặc từng Xã/Phường thành một khu vực có tên riêng (VD: <b>Miền Bắc</b>, <b>Cụm Thanh Hóa 1</b>) để theo dõi số liệu, giao Kỹ thuật viên phụ trách và lọc nhanh Thiết bị / Giám sát theo khu vực.</p>' +\n'<div class=\"ux-rg-rules\">' +\n'<div><b>Quy tắc 1:</b> Mỗi Tỉnh và mỗi Xã/Phường chỉ thuộc tối đa 1 Vùng.</div>' +\n'<div><b>Quy tắc 2:</b> Xã/Phường được gán riêng luôn ưu tiên hơn Tỉnh chứa nó.</div>' +\n'<div><b>Quy tắc 3:</b> Phân hiệu thuộc Vùng theo đúng Xã/Phường đặt phân hiệu — không nhân đôi số liệu.</div>' +\n'</div>' +\n'<div style=\"display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px\">' +\n(canManage ? '<button type=\"button\" class=\"btn btn-primary btn-sm\" id=\"btnRgCreateFirst\">Tạo Vùng đầu tiên</button>' : '') +\n(canManage && (U.provinces || []).length > 0 ? '<button type=\"button\" class=\"btn btn-secondary btn-sm\" id=\"btnRgAutoGenProvinces\">Tự tạo Vùng theo Tỉnh đang có (' + (U.provinces || []).length + ')</button>' : '') +\n'<button type=\"button\" class=\"btn btn-outline btn-sm\" id=\"btnRgGoTree\">Mở Cây đơn vị</button>' +\n'</div>' +\n(unz.branches ? ('<p class=\"panel-sub\" style=\"margin-top:12px\">Hiện có <b>' + num(unz.branches) + '</b> phân hiệu · <b>' + num(unz.boxTotal) + '</b> TV Box chưa thuộc Vùng nào.</p>') : '') +\n'</div>';\nconst cf = document.getElementById('btnRgCreateFirst');\nif (cf) cf.onclick = function () { openZoneModal(null); };\nconst ag = document.getElementById('btnRgAutoGenProvinces');\nif (ag) {\nag.onclick = async function () {\nconst provs = (U.provinces || []).filter(function (p) { return p && p.id && p.name; });\nif (!provs.length) return;\nag.disabled = true;\nlet created = 0;\nconst colors = ['#2563eb', '#0891b2', '#059669', '#7c3aed', '#d97706', '#dc2626'];\nfor (let i = 0; i < provs.length; i++) {\nconst p = provs[i];\nconst res = await core.api('POST', '/api/zones', {\nname: 'Vùng ' + p.name,\ncode: ('V' + (i + 1)),\ncolor: colors[i % colors.length],\nprovinceIds: [p.id],\nwardIds: [],\nnote: 'Khởi tạo tự động theo Tỉnh/Thành đang có Phân hiệu & TV Box'\n});\nif (res && res.ok) created++;\n}\nag.disabled = false;\nif (created > 0) {\ncore.toast('Đã tự động khởi tạo ' + created + ' Vùng quản lý theo Tỉnh/Thành!');\nawait core.refreshOverview();\nrenderZonesPane();\n}\n};\n}\ndocument.getElementById('btnRgGoTree').onclick = function () { activate('tree'); };\nreturn;\n}\nif (!R.selectedZoneId || (R.selectedZoneId !== UNZONED_ID && !zones.some(function (z) { return z.id === R.selectedZoneId; }))) {\nR.selectedZoneId = zones[0].id;\n}\nif (R.selectedZoneId === UNZONED_ID && !unz.branches) R.selectedZoneId = zones[0].id;\nconst listHtml = zones\n.filter(function (z) { return !q || stripAcc(z.name + ' ' + (z.code || '') + ' ' + (z.provinceNames || []).join(' ')).includes(q); })\n.map(function (z) {\nconst st = z.stats || {};\nconst isSel = z.id === R.selectedZoneId;\nreturn '<button type=\"button\" class=\"ux-rg-item' + (isSel ? ' is-selected' : '') + '\" data-rg-zone=\"' + esc(z.id) + '\" style=\"--zone-color:' + esc(z.color || '#2563eb') + '\">' +\n'<div class=\"ux-rg-item-head\">' +\n'<b>' + esc(z.name) + '</b>' +\n(z.code ? '<span class=\"tag mono\">' + esc(z.code) + '</span>' : '') +\n'</div>' +\n'<span class=\"panel-sub\">' + esc(zoneCoverageText(z)) + ' · ' + num(st.branches) + ' phân hiệu</span>' +\n'<div class=\"ux-rg-item-foot\">' +\nonlineBarHtml(st.boxOn || 0, st.boxTotal || 0) +\n'<span class=\"mono\">' + num(st.boxOn) + '/' + num(st.boxTotal) + '</span>' +\n'</div>' +\n'</button>';\n}).join('');\nconst unzItemHtml = unz.branches\n? ('<button type=\"button\" class=\"ux-rg-item is-unzoned' + (R.selectedZoneId === UNZONED_ID ? ' is-selected' : '') + '\" data-rg-zone=\"' + UNZONED_ID + '\">' +\n'<div class=\"ux-rg-item-head\"><b>Chưa thuộc Vùng nào</b><span class=\"tag tag-warn\">Cần gán</span></div>' +\n'<span class=\"panel-sub\">' + num(unz.branches) + ' phân hiệu · ' + num(unz.boxTotal) + ' TV Box</span>' +\n'</button>')\n: '';\nmount.innerHTML =\n'<div class=\"ux-rg-layout\">' +\n'<aside class=\"panel ux-rg-list\">' +\n'<div class=\"ux-rg-list-head\">' +\n'<h2 class=\"panel-title\">Vùng quản lý (' + zones.length + ')</h2>' +\n(canManage ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnRgCreate\">+ Tạo vùng</button>' : '') +\n'</div>' +\n'<input id=\"uxRgSearch\" class=\"input\" type=\"search\" placeholder=\"Tìm tên vùng, mã, tỉnh...\" value=\"' + esc(R.zoneQuery) + '\">' +\n'<div class=\"ux-rg-items\">' + (listHtml || '<div class=\"panel-sub\" style=\"padding:10px\">Không có vùng khớp từ khóa.</div>') + unzItemHtml + '</div>' +\n'</aside>' +\n'<div id=\"uxRgDetail\" class=\"ux-rg-detail\"></div>' +\n'</div>';\nconst cBtn = document.getElementById('btnRgCreate');\nif (cBtn) cBtn.onclick = function () { openZoneModal(null); };\nconst sInp = document.getElementById('uxRgSearch');\nif (sInp) {\nsInp.oninput = function () {\nR.zoneQuery = sInp.value || '';\nconst pos = sInp.selectionStart;\nrenderZonesPane();\nconst again = document.getElementById('uxRgSearch');\nif (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (_) {} }\n};\n}\nmount.querySelectorAll('[data-rg-zone]').forEach(function (btn) {\nbtn.onclick = function () {\nR.selectedZoneId = btn.getAttribute('data-rg-zone');\nrenderZonesPane();\n};\n});\nrenderZoneDetail();\n}\nfunction branchesOfZone(zid) {\nreturn (getUnits().branches || []).filter(function (b) {\nreturn zid === UNZONED_ID ? !b.zoneId : b.zoneId === zid;\n});\n}\nfunction sumBranchStats(list) {\nconst s = { branches: 0, boxTotal: 0, boxOn: 0, scanTotal: 0, scanOk: 0 };\nlist.forEach(function (b) {\nconst t = b.stats || {};\ns.branches += 1;\ns.boxTotal += t.boxTotal || 0;\ns.boxOn += t.boxOn || 0;\ns.scanTotal += t.scanTotal || 0;\ns.scanOk += t.scanOk || 0;\n});\nreturn s;\n}\nfunction renderZoneDetail() {\nconst mount = document.getElementById('uxRgDetail');\nif (!mount) return;\nconst zid = R.selectedZoneId;\nconst isUnz = zid === UNZONED_ID;\nconst z = isUnz ? null : getZones().find(function (x) { return x.id === zid; });\nif (!isUnz && !z) { mount.innerHTML = ''; return; }\nconst canManage = canManageZones();\nconst brs = branchesOfZone(zid);\nconst st = isUnz ? ((getUnits().unzoned || {}).stats || {}) : (z.stats || {});\nconst rank = { down: 0, warn: 1, maint: 2, ok: 3, empty: 4 };\nconst sortedBrs = brs.slice().sort(function (a, b) {\nconst ra = rank[(a.stats && a.stats.status) || 'empty'];\nconst rb = rank[(b.stats && b.stats.status) || 'empty'];\nif (ra !== rb) return ra - rb;\nreturn String(a.schoolName + a.name).localeCompare(String(b.schoolName + b.name), 'vi');\n});\nlet coverageRows = '';\nif (!isUnz) {\ncoverageRows += (z.provinceIds || []).map(function (pid, i) {\nconst sub = sumBranchStats(brs.filter(function (b) { return b.provinceId === pid; }));\nreturn '<tr><td><span class=\"tag tag-info\">Trọn tỉnh</span></td><td><b>' + esc((z.provinceNames || [])[i] || pid) + '</b></td>' +\n'<td class=\"mono\">' + num(sub.branches) + '</td><td class=\"mono\">' + num(sub.boxOn) + '/' + num(sub.boxTotal) + '</td><td>' + onlineBarHtml(sub.boxOn, sub.boxTotal) + '</td></tr>';\n}).join('');\ncoverageRows += (z.wardItems || []).map(function (w) {\nconst sub = sumBranchStats(brs.filter(function (b) { return b.wardId === w.id; }));\nreturn '<tr><td><span class=\"tag\">Xã/Phường riêng</span></td><td><b>' + esc(w.name) + '</b><div class=\"panel-sub\" style=\"font-size:0.72rem\">' + esc(w.provinceName || '') + '</div></td>' +\n'<td class=\"mono\">' + num(sub.branches) + '</td><td class=\"mono\">' + num(sub.boxOn) + '/' + num(sub.boxTotal) + '</td><td>' + onlineBarHtml(sub.boxOn, sub.boxTotal) + '</td></tr>';\n}).join('');\n}\nconst brRows = sortedBrs.slice(0, 60).map(function (b) {\nconst t = b.stats || {};\nreturn '<tr class=\"is-clickable\" data-rg-branch=\"' + esc(b.id) + '\">' +\n'<td><b>' + esc(b.schoolName || '') + '</b> › ' + esc(b.name) + '</td>' +\n'<td>' + esc([b.wardName, b.provinceName].filter(Boolean).join(', ')) + '</td>' +\n'<td class=\"mono\">' + num(t.boxOn) + '/' + num(t.boxTotal) + '</td>' +\n'<td>' + statusTag(t.status || 'empty') + '</td></tr>';\n}).join('');\nconst managers = isUnz ? [] : (z.managers || []);\nconst roleLbl = { operator: 'Kỹ thuật vận hành', viewer: 'Chỉ xem', admin: 'Quản trị viên' };\nconst schoolCountInZone = new Set(brs.map(function (b) { return b.schoolId; }).filter(Boolean)).size;\nconst visualFlowHtml =\n'<div id=\"uxRgVisualFlowCard\" class=\"panel ux-rg-flow-strip\">' +\n'<div class=\"ux-rg-flow-step\">' +\n'<img class=\"cmis-illu is-sm\" src=\"/frontend/public/illustrations/unit-zone-province.svg\" alt=\"\">' +\n'<div><span class=\"panel-sub\">1. Vùng &amp; Địa bàn</span><b>' + esc(isUnz ? 'Chưa gán Vùng' : z.name) + '</b><span>' + esc(isUnz ? 'Cần gom Tỉnh/Xã' : zoneCoverageText(z)) + '</span></div>' +\n'</div>' +\n'<span class=\"ux-rg-flow-arrow\" aria-hidden=\"true\">→</span>' +\n'<div class=\"ux-rg-flow-step\">' +\n'<img class=\"cmis-illu is-sm\" src=\"/frontend/public/illustrations/unit-school-campus.svg\" alt=\"\">' +\n'<div><span class=\"panel-sub\">2. Trường &amp; Phân hiệu</span><b>' + num(schoolCountInZone) + ' Trường · ' + num(brs.length) + ' PH</b><span>Đặt đúng tại Xã/Phường thực tế</span></div>' +\n'</div>' +\n'<span class=\"ux-rg-flow-arrow\" aria-hidden=\"true\">→</span>' +\n'<div class=\"ux-rg-flow-step\">' +\n'<img class=\"cmis-illu is-sm\" src=\"/frontend/public/illustrations/tvbox-kiosk.svg\" alt=\"\">' +\n'<div><span class=\"panel-sub\">3. Trạm Android TV Box</span><b>' + num(st.boxOn || 0) + ' / ' + num(st.boxTotal || 0) + ' Box đang bật</b><span>Điều khiển từ xa &amp; Localhost 1:1</span></div>' +\n'</div>' +\n'<span class=\"ux-rg-flow-arrow\" aria-hidden=\"true\">→</span>' +\n'<div class=\"ux-rg-flow-step\">' +\n'<img class=\"cmis-illu is-sm\" src=\"/frontend/public/illustrations/scanner-face-fp.svg\" alt=\"\">' +\n'<div><span class=\"panel-sub\">4. Máy quét &amp; Phụ trách</span><b>' + num(st.scanOk || 0) + ' / ' + num(st.scanTotal || 0) + ' máy quét</b><span>' + (managers.length ? (num(managers.length) + ' nhân sự phụ trách') : 'Quản trị toàn quốc') + '</span></div>' +\n'</div>' +\n'</div>';\nmount.innerHTML =\n'<div class=\"panel ux-rg-detail-head\" style=\"--zone-color:' + esc(isUnz ? '#94a3b8' : (z.color || '#2563eb')) + '\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap\">' +\n'<div style=\"display:flex;align-items:center;gap:10px;min-width:0\">' +\n'<img class=\"cmis-illu is-lg\" src=\"/frontend/public/illustrations/unit-zone-province.svg\" alt=\"\">' +\n'<div style=\"min-width:0\">' +\n'<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">' +\n'<h2 class=\"panel-title\" style=\"font-size:1.12rem;margin:0\">' + esc(isUnz ? 'Chưa thuộc Vùng nào' : z.name) + '</h2>' +\n(!isUnz && z.code ? '<span class=\"tag mono\">' + esc(z.code) + '</span>' : '') +\nstatusTag(st.status || 'empty') +\n'</div>' +\n'<p class=\"panel-sub\" style=\"margin:4px 0 0\">' + esc(isUnz ? 'Các phân hiệu đặt tại Tỉnh/Xã chưa được gán vào Vùng quản lý nào.' : (zoneCoverageText(z) + (z.note ? (' · ' + z.note) : ''))) + '</p>' +\n'</div>' +\n'</div>' +\n'<div style=\"display:flex;gap:6px;flex-wrap:wrap\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-secondary\" id=\"btnRgOpenDevices\">Xem thiết bị</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnRgOpenMonitor\">Giám sát</button>' +\n(!isUnz && canManage ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnRgEdit\">Sửa vùng</button>' : '') +\n(isUnz && canManage ? '<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnRgCreateFromUnz\">Tạo vùng từ các tỉnh này</button>' : '') +\n(!isUnz && canManage ? '<button type=\"button\" class=\"btn btn-sm btn-danger\" id=\"btnRgDelete\">Xóa</button>' : '') +\n'</div>' +\n'</div>' +\n'</div>' +\nvisualFlowHtml +\n'<div class=\"cmis-kpis-4\" style=\"margin-bottom:12px\">' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Trường · Phân hiệu</div><div class=\"cmis-kpi-val\">' + num(st.schools) + ' · ' + num(st.branches) + '</div><div class=\"panel-sub\">trong khu vực</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">TV Box đang bật</div><div class=\"cmis-kpi-val\">' + num(st.boxOn) + '<span style=\"font-size:1rem;color:var(--text-muted)\">/' + num(st.boxTotal) + '</span></div><div class=\"panel-sub\">' + pct(st.boxOn || 0, st.boxTotal || 0) + '% trực tuyến</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Máy quét hoạt động</div><div class=\"cmis-kpi-val\">' + num(st.scanOk) + '<span style=\"font-size:1rem;color:var(--text-muted)\">/' + num(st.scanTotal) + '</span></div><div class=\"panel-sub\">Thẻ USB · Mặt · Vân tay</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Điểm cần xử lý</div><div class=\"cmis-kpi-val\" style=\"color:' + ((st.down || st.warn) ? 'var(--err-text)' : 'var(--ok-text)') + '\">' + num((st.down || 0) + (st.warn || 0)) + '</div><div class=\"panel-sub\">' + num(st.down) + ' mất kết nối · ' + num(st.warn) + ' cảnh báo</div></div></div>' +\n'</div>' +\n'<div class=\"ux-rg-grid\">' +\n(!isUnz\n? ('<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><h3 class=\"panel-title\">Địa bàn trong vùng</h3><span class=\"panel-sub\">Xã/Phường riêng ưu tiên hơn Tỉnh</span></div>' +\n'<div style=\"overflow-x:auto\"><table class=\"cmis-tbl\"><thead><tr><th>Loại</th><th>Địa bàn</th><th>Phân hiệu</th><th>TV Box</th><th>Trực tuyến</th></tr></thead><tbody>' +\n(coverageRows || '<tr><td colspan=\"5\" class=\"panel-sub\">Chưa có địa bàn.</td></tr>') +\n'</tbody></table></div>' +\n'</div>')\n: '') +\n'<div class=\"panel\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><h3 class=\"panel-title\">Người phụ trách</h3>' +\n(!isUnz && canManage ? '<button type=\"button\" class=\"dev-mini-btn\" id=\"btnRgManagers\">Giao người phụ trách</button>' : '') +\n'</div>' +\n(isUnz\n? '<div class=\"ux-state-box\">Khu vực chưa được tạo Vùng nên chưa có người phụ trách riêng.</div>'\n: (managers.length\n? ('<div class=\"ux-rg-mgr-list\">' + managers.map(function (m) {\nreturn '<div class=\"ux-rg-mgr\"><b>' + esc(m.name) + '</b><span class=\"panel-sub mono\">@' + esc(m.username) + ' · ' + esc(roleLbl[m.role] || m.role) + '</span></div>';\n}).join('') + '</div>')\n: '<div class=\"ux-state-box\">Chưa giao Kỹ thuật viên phụ trách vùng này.</div>')) +\n'</div>' +\n'</div>' +\n'<div class=\"panel\" style=\"margin-top:12px\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:8px\"><h3 class=\"panel-title\">Phân hiệu trong vùng (' + num(brs.length) + ')</h3><span class=\"panel-sub\">Ưu tiên điểm đang lỗi lên đầu · nhấp để giám sát</span></div>' +\n(brRows\n? ('<div style=\"overflow-x:auto\"><table class=\"cmis-tbl\"><thead><tr><th>Trường › Phân hiệu</th><th>Xã/Phường · Tỉnh</th><th>TV Box</th><th>Trạng thái</th></tr></thead><tbody>' + brRows + '</tbody></table></div>' +\n(brs.length > 60 ? '<div class=\"panel-sub\" style=\"margin-top:6px\">Đang hiển thị 60/' + num(brs.length) + ' phân hiệu — dùng nút \"Xem thiết bị\" để xem đầy đủ.</div>' : ''))\n: '<div class=\"ux-state-box\">Chưa có phân hiệu nào trong vùng.</div>') +\n'</div>';\nconst openDev = document.getElementById('btnRgOpenDevices');\nif (openDev) {\nopenDev.onclick = function () {\ncore.state.fleetZoneFilter = isUnz ? '__none__' : z.id;\ncore.state.fleetProvinceFilter = '';\ncore.state.fleetWardFilter = '';\ncore.state.schoolFilter = '';\ncore.state.fleetBranchFilter = '';\ncore.state.fleetPage = 1;\ncore.state.renderSigs['deviceList'] = '';\nUX.navigate('devices', { devicesSubView: 'CONSOLE' });\n};\n}\nconst openMon = document.getElementById('btnRgOpenMonitor');\nif (openMon) {\nopenMon.onclick = function () {\nif (UX.modules.monitoring && UX.modules.monitoring.setScopeAndOpen) {\nUX.modules.monitoring.setScopeAndOpen({ view: 'lan', zone: isUnz ? '__none__' : z.id });\n}\n};\n}\nconst eBtn = document.getElementById('btnRgEdit');\nif (eBtn) eBtn.onclick = function () { openZoneModal(z); };\nconst mBtn = document.getElementById('btnRgManagers');\nif (mBtn) mBtn.onclick = function () { openZoneModal(z, { focusManagers: true }); };\nconst dBtn = document.getElementById('btnRgDelete');\nif (dBtn) {\ndBtn.onclick = async function () {\nconst ok = await core.openDangerConfirmModal({\ntitle: 'Xóa Vùng quản lý \"' + z.name + '\"',\ntargetLabel: z.name + ' · ' + zoneCoverageText(z),\nconsequences: [\nnum(st.branches) + ' phân hiệu và ' + num(st.boxTotal) + ' TV Box sẽ chuyển sang \"Chưa thuộc Vùng nào\" (không mất dữ liệu đơn vị hay thiết bị).',\n'Tài khoản đang phụ trách vùng này sẽ bị gỡ vùng khỏi phạm vi. Hệ thống tự chặn nếu việc gỡ làm tài khoản trở thành Toàn quốc.'\n],\nchecks: ['Tôi đã kiểm tra đúng vùng cần xóa.'],\nconfirmLabel: 'Xóa vùng'\n});\nif (!ok) return;\nconst res = await core.api('DELETE', '/api/zones/' + encodeURIComponent(z.id));\nif (res && res.ok) {\ncore.toast(res.message || 'Đã xóa vùng.');\nR.selectedZoneId = '';\nawait core.refreshOverview();\nrenderZonesPane();\n}\n};\n}\nconst cuBtn = document.getElementById('btnRgCreateFromUnz');\nif (cuBtn) {\ncuBtn.onclick = function () {\nconst provIds = Array.from(new Set(brs.map(function (b) { return b.provinceId; }).filter(Boolean)));\nopenZoneModal(null, { prefillProvinceIds: provIds });\n};\n}\nmount.querySelectorAll('[data-rg-branch]').forEach(function (tr) {\ntr.onclick = function () {\nif (UX.modules.monitoring && UX.modules.monitoring.setScopeAndOpen) {\nUX.modules.monitoring.setScopeAndOpen({ view: 'geo', branch: tr.getAttribute('data-rg-branch') });\n}\n};\n});\n}\nasync function openZoneModal(zone, opts) {\nif (!canManageZones()) {\ncore.toast('Chỉ Quản trị viên toàn quốc được tạo hoặc sửa Vùng quản lý.', true);\nreturn;\n}\nconst o = opts || {};\nconst isNew = !zone;\nconst catalog = await loadCatalog();\nconst users = await loadUsers(true);\nconst zones = getZones();\nconst otherZones = zones.filter(function (z) { return !zone || z.id !== zone.id; });\nconst provOwner = new Map();\nconst wardOwner = new Map();\notherZones.forEach(function (z) {\n(z.provinceIds || []).forEach(function (pid) { provOwner.set(pid, z.name); });\n(z.wardIds || []).forEach(function (wid) { wardOwner.set(wid, z.name); });\n});\nconst selProv = new Set(zone ? zone.provinceIds : (o.prefillProvinceIds || []).filter(function (pid) { return !provOwner.has(pid); }));\nconst selWard = new Set(zone ? zone.wardIds : []);\nconst selMgr = new Set(zone ? (zone.managers || []).map(function (m) { return m.id; }) : []);\nlet color = zone ? zone.color : PALETTE[zones.length % PALETTE.length][0];\nlet wardProvId = catalog.length ? catalog[0].id : '';\nconst wardNameById = new Map();\nconst wardProvById = new Map();\ncatalog.forEach(function (p) {\n(p.wards || []).forEach(function (w) { wardNameById.set(w.id, w.name); wardProvById.set(w.id, p.name); });\n});\nif (zone) (zone.wardItems || []).forEach(function (w) { if (!wardNameById.has(w.id)) { wardNameById.set(w.id, w.name); wardProvById.set(w.id, w.provinceName); } });\nconst eligibleUsers = users.filter(function (u) { return u.role !== 'admin' && u.active !== false; });\nconst card = core.openCmisModal(\n'<h2 class=\"panel-title\" style=\"margin-bottom:4px\">' + (isNew ? 'Tạo Vùng quản lý mới' : ('Sửa Vùng: ' + esc(zone.name))) + '</h2>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 12px\">Chọn Tỉnh trọn vẹn và/hoặc từng Xã/Phường. Địa bàn đã thuộc vùng khác sẽ bị khóa để tránh chồng chéo.</p>' +\n'<form id=\"uxZoneForm\">' +\n'<div class=\"form-grid-2\">' +\n'<div class=\"field\"><label class=\"label\" for=\"uxZnName\">Tên vùng *</label><input id=\"uxZnName\" class=\"input\" required maxlength=\"80\" value=\"' + esc(zone ? zone.name : '') + '\" placeholder=\"VD: Miền Bắc, Cụm Thanh Hóa 1\"></div>' +\n'<div class=\"field\"><label class=\"label\" for=\"uxZnCode\">Mã vùng (tuỳ chọn)</label><input id=\"uxZnCode\" class=\"input mono\" maxlength=\"20\" value=\"' + esc(zone ? zone.code : '') + '\" placeholder=\"VD: MB, TH1\"></div>' +\n'</div>' +\n'<div class=\"field\"><span class=\"label\">Màu nhận diện</span><div class=\"ux-zn-swatches\" role=\"radiogroup\" aria-label=\"Màu nhận diện vùng\">' +\nPALETTE.map(function (p) {\nreturn '<button type=\"button\" class=\"ux-zn-swatch' + (p[0] === color ? ' is-active' : '') + '\" data-zn-color=\"' + p[0] + '\" style=\"background:' + p[0] + '\" role=\"radio\" aria-checked=\"' + (p[0] === color ? 'true' : 'false') + '\" aria-label=\"' + p[1] + '\" title=\"' + p[1] + '\"></button>';\n}).join('') +\n'</div></div>' +\n'<div class=\"ux-zn-sections\">' +\n'<div class=\"ux-zn-sec\">' +\n'<div class=\"ux-zn-sec-head\"><b>Tỉnh / Thành phố trọn vẹn</b><span id=\"uxZnProvCount\" class=\"tag tag-info\">0</span></div>' +\n'<input id=\"uxZnProvSearch\" class=\"input\" type=\"search\" placeholder=\"Tìm tỉnh/thành...\">' +\n'<div id=\"uxZnProvList\" class=\"ux-zn-checklist\"></div>' +\n'</div>' +\n'<div class=\"ux-zn-sec\">' +\n'<div class=\"ux-zn-sec-head\"><b>Xã / Phường riêng lẻ</b><span id=\"uxZnWardCount\" class=\"tag tag-info\">0</span></div>' +\n'<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:6px\">' +\n'<select id=\"uxZnWardProv\" class=\"input\" aria-label=\"Chọn tỉnh để chọn xã\">' + catalog.map(function (p) { return '<option value=\"' + esc(p.id) + '\">' + esc(p.name) + '</option>'; }).join('') + '</select>' +\n'<input id=\"uxZnWardSearch\" class=\"input\" type=\"search\" placeholder=\"Tìm xã/phường...\">' +\n'</div>' +\n'<div id=\"uxZnWardList\" class=\"ux-zn-checklist\"></div>' +\n'<div id=\"uxZnWardChips\" class=\"ux-zn-chips\"></div>' +\n'</div>' +\n'</div>' +\n'<div class=\"ux-zn-sec\" id=\"uxZnMgrSec\" style=\"margin-top:10px\">' +\n'<div class=\"ux-zn-sec-head\"><b>Người phụ trách vùng</b><span id=\"uxZnMgrCount\" class=\"tag\">0</span></div>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 6px;font-size:0.75rem\">Tài khoản được chọn sẽ được thêm vùng này vào phạm vi quản lý (chỉ Kỹ thuật vận hành / Chỉ xem).</p>' +\n'<div id=\"uxZnMgrList\" class=\"ux-zn-checklist\" style=\"max-height:130px\">' +\n(eligibleUsers.length\n? eligibleUsers.map(function (u) {\nreturn '<label class=\"ux-zn-check\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-zn-mgr=\"' + esc(u.id) + '\"' + (selMgr.has(u.id) ? ' checked' : '') + '><span><b>' + esc(u.name) + '</b> <span class=\"panel-sub mono\">@' + esc(u.username) + ' · ' + esc(u.scopeSummary || 'Toàn quốc') + '</span></span></label>';\n}).join('')\n: '<div class=\"panel-sub\" style=\"padding:6px\">Chưa có tài khoản Kỹ thuật vận hành / Chỉ xem.</div>') +\n'</div>' +\n'</div>' +\n'<div class=\"field\" style=\"margin-top:10px\"><label class=\"label\" for=\"uxZnNote\">Ghi chú</label><input id=\"uxZnNote\" class=\"input\" maxlength=\"300\" value=\"' + esc(zone ? zone.note : '') + '\" placeholder=\"VD: Đội kỹ thuật số 2 phụ trách\"></div>' +\n'<div id=\"uxZnPreview\" class=\"ux-zn-preview\"></div>' +\n'<div style=\"display:flex;justify-content:flex-end;gap:8px;margin-top:12px\">' +\n'<button type=\"button\" class=\"btn btn-outline\" id=\"btnZnCancel\">Hủy</button>' +\n'<button type=\"submit\" class=\"btn btn-primary\">' + (isNew ? 'Tạo vùng' : 'Lưu thay đổi') + '</button>' +\n'</div>' +\n'</form>',\n780\n);\nconst root = card || document;\nconst renderProv = function () {\nconst box = root.querySelector('#uxZnProvList');\nif (!box) return;\nconst qv = stripAcc((root.querySelector('#uxZnProvSearch') || {}).value || '');\nbox.innerHTML = catalog.filter(function (p) { return !qv || stripAcc(p.name).includes(qv) || selProv.has(p.id); }).map(function (p) {\nconst owner = provOwner.get(p.id);\nreturn '<label class=\"ux-zn-check' + (owner ? ' is-locked' : '') + '\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-zn-prov=\"' + esc(p.id) + '\"' + (selProv.has(p.id) ? ' checked' : '') + (owner ? ' disabled' : '') + '><span>' + esc(p.name) + (owner ? ' <span class=\"panel-sub\">(thuộc ' + esc(owner) + ')</span>' : '') + '</span></label>';\n}).join('');\nbox.querySelectorAll('[data-zn-prov]').forEach(function (inp) {\ninp.addEventListener('change', function () {\nconst pid = inp.getAttribute('data-zn-prov');\nif (inp.checked) selProv.add(pid); else selProv.delete(pid);\nrefreshCounts();\n});\n});\n};\nconst renderWards = function () {\nconst box = root.querySelector('#uxZnWardList');\nif (!box) return;\nconst p = catalog.find(function (x) { return x.id === wardProvId; });\nconst qv = stripAcc((root.querySelector('#uxZnWardSearch') || {}).value || '');\nconst list = p ? (p.wards || []).filter(function (w) { return !qv || stripAcc(w.name).includes(qv); }).slice(0, 250) : [];\nbox.innerHTML = list.length ? list.map(function (w) {\nconst owner = wardOwner.get(w.id);\nreturn '<label class=\"ux-zn-check' + (owner ? ' is-locked' : '') + '\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-zn-ward=\"' + esc(w.id) + '\"' + (selWard.has(w.id) ? ' checked' : '') + (owner ? ' disabled' : '') + '><span>' + esc(w.name) + (owner ? ' <span class=\"panel-sub\">(thuộc ' + esc(owner) + ')</span>' : '') + '</span></label>';\n}).join('') : '<div class=\"panel-sub\" style=\"padding:6px\">Không có xã/phường khớp.</div>';\nbox.querySelectorAll('[data-zn-ward]').forEach(function (inp) {\ninp.addEventListener('change', function () {\nconst wid = inp.getAttribute('data-zn-ward');\nif (inp.checked) selWard.add(wid); else selWard.delete(wid);\nrefreshCounts();\n});\n});\n};\nconst refreshCounts = function () {\nconst pc = root.querySelector('#uxZnProvCount');\nconst wc = root.querySelector('#uxZnWardCount');\nconst mc = root.querySelector('#uxZnMgrCount');\nif (pc) pc.textContent = String(selProv.size);\nif (wc) wc.textContent = String(selWard.size);\nif (mc) mc.textContent = String(root.querySelectorAll('[data-zn-mgr]:checked').length);\nconst chips = root.querySelector('#uxZnWardChips');\nif (chips) {\nchips.innerHTML = Array.from(selWard).slice(0, 80).map(function (wid) {\nreturn '<span class=\"ux-zn-chip\">' + esc(wardNameById.get(wid) || wid) + ' <span class=\"panel-sub\">' + esc(wardProvById.get(wid) || '') + '</span> <button type=\"button\" class=\"dev-mini-btn\" data-zn-unward=\"' + esc(wid) + '\">Bỏ</button></span>';\n}).join('');\nchips.querySelectorAll('[data-zn-unward]').forEach(function (b) {\nb.onclick = function () { selWard.delete(b.getAttribute('data-zn-unward')); renderWards(); refreshCounts(); };\n});\n}\nconst otherWardOwnerIds = new Set(Array.from(wardOwner.keys()));\nconst affected = (getUnits().branches || []).filter(function (b) {\nif (selWard.has(b.wardId)) return true;\nreturn selProv.has(b.provinceId) && !otherWardOwnerIds.has(b.wardId);\n});\nconst sub = sumBranchStats(affected);\nconst movedFrom = new Set(affected.filter(function (b) { return b.zoneId && (!zone || b.zoneId !== zone.id); }).map(function (b) { return b.zoneName; }));\nconst prev = root.querySelector('#uxZnPreview');\nif (prev) {\nprev.innerHTML = (selProv.size || selWard.size)\n? ('<b>Xem trước:</b> vùng sẽ gồm ' + selProv.size + ' tỉnh · ' + selWard.size + ' xã/phường riêng → ' + num(sub.branches) + ' phân hiệu, ' + num(sub.boxTotal) + ' TV Box (' + num(sub.boxOn) + ' đang bật).' +\n(movedFrom.size ? (' <span style=\"color:var(--warn-text)\">Một số phân hiệu sẽ chuyển từ: ' + esc(Array.from(movedFrom).join(', ')) + '.</span>') : ''))\n: '<span style=\"color:var(--warn-text)\">Vùng cần ít nhất 1 Tỉnh hoặc 1 Xã/Phường.</span>';\n}\n};\nroot.querySelectorAll('[data-zn-color]').forEach(function (btn) {\nbtn.onclick = function () {\ncolor = btn.getAttribute('data-zn-color');\nroot.querySelectorAll('[data-zn-color]').forEach(function (b) {\nconst on = b === btn;\nb.classList.toggle('is-active', on);\nb.setAttribute('aria-checked', on ? 'true' : 'false');\n});\n};\n});\nconst ps = root.querySelector('#uxZnProvSearch');\nif (ps) ps.oninput = renderProv;\nconst wp = root.querySelector('#uxZnWardProv');\nif (wp) {\nconst firstSelWard = Array.from(selWard)[0];\nif (firstSelWard) {\nconst owningProv = catalog.find(function (p) { return (p.wards || []).some(function (w) { return w.id === firstSelWard; }); });\nif (owningProv) wardProvId = owningProv.id;\n}\nwp.value = wardProvId;\nwp.onchange = function () { wardProvId = wp.value; renderWards(); };\n}\nconst wsI = root.querySelector('#uxZnWardSearch');\nif (wsI) wsI.oninput = renderWards;\nroot.querySelectorAll('[data-zn-mgr]').forEach(function (inp) { inp.addEventListener('change', refreshCounts); });\nconst cancel = root.querySelector('#btnZnCancel');\nif (cancel) cancel.onclick = core.closeCmisModal;\nrenderProv();\nrenderWards();\nrefreshCounts();\nif (o.focusManagers) {\nconst ms = root.querySelector('#uxZnMgrSec');\nif (ms && ms.scrollIntoView) { try { ms.scrollIntoView({ block: 'center' }); } catch (_) {} }\n}\nconst form = root.querySelector('#uxZoneForm');\nif (form) {\nform.onsubmit = async function (ev) {\nev.preventDefault();\nconst body = {\nname: (root.querySelector('#uxZnName').value || '').trim(),\ncode: (root.querySelector('#uxZnCode').value || '').trim(),\ncolor: color,\nnote: (root.querySelector('#uxZnNote').value || '').trim(),\nprovinceIds: Array.from(selProv),\nwardIds: Array.from(selWard),\nmanagerUserIds: Array.from(root.querySelectorAll('[data-zn-mgr]:checked')).map(function (i) { return i.getAttribute('data-zn-mgr'); })\n};\nif (!body.provinceIds.length && !body.wardIds.length) {\ncore.toast('Vùng cần ít nhất 1 Tỉnh hoặc 1 Xã/Phường.', true);\nreturn;\n}\nconst res = isNew\n? await core.api('POST', '/api/zones', body)\n: await core.api('PUT', '/api/zones/' + encodeURIComponent(zone.id), body);\nif (res && res.ok) {\ncore.closeCmisModal();\ncore.toast(res.message || 'Đã lưu vùng.');\nif (res.zone && res.zone.id) R.selectedZoneId = res.zone.id;\nR.usersCache = null;\nawait core.refreshOverview();\nif (UX.activePillar === 'units') activate('zones');\n}\n};\n}\n}\nasync function renderReportPane(fetchFresh) {\nconst mount = document.getElementById('uxZoneReportPane');\nif (!mount || !core) return;\nif (fetchFresh || !R.report) {\nR.reportLoading = true;\nmount.innerHTML = '<div class=\"ux-state-box\">Đang tổng hợp báo cáo theo khu vực...</div>';\nlet r = null;\ntry { r = await core.api('GET', '/api/zones/report'); } catch (e) { r = null; }\nR.reportLoading = false;\nif (r && r.ok && Array.isArray(r.rows)) R.report = r;\nelse if (fetchFresh) R.report = null;\n}\nconst rep = R.report;\nif (!rep || !Array.isArray(rep.rows)) {\nmount.innerHTML = '<div class=\"ux-state-box\">Chưa tải được báo cáo khu vực. Kiểm tra kết nối hoặc quyền truy cập rồi thử lại.' +\n'<div style=\"margin-top:10px\"><button type=\"button\" class=\"btn\" id=\"btnRepRetry\">Tải lại</button></div></div>';\nconst retry = document.getElementById('btnRepRetry');\nif (retry) retry.onclick = function () { renderReportPane(true); };\nreturn;\n}\nconst rows = rep.rows.slice();\nif (rep.unzoned && rep.unzoned.branches) rows.push(rep.unzoned);\nconst sorters = {\nonline_asc: function (a, b) { return (a.boxTotal ? a.onlinePct : 101) - (b.boxTotal ? b.onlinePct : 101); },\nalerts_desc: function (a, b) { return b.openAlerts - a.openAlerts; },\nboxes_desc: function (a, b) { return b.boxTotal - a.boxTotal; },\nname_asc: function (a, b) { return String(a.zoneName).localeCompare(String(b.zoneName), 'vi'); }\n};\nrows.sort(sorters[R.reportSort] || sorters.online_asc);\nconst t = rep.totals || {};\nconst dt = new Date(rep.generatedAtMs || Date.now());\nmount.innerHTML =\n'<div class=\"panel\" style=\"margin-bottom:12px\">' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap\">' +\n'<div><h2 class=\"panel-title\" style=\"margin:0\">Báo cáo tình trạng theo khu vực</h2><span class=\"panel-sub\">Cập nhật lúc ' + dt.toLocaleTimeString('vi-VN', { hour12: false }) + ' · theo phạm vi tài khoản của bạn</span></div>' +\n'<div style=\"display:flex;gap:6px;align-items:center;flex-wrap:wrap\">' +\n'<select id=\"uxRepSort\" class=\"input\" style=\"min-height:34px;width:auto;font-size:0.8rem\" aria-label=\"Sắp xếp báo cáo\">' +\n'<option value=\"online_asc\">Tỉ lệ trực tuyến thấp nhất</option>' +\n'<option value=\"alerts_desc\">Nhiều cảnh báo nhất</option>' +\n'<option value=\"boxes_desc\">Nhiều TV Box nhất</option>' +\n'<option value=\"name_asc\">Tên vùng A → Z</option>' +\n'</select>' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnRepRefresh\">Làm mới</button>' +\n'<button type=\"button\" class=\"btn btn-sm btn-primary\" id=\"btnRepCsv\">Xuất Excel (CSV)</button>' +\n'</div>' +\n'</div>' +\n'</div>' +\n'<div class=\"cmis-kpis-4\" style=\"margin-bottom:12px\">' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Vùng quản lý</div><div class=\"cmis-kpi-val\">' + num(rep.rows.length) + '</div><div class=\"panel-sub\">' + num(rep.unzoned ? rep.unzoned.branches : 0) + ' phân hiệu chưa thuộc vùng</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Trường · Phân hiệu</div><div class=\"cmis-kpi-val\">' + num(t.schools) + ' · ' + num(t.branches) + '</div><div class=\"panel-sub\">toàn phạm vi</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">TV Box trực tuyến</div><div class=\"cmis-kpi-val\">' + (t.onlinePct || 0) + '%</div><div class=\"panel-sub\">' + num(t.boxOn) + '/' + num(t.boxTotal) + ' đang bật</div></div></div>' +\n'<div class=\"cmis-kpi-box\"><div><div class=\"kpi-label\">Cảnh báo chưa xử lý</div><div class=\"cmis-kpi-val\" style=\"color:' + (t.openAlerts ? 'var(--err-text)' : 'var(--ok-text)') + '\">' + num(t.openAlerts) + '</div><div class=\"panel-sub\">máy quét ' + num(t.scanOk) + '/' + num(t.scanTotal) + '</div></div></div>' +\n'</div>' +\n'<div class=\"panel\" style=\"padding:0;overflow:hidden\">' +\n'<div style=\"overflow-x:auto\"><table class=\"cmis-tbl ux-rep-tbl\"><thead><tr>' +\n'<th>Vùng</th><th>Địa bàn</th><th>Trường</th><th>Phân hiệu</th><th>TV Box bật/tổng</th><th>Trực tuyến</th><th>Máy quét</th><th>Cảnh báo</th><th>Người phụ trách</th><th></th>' +\n'</tr></thead><tbody>' +\n(rows.length ? rows.map(function (r) {\nconst key = r.zoneId || UNZONED_ID;\nconst open = Boolean(R.expandedReportZones[key]);\nconst main = '<tr class=\"ux-rep-zone\" style=\"--zone-color:' + esc(r.color || '#94a3b8') + '\">' +\n'<td><button type=\"button\" class=\"ux-rep-zone-link\" data-rep-open=\"' + esc(key) + '\">' + esc(r.zoneName) + '</button>' + (r.zoneCode ? ' <span class=\"tag mono\">' + esc(r.zoneCode) + '</span>' : '') + '</td>' +\n'<td class=\"panel-sub\">' + (r.zoneId ? (num(r.provinceCount) + ' tỉnh · ' + num(r.wardCount) + ' xã') : '—') + '</td>' +\n'<td class=\"mono\">' + num(r.schools) + '</td>' +\n'<td class=\"mono\">' + num(r.branches) + '</td>' +\n'<td class=\"mono\">' + num(r.boxOn) + '/' + num(r.boxTotal) + '</td>' +\n'<td style=\"min-width:120px\"><div style=\"display:flex;align-items:center;gap:6px\">' + onlineBarHtml(r.boxOn, r.boxTotal) + '<b class=\"mono\">' + (r.boxTotal ? r.onlinePct + '%' : '—') + '</b></div></td>' +\n'<td class=\"mono\">' + num(r.scanOk) + '/' + num(r.scanTotal) + '</td>' +\n'<td>' + (r.openAlerts ? core.cmisStatusTag('down', num(r.openAlerts)) : core.cmisStatusTag('ok', '0')) + '</td>' +\n'<td>' + esc(r.managers || (r.zoneId ? 'Chưa giao' : '—')) + '</td>' +\n'<td style=\"text-align:right\">' + (r.provinces && r.provinces.length ? ('<button type=\"button\" class=\"dev-mini-btn\" data-rep-toggle=\"' + esc(key) + '\">' + (open ? 'Thu gọn' : 'Chi tiết tỉnh') + '</button>') : '') + '</td>' +\n'</tr>';\nconst sub = open ? (r.provinces || []).map(function (p) {\nreturn '<tr class=\"ux-rep-prov\"><td></td><td><b>' + esc(p.provinceName) + '</b></td>' +\n'<td class=\"mono\">' + num(p.schools) + '</td><td class=\"mono\">' + num(p.branches) + '</td>' +\n'<td class=\"mono\">' + num(p.boxOn) + '/' + num(p.boxTotal) + '</td>' +\n'<td><div style=\"display:flex;align-items:center;gap:6px\">' + onlineBarHtml(p.boxOn, p.boxTotal) + '<span class=\"mono\">' + (p.boxTotal ? p.onlinePct + '%' : '—') + '</span></div></td>' +\n'<td class=\"mono\">' + num(p.scanOk) + '/' + num(p.scanTotal) + '</td>' +\n'<td class=\"mono\">' + num(p.openAlerts) + '</td><td></td><td></td></tr>';\n}).join('') : '';\nreturn main + sub;\n}).join('') : '<tr><td colspan=\"10\" class=\"panel-sub\" style=\"padding:18px;text-align:center\">Chưa có dữ liệu khu vực.</td></tr>') +\n'</tbody></table></div>' +\n'</div>';\nconst sortSel = document.getElementById('uxRepSort');\nif (sortSel) {\nsortSel.value = R.reportSort;\nsortSel.onchange = function () { R.reportSort = sortSel.value; renderReportPane(false); };\n}\ndocument.getElementById('btnRepRefresh').onclick = function () { renderReportPane(true); };\ndocument.getElementById('btnRepCsv').onclick = downloadReportCsv;\nmount.querySelectorAll('[data-rep-toggle]').forEach(function (b) {\nb.onclick = function () {\nconst k = b.getAttribute('data-rep-toggle');\nR.expandedReportZones[k] = !R.expandedReportZones[k];\nrenderReportPane(false);\n};\n});\nmount.querySelectorAll('[data-rep-open]').forEach(function (b) {\nb.onclick = function () {\nR.selectedZoneId = b.getAttribute('data-rep-open');\nactivate('zones');\n};\n});\n}\nasync function downloadReportCsv() {\ntry {\nconst headers = {};\nif (core.state.token) headers.Authorization = 'Bearer ' + core.state.token;\nconst resp = await fetch('/api/zones/report?format=csv', { credentials: 'same-origin', headers: headers });\nif (!resp.ok) throw new Error('HTTP ' + resp.status);\nconst blob = await resp.blob();\nconst url = URL.createObjectURL(blob);\nconst a = document.createElement('a');\nconst d = new Date();\na.href = url;\na.download = 'cmis_bao_cao_khu_vuc_' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.csv';\ndocument.body.appendChild(a);\na.click();\nsetTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 400);\ncore.toast('Đã xuất báo cáo khu vực (mở được bằng Excel).');\n} catch (e) {\ncore.toast('Không xuất được báo cáo: ' + (e && e.message ? e.message : 'lỗi mạng'), true);\n}\n}\nasync function openUserScopeModal(user) {\nif (!core || !user) return;\nif (!core.canUserMinRole('admin')) {\ncore.toast('Chỉ Quản trị viên được thay đổi phạm vi tài khoản.', true);\nreturn;\n}\nconst catalog = await loadCatalog();\nconst U = getUnits();\nconst sc = user.scope || {};\nconst sel = {\nzoneIds: new Set(sc.zoneIds || []),\nprovinceIds: new Set((sc.provinceIds && sc.provinceIds.length ? sc.provinceIds : (user.provinceIds || []))),\nwardIds: new Set(sc.wardIds || []),\nschoolIds: new Set(sc.schoolIds || []),\nbranchIds: new Set(sc.branchIds || [])\n};\nconst wardName = new Map();\ncatalog.forEach(function (p) { (p.wards || []).forEach(function (w) { wardName.set(w.id, w.name + ' (' + p.name + ')'); }); });\n(U.wards || []).forEach(function (w) { if (!wardName.has(w.id)) wardName.set(w.id, w.name); });\nlet activeTab = 'zoneIds';\nlet wardProv = catalog.length ? catalog[0].id : '';\nconst card = core.openCmisModal(\n'<h2 class=\"panel-title\" style=\"margin-bottom:4px\">Phạm vi phụ trách: ' + esc(user.name || user.username) + '</h2>' +\n'<p class=\"panel-sub\" style=\"margin:0 0 10px\">Tài khoản chỉ thấy và điều khiển dữ liệu nằm trong <b>bất kỳ</b> mục nào được chọn dưới đây. Để trống toàn bộ = <b>Toàn quốc</b>.</p>' +\n(user.role === 'admin' ? '<div class=\"ux-viewer-strip\">Quản trị viên thường để Toàn quốc. Giới hạn phạm vi Admin chỉ nên dùng cho Admin cấp Tỉnh/Vùng.</div>' : '') +\n'<div id=\"uxScSummary\" class=\"ux-zn-preview\" style=\"margin:0 0 10px\"></div>' +\n'<div class=\"ux-tabs\" role=\"tablist\" id=\"uxScTabs\" style=\"margin-bottom:8px\">' +\n[['zoneIds', 'Vùng'], ['provinceIds', 'Tỉnh/Thành'], ['wardIds', 'Xã/Phường'], ['schoolIds', 'Trường'], ['branchIds', 'Phân hiệu']].map(function (t, i) {\nreturn '<button type=\"button\" role=\"tab\" class=\"ux-tab-btn' + (i === 0 ? ' is-active' : '') + '\" data-sc-tab=\"' + t[0] + '\">' + t[1] + ' <span class=\"ux-tab-pill\" data-sc-cnt=\"' + t[0] + '\">0</span></button>';\n}).join('') +\n'</div>' +\n'<div id=\"uxScToolbar\" style=\"display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:6px\"></div>' +\n'<div id=\"uxScList\" class=\"ux-zn-checklist\" style=\"max-height:300px\"></div>' +\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap\">' +\n'<button type=\"button\" class=\"btn btn-sm btn-outline\" id=\"btnScClearAll\">Bỏ chọn tất cả (Toàn quốc)</button>' +\n'<div style=\"display:flex;gap:8px\">' +\n'<button type=\"button\" class=\"btn btn-outline\" id=\"btnScCancel\">Hủy</button>' +\n'<button type=\"button\" class=\"btn btn-primary\" id=\"btnScSave\">Lưu phạm vi</button>' +\n'</div>' +\n'</div>',\n720\n);\nconst root = card || document;\nconst summarize = function () {\nconst parts = [];\nif (sel.zoneIds.size) parts.push(sel.zoneIds.size + ' vùng');\nif (sel.provinceIds.size) parts.push(sel.provinceIds.size + ' tỉnh');\nif (sel.wardIds.size) parts.push(sel.wardIds.size + ' xã/phường');\nif (sel.schoolIds.size) parts.push(sel.schoolIds.size + ' trường');\nif (sel.branchIds.size) parts.push(sel.branchIds.size + ' phân hiệu');\nconst box = root.querySelector('#uxScSummary');\nif (box) {\nbox.innerHTML = parts.length\n? ('<b>Phạm vi hiệu lực:</b> ' + esc(parts.join(' · ')))\n: '<span style=\"color:var(--warn-text)\"><b>Toàn quốc:</b> tài khoản sẽ thấy toàn bộ dữ liệu của hệ thống.</span>';\n}\nroot.querySelectorAll('[data-sc-cnt]').forEach(function (el) {\nel.textContent = String(sel[el.getAttribute('data-sc-cnt')].size);\n});\n};\nconst itemsFor = function (tab) {\nif (tab === 'zoneIds') return getZones().map(function (z) { return { id: z.id, label: z.name + (z.code ? ' (' + z.code + ')' : ''), sub: zoneCoverageText(z) }; });\nif (tab === 'provinceIds') return catalog.map(function (p) { return { id: p.id, label: p.name, sub: '' }; });\nif (tab === 'wardIds') {\nconst p = catalog.find(function (x) { return x.id === wardProv; });\nreturn p ? (p.wards || []).map(function (w) { return { id: w.id, label: w.name, sub: p.name }; }) : [];\n}\nif (tab === 'schoolIds') return (U.schools || []).map(function (s) { return { id: s.id, label: s.name, sub: (s.activeProvinceNames || []).join(', ') }; });\nreturn (U.branches || []).map(function (b) { return { id: b.id, label: (b.schoolName || '') + ' › ' + b.name, sub: [b.wardName, b.provinceName].filter(Boolean).join(', ') }; });\n};\nconst renderList = function () {\nconst tb = root.querySelector('#uxScToolbar');\nif (tb) {\ntb.style.gridTemplateColumns = activeTab === 'wardIds' ? '1fr 1fr' : '1fr';\ntb.innerHTML = (activeTab === 'wardIds'\n? '<select id=\"uxScWardProv\" class=\"input\" aria-label=\"Chọn tỉnh\">' + catalog.map(function (p) { return '<option value=\"' + esc(p.id) + '\"' + (p.id === wardProv ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select>'\n: '') + '<input id=\"uxScSearch\" class=\"input\" type=\"search\" placeholder=\"Tìm nhanh...\">';\nconst wps = root.querySelector('#uxScWardProv');\nif (wps) wps.onchange = function () { wardProv = wps.value; drawItems(); };\nconst ss = root.querySelector('#uxScSearch');\nif (ss) ss.oninput = drawItems;\n}\ndrawItems();\n};\nconst drawItems = function () {\nconst box = root.querySelector('#uxScList');\nif (!box) return;\nconst qv = stripAcc((root.querySelector('#uxScSearch') || {}).value || '');\nconst items = itemsFor(activeTab).filter(function (it) { return !qv || stripAcc(it.label + ' ' + it.sub).includes(qv) || sel[activeTab].has(it.id); }).slice(0, 400);\nconst extraSelectedWards = activeTab === 'wardIds'\n? Array.from(sel.wardIds).filter(function (wid) { return !items.some(function (it) { return it.id === wid; }); })\n: [];\nbox.innerHTML = (items.length || extraSelectedWards.length)\n? (extraSelectedWards.map(function (wid) {\nreturn '<label class=\"ux-zn-check\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-sc-item=\"' + esc(wid) + '\" checked><span>' + esc(wardName.get(wid) || wid) + ' <span class=\"panel-sub\">(đã chọn ở tỉnh khác)</span></span></label>';\n}).join('') +\nitems.map(function (it) {\nreturn '<label class=\"ux-zn-check\"><input type=\"checkbox\" class=\"ux-dev-chk\" data-sc-item=\"' + esc(it.id) + '\"' + (sel[activeTab].has(it.id) ? ' checked' : '') + '><span>' + esc(it.label) + (it.sub ? ' <span class=\"panel-sub\">' + esc(it.sub) + '</span>' : '') + '</span></label>';\n}).join(''))\n: '<div class=\"panel-sub\" style=\"padding:8px\">' + (activeTab === 'zoneIds' ? 'Chưa có Vùng quản lý — tạo vùng ở mục 3. Khu vực & Đơn vị.' : 'Không có mục khớp.') + '</div>';\nbox.querySelectorAll('[data-sc-item]').forEach(function (inp) {\ninp.addEventListener('change', function () {\nconst id = inp.getAttribute('data-sc-item');\nif (inp.checked) sel[activeTab].add(id); else sel[activeTab].delete(id);\nsummarize();\n});\n});\n};\nroot.querySelectorAll('[data-sc-tab]').forEach(function (btn) {\nbtn.onclick = function () {\nactiveTab = btn.getAttribute('data-sc-tab');\nroot.querySelectorAll('[data-sc-tab]').forEach(function (b) { b.classList.toggle('is-active', b === btn); });\nrenderList();\n};\n});\nroot.querySelector('#btnScCancel').onclick = core.closeCmisModal;\nroot.querySelector('#btnScClearAll').onclick = function () {\nObject.keys(sel).forEach(function (k) { sel[k].clear(); });\nrenderList();\nsummarize();\n};\nroot.querySelector('#btnScSave').onclick = async function () {\nconst scopeBody = {};\nObject.keys(sel).forEach(function (k) { scopeBody[k] = Array.from(sel[k]); });\nconst isNationwide = Object.keys(scopeBody).every(function (k) { return !scopeBody[k].length; });\nif (isNationwide && user.role !== 'admin') {\nconst ok = await core.openDangerConfirmModal({\ntitle: 'Mở quyền Toàn quốc cho tài khoản \"' + user.username + '\"',\ntargetLabel: user.name + ' (' + user.username + ')',\nconsequences: ['Tài khoản sẽ thấy và (nếu là Kỹ thuật vận hành) điều khiển được toàn bộ TV Box của mọi Vùng/Tỉnh.'],\nchecks: ['Tôi xác nhận cấp phạm vi Toàn quốc cho tài khoản này.'],\nconfirmLabel: 'Cấp Toàn quốc'\n});\nif (!ok) return;\n}\nconst res = await core.api('PUT', '/api/users/' + encodeURIComponent(user.id), { scope: scopeBody });\nif (res && res.ok) {\ncore.closeCmisModal();\ncore.toast('Đã cập nhật phạm vi: ' + ((res.user && res.user.scopeSummary) || 'Toàn quốc'));\nR.usersCache = null;\ncore.renderCmisUsersTab(true);\ncore.refreshOverview();\n}\n};\nrenderList();\nsummarize();\n}\nfunction zoneOptionsHtml(current, allLabel) {\nconst zones = getZones();\nconst hasUnz = Boolean(((getUnits().unzoned || {}).stats || {}).branches);\nreturn '<option value=\"\">' + esc(allLabel) + '</option>' +\nzones.map(function (z) { return '<option value=\"' + esc(z.id) + '\"' + (z.id === current ? ' selected' : '') + '>' + esc(z.name) + '</option>'; }).join('') +\n(hasUnz ? '<option value=\"__none__\"' + (current === '__none__' ? ' selected' : '') + '>Chưa thuộc Vùng nào</option>' : '');\n}\nfunction syncFleetZoneSelect() {\nconst row = document.getElementById('fleetGeoQuickFilterRow');\nif (!row || !core) return;\nconst zones = getZones();\nlet sel = document.getElementById('fleetZoneSelect');\nif (!sel) {\nsel = document.createElement('select');\nsel.id = 'fleetZoneSelect';\nsel.className = 'input';\nsel.setAttribute('aria-label', 'Lọc theo Vùng quản lý');\nsel.style.cssText = 'min-height:32px;font-size:0.75rem;padding:3px 7px;grid-column:1 / -1';\nrow.insertBefore(sel, row.firstChild);\nsel.addEventListener('change', function () {\ncore.state.fleetZoneFilter = sel.value || '';\ncore.state.fleetPage = 1;\ncore.state.renderSigs['deviceList'] = '';\ncore.renderAll();\n});\n}\nconst cur = core.state.fleetZoneFilter || '';\nconst html = zoneOptionsHtml(cur, 'Tất cả Vùng quản lý');\nif (sel._lastHtml !== html) { sel._lastHtml = html; sel.innerHTML = html; }\nsel.value = cur;\nsel.hidden = !zones.length && !cur;\nconst fold = document.getElementById('fleetAdvFilterFold');\nif (fold && cur) fold.open = true;\n}\nfunction syncOverviewZoneStrip() {\nif (!core || UX.activePillar !== 'overview') return;\nconst ovSec = document.getElementById('main-tab-overview');\nif (!ovSec) return;\nconst zones = getZones();\nlet strip = document.getElementById('uxOverviewZoneStrip');\nif (!zones.length) { if (strip) strip.remove(); return; }\nconst anchor = ovSec.querySelector('.cmis-kpis-4');\nif (!anchor) return;\nif (!strip || strip.parentNode !== ovSec) {\nstrip = document.createElement('div');\nstrip.id = 'uxOverviewZoneStrip';\nstrip.className = 'panel ux-ov-zone-strip';\nanchor.insertAdjacentElement('afterend', strip);\n}\nconst sorted = zones.slice().sort(function (a, b) {\nconst pa = (a.stats && a.stats.boxTotal) ? pct(a.stats.boxOn, a.stats.boxTotal) : 101;\nconst pb = (b.stats && b.stats.boxTotal) ? pct(b.stats.boxOn, b.stats.boxTotal) : 101;\nreturn pa - pb;\n});\nconst sig = JSON.stringify(sorted.map(function (z) { return [z.id, z.name, z.color, z.stats && z.stats.boxOn, z.stats && z.stats.boxTotal, z.stats && z.stats.status]; }));\nif (strip._sig === sig) return;\nstrip._sig = sig;\nstrip.innerHTML =\n'<div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap\">' +\n'<h3 class=\"panel-title\">Tình trạng theo Vùng quản lý</h3>' +\n'<button type=\"button\" class=\"dev-mini-btn\" id=\"btnOvZoneReport\">Báo cáo khu vực</button>' +\n'</div>' +\n'<div class=\"ux-ov-zone-grid\">' +\nsorted.slice(0, 12).map(function (z) {\nconst st = z.stats || {};\nreturn '<button type=\"button\" class=\"ux-ov-zone-card\" data-ov-zone=\"' + esc(z.id) + '\" style=\"--zone-color:' + esc(z.color || '#2563eb') + '\">' +\n'<div style=\"display:flex;justify-content:space-between;gap:6px;align-items:center\"><b>' + esc(z.name) + '</b><span class=\"mono\">' + (st.boxTotal ? pct(st.boxOn, st.boxTotal) + '%' : '—') + '</span></div>' +\nonlineBarHtml(st.boxOn || 0, st.boxTotal || 0) +\n'<span class=\"panel-sub\">' + num(st.branches) + ' phân hiệu · Box ' + num(st.boxOn) + '/' + num(st.boxTotal) + '</span>' +\n'</button>';\n}).join('') +\n'</div>';\nconst rb = document.getElementById('btnOvZoneReport');\nif (rb) rb.onclick = function () { UX.navigate('zoneReport'); };\nstrip.querySelectorAll('[data-ov-zone]').forEach(function (b) {\nb.onclick = function () {\nR.selectedZoneId = b.getAttribute('data-ov-zone');\nUX.navigate('zones');\n};\n});\n}\nUX.modules.regions = {\ninit: function (c) {\ncore = c;\nif (!core.state.fleetZoneFilter) core.state.fleetZoneFilter = '';\nif (core.state.cmisDevicesTable && core.state.cmisDevicesTable.zone === undefined) core.state.cmisDevicesTable.zone = '';\nensureUnitsHeader();\n},\nactivate: activate,\nonRenderAll: function () {\nsyncFleetZoneSelect();\nsyncOverviewZoneStrip();\nsyncUnitsHeaderActions();\nif (UX.activePillar === 'units' && UX.unitsSubView === 'zones') {\nconst zPane = document.getElementById('uxZonesPane');\nconst active = document.activeElement;\nconst typing = active && zPane && zPane.contains(active) && active.tagName === 'INPUT';\nif (zPane && !zPane.hidden && !typing) {\nconst sig = JSON.stringify(getZones().map(function (z) { return [z.id, z.name, z.stats]; })) + '|' + JSON.stringify(((getUnits().unzoned || {}).stats) || {});\nif (zPane._sig !== sig) { zPane._sig = sig; renderZonesPane(); }\n}\n}\n},\nopenZoneModal: openZoneModal,\nopenUserScopeModal: openUserScopeModal,\nzoneOptionsHtml: function (cur, lbl) { return core ? zoneOptionsHtml(cur, lbl) : ''; },\nselectZone: function (zid) { R.selectedZoneId = zid || ''; }\n};\nif (window.__CMIS_CORE__ && typeof UX.bootstrap === 'function') {\nUX.bootstrap();\n}\n})();";
 // END_EMBEDDED_CMIS_UX_JS
 
 const WEB_UX_MODULE_ORDER = [
@@ -163,28 +168,50 @@ function compactWebAssetJs(raw) {
     .trim();
 }
 
+function getExpectedEmbeddedWebHash10(kind) {
+  try {
+    if (typeof ADMIN_PORTAL_HTML !== 'string') return '';
+    const ext = kind === 'css' ? 'css' : 'js';
+    const re = new RegExp(`/web/cmis-ux\\.${ext}\\?v=[^"'\\s]+-([0-9a-f]{10})`, 'i');
+    const m = ADMIN_PORTAL_HTML.match(re);
+    return m && m[1] ? m[1].toLowerCase() : '';
+  } catch (_) {
+    return '';
+  }
+}
+
 function loadModularWebAsset(kind) {
   const key = kind === 'css' ? 'css' : 'js';
   if (modularWebAssetCache[key]) return modularWebAssetCache[key];
+  const embeddedSource = key === 'css' ? EMBEDDED_CMIS_UX_CSS : EMBEDDED_CMIS_UX_JS;
+  const expectedHash10 = getExpectedEmbeddedWebHash10(key);
+  const forceDiskDev = process.env.CR_DEV_WEB_DISK === '1';
   let source = '';
   let fromDisk = false;
   try {
+    let diskCandidate = '';
     if (key === 'css') {
       const cssPath = path.join(SCRIPT_WORK_DIR, 'web', 'styles', 'cmis-ux.css');
       if (fs.existsSync(cssPath)) {
-        source = compactWebAssetCss(fs.readFileSync(cssPath, 'utf8'));
-        fromDisk = true;
+        diskCandidate = compactWebAssetCss(fs.readFileSync(cssPath, 'utf8'));
       }
     } else {
       const modDir = path.join(SCRIPT_WORK_DIR, 'web', 'modules');
       if (fs.existsSync(modDir) && WEB_UX_MODULE_ORDER.every((f) => fs.existsSync(path.join(modDir, f)))) {
-        source = WEB_UX_MODULE_ORDER.map((f) => compactWebAssetJs(fs.readFileSync(path.join(modDir, f), 'utf8'))).join('\n');
+        diskCandidate = WEB_UX_MODULE_ORDER.map((f) => compactWebAssetJs(fs.readFileSync(path.join(modDir, f), 'utf8'))).join('\n');
+      }
+    }
+    if (diskCandidate) {
+      const diskHash10 = crypto.createHash('sha256').update(diskCandidate, 'utf8').digest('hex').slice(0, 10);
+      // Sau khi Server tự cập nhật OTA 1 file từ GitHub, nếu thư mục ./web/ cũ trên đĩa lệch mã băm thì luôn ưu tiên bundle mới nhúng sẵn trong file Server
+      if (forceDiskDev || !expectedHash10 || diskHash10 === expectedHash10) {
+        source = diskCandidate;
         fromDisk = true;
       }
     }
   } catch (_) {}
   if (!source) {
-    source = key === 'css' ? EMBEDDED_CMIS_UX_CSS : EMBEDDED_CMIS_UX_JS;
+    source = embeddedSource;
   }
   const utf8 = Buffer.from(source, 'utf8');
   const gzip = zlib.gzipSync(utf8, { level: 6 });
@@ -303,11 +330,23 @@ function installOsAutoStart() {
     const nodeBin = process.execPath;
     if (desc.platform === 'win32') {
       fs.mkdirSync(path.dirname(desc.targetPath), { recursive: true });
+      fs.mkdirSync(BIN_DIR, { recursive: true });
+      const psGuardPath = path.join(BIN_DIR, 'cmis-ensure-running.ps1');
+      const psEsc = (s) => String(s).replace(/'/g, "''");
+      const psContent = [
+        "$ErrorActionPreference = 'SilentlyContinue'",
+        `$alive = $false; try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:${DEFAULT_PORT}/api/health' -TimeoutSec 2; if ($r.ok) { $alive = $true } } catch {}`,
+        'if (-not $alive) {',
+        `  Start-Process -FilePath '${psEsc(nodeBin)}' -ArgumentList '"\`${psEsc(SCRIPT_ABS_PATH)}\`"' -WorkingDirectory '${psEsc(SCRIPT_WORK_DIR)}' -WindowStyle Hidden`,
+        '}',
+        ''
+      ].join('\r\n');
+      fs.writeFileSync(psGuardPath, psContent.replace(/`'/g, "'"), 'utf8');
       const vbsEscape = (s) => String(s).replace(/"/g, '""');
       const vbsContent = [
         'Set WshShell = CreateObject("WScript.Shell")',
         `WshShell.CurrentDirectory = "${vbsEscape(SCRIPT_WORK_DIR)}"`,
-        `WshShell.Run """${vbsEscape(nodeBin)}"" ""${vbsEscape(SCRIPT_ABS_PATH)}""", 0, False`,
+        `WshShell.Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""${vbsEscape(psGuardPath)}""", 0, False`,
         ''
       ].join('\r\n');
       fs.writeFileSync(desc.targetPath, vbsContent, 'utf8');
@@ -343,7 +382,7 @@ function installOsAutoStart() {
         '  <key>EnvironmentVariables</key>',
         '  <dict>',
         '    <key>PATH</key>',
-        '    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>',
+        `    <string>${escapeXml(`${path.dirname(nodeBin)}:${path.join(SCRIPT_WORK_DIR, 'bin')}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`)}</string>`,
         '    <key>PORT</key>',
         `    <string>${escapeXml(String(DEFAULT_PORT))}</string>`,
         '    <key>CARDREADER_DATA_DIR</key>',
@@ -374,6 +413,7 @@ function installOsAutoStart() {
         '[Service]',
         'Type=simple',
         `WorkingDirectory=${SCRIPT_WORK_DIR}`,
+        `Environment=PATH=${path.dirname(nodeBin)}:${path.join(SCRIPT_WORK_DIR, 'bin')}:/usr/local/bin:/usr/bin:/bin`,
         `Environment=PORT=${DEFAULT_PORT}`,
         `Environment=CARDREADER_DATA_DIR=${path.resolve(DATA_DIR)}`,
         `ExecStart="${nodeBin}" "${SCRIPT_ABS_PATH}"`,
@@ -450,10 +490,40 @@ if (process.argv.includes('--uninstall-autostart')) {
 }
 
 // Watchdog Supervisor tự động phục hồi tiến trình sau 1.5 giây nếu Server gặp sự cố bất ngờ + hỗ trợ Hot-Restart & Auto-Rollback khi tự cập nhật OTA từ GitHub
-if (process.env.CR_WORKER !== '1' && process.env.CR_NO_SUPERVISOR !== '1') {
+if (process.env.CR_WORKER !== '1' && process.env.CR_NO_SUPERVISOR !== '1' && !process.argv.includes('--ensure-cloudflared')) {
   let stoppingSupervisor = false;
   let activeWorker = null;
   let lastOtaRestartAtMs = 0;
+  let otaHealthTimer = null;
+
+  const restoreOtaBackupFile = (reason) => {
+    const bakFile = `${SCRIPT_ABS_PATH}.bak`;
+    try {
+      if (fs.existsSync(bakFile) && fs.statSync(bakFile).size > 40000) {
+        fs.copyFileSync(bakFile, SCRIPT_ABS_PATH);
+        console.error(`[Watchdog Rollback] ${reason} — Đã tự động khôi phục 100% bản ổn định (.bak)!`);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  };
+
+  const schedulePostOtaHealthVerification = () => {
+    if (otaHealthTimer) clearTimeout(otaHealthTimer);
+    otaHealthTimer = setTimeout(() => {
+      otaHealthTimer = null;
+      if (stoppingSupervisor || lastOtaRestartAtMs <= 0) return;
+      const req = http.get({ host: '127.0.0.1', port: DEFAULT_PORT, path: '/api/health', timeout: 3000 }, (res) => {
+        res.resume();
+        if (res.statusCode === 200) {
+          lastOtaRestartAtMs = 0;
+        }
+      });
+      req.on('error', () => {});
+      req.on('timeout', () => req.destroy());
+    }, 10000);
+    if (otaHealthTimer.unref) otaHealthTimer.unref();
+  };
 
   const spawnWorker = () => {
     if (stoppingSupervisor) return;
@@ -462,27 +532,28 @@ if (process.env.CR_WORKER !== '1' && process.env.CR_NO_SUPERVISOR !== '1') {
       stdio: 'inherit'
     });
     activeWorker = child;
+    if (lastOtaRestartAtMs > 0) {
+      schedulePostOtaHealthVerification();
+    }
 
     child.on('exit', (code, signal) => {
       activeWorker = null;
+      if (otaHealthTimer) {
+        clearTimeout(otaHealthTimer);
+        otaHealthTimer = null;
+      }
       if (code === OTA_RESTART_EXIT_CODE && !stoppingSupervisor) {
         lastOtaRestartAtMs = Date.now();
-        console.log('[OTA GitHub] Đã nạp bản cập nhật Server Trung Tâm mới từ GitHub — Tự khởi động nóng trong 0.25 giây...');
-        setTimeout(spawnWorker, 250);
+        console.log('[OTA GitHub] Đã nạp bản cập nhật Server Trung Tâm mới — Tự khởi động nóng trong 0.3 giây...');
+        setTimeout(spawnWorker, 300);
         return;
       }
       if (stoppingSupervisor || code === 0) {
         process.exit(code || 0);
         return;
       }
-      if (lastOtaRestartAtMs > 0 && (Date.now() - lastOtaRestartAtMs) < 5000) {
-        const bakFile = `${SCRIPT_ABS_PATH}.bak`;
-        try {
-          if (fs.existsSync(bakFile) && fs.statSync(bakFile).size > 40000) {
-            fs.copyFileSync(bakFile, SCRIPT_ABS_PATH);
-            console.error('[Watchdog Rollback] Bản cập nhật mới thoát sớm — Đã tự động khôi phục 100% bản ổn định (.bak)!');
-          }
-        } catch (_) {}
+      if (lastOtaRestartAtMs > 0 && (Date.now() - lastOtaRestartAtMs) < 25000) {
+        restoreOtaBackupFile(`Bản cập nhật mới thoát sớm (code=${code})`);
         lastOtaRestartAtMs = 0;
       }
       console.error(`[Watchdog] Tiến trình Server bị ngắt bất ngờ (code=${code}, signal=${signal || 'none'}) — Tự động bật lại sau 1.5 giây...`);
@@ -722,6 +793,12 @@ function decryptSensitiveDbInPlace(dbObj) {
     if (dbObj.settings.cloudflareTunnelToken) {
       dbObj.settings.cloudflareTunnelToken = decryptAtRestSecret(dbObj.settings.cloudflareTunnelToken);
     }
+    if (dbObj.settings.serverGithubToken) {
+      dbObj.settings.serverGithubToken = decryptAtRestSecret(dbObj.settings.serverGithubToken);
+    }
+    if (dbObj.settings.mongodbUri) {
+      dbObj.settings.mongodbUri = decryptAtRestSecret(dbObj.settings.mongodbUri);
+    }
     if (dbObj.settings.alerts && typeof dbObj.settings.alerts === 'object') {
       if (dbObj.settings.alerts.smtpPass) dbObj.settings.alerts.smtpPass = decryptAtRestSecret(dbObj.settings.alerts.smtpPass);
       if (dbObj.settings.alerts.telegramBotToken) dbObj.settings.alerts.telegramBotToken = decryptAtRestSecret(dbObj.settings.alerts.telegramBotToken);
@@ -762,6 +839,12 @@ function buildEncryptedDbForDisk(srcDb) {
     encSettings = { ...srcDb.settings };
     if (encSettings.cloudflareTunnelToken) {
       encSettings.cloudflareTunnelToken = encryptAtRestSecret(encSettings.cloudflareTunnelToken);
+    }
+    if (encSettings.serverGithubToken) {
+      encSettings.serverGithubToken = encryptAtRestSecret(encSettings.serverGithubToken);
+    }
+    if (encSettings.mongodbUri) {
+      encSettings.mongodbUri = encryptAtRestSecret(encSettings.mongodbUri);
     }
     if (encSettings.alerts && typeof encSettings.alerts === 'object') {
       encSettings.alerts = {
@@ -1357,7 +1440,37 @@ function createDefaultDb() {
   const initialAdminPass = process.env.ADMIN_PASSWORD || 'admin123';
   const adminHash = hashPasswordScrypt(initialAdminPass);
   const mustChange = initialAdminPass === 'admin123';
+  const subAdminUser = (process.env.SUB_ADMIN_USER || 'admin_phu').trim().toLowerCase() || 'admin_phu';
+  const subAdminPass = String(process.env.SUB_ADMIN_PASSWORD || '');
   const now = Date.now();
+  const seedUsers = [
+    {
+      id: 'u_root_admin',
+      username: initialAdminUser,
+      name: subAdminPass ? 'Admin chính' : 'Quản trị tổng',
+      role: 'admin',
+      provinceIds: [],
+      passwordHash: adminHash,
+      mustChangePassword: mustChange,
+      active: true,
+      createdMs: now,
+      lastLoginMs: 0
+    }
+  ];
+  if (subAdminPass && subAdminUser !== initialAdminUser && /^[a-z0-9._-]{3,40}$/.test(subAdminUser)) {
+    seedUsers.push({
+      id: 'u_sub_admin',
+      username: subAdminUser,
+      name: 'Admin phụ',
+      role: 'admin',
+      provinceIds: [],
+      passwordHash: hashPasswordScrypt(subAdminPass),
+      mustChangePassword: false,
+      active: true,
+      createdMs: now,
+      lastLoginMs: 0
+    });
+  }
   return {
     schemaVersion: 2,
     createdAtMs: now,
@@ -1367,20 +1480,7 @@ function createDefaultDb() {
       mustChangeDefaultPassword: mustChange,
       updatedAtMs: now
     },
-    users: [
-      {
-        id: 'u_root_admin',
-        username: initialAdminUser,
-        name: 'Quản trị tổng',
-        role: 'admin',
-        provinceIds: [],
-        passwordHash: adminHash,
-        mustChangePassword: mustChange,
-        active: true,
-        createdMs: now,
-        lastLoginMs: 0
-      }
-    ],
+    users: seedUsers,
     provinces: [],
     wards: [],
     schools: [],
@@ -1508,7 +1608,7 @@ function ensureCmisAndUsersStructure() {
     });
 
   const adminUsername = String((db.admin && db.admin.username) || 'admin').trim().toLowerCase() || 'admin';
-  const existingAdmin = db.users.find((u) => u.username === adminUsername) || db.users.find((u) => u.role === 'admin');
+  const existingAdmin = db.users.find((u) => u.id === 'u_root_admin') || db.users.find((u) => u.username === adminUsername) || db.users.find((u) => u.role === 'admin');
   if (!existingAdmin) {
     db.users.unshift({
       id: 'u_root_admin',
@@ -1522,8 +1622,8 @@ function ensureCmisAndUsersStructure() {
       createdMs: Date.now(),
       lastLoginMs: 0
     });
-  } else if (db.users.length === 1 && db.admin && db.admin.passwordHash) {
-    // Đồng bộ 2 chiều với db.admin
+  } else if (db.admin) {
+    // Đồng bộ 2 chiều với db.admin cho tài khoản Admin chính (kể cả khi hệ thống có nhiều Admin)
     db.admin.username = existingAdmin.username;
     db.admin.passwordHash = existingAdmin.passwordHash;
     db.admin.mustChangeDefaultPassword = Boolean(existingAdmin.mustChangePassword);
@@ -1638,13 +1738,258 @@ function ensureSequentialShortIdsInDb() {
   return changed;
 }
 
+let mongoStore = null;
+let lastMongoSyncPromise = Promise.resolve(true);
+try {
+  const mongoModPath = path.join(SCRIPT_WORK_DIR, 'backend', 'mongodb-store.js');
+  if (fs.existsSync(mongoModPath)) {
+    const { CmisMongoStore } = require(mongoModPath);
+    mongoStore = new CmisMongoStore({ rootDir: SCRIPT_WORK_DIR, dataDir: DATA_DIR });
+  }
+} catch (_) {
+  mongoStore = null;
+}
+
+function getMongoPublicSnapshot() {
+  if (!mongoStore) {
+    return {
+      enabled: false,
+      connected: false,
+      driverInstalled: false,
+      dbName: 'cmis',
+      maskedUri: 'mongodb://127.0.0.1:27017/cmis',
+      collectionCount: 12,
+      totalDocuments: 0,
+      collections: {},
+      lastError: 'Không tìm thấy backend/mongodb-store.js'
+    };
+  }
+  return mongoStore.getPublicSnapshot();
+}
+
+function resolveEffectiveMongoConfig() {
+  const isIsolatedDataDir = Boolean(DATA_DIR && DATA_DIR !== SCRIPT_WORK_DIR);
+  const envEnabled = process.env.MONGODB_ENABLED;
+  const envUri = String(process.env.MONGODB_URI || '').trim();
+  const envDb = String(process.env.MONGODB_DB || '').trim();
+  const cfgUri = String((db && db.settings && db.settings.mongodbUri) || '').trim();
+  const cfgDb = String((db && db.settings && db.settings.mongodbDbName) || '').trim();
+
+  if (envEnabled === '0' || (db && db.settings && db.settings.mongodbEnabled === false && !envUri)) {
+    return { shouldConnect: false, uri: envUri || cfgUri || 'mongodb://127.0.0.1:27017/cmis', dbName: envDb || cfgDb || 'cmis' };
+  }
+  // Khi chạy kiểm thử cô lập trong thư mục tạm DATA_DIR bên ngoài, chỉ nối MongoDB khi có chỉ định MONGODB_URI riêng
+  if (isIsolatedDataDir && !envUri && !cfgUri) {
+    return { shouldConnect: false, uri: 'mongodb://127.0.0.1:27017/cmis', dbName: envDb || cfgDb || 'cmis' };
+  }
+  const uri = envUri || cfgUri || 'mongodb://127.0.0.1:27017/cmis';
+  const dbName = envDb || cfgDb || '';
+  return { shouldConnect: true, uri, dbName };
+}
+
+function applyParsedObjectIntoMemoryDb(parsed, opts = {}) {
+  const loadedDevices = parsed.devices && typeof parsed.devices === 'object' ? parsed.devices : {};
+  for (const [k, dev] of Object.entries(loadedDevices)) {
+    if (dev && typeof dev === 'object') {
+      if (!dev.deviceId) dev.deviceId = String(dev.key || k);
+      if (!Array.isArray(dev.pendingCommands)) dev.pendingCommands = [];
+    }
+  }
+  let otaChannelMigratedOnLoad = false;
+  db = {
+    ...db,
+    ...parsed,
+    admin: { ...db.admin, ...(parsed.admin || {}) },
+    users: Array.isArray(parsed.users) ? parsed.users : db.users,
+    provinces: Array.isArray(parsed.provinces) ? parsed.provinces : [],
+    wards: Array.isArray(parsed.wards) ? parsed.wards : [],
+    schools: Array.isArray(parsed.schools) ? parsed.schools : [],
+    branches: Array.isArray(parsed.branches) ? parsed.branches : [],
+    zones: Array.isArray(parsed.zones) ? parsed.zones.map(normalizeZoneRecord).filter(Boolean) : [],
+    commands: Array.isArray(parsed.commands) ? parsed.commands.slice(-2000) : [],
+    audit: Array.isArray(parsed.audit) ? parsed.audit.slice(-2000) : [],
+    acks: (parsed.acks && typeof parsed.acks === 'object') ? parsed.acks : {},
+    settings: {
+      ...db.settings,
+      ...(parsed.settings || {}),
+      alerts: { ...(db.settings.alerts || {}), ...((parsed.settings && parsed.settings.alerts) || {}) },
+      schedules: {
+        ...(db.settings.schedules || {}),
+        ...((parsed.settings && parsed.settings.schedules) || {}),
+        lastRunByJob: {
+          ...((db.settings.schedules && db.settings.schedules.lastRunByJob) || {}),
+          ...((parsed.settings && parsed.settings.schedules && parsed.settings.schedules.lastRunByJob) || {})
+        }
+      }
+    },
+    sessions: (parsed.sessions && typeof parsed.sessions === 'object') ? parsed.sessions : {},
+    fleetEvents: Array.isArray(parsed.fleetEvents) ? parsed.fleetEvents.slice(0, 120) : [],
+    serverErrors: Array.isArray(parsed.serverErrors) ? parsed.serverErrors.slice(0, 160) : [],
+    devices: loadedDevices
+  };
+  decryptSensitiveDbInPlace(db);
+  if (!(parsed.settings && parsed.settings.otaStableChannelMigrated === true)) {
+    const storedBranch = parsed.settings && typeof parsed.settings.serverGithubBranch === 'string' ? parsed.settings.serverGithubBranch.trim() : '';
+    if (!storedBranch || storedBranch === 'server') {
+      db.settings.serverGithubBranch = 'server-stable';
+    }
+    db.settings.otaStableChannelMigrated = true;
+    otaChannelMigratedOnLoad = true;
+  }
+  ensureCmisAndUsersStructure();
+  let envAdminSeededOnLoad = false;
+  const envMainPass = String(process.env.ADMIN_PASSWORD || '');
+  const envSubUser = (String(process.env.SUB_ADMIN_USER || 'admin_phu').trim().toLowerCase()) || 'admin_phu';
+  const envSubPass = String(process.env.SUB_ADMIN_PASSWORD || '');
+  const envCfToken = String(process.env.CLOUDFLARE_TUNNEL_TOKEN || '').trim();
+  if (envCfToken && db.settings.cloudflareTunnelToken !== envCfToken) {
+    db.settings.cloudflareTunnelToken = envCfToken;
+    db.settings.tunnelMode = 'TOKEN';
+    db.settings.autoStartTunnel = true;
+    envAdminSeededOnLoad = true;
+  }
+  if (envMainPass && envMainPass !== 'admin123') {
+    const rootU = db.users.find((u) => isPrimaryAdminUser(u));
+    if (rootU && (rootU.mustChangePassword || db.admin.mustChangeDefaultPassword)) {
+      const h = hashPasswordScrypt(envMainPass);
+      rootU.passwordHash = h;
+      rootU.mustChangePassword = false;
+      if (envSubPass && rootU.name === 'Quản trị tổng') rootU.name = 'Admin chính';
+      db.admin.passwordHash = h;
+      db.admin.mustChangeDefaultPassword = false;
+      envAdminSeededOnLoad = true;
+    }
+  }
+  if (envSubPass && /^[a-z0-9._-]{3,40}$/.test(envSubUser) && !db.users.some((u) => u.username === envSubUser)) {
+    db.users.push({
+      id: 'u_sub_admin',
+      username: envSubUser,
+      name: 'Admin phụ',
+      role: 'admin',
+      provinceIds: [],
+      passwordHash: hashPasswordScrypt(envSubPass),
+      mustChangePassword: false,
+      active: true,
+      createdMs: Date.now(),
+      lastLoginMs: 0
+    });
+    const rootU = db.users.find((u) => isPrimaryAdminUser(u));
+    if (rootU && rootU.name === 'Quản trị tổng') rootU.name = 'Admin chính';
+    envAdminSeededOnLoad = true;
+  }
+  adminSessions.clear();
+  const nowLoad = Date.now();
+  let migratedRawToken = false;
+  for (const [tok, sess] of Object.entries(db.sessions || {})) {
+    const exp = Number((sess && (sess.expiresAtMs || sess.expiresMs)) || 0);
+    if (tok && sess && typeof sess === 'object' && exp > nowLoad) {
+      const matchedU = db.users.find((u) => (sess.userId && u.id === sess.userId) || (sess.username && u.username === String(sess.username).toLowerCase()));
+      const isHashedKey = sess.hashed === true;
+      const storeKey = isHashedKey ? tok : crypto.createHash('sha256').update(tok).digest('hex');
+      if (!isHashedKey) migratedRawToken = true;
+      adminSessions.set(storeKey, {
+        hashed: true,
+        sid: String(sess.sid || storeKey.slice(0, 16)),
+        userId: matchedU ? matchedU.id : String(sess.userId || ''),
+        username: matchedU ? matchedU.username : String(sess.username || db.admin.username),
+        role: matchedU ? matchedU.role : String(sess.role || 'admin'),
+        ip: String(sess.ip || ''),
+        ua: String(sess.ua || ''),
+        createdAtMs: Number(sess.createdAtMs) || nowLoad,
+        lastActiveAtMs: Number(sess.lastActiveAtMs) || nowLoad,
+        expiresAtMs: exp
+      });
+    }
+  }
+  const purgedDemo = purgeLegacyDemoRecordsFromDb();
+  const assignedIds = ensureSequentialShortIdsInDb();
+  syncPersistedSessionsToDb();
+  invalidateFastDeviceCount();
+  if (opts.recoveredFromBackup || purgedDemo || assignedIds || migratedRawToken || otaChannelMigratedOnLoad || envAdminSeededOnLoad) {
+    saveDatabaseNow();
+  }
+}
+
+function collectAllLocalLegacyDbCandidateFiles() {
+  const out = [
+    LEGACY_CMIS_DB_FILE,
+    `${DB_FILE}.bak`,
+    DB_FILE
+  ];
+  try {
+    if (fs.existsSync(BACKUPS_DIR)) {
+      for (const fn of fs.readdirSync(BACKUPS_DIR)) {
+        if (/\.json$/i.test(fn)) out.push(path.join(BACKUPS_DIR, fn));
+      }
+    }
+  } catch (_) {}
+  return out;
+}
+
+async function initMongoStorageBeforeListen() {
+  if (!mongoStore) return;
+  const cfg = resolveEffectiveMongoConfig();
+  if (!cfg.shouldConnect) {
+    mongoStore.enabled = false;
+    return;
+  }
+  // Khi khởi chạy Server thực tế, tự gộp đầy đủ lịch sử/đơn vị/thiết bị từ các bản sao lưu cũ chưa có trước khi đồng bộ MongoDB
+  const isMainServerDataDir = path.resolve(DATA_DIR) === path.resolve(SCRIPT_WORK_DIR);
+  if (isMainServerDataDir) {
+    try {
+      const { mergeLegacySnapshotsIntoDb } = require(path.join(SCRIPT_WORK_DIR, 'backend', 'mongodb-store.js'));
+      mergeLegacySnapshotsIntoDb(db, collectAllLocalLegacyDbCandidateFiles(), decryptSensitiveDbInPlace);
+      ensureCmisAndUsersStructure();
+      ensureSequentialShortIdsInDb();
+    } catch (_) {}
+  }
+  const curEnc = buildEncryptedDbForDisk(db);
+  const res = await mongoStore.connectAndHydrate({
+    uri: cfg.uri,
+    dbName: cfg.dbName,
+    currentEncryptedSnapshot: curEnc,
+    forceFullPush: false
+  });
+  if (res && res.ok && res.hydratedFromMongo && res.parsedDb) {
+    applyParsedObjectIntoMemoryDb(res.parsedDb, { fromMongo: true });
+    const envCfToken = String(process.env.CLOUDFLARE_TUNNEL_TOKEN || '').trim();
+    if (envCfToken && db.settings && db.settings.cloudflareTunnelToken !== envCfToken) {
+      db.settings.cloudflareTunnelToken = envCfToken;
+      try {
+        await mongoStore.syncSnapshotNow(buildEncryptedDbForDisk(db), false);
+      } catch (_) {}
+    }
+    if (isMainServerDataDir) {
+      try {
+        const { mergeLegacySnapshotsIntoDb } = require(path.join(SCRIPT_WORK_DIR, 'backend', 'mongodb-store.js'));
+        const mRes = mergeLegacySnapshotsIntoDb(db, collectAllLocalLegacyDbCandidateFiles(), decryptSensitiveDbInPlace);
+        if (mRes.importedRecords > 0) {
+          ensureCmisAndUsersStructure();
+          ensureSequentialShortIdsInDb();
+          await mongoStore.syncSnapshotNow(buildEncryptedDbForDisk(db), true);
+          await mongoStore.refreshStats();
+        }
+      } catch (_) {}
+    }
+    saveDatabaseNow();
+  }
+}
+
+async function flushMongoBeforeExit() {
+  if (!mongoStore || !mongoStore.connected) return;
+  try {
+    const p = Promise.resolve(lastMongoSyncPromise).then(() => mongoStore.syncSnapshotNow(buildEncryptedDbForDisk(db), false));
+    await Promise.race([p, new Promise((r) => setTimeout(r, 1500))]);
+    await Promise.race([mongoStore.close(), new Promise((r) => setTimeout(r, 600))]);
+  } catch (_) {}
+}
+
 function loadDatabase() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const backupFile = `${DB_FILE}.bak`;
     let parsed = tryReadAndParseJson(DB_FILE);
     let recoveredFromBackup = false;
-    let otaChannelMigratedOnLoad = false;
 
     if (!parsed && fs.existsSync(backupFile)) {
       parsed = tryReadAndParseJson(backupFile);
@@ -1662,86 +2007,7 @@ function loadDatabase() {
     }
 
     if (parsed) {
-      const loadedDevices = parsed.devices && typeof parsed.devices === 'object' ? parsed.devices : {};
-      for (const [k, dev] of Object.entries(loadedDevices)) {
-        if (dev && typeof dev === 'object') {
-          if (!dev.deviceId) dev.deviceId = String(dev.key || k);
-          if (!Array.isArray(dev.pendingCommands)) dev.pendingCommands = [];
-        }
-      }
-      db = {
-        ...db,
-        ...parsed,
-        admin: { ...db.admin, ...(parsed.admin || {}) },
-        users: Array.isArray(parsed.users) ? parsed.users : db.users,
-        provinces: Array.isArray(parsed.provinces) ? parsed.provinces : [],
-        wards: Array.isArray(parsed.wards) ? parsed.wards : [],
-        schools: Array.isArray(parsed.schools) ? parsed.schools : [],
-        branches: Array.isArray(parsed.branches) ? parsed.branches : [],
-        zones: Array.isArray(parsed.zones) ? parsed.zones.map(normalizeZoneRecord).filter(Boolean) : [],
-        commands: Array.isArray(parsed.commands) ? parsed.commands.slice(-2000) : [],
-        audit: Array.isArray(parsed.audit) ? parsed.audit.slice(-2000) : [],
-        acks: (parsed.acks && typeof parsed.acks === 'object') ? parsed.acks : {},
-        settings: {
-          ...db.settings,
-          ...(parsed.settings || {}),
-          alerts: { ...(db.settings.alerts || {}), ...((parsed.settings && parsed.settings.alerts) || {}) },
-          schedules: {
-            ...(db.settings.schedules || {}),
-            ...((parsed.settings && parsed.settings.schedules) || {}),
-            lastRunByJob: {
-              ...((db.settings.schedules && db.settings.schedules.lastRunByJob) || {}),
-              ...((parsed.settings && parsed.settings.schedules && parsed.settings.schedules.lastRunByJob) || {})
-            }
-          }
-        },
-        sessions: (parsed.sessions && typeof parsed.sessions === 'object') ? parsed.sessions : {},
-        fleetEvents: Array.isArray(parsed.fleetEvents) ? parsed.fleetEvents.slice(0, 120) : [],
-        serverErrors: Array.isArray(parsed.serverErrors) ? parsed.serverErrors.slice(0, 160) : [],
-        devices: loadedDevices
-      };
-      decryptSensitiveDbInPlace(db);
-      // v4.1.0: chuyển kênh tự cập nhật từ nhánh `server` (chưa kiểm thử) sang `server-stable` (chỉ bản đã qua CI) — chỉ chuyển 1 lần
-      if (!(parsed.settings && parsed.settings.otaStableChannelMigrated === true)) {
-        const storedBranch = parsed.settings && typeof parsed.settings.serverGithubBranch === 'string' ? parsed.settings.serverGithubBranch.trim() : '';
-        if (!storedBranch || storedBranch === 'server') {
-          db.settings.serverGithubBranch = 'server-stable';
-        }
-        db.settings.otaStableChannelMigrated = true;
-        otaChannelMigratedOnLoad = true;
-      }
-      ensureCmisAndUsersStructure();
-      // Phục hồi phiên đăng nhập Admin/User còn hạn (tự nâng cấp khóa phiên thô sang SHA-256 hash chống lộ token trên đĩa)
-      adminSessions.clear();
-      const nowLoad = Date.now();
-      let migratedRawToken = false;
-      for (const [tok, sess] of Object.entries(db.sessions || {})) {
-        const exp = Number((sess && (sess.expiresAtMs || sess.expiresMs)) || 0);
-        if (tok && sess && typeof sess === 'object' && exp > nowLoad) {
-          const matchedU = db.users.find((u) => (sess.userId && u.id === sess.userId) || (sess.username && u.username === String(sess.username).toLowerCase()));
-          const isHashedKey = sess.hashed === true;
-          const storeKey = isHashedKey ? tok : crypto.createHash('sha256').update(tok).digest('hex');
-          if (!isHashedKey) migratedRawToken = true;
-          adminSessions.set(storeKey, {
-            hashed: true,
-            sid: String(sess.sid || storeKey.slice(0, 16)),
-            userId: matchedU ? matchedU.id : String(sess.userId || ''),
-            username: matchedU ? matchedU.username : String(sess.username || db.admin.username),
-            role: matchedU ? matchedU.role : String(sess.role || 'admin'),
-            ip: String(sess.ip || ''),
-            ua: String(sess.ua || ''),
-            createdAtMs: Number(sess.createdAtMs) || nowLoad,
-            lastActiveAtMs: Number(sess.lastActiveAtMs) || nowLoad,
-            expiresAtMs: exp
-          });
-        }
-      }
-      const purgedDemo = purgeLegacyDemoRecordsFromDb();
-      const assignedIds = ensureSequentialShortIdsInDb();
-      syncPersistedSessionsToDb();
-      if (recoveredFromBackup || purgedDemo || assignedIds || migratedRawToken || otaChannelMigratedOnLoad) {
-        saveDatabaseNow();
-      }
+      applyParsedObjectIntoMemoryDb(parsed, { recoveredFromBackup });
     } else {
       ensureCmisAndUsersStructure();
       if (!fs.existsSync(DB_FILE)) {
@@ -1820,6 +2086,10 @@ async function saveDatabaseAsync() {
       return;
     }
     await fs.promises.rename(tmpFile, DB_FILE);
+    if (mongoStore && mongoStore.connected) {
+      lastMongoSyncPromise = mongoStore.syncSnapshotNow(diskSnapshot, false).catch(() => false);
+      await lastMongoSyncPromise;
+    }
   } catch (err) {
     console.error('[DB Async] Lỗi ghi dữ liệu:', err.message);
     recordServerError('ERR_DB_WRITE', 'Database', 'critical', 'Lỗi ghi cơ sở dữ liệu xuống ổ đĩa', err.message || String(err));
@@ -1832,7 +2102,7 @@ async function saveDatabaseAsync() {
   }
 }
 
-function saveDatabaseNow() {
+function saveDatabaseNow(fullMongoReplace = false) {
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
@@ -1844,6 +2114,9 @@ function saveDatabaseNow() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const devCount = getFastDeviceCount();
     const diskSnapshot = buildEncryptedDbForDisk(db);
+    if (mongoStore && mongoStore.connected) {
+      lastMongoSyncPromise = mongoStore.syncSnapshotNow(diskSnapshot, Boolean(fullMongoReplace)).catch(() => false);
+    }
     const serialized = devCount >= 100
       ? JSON.stringify(diskSnapshot, stripRuntimeUnderscoreKeysReplacer)
       : JSON.stringify(diskSnapshot, stripRuntimeUnderscoreKeysReplacer, 2);
@@ -1959,6 +2232,12 @@ function canUserRole(user, minRole) {
   return (ROLE_RANK[user.role] || 0) >= (ROLE_RANK[minRole] || 99);
 }
 
+function isPrimaryAdminUser(u) {
+  if (!u || u.role !== 'admin') return false;
+  const rootUname = String((db && db.admin && db.admin.username) || 'admin').trim().toLowerCase() || 'admin';
+  return u.id === 'u_root_admin' || u.username === rootUname;
+}
+
 function publicUserView(u) {
   if (!u) return null;
   return {
@@ -1966,6 +2245,7 @@ function publicUserView(u) {
     username: u.username,
     name: u.name || u.username,
     role: u.role || 'viewer',
+    isPrimaryAdmin: isPrimaryAdminUser(u),
     provinceIds: Array.isArray(u.provinceIds) ? u.provinceIds : [],
     scope: getUserScopeLists(u),
     scopeSummary: describeUserScopeSummary(u),
@@ -2998,17 +3278,67 @@ function startCloudflareTunnel(mode, customToken) {
     };
   }
 
-  const localCfCfg = [
+  const rawCfCfg = [
     path.join(SCRIPT_WORK_DIR, '.cloudflared', 'config.yml'),
     path.join(os.homedir(), '.cloudflared', 'config.yml')
   ].find((p) => {
-    try { return fs.existsSync(p) && Number(activeBoundPort) === 5008; } catch (_) { return false; }
+    try { return fs.existsSync(p); } catch (_) { return false; }
   });
+  let localCfCfg = rawCfCfg;
+  if (rawCfCfg && Number(activeBoundPort) > 0 && Number(activeBoundPort) !== 5008) {
+    try {
+      const cfgTxt = fs.readFileSync(rawCfCfg, 'utf8');
+      if (cfgTxt.includes('127.0.0.1:5008') || cfgTxt.includes('localhost:5008')) {
+        const runtimeCfg = path.join(DATA_DIR, '.cloudflared-runtime.yml');
+        const patchedCfg = cfgTxt.replace(/(?:127\.0\.0\.1|localhost):5008/g, `127.0.0.1:${activeBoundPort}`);
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+        fs.writeFileSync(runtimeCfg, patchedCfg, 'utf8');
+        localCfCfg = runtimeCfg;
+      }
+    } catch (_) {}
+  }
+
+  // Nếu Token thuộc loại Locally-Managed Tunnel có sẵn file <tunnelUuid>.json đi kèm config.yml,
+  // ưu tiên chạy qua --cred-file <uuid>.json để cloudflared áp dụng 100% ingress cục bộ (không rơi về localhost:8080 rỗng)
+  let tokenTunnelUuid = '';
+  let localCredFile = '';
+  if (useToken && token) {
+    try {
+      const decodedTok = JSON.parse(Buffer.from(token, 'base64').toString('utf8'));
+      if (decodedTok && typeof decodedTok.t === 'string' && /^[0-9a-f-]{32,40}$/i.test(decodedTok.t)) {
+        tokenTunnelUuid = decodedTok.t;
+        localCredFile = [
+          path.join(SCRIPT_WORK_DIR, '.cloudflared', `${tokenTunnelUuid}.json`),
+          path.join(DATA_DIR, '.cloudflared', `${tokenTunnelUuid}.json`),
+          path.join(os.homedir(), '.cloudflared', `${tokenTunnelUuid}.json`)
+        ].find((p) => {
+          try { return fs.existsSync(p); } catch (_) { return false; }
+        }) || '';
+        if (!localCredFile && decodedTok.a && decodedTok.s) {
+          try {
+            const cfDir = path.join(DATA_DIR, '.cloudflared');
+            fs.mkdirSync(cfDir, { recursive: true });
+            const synthCred = path.join(cfDir, `${tokenTunnelUuid}.json`);
+            fs.writeFileSync(synthCred, JSON.stringify({
+              AccountTag: String(decodedTok.a),
+              TunnelID: String(decodedTok.t),
+              TunnelSecret: String(decodedTok.s)
+            }), { mode: 0o600 });
+            localCredFile = synthCred;
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  const baseTunnelFlags = ['tunnel', '--no-autoupdate', '--no-prechecks', '--edge-ip-version', '4'];
   const args = useToken
-    ? (localCfCfg
-        ? ['tunnel', '--no-autoupdate', '--config', localCfCfg, 'run', '--token', token]
-        : ['tunnel', '--no-autoupdate', 'run', '--token', token])
-    : ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${activeBoundPort}`];
+    ? ((localCfCfg && localCredFile && tokenTunnelUuid)
+        ? [...baseTunnelFlags, '--config', localCfCfg, 'run', '--cred-file', localCredFile, tokenTunnelUuid]
+        : (localCfCfg
+            ? [...baseTunnelFlags, '--config', localCfCfg, 'run', '--url', `http://127.0.0.1:${activeBoundPort}`, '--token', token]
+            : [...baseTunnelFlags, 'run', '--url', `http://127.0.0.1:${activeBoundPort}`, '--token', token]))
+    : [...baseTunnelFlags, '--url', `http://127.0.0.1:${activeBoundPort}`];
 
   try {
     const child = spawn(binPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -3031,6 +3361,9 @@ function startCloudflareTunnel(mode, customToken) {
       } else if (line.includes('Registered tunnel connection') || (line.includes('Connection ') && line.includes('registered'))) {
         tunnelState.lastMessage = 'Đã kết nối thành công Cloudflare Tunnel lên Internet!';
         pushPublicUrlToConnectedDevices();
+        broadcastAdminOverview();
+      } else if (line.includes('Unable to reach the origin service')) {
+        tunnelState.lastMessage = 'Cảnh báo Tunnel: Cloudflare chưa chạm được cổng cục bộ trên máy chủ — đang tự đồng bộ lại cổng.';
         broadcastAdminOverview();
       }
     };
@@ -4699,7 +5032,9 @@ function sanitizeDeviceForAdmin(dev, precomputedMacCounts = null, unitMaps = nul
     uptimeSeconds: Number(reported.uptimeSeconds || runtime.uptimeSeconds) || 0,
     osUptimeSeconds: Number(reported.osUptimeSeconds) || 0,
     bootId: String(reported.bootId || ''),
-    rebootCapability: String(reported.rebootCapability || ''),
+    rebootCapability: (!a11yEnabled && String(reported.rebootCapability || '') === 'ACCESSIBILITY_POWER_REBOOT')
+      ? 'UNPRIVILEGED'
+      : String(reported.rebootCapability || ''),
     scanners: scanProj.scanners,
     scanOk: scanProj.scanOk,
     scanTotal: scanProj.scanTotal,
@@ -5245,10 +5580,11 @@ const DIAG_SOURCE_LABELS = {
 
 function isErrorLikeDeviceLogEntry(entry) {
   if (!entry) return false;
+  const msg = String(entry.message || entry.text || '').trim();
+  if (msg && /(Đã nhận diện mã cứng\s+TVB-|tự tách sang mã mới)/i.test(msg)) return false;
   if (entry.ok === false || entry.isError === true) return true;
   const lv = String(entry.level || '').toUpperCase();
   if (lv === 'ERROR' || lv === 'WARN' || lv === 'WARNING' || lv === 'CRITICAL') return true;
-  const msg = String(entry.message || entry.text || '').trim();
   if (!msg) return false;
   if (/\b(0\s+lỗi|không\s+có\s+lỗi|no\s+error)\b/i.test(msg)) return false;
   return /(lỗi|error|exception|failed|thất bại|timeout|quá thời gian|mất kết nối|mất phản hồi|không phản hồi|không thể|từ chối|unauthorized|crash)/i.test(msg);
@@ -6216,7 +6552,11 @@ function ingestDeviceSyncPayload(body, clientIp, sourceWs = null) {
       uptimeSeconds: rep.uptimeSeconds !== undefined ? (Number(rep.uptimeSeconds) || 0) : (Number(prevRep.uptimeSeconds) || 0),
       osUptimeSeconds: rep.osUptimeSeconds !== undefined ? (Number(rep.osUptimeSeconds) || 0) : (Number(prevRep.osUptimeSeconds) || 0),
       bootId: rep.bootId !== undefined ? String(rep.bootId || '') : String(prevRep.bootId || ''),
-      rebootCapability: rep.rebootCapability !== undefined ? String(rep.rebootCapability || '') : String(prevRep.rebootCapability || ''),
+      rebootCapability: (function () {
+        const rawCap = rep.rebootCapability !== undefined ? String(rep.rebootCapability || '') : String(prevRep.rebootCapability || '');
+        const effA11y = rep.accessibilityEnabled !== undefined ? Boolean(rep.accessibilityEnabled) : Boolean(prevRep.accessibilityEnabled);
+        return (!effA11y && rawCap === 'ACCESSIBILITY_POWER_REBOOT') ? 'UNPRIVILEGED' : rawCap;
+      })(),
       accessibilityEnabled: rep.accessibilityEnabled !== undefined ? Boolean(rep.accessibilityEnabled) : Boolean(prevRep.accessibilityEnabled),
       accessibilityKnown: rep.accessibilityEnabled !== undefined || Boolean(prevRep.accessibilityKnown),
       username: rep.username !== undefined ? String(rep.username || '') : String(prevRep.username ?? prevDesired.username ?? ''),
@@ -6704,11 +7044,14 @@ function buildAdminOverviewPayload(currentUser = null, currentSessionKey = '') {
     agentKeys: isAdmin ? (db.settings.agentKeys || []) : [],
     autoApproveAllBoxes: db.settings.autoApproveAllBoxes !== false,
     hasCloudflareToken: Boolean(db.settings.cloudflareTunnelToken),
-    mustChangeDefaultPassword: Boolean(effectiveUser.mustChangePassword || (isAdmin && db.admin.mustChangeDefaultPassword)),
+    mustChangeDefaultPassword: Boolean(effectiveUser.mustChangePassword || (isPrimaryAdminUser(effectiveUser) && db.admin.mustChangeDefaultPassword)),
     watchdogActive: process.env.CR_WORKER === '1',
     uptimeSeconds: Math.floor(process.uptime()),
     autoStart: getAutoStartStatus(),
     serverOta: getServerOtaPublicSnapshot(),
+    mongodb: isAdmin
+      ? getMongoPublicSnapshot()
+      : { enabled: Boolean(mongoStore && mongoStore.enabled), connected: Boolean(mongoStore && mongoStore.connected) },
     alerts: getSanitizedAlertsConfig(),
     security: isAdmin
       ? getSanitizedSecurityConfig(effectiveUser, currentSessionKey)
@@ -7305,6 +7648,7 @@ function startMdnsLanResponder() {
 }
 
 function startUdpLanBeacon() {
+  if (process.env.CR_DISABLE_UDP_BEACON === '1') return;
   try {
     const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     sock.on('error', () => {});
@@ -8787,6 +9131,53 @@ async function handleHttpRequest(req, res) {
     return;
   }
 
+  if (method === 'GET' && pathname.startsWith('/frontend/')) {
+    const feRoot = path.join(SCRIPT_WORK_DIR, 'frontend');
+    const relFe = decodeURIComponent(pathname.slice('/frontend/'.length)).replace(/^\/+/, '');
+    const targetFe = path.resolve(feRoot, relFe);
+    if (relFe && (targetFe.startsWith(feRoot + path.sep)) && fs.existsSync(targetFe) && fs.statSync(targetFe).isFile()) {
+      const ext = path.extname(targetFe).toLowerCase();
+      const mimeMap = {
+        '.html': 'text/html; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+        '.js': 'application/javascript; charset=utf-8',
+        '.json': 'application/json; charset=utf-8',
+        '.webmanifest': 'application/manifest+json; charset=utf-8',
+        '.svg': 'image/svg+xml; charset=utf-8',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.ico': 'image/x-icon'
+      };
+      const rawBuf = fs.readFileSync(targetFe);
+      const stFe = fs.statSync(targetFe);
+      const feEtag = `W/"fe-${stFe.size}-${Math.floor(stFe.mtimeMs)}"`;
+      const feCache = parsedUrl.searchParams.has('v') ? 'public, max-age=3600, stale-while-revalidate=86400' : 'public, max-age=60';
+      if (isIfNoneMatchHit(req, feEtag)) {
+        res.writeHead(304, { ...BASE_SECURITY_HEADERS, ETag: feEtag, 'Cache-Control': feCache });
+        res.end();
+        return;
+      }
+      const useGz = acceptsGzipEncoding(req) && rawBuf.length > 512;
+      const bodyOut = useGz ? zlib.gzipSync(rawBuf, { level: 6 }) : rawBuf;
+      const hdrs = {
+        ...BASE_SECURITY_HEADERS,
+        'Content-Type': mimeMap[ext] || 'application/octet-stream',
+        'Content-Length': bodyOut.length,
+        'Cache-Control': feCache,
+        ETag: feEtag,
+        Vary: 'Accept-Encoding'
+      };
+      if (useGz) hdrs['Content-Encoding'] = 'gzip';
+      res.writeHead(200, hdrs);
+      res.end(bodyOut);
+      return;
+    }
+    sendJson(res, 404, { ok: false, error: 'FRONTEND_FILE_NOT_FOUND' });
+    return;
+  }
+
   if (method === 'GET' && (pathname === '/web/cmis-ux.css' || pathname === '/web/cmis-ux.js')) {
     const isCss = pathname.endsWith('.css');
     const asset = loadModularWebAsset(isCss ? 'css' : 'js');
@@ -8889,6 +9280,9 @@ async function handleHttpRequest(req, res) {
       port: activeBoundPort,
       mdnsHost: `${sanitizeMdnsHostName(db.settings.mdnsHostName)}.local`,
       autoUpdateGithub: db.settings.autoUpdateServerFromGithub !== false,
+      mongodbConnected: Boolean(mongoStore && mongoStore.connected),
+      mongodbVersion: (mongoStore && mongoStore.mongoVersion) || '',
+      mongodbDb: (mongoStore && mongoStore.dbName) || '',
       onDemandLiveScreen: true,
       activeScreenStreams: countActiveWatchedScreens(),
       maxScreenStreams: MAX_CONCURRENT_WATCHED_SCREENS,
@@ -10510,7 +10904,7 @@ async function handleHttpRequest(req, res) {
       if (sub === '/maintenance' && method === 'POST') {
         const b = await readJsonBody(req, res);
         if (!b) return;
-        d.maintenance = Boolean(b.on);
+        d.maintenance = b.maintenance !== undefined ? Boolean(b.maintenance) : Boolean(b.on);
         recordAuditLog(curUser, d.maintenance ? 'Bật chế độ bảo trì' : 'Tắt chế độ bảo trì', d.name || d.deviceName || v.mac);
         saveDatabaseNow();
         broadcastAdminOverview();
@@ -10581,7 +10975,7 @@ async function handleHttpRequest(req, res) {
       return;
     }
 
-    if (pathname === '/api/diagnostics/errors' && method === 'GET') {
+    if ((pathname === '/api/diagnostics' || pathname === '/api/diagnostics/errors') && method === 'GET') {
       const diag = collectUnifiedSystemDiagnostics(curUser, {
         q: parsedUrl.searchParams.get('q') || '',
         source: parsedUrl.searchParams.get('source') || '',
@@ -10743,6 +11137,13 @@ async function handleHttpRequest(req, res) {
             sendJson(res, 400, { ok: false, message: 'Không thể tự hạ quyền hoặc tự khóa tài khoản đang đăng nhập.' });
             return;
           }
+          if (targetUser.role === 'admin' && ((b.role && b.role !== 'admin') || b.active === false)) {
+            const otherActiveAdmins = db.users.filter((x) => x !== targetUser && x.role === 'admin' && x.active !== false);
+            if (!otherActiveAdmins.length) {
+              sendJson(res, 400, { ok: false, message: 'Hệ thống phải giữ lại ít nhất 1 tài khoản Quản trị viên đang hoạt động.' });
+              return;
+            }
+          }
           if (b.name != null) targetUser.name = cleanStr(b.name, 80) || targetUser.username;
           if (ROLE_RANK[b.role]) targetUser.role = b.role;
           if (b.scope && typeof b.scope === 'object') {
@@ -10815,7 +11216,22 @@ async function handleHttpRequest(req, res) {
             sendJson(res, 400, { ok: false, message: 'Không thể xóa tài khoản của chính mình.' });
             return;
           }
+          if (targetUser.role === 'admin') {
+            const otherActiveAdmins = db.users.filter((x) => x !== targetUser && x.role === 'admin' && x.active !== false);
+            if (!otherActiveAdmins.length) {
+              sendJson(res, 400, { ok: false, message: 'Không thể xóa tài khoản Quản trị viên hoạt động cuối cùng của hệ thống.' });
+              return;
+            }
+          }
           db.users = db.users.filter((x) => x !== targetUser);
+          if (db.admin && targetUser.username === db.admin.username) {
+            const nextRoot = db.users.find((x) => x.role === 'admin' && x.active !== false);
+            if (nextRoot) {
+              db.admin.username = nextRoot.username;
+              db.admin.passwordHash = nextRoot.passwordHash;
+              db.admin.mustChangeDefaultPassword = Boolean(nextRoot.mustChangePassword);
+            }
+          }
           revokeSessionsMatching((_tokKey, s) => s.userId === targetUser.id || s.username === targetUser.username);
           syncPersistedSessionsToDb();
           recordAuditLog(curUser, 'Xóa tài khoản', targetUser.username);
@@ -10937,7 +11353,11 @@ async function handleHttpRequest(req, res) {
 
     // Phân quyền RBAC cho nhóm /api/admin/*
     const isViewerAllowed = (
-      (method === 'GET' && (pathname === '/api/admin/overview' || pathname === '/api/admin/devices/export-csv')) ||
+      (method === 'GET' && (
+        pathname === '/api/admin/overview' ||
+        pathname === '/api/admin/devices/export-csv' ||
+        pathname === '/api/admin/reports/fleet-summary'
+      )) ||
       (method === 'GET' && /^\/api\/admin\/devices\/[^/]+(?:\/screenshot)?$/i.test(pathname)) ||
       (method === 'POST' && /^\/api\/admin\/devices\/[^/]+\/watch$/i.test(pathname))
     );
@@ -10947,9 +11367,10 @@ async function handleHttpRequest(req, res) {
         pathname === '/api/admin/pair' ||
         pathname === '/api/admin/batch' ||
         pathname === '/api/admin/quick-setup' ||
-        pathname === '/api/admin/bulk-setup-import'
+        pathname === '/api/admin/bulk-setup-import' ||
+        pathname === '/api/admin/diagnostics/auto-heal'
       )) ||
-      /^\/api\/admin\/devices\/[^/]+\/(classify|config|command|offline-cards-csv)$/i.test(pathname)
+      /^\/api\/admin\/devices\/[^/]+\/(classify|config|command|cancel-reset|maintenance|offline-cards-csv)$/i.test(pathname)
     );
     if (!isViewerAllowed && !canUserRole(adminSess.user, 'operator')) {
       sendJson(res, 403, { ok: false, message: 'Tài khoản Chỉ xem (Viewer) không được phép điều khiển hoặc thay đổi cấu hình.' });
@@ -11769,6 +12190,134 @@ async function handleHttpRequest(req, res) {
       return;
     }
 
+    if (method === 'POST' && pathname === '/api/admin/mongodb') {
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      if (!mongoStore) {
+        sendJson(res, 500, { ok: false, message: 'Chưa nạp được module backend/mongodb-store.js trên Server.' });
+        return;
+      }
+      const act = String(body.action || 'status').toLowerCase();
+      if (act === 'status') {
+        await mongoStore.refreshStats();
+        sendJson(res, 200, { ok: true, mongodb: getMongoPublicSnapshot() });
+        return;
+      }
+      if (act === 'ping') {
+        const rawUri = String(body.uri || '').trim() || mongoStore.uri || db.settings.mongodbUri || 'mongodb://127.0.0.1:27017/cmis';
+        const rawDb = String(body.dbName || '').trim() || mongoStore.dbName || db.settings.mongodbDbName || 'cmis';
+        const pingRes = await mongoStore.testCandidateConnection(rawUri, rawDb);
+        sendJson(res, pingRes.ok ? 200 : 400, { ...pingRes, mongodb: getMongoPublicSnapshot() });
+        return;
+      }
+      if (act === 'import_legacy') {
+        const { mergeLegacySnapshotsIntoDb } = require(path.join(SCRIPT_WORK_DIR, 'backend', 'mongodb-store.js'));
+        const extraPaths = Array.isArray(body.extraPaths)
+          ? body.extraPaths.filter((p) => typeof p === 'string' && p.endsWith('.json') && fs.existsSync(p))
+          : [];
+        const allPaths = [...collectAllLocalLegacyDbCandidateFiles(), ...extraPaths];
+        const mRes = mergeLegacySnapshotsIntoDb(db, allPaths, decryptSensitiveDbInPlace);
+        ensureCmisAndUsersStructure();
+        ensureSequentialShortIdsInDb();
+        invalidateFastDeviceCount();
+        invalidateMacCountsCache();
+        _cachedUnitMapsAtMs = 0;
+        if (!mongoStore.connected) {
+          const cfg = resolveEffectiveMongoConfig();
+          await mongoStore.connectAndHydrate({
+            uri: cfg.uri,
+            dbName: cfg.dbName,
+            currentEncryptedSnapshot: buildEncryptedDbForDisk(db),
+            forceFullPush: true
+          });
+        } else {
+          await mongoStore.syncSnapshotNow(buildEncryptedDbForDisk(db), true);
+          await mongoStore.refreshStats();
+        }
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          filesScanned: mRes.filesScanned,
+          importedRecords: mRes.importedRecords,
+          message: `Đã quét ${mRes.filesScanned} tệp dữ liệu/sao lưu cũ, gộp thêm ${mRes.importedRecords} bản ghi và đồng bộ 100% lên 12 bảng MongoDB!`,
+          mongodb: getMongoPublicSnapshot()
+        });
+        return;
+      }
+      if (act === 'sync_now') {
+        if (!mongoStore.connected) {
+          const cfg = resolveEffectiveMongoConfig();
+          const cRes = await mongoStore.connectAndHydrate({
+            uri: cfg.uri,
+            dbName: cfg.dbName,
+            currentEncryptedSnapshot: buildEncryptedDbForDisk(db),
+            forceFullPush: true
+          });
+          if (!cRes.ok) {
+            sendJson(res, 400, { ok: false, message: `Chưa kết nối được MongoDB: ${cRes.error}`, mongodb: getMongoPublicSnapshot() });
+            return;
+          }
+        } else {
+          await mongoStore.syncSnapshotNow(buildEncryptedDbForDisk(db), true);
+          await mongoStore.refreshStats();
+        }
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: `Đã đồng bộ toàn bộ 12 bảng dữ liệu lên MongoDB (${mongoStore.dbName}) thành công!`,
+          mongodb: getMongoPublicSnapshot()
+        });
+        return;
+      }
+      if (act === 'connect') {
+        const enabledFlag = body.enabled !== false;
+        const incomingUri = String(body.uri || '').trim();
+        const incomingDb = String(body.dbName || '').trim() || 'cmis';
+        db.settings.mongodbEnabled = enabledFlag;
+        if (incomingUri) {
+          if (!/^mongodb(?:\+srv)?:\/\//i.test(incomingUri)) {
+            sendJson(res, 400, { ok: false, message: 'MongoDB URI không hợp lệ (phải bắt đầu bằng mongodb:// hoặc mongodb+srv://).' });
+            return;
+          }
+          db.settings.mongodbUri = incomingUri;
+        }
+        db.settings.mongodbDbName = incomingDb;
+        if (!enabledFlag) {
+          await mongoStore.close();
+          mongoStore.enabled = false;
+          saveDatabaseNow();
+          broadcastAdminOverview();
+          sendJson(res, 200, { ok: true, message: 'Đã tạm tắt kết nối MongoDB (Server đang lưu dự phòng trên JSON cục bộ).', mongodb: getMongoPublicSnapshot() });
+          return;
+        }
+        const targetUri = db.settings.mongodbUri || process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/cmis';
+        const cRes = await mongoStore.connectAndHydrate({
+          uri: targetUri,
+          dbName: incomingDb,
+          currentEncryptedSnapshot: buildEncryptedDbForDisk(db),
+          forceFullPush: body.pullExisting !== true
+        });
+        if (!cRes.ok) {
+          sendJson(res, 400, { ok: false, message: `Kết nối MongoDB thất bại: ${cRes.error}`, mongodb: getMongoPublicSnapshot() });
+          return;
+        }
+        if (cRes.hydratedFromMongo && cRes.parsedDb) {
+          applyParsedObjectIntoMemoryDb(cRes.parsedDb, { fromMongo: true });
+        }
+        saveDatabaseNow();
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          message: `Đã kết nối & đồng bộ MongoDB (${mongoStore.dbName}${mongoStore.mongoVersion ? ' · v' + mongoStore.mongoVersion : ''}) thành công!`,
+          mongodb: getMongoPublicSnapshot()
+        });
+        return;
+      }
+      sendJson(res, 400, { ok: false, message: 'Hành động MongoDB không hợp lệ.' });
+      return;
+    }
+
     if (method === 'POST' && pathname === '/api/admin/server-ota') {
       const body = await readJsonBody(req, res);
       if (!body) return;
@@ -11783,13 +12332,27 @@ async function handleHttpRequest(req, res) {
         if (typeof body.serverGithubBranch === 'string' && body.serverGithubBranch.trim()) {
           db.settings.serverGithubBranch = body.serverGithubBranch.trim().replace(/[^A-Za-z0-9_./-]/g, '') || 'server-stable';
         }
+        if (body.serverOtaIntervalMinutes !== undefined) {
+          const mins = Math.max(1, Math.min(60, Math.round(Number(body.serverOtaIntervalMinutes) || 3)));
+          db.settings.serverOtaIntervalMinutes = mins;
+          resetServerGithubAutoUpdateTimer();
+        }
+        if (typeof body.serverGithubToken === 'string') {
+          const tok = body.serverGithubToken.trim();
+          if (tok) db.settings.serverGithubToken = tok;
+          else if (body.clearGithubToken === true) db.settings.serverGithubToken = '';
+        } else if (body.clearGithubToken === true) {
+          db.settings.serverGithubToken = '';
+        }
+        githubCommitEtagCache.clear();
+        _cachedLocalProductInfo = null;
         saveDatabaseNow();
         broadcastAdminOverview();
         sendJson(res, 200, {
           ok: true,
           message: db.settings.autoUpdateServerFromGithub !== false
-            ? 'Đã bật Tự động cập nhật Web Tổng khi GitHub nhánh server có bản mới!'
-            : 'Đã lưu cấu hình nguồn GitHub của Web Tổng.',
+            ? `Đã lưu & bật Tự động cập nhật toàn bộ code từ GitHub (${db.settings.serverGithubRepo || 'danhhoa20005/cardreader'} @ ${db.settings.serverGithubBranch || 'server-stable'})!`
+            : 'Đã lưu cấu hình nguồn GitHub của Server Tổng.',
           serverOta: getServerOtaPublicSnapshot()
         });
         return;
@@ -11821,6 +12384,11 @@ async function handleHttpRequest(req, res) {
           message: `Đã bật Tự động OTA & kiểm tra GitHub cho cả 3: Web Tổng (${srvOutcome.message}) + ${devs.length} TV Box (${liveBoxes} máy kiểm tra ngay, ${queuedBoxes} máy chờ mạng).`,
           serverOta: getServerOtaPublicSnapshot()
         });
+        return;
+      }
+      if (act === 'rollback') {
+        const outcome = await rollbackServerFromLocalBackup();
+        sendJson(res, outcome.ok ? 200 : 400, { ...outcome, serverOta: getServerOtaPublicSnapshot() });
         return;
       }
       if (act === 'install') {
@@ -12227,6 +12795,172 @@ async function handleHttpRequest(req, res) {
       return;
     }
 
+    if (method === 'GET' && pathname === '/api/admin/reports/fleet-summary') {
+      const visDevs = getVisibleSanitizedDevices(adminSess.user, true, { compact: false });
+      const summary = {
+        totalDevices: visDevs.length,
+        onlineDevices: visDevs.filter((d) => d.online).length,
+        offlineDevices: visDevs.filter((d) => !d.online).length,
+        maintenanceDevices: visDevs.filter((d) => d.maintenance).length,
+        missingAccessibility: visDevs.filter((d) => d.accessibilityKnown && !d.accessibilityEnabled).length,
+        unassignedUnits: visDevs.filter((d) => !d.branchId).length,
+        missingAccounts: visDevs.filter((d) => !(d.loggedInUser || (d.config && d.config.username))).length,
+        paluzzBoxes: visDevs.filter((d) => isPaluzzCategory(d.deviceCategory)).length,
+        cardReaderBoxes: visDevs.filter((d) => !isPaluzzCategory(d.deviceCategory)).length,
+        totalCheckInsToday: visDevs.reduce((s, d) => s + (Number(d.totalCheckInsToday) || 0), 0),
+        pendingOfflineRecords: visDevs.reduce((s, d) => s + (Number(d.pendingCheckInCount || d.offlinePendingCards) || 0), 0)
+      };
+      if ((parsedUrl.searchParams.get('format') || '').toLowerCase() === 'csv') {
+        const csvEsc = (v) => {
+          const s = String(v === undefined || v === null ? '' : v);
+          return /[",\r\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        };
+        const header = [
+          'Mã ID', 'Mã cứng Box', 'Tên TV Box', 'Phần mềm', 'Phiên bản APK',
+          'Trạng thái', 'Chế độ Bảo trì', 'Trợ năng TV', 'Quyền nguồn / Root',
+          'Vùng quản lý', 'Tỉnh / Thành phố', 'Xã / Phường', 'Trường / Cơ quan', 'Phân hiệu / Cơ sở',
+          'Tài khoản đang lưu', 'Máy quét (OK/Tổng)', 'Lượt hôm nay', 'Lưu tạm chờ bù',
+          'IP LAN', 'IP WAN', 'Địa chỉ MAC', 'Ghi chú vận hành'
+        ];
+        const lines = [header.join(',')];
+        for (const d of visDevs) {
+          const isPz = isPaluzzCategory(d.deviceCategory);
+          const stTxt = d.maintenance
+            ? 'Đang bảo trì'
+            : (d.online ? (isPz ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Đang bật (Tạm dừng quét)') : 'Đang bật') : 'Mất tín hiệu');
+          const a11yTxt = d.accessibilityEnabled ? 'Đã bật' : (d.accessibilityKnown ? 'Chưa bật' : 'Chưa báo');
+          const pwrTxt = d.rootStatusText || (d.rooted ? 'Đã Root' : (d.isDeviceOwner ? 'Device Owner' : 'Chưa mở khóa'));
+          const acct = d.loggedInUser || (d.config && d.config.username) || '';
+          const scanTxt = `${d.scanOk || 0}/${d.scanTotal || 0}`;
+          const pendCnt = isPz ? (d.pendingCheckInCount || 0) : (d.offlinePendingCards || 0);
+          lines.push([
+            `ID ${String(d.shortId || d.seqNum || '').padStart(3, '0')}`,
+            d.hwBoxId || '',
+            d.name || d.deviceName || '',
+            isPz ? 'PM Chấm công (Paluzz)' : 'PM Quẹt thẻ (CardReader)',
+            d.appVersion || '',
+            stTxt,
+            d.maintenance ? 'Bật' : 'Tắt',
+            a11yTxt,
+            pwrTxt,
+            d.zoneName || 'Chưa thuộc Vùng',
+            d.provinceName || '',
+            d.wardName || '',
+            d.schoolName || d.schoolGroup || '',
+            d.branchName || '',
+            acct,
+            scanTxt,
+            d.totalCheckInsToday || 0,
+            pendCnt,
+            (d.lanIp || '') + (d.lanPort ? (':' + d.lanPort) : ''),
+            d.publicIp || '',
+            d.mac || '',
+            d.notes || ''
+          ].map(csvEsc).join(','));
+        }
+        const stamp = getVnDateAndHm().dateKey.replace(/-/g, '');
+        const buf = Buffer.from('\uFEFF' + lines.join('\r\n'), 'utf8');
+        res.writeHead(200, {
+          ...BASE_SECURITY_HEADERS,
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Length': buf.length,
+          'Cache-Control': 'no-store',
+          'Content-Disposition': `attachment; filename="cmis_kiem_ke_toan_he_thong_${stamp}.csv"`
+        });
+        res.end(buf);
+        return;
+      }
+      sendJson(res, 200, { ok: true, generatedAtMs: Date.now(), summary, devices: visDevs }, {}, req);
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/diagnostics/auto-heal') {
+      const body = (await readJsonBody(req, res)) || {};
+      const scope = String(body.scope || 'all').trim().toLowerCase();
+      const visDevs = getVisibleSanitizedDevices(adminSess.user, true, { compact: false });
+      const actionsPlan = [];
+      for (const sd of visDevs) {
+        if (!sd.online || sd.maintenance) continue;
+        const rawDev = findDeviceByIdOrKey(sd.deviceId, false);
+        if (!rawDev) continue;
+        const isPz = isPaluzzCategory(sd.deviceCategory);
+        const hasAcct = Boolean(sd.loggedInUser || (sd.config && sd.config.username));
+        if ((scope === 'all' || scope === 'a11y') && sd.accessibilityKnown && !sd.accessibilityEnabled) {
+          actionsPlan.push({
+            dev: rawDev,
+            shortId: sd.shortId,
+            issue: 'Chưa bật Trợ năng TV',
+            cmdType: isPz ? 'chamcong' : 'action',
+            payload: { action: 'open_accessibility', payload: {} },
+            actCode: 'open_accessibility'
+          });
+        }
+        if ((scope === 'all' || scope === 'attendance') && isPz && !sd.attendanceRunning && hasAcct) {
+          actionsPlan.push({
+            dev: rawDev,
+            shortId: sd.shortId,
+            issue: 'Tạm dừng trực chấm công 24/7',
+            cmdType: 'chamcong',
+            payload: { action: 'start_attendance', payload: {} },
+            actCode: 'start_attendance'
+          });
+        }
+        const pendCnt = isPz ? (sd.pendingCheckInCount || 0) : (sd.offlinePendingCards || 0);
+        if ((scope === 'all' || scope === 'offline_sync') && pendCnt > 0) {
+          actionsPlan.push({
+            dev: rawDev,
+            shortId: sd.shortId,
+            issue: `Tồn ${pendCnt} lượt chờ đồng bộ bù`,
+            cmdType: isPz ? 'chamcong' : 'action',
+            payload: { action: isPz ? 'push_pending' : 'sync_offline_now', payload: {} },
+            actCode: 'sync_offline_now'
+          });
+        }
+        if ((scope === 'all' || scope === 'reconnect_scanners') && isPz && (sd.scanTotal || 0) > (sd.scanOk || 0)) {
+          actionsPlan.push({
+            dev: rawDev,
+            shortId: sd.shortId,
+            issue: `Mất kết nối ${(sd.scanTotal || 0) - (sd.scanOk || 0)} máy chấm công LAN`,
+            cmdType: 'chamcong',
+            payload: { action: 'reconnect_all', payload: {} },
+            actCode: 'reconnect_all'
+          });
+        }
+      }
+      const results = [];
+      let healedCount = 0;
+      for (const item of actionsPlan.slice(0, 120)) {
+        const disp = await dispatchCommandToDevice(item.dev, item.cmdType, item.payload, { waitMs: 1800, queueIfOffline: false });
+        recordDirectAdminCommandHistory(adminSess.user, item.dev, item.cmdType, item.payload, disp);
+        if (disp.ok !== false) healedCount++;
+        results.push({
+          deviceId: item.dev.deviceId,
+          shortId: String(item.shortId || item.dev.seqNum || '').padStart(3, '0'),
+          name: item.dev.name || item.dev.deviceName || item.dev.deviceId,
+          issue: item.issue,
+          action: item.actCode,
+          ok: disp.ok !== false,
+          message: disp.message || 'Đã gửi lệnh tự khắc phục từ xa.'
+        });
+      }
+      if (actionsPlan.length > 0) {
+        recordAuditLog(adminSess.user, `Tự khắc phục sự cố từ xa (${scope})`, `${healedCount}/${actionsPlan.length} tác vụ`, '', clientIp);
+        scheduleSaveDatabase();
+        broadcastAdminOverview();
+      }
+      sendJson(res, 200, {
+        ok: true,
+        scope,
+        plannedCount: actionsPlan.length,
+        healedCount,
+        results,
+        message: actionsPlan.length === 0
+          ? 'Không có sự cố từ xa nào cần tự khắc phục trên các TV Box đang trực tuyến.'
+          : `Đã kích hoạt tự khắc phục từ xa ${healedCount}/${actionsPlan.length} tác vụ trên các TV Box trực tuyến.`
+      });
+      return;
+    }
+
     if (method === 'POST' && pathname === '/api/admin/events/clear') {
       db.fleetEvents = [];
       scheduleSaveDatabase();
@@ -12393,6 +13127,12 @@ async function handleHttpRequest(req, res) {
           if (uAct === 'screenshot') {
             return { type: '__SCREENSHOT__', payload: {}, label: 'Chụp làm mới màn hình' };
           }
+          if (uAct === 'maintenance_on') {
+            return { type: '__MAINTENANCE__', payload: { maintenance: true }, label: 'Bật chế độ Bảo trì' };
+          }
+          if (uAct === 'maintenance_off') {
+            return { type: '__MAINTENANCE__', payload: { maintenance: false }, label: 'Tắt chế độ Bảo trì' };
+          }
           return null;
         };
         for (let offset = 0; offset < targetDevices.length; offset += chunkU) {
@@ -12403,6 +13143,21 @@ async function handleHttpRequest(req, res) {
               if (!mapped) return;
               const shortId = String(dev.shortId || dev.seqNum || '').padStart(3, '0');
               const cat = normalizeDeviceCategory(dev.deviceCategory, dev.deviceId);
+              if (mapped.type === '__MAINTENANCE__') {
+                dev.maintenance = Boolean(mapped.payload.maintenance);
+                pushedLive++;
+                if (uResults.length < 120) {
+                  uResults.push({
+                    deviceId: dev.deviceId,
+                    shortId,
+                    name: dev.name || dev.deviceName,
+                    category: cat,
+                    state: 'live',
+                    message: dev.maintenance ? 'Đã chuyển sang chế độ Bảo trì' : 'Đã tắt chế độ Bảo trì, trở lại giám sát bình thường'
+                  });
+                }
+                return;
+              }
               if (isDestructive && dev.allowReset === false) {
                 skippedLockedU++;
                 if (uResults.length < 120) {
@@ -12667,6 +13422,39 @@ async function handleHttpRequest(req, res) {
         return;
       }
 
+      if (method === 'POST' && subAction === 'maintenance') {
+        const body = (await readJsonBody(req, res)) || {};
+        const nextMaint = body.maintenance !== undefined
+          ? Boolean(body.maintenance)
+          : (body.on !== undefined ? Boolean(body.on) : !dev.maintenance);
+        dev.maintenance = nextMaint;
+        if (typeof body.notes === 'string') {
+          dev.notes = body.notes.trim().slice(0, 500);
+        }
+        if (typeof body.customTag === 'string') {
+          dev.customTag = body.customTag.trim().slice(0, 80);
+        }
+        recordAuditLog(
+          adminSess.user,
+          nextMaint ? 'Bật chế độ Bảo trì TV Box' : 'Tắt chế độ Bảo trì TV Box',
+          dev.name || dev.deviceName || deviceId,
+          dev.notes || '',
+          clientIp
+        );
+        scheduleSaveDatabase();
+        broadcastDeviceUpdateToAdmins(dev);
+        broadcastAdminOverview();
+        sendJson(res, 200, {
+          ok: true,
+          maintenance: dev.maintenance,
+          device: sanitizeDeviceForAdmin(dev),
+          message: dev.maintenance
+            ? `Đã bật chế độ Bảo trì cho "${dev.name || dev.deviceName || deviceId}" (tạm ngưng báo động mất tín hiệu khi sửa chữa).`
+            : `Đã tắt chế độ Bảo trì cho "${dev.name || dev.deviceName || deviceId}" — thiết bị hoạt động giám sát bình thường.`
+        });
+        return;
+      }
+
       if (method === 'POST' && subAction === 'cancel-reset') {
         const out = cancelPendingResetForDevice(dev, adminSess.user);
         sendJson(res, 200, {
@@ -12765,10 +13553,10 @@ async function handleHttpRequest(req, res) {
       } else {
         const offHtml = Buffer.from(
           `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>[ID ${escapeXml(devSidOff)}] Thiết Bị Ngoại Tuyến</title></head>` +
-          `<body style="font-family:sans-serif;background:#0b1120;color:#f1f5f9;padding:40px;text-align:center">` +
-          `<h2>[ID ${escapeXml(devSidOff)}] ${escapeXml(appTitle)} (${escapeXml(dev ? (dev.name || dev.deviceName) : rawBoxSegment)}) hiện đang ngoại tuyến</h2>` +
-          `<p>Khi Box bật nguồn / có Internet trở lại, giao diện Localhost riêng của máy sẽ tự khôi phục trong vài giây. Bạn vẫn có thể đặt sẵn Cấu hình chờ trên Web Tổng.</p>` +
-          `<p><a href="/" style="color:#60a5fa;font-weight:bold">← Quay về Web Tổng</a></p></body></html>`,
+          `<body style="font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a;padding:40px 20px;text-align:center;line-height:1.55">` +
+          `<h2 style="margin:0 0 8px">[ID ${escapeXml(devSidOff)}] ${escapeXml(appTitle)} (${escapeXml(dev ? (dev.name || dev.deviceName) : rawBoxSegment)}) hiện đang ngoại tuyến</h2>` +
+          `<p style="color:#475569;max-width:540px;margin:0 auto 16px">Khi Box bật nguồn / có Internet trở lại, giao diện Localhost riêng của máy sẽ tự khôi phục trong vài giây. Bạn vẫn có thể đặt sẵn Cấu hình chờ trên Web Tổng.</p>` +
+          `<p><a href="/" style="color:#1d5fe0;font-weight:bold">← Quay về Web Tổng</a></p></body></html>`,
           'utf8'
         );
         res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': offHtml.length });
@@ -12811,7 +13599,22 @@ async function handleHttpRequest(req, res) {
     });
 
     if (!proxyReply) {
-      sendJson(res, 504, { ok: false, error: 'TV Box không phản hồi kịp thời gian (Timeout 25s).' });
+      if (subPath.startsWith('/api/') || method !== 'GET') {
+        sendJson(res, 504, { ok: false, error: 'TV Box không phản hồi kịp thời gian (Timeout 25s).' });
+      } else {
+        const toSid = dev.shortId || allocateDeviceShortId(dev);
+        const toHtml = Buffer.from(
+          `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>[ID ${escapeXml(toSid)}] Box chưa phản hồi</title></head>` +
+          `<body style="font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:32px 20px;text-align:center;line-height:1.5">` +
+          `<h2 style="margin:0 0 8px;font-size:1.15rem">[ID ${escapeXml(toSid)}] Giao diện gốc của Box chưa phản hồi</h2>` +
+          `<p style="margin:0 auto 16px;max-width:520px;color:#475569;font-size:0.92rem">Box vẫn kết nối với Web Tổng nhưng trang Localhost trên máy chưa trả lời sau 25 giây (máy đang bận, ứng dụng đang khởi động lại hoặc mạng LAN chậm). Các lệnh điều khiển ở tab 1 vẫn dùng được.</p>` +
+          `<a href="" onclick="location.reload();return false" style="display:inline-block;padding:9px 18px;border-radius:10px;background:#1d5fe0;color:#fff;font-weight:700;text-decoration:none">Thử lại</a>` +
+          `</body></html>`,
+          'utf8'
+        );
+        res.writeHead(504, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': toHtml.length, 'Cache-Control': 'no-store' });
+        res.end(toHtml);
+      }
       return;
     }
 
@@ -13169,11 +13972,11 @@ function handleWebSocketUpgrade(req, socket) {
         const msg = JSON.parse(raw);
         if (msg.type === 'hello' || msg.type === 'sync') {
           const outcome = ingestDeviceSyncPayload(msg, clientIp, ws);
-          if (outcome.cloneCollision && outcome.reassignedDeviceId) {
+          if ((outcome.cloneCollision || outcome.hardwareRebound) && outcome.reassignedDeviceId) {
             ws.sendJson({
               type: 'rotate_device_id',
               newDeviceId: outcome.reassignedDeviceId,
-              reason: 'CLONE_COLLISION_DETECTED'
+              reason: outcome.hardwareRebound ? 'HARDWARE_ID_REBOUND' : 'CLONE_COLLISION_DETECTED'
             });
             setTimeout(() => ws.close(), 120);
             return;
@@ -13255,7 +14058,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta id="metaThemeColor" name="theme-color" content="#f5f6fa">
+  <meta id="metaThemeColor" name="theme-color" content="#f4f6fb">
   <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -13269,7 +14072,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=4.1.0">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=4.7.0">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=4.7.0-2d24300ccb">
   <style>
     :root {
       --bg: #090d16;
@@ -13695,6 +14499,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       border-radius: var(--radius);
       padding: 16px;
       box-shadow: var(--shadow-card);
+      min-width: 0;
+      max-width: 100%;
     }
     .panel-title { margin: 0; font-size: 1rem; font-weight: 700; }
     .panel-sub { margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted); }
@@ -13928,11 +14734,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
     .detail-grid {
       display: grid;
-      grid-template-columns: 1.05fr 0.95fr;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
       gap: 16px;
       align-items: start;
+      min-width: 0;
     }
-    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
     .preview-box {
       position: relative;
       width: 100%;
@@ -14051,6 +14858,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     .modal-backdrop {
       position: fixed;
       inset: 0;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      overflow-x: hidden;
+      overflow-y: auto;
       z-index: 100;
       background: rgba(9, 13, 22, 0.56);
       backdrop-filter: blur(6px);
@@ -14251,8 +15063,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     .cmis-side {
       width: 256px;
       flex: none;
-      background: #0b1220;
-      color: #cbd5e1;
+      background: var(--side-bg, #ffffff);
+      color: var(--side-nav-text, #334155);
       display: flex;
       flex-direction: column;
       padding: 16px 12px;
@@ -14260,7 +15072,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       top: 0;
       height: 100vh;
       overflow-y: auto;
-      border-right: 1px solid #1e293b;
+      border-right: 1px solid var(--side-border, var(--border));
       z-index: 45;
     }
     .cmis-side-brand {
@@ -14268,15 +15080,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       align-items: center;
       gap: 11px;
       padding: 2px 8px 14px;
-      border-bottom: 1px solid #1e293b;
+      border-bottom: 1px solid var(--side-border, var(--border));
       margin-bottom: 4px;
     }
-    .cmis-side-brand b { display: block; color: #fff; font-size: 1.05rem; letter-spacing: 0.04em; }
-    .cmis-side-brand span { display: block; font-size: 0.72rem; color: #94a3b8; }
+    .cmis-side-brand b { display: block; color: var(--side-brand-title, var(--text)); font-size: 1.05rem; letter-spacing: 0.04em; }
+    .cmis-side-brand span { display: block; font-size: 0.72rem; color: var(--side-brand-sub, var(--text-muted)); }
     .cmis-nav-sec {
       font-size: 0.66rem;
       letter-spacing: 0.1em;
-      color: #64748b;
+      color: var(--side-sec-label, #64748b);
       padding: 14px 11px 5px;
       font-weight: 700;
       text-transform: uppercase;
@@ -14286,7 +15098,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       width: 100%;
       border: 1px solid transparent;
       background: transparent;
-      color: #cbd5e1;
+      color: var(--side-nav-text, #334155);
       padding: 9px 11px;
       border-radius: 9px;
       font-size: 0.835rem;
@@ -14306,19 +15118,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      color: #94a3b8;
+      color: var(--side-brand-sub, #64748b);
       transition: color 0.15s ease;
     }
-    .cmis-nav-btn:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
-    .cmis-nav-btn:hover .cmis-nav-ic { color: #e2e8f0; }
+    .cmis-nav-btn:hover { background: var(--side-nav-hover-bg, var(--surface-hover)); color: var(--side-nav-hover-text, var(--text)); }
+    .cmis-nav-btn:hover .cmis-nav-ic { color: var(--side-nav-hover-text, var(--text)); }
     .cmis-nav-btn.is-active {
-      background: linear-gradient(90deg, rgba(37, 99, 235, 0.24), rgba(37, 99, 235, 0.08));
-      border-color: rgba(59, 130, 246, 0.3);
-      color: #fff;
+      background: var(--side-nav-active-bg, var(--primary-soft));
+      border-color: var(--side-nav-active-border, rgba(59, 130, 246, 0.3));
+      color: var(--side-nav-active-text, var(--primary-text));
       font-weight: 700;
-      box-shadow: inset 3px 0 0 #3b82f6;
+      box-shadow: inset 3px 0 0 var(--side-nav-active-bar, var(--primary));
     }
-    .cmis-nav-btn.is-active .cmis-nav-ic { color: #60a5fa; }
+    .cmis-nav-btn.is-active .cmis-nav-ic { color: var(--primary); }
     .cmis-badge {
       margin-left: auto;
       background: #dc2626;
@@ -14332,15 +15144,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     .cmis-badge.is-blue { background: #2563eb; }
     .cmis-side-foot {
       margin-top: auto;
-      background: #111a2e;
-      border: 1px solid #1e293b;
+      background: var(--side-foot-bg, var(--surface-2));
+      border: 1px solid var(--side-foot-border, var(--border));
       border-radius: 11px;
       padding: 11px 12px;
       font-size: 0.74rem;
-      color: #94a3b8;
+      color: var(--side-foot-text, var(--text-muted));
       line-height: 1.55;
     }
-    .cmis-side-foot b { color: #e2e8f0; display: flex; align-items: center; gap: 7px; margin-bottom: 2px; }
+    .cmis-side-foot b { color: var(--side-foot-title, var(--text)); display: flex; align-items: center; gap: 7px; margin-bottom: 2px; }
     .cmis-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .cmis-top {
       min-height: 62px;
@@ -14467,62 +15279,60 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     .cmis-nav-btn { padding: 8.5px 11px; font-weight: 500; }
     .cmis-login-split {
       min-height: 100vh;
+      min-height: 100dvh;
       display: grid;
-      grid-template-columns: minmax(0, 1.12fr) minmax(400px, 0.88fr);
+      grid-template-columns: minmax(0, 1.15fr) minmax(410px, 0.85fr);
       background: var(--bg);
     }
     .cmis-login-hero {
       position: relative;
       overflow: hidden;
-      background: radial-gradient(1200px 600px at 10% 0%, #1e3a8a 0%, #0b1220 58%);
-      color: #e2e8f0;
-      padding: 44px 52px;
+      background: var(--login-hero-bg, linear-gradient(145deg, #e9f1ff 0%, #f4f8ff 52%, #edf3fb 100%));
+      border-right: 1px solid var(--login-hero-border, var(--border));
+      color: var(--login-hero-lead, var(--text));
+      padding: 36px 46px;
       display: flex;
       flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
     }
     .cmis-login-hero h1 {
-      font-size: 2.25rem;
-      line-height: 1.18;
-      margin: auto 0 14px;
-      max-width: 560px;
-      color: #ffffff;
+      font-size: 1.95rem;
+      line-height: 1.2;
+      margin: 0 0 10px;
+      max-width: 600px;
+      color: var(--login-hero-title, var(--text));
       letter-spacing: -0.02em;
     }
     .cmis-login-hero p.lead {
-      font-size: 0.96rem;
-      color: #94a3b8;
-      max-width: 530px;
-      margin: 0 0 24px;
-      line-height: 1.6;
+      font-size: 0.91rem;
+      color: var(--login-hero-muted, var(--text-muted));
+      max-width: 590px;
+      margin: 0 0 16px;
+      line-height: 1.58;
     }
     .cmis-login-facts {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-      max-width: 600px;
-      margin-bottom: auto;
+      gap: 11px;
+      max-width: 640px;
     }
     .cmis-login-fact {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: var(--login-hero-card-bg, var(--surface));
+      border: 1px solid var(--login-hero-card-border, var(--border));
       border-radius: 12px;
-      padding: 13px 14px;
+      padding: 12px 13px;
+      box-shadow: var(--shadow-card);
     }
-    .cmis-login-fact b { display: block; font-size: 1.25rem; color: #ffffff; margin-bottom: 2px; }
-    .cmis-login-fact span { font-size: 0.75rem; color: #94a3b8; }
-    .cmis-login-net {
-      position: absolute;
-      right: -70px;
-      top: 36px;
-      width: 540px;
-      opacity: 0.45;
-      pointer-events: none;
-    }
+    .cmis-login-fact b { display: block; font-size: 1.02rem; color: var(--login-hero-title, var(--text)); margin-bottom: 2px; }
+    .cmis-login-fact span { font-size: 0.74rem; color: var(--login-hero-muted, var(--text-muted)); }
     .cmis-login-pane {
+      position: relative;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 36px 28px;
+      padding: 68px 28px 32px;
       background: var(--surface);
     }
     .cmis-user-wrap { position: relative; }
@@ -15653,7 +16463,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     }
 
     @media (max-width: 1120px) {
-      .fleet-layout, .detail-grid, .cmis-grid-3-1, .cmis-grid-2, .cmis-map-layout { grid-template-columns: 1fr; }
+      .fleet-layout, .detail-grid, .cmis-grid-3-1, .cmis-grid-2, .cmis-map-layout { grid-template-columns: minmax(0, 1fr); }
       .fleet-sidebar, .cmis-unit-tree { position: static; max-height: 320px; }
       .kpi-grid, .cmis-kpis-4, .cmis-units-grid, .cmis-steps { grid-template-columns: repeat(2, 1fr); }
       .diag-matrix { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -16144,7 +16954,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
     }
     /* Mở rộng vùng chạm ẩn >= 44x44px cho nút phụ nhỏ mà không phá mật độ hiển thị 5.000+ Box */
     .std-tree-caret,
-    .pw-eye-btn,
     .dev-mini-btn {
       position: relative;
     }
@@ -16676,27 +17485,61 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
-  <!-- MÀN HÌNH ĐĂNG NHẬP CHUẨN CMIS (cmis.io.vn) HỖ TRỢ 2FA OTP -->
+  <!-- MÀN HÌNH ĐĂNG NHẬP CHUẨN CMIS ENTERPRISE DESIGN SYSTEM HỖ TRỢ 2FA OTP & ĐỔI GIAO DIỆN SÁNG/TỐI -->
   <section id="loginView" class="cmis-login-split" hidden>
     <div class="cmis-login-hero" aria-hidden="false">
-      <div>
-        <b style="font-size:1.18rem;color:#fff;letter-spacing:0.05em;display:block">CMIS</b>
-        <span style="font-size:0.76rem;color:#94a3b8">cmis.io.vn · Quản trị tập trung TV Box</span>
+      <div class="cmis-login-hero-top">
+        <div class="cmis-login-brand-wrap">
+          <b class="cmis-login-brand">CMIS</b>
+          <span class="cmis-login-sub">cmis.io.vn · Hệ thống Quản trị Tập trung TV Box</span>
+        </div>
+        <span id="loginServerStatusPill" class="cmis-login-status-pill">
+          <span class="dot"></span>
+          <span id="loginServerStatusTxt">Máy chủ sẵn sàng · 24/7</span>
+        </span>
       </div>
-      <h1>Giám sát tập trung thiết bị điểm danh &amp; quẹt thẻ tại các trường học</h1>
-      <p class="lead">Theo dõi trạng thái Android TV Box (PM Quẹt thẻ &amp; PM Chấm công), máy quét khuôn mặt, vân tay và đầu đọc thẻ theo Tỉnh/Thành phố › Phường/Xã › Trường › Phân hiệu. Điều khiển Localhost 1:1 và khởi động lại Box từ xa ở quy mô 5.000+ thiết bị.</p>
-      <div class="cmis-login-facts">
-        <div class="cmis-login-fact"><b>Thời gian thực</b><span>WebSocket 2 chiều &amp; báo định kỳ 30s</span></div>
-        <div class="cmis-login-fact"><b>4 cấp đơn vị</b><span>Tỉnh › Phường/Xã › Trường › Phân hiệu</span></div>
-        <div class="cmis-login-fact"><b>5.000+ Box</b><span>Localhost 1:1, điều khiển &amp; Reset từ xa</span></div>
+
+      <div class="cmis-login-hero-body">
+        <h1>Giám sát &amp; điều khiển tập trung thiết bị điểm danh, quẹt thẻ trường học</h1>
+        <p class="lead">Vận hành đồng nhất Android TV Box (PM Quẹt thẻ &amp; PM Chấm công), đầu đọc thẻ RFID, máy nhận diện khuôn mặt và vân tay theo mô hình Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu ở quy mô 5.000+ thiết bị.</p>
+
+        <figure class="cmis-login-art-frame">
+          <img src="/frontend/public/illustrations/login-campus-hero.svg" alt="Mô hình kiến trúc kết nối Cổng trường học và Web Tổng CMIS 24/7" class="cmis-login-hero-img">
+        </figure>
+
+        <div class="cmis-login-facts">
+          <div class="cmis-login-fact"><b>Thời gian thực 30s</b><span>WebSocket 2 chiều &amp; tự đẩy bù Offline</span></div>
+          <div class="cmis-login-fact"><b>Vùng &amp; 4 cấp đơn vị</b><span>Vùng › Tỉnh › Xã › Trường › Phân hiệu</span></div>
+          <div class="cmis-login-fact"><b>Quy mô 5.000+ Box</b><span>Giao diện 1:1, OTA &amp; Reset nguồn từ xa</span></div>
+        </div>
       </div>
-      <div style="font-size:0.75rem;color:#64748b;margin-top:28px">CMIS · Hệ thống giám sát &amp; điều khiển tập trung Android TV Box trường học</div>
+
+      <div class="cmis-login-foot">CMIS Enterprise Design System · Mặc định giao diện Sáng · Chuẩn tương phản WCAG 2.2 AA</div>
     </div>
 
     <div class="cmis-login-pane">
-      <div class="login-card" style="max-width:390px;width:100%">
-        <h2 class="brand-title" style="font-size:1.45rem;margin:0 0 5px">Đăng nhập hệ thống</h2>
-        <div id="loginDomainSubtitle" class="panel-sub" style="font-size:0.83rem;margin-bottom:22px">Dùng tài khoản do quản trị viên cấp.</div>
+      <div class="ux-login-topbar">
+        <div class="ux-login-mobile-brand">
+          <b>CMIS Web Tổng</b>
+          <span>Quản trị TV Box trường học</span>
+        </div>
+        <div id="loginThemeBar" class="ux-login-theme-seg" role="group" aria-label="Chọn giao diện Sáng hoặc Tối">
+          <button type="button" class="ux-login-theme-opt is-active" data-login-theme="light">Sáng</button>
+          <button type="button" class="ux-login-theme-opt" data-login-theme="dark">Tối</button>
+          <button type="button" class="ux-login-theme-opt" data-login-theme="auto">Tự động</button>
+        </div>
+        <button id="btnLoginThemeToggle" type="button" class="btn btn-sm btn-outline ux-login-theme-btn" hidden>Giao diện: Sáng</button>
+      </div>
+
+      <div class="login-card ux-login-card">
+        <div class="ux-login-card-head">
+          <img src="/frontend/public/illustrations/security-shield-2fa.svg" alt="Bảo mật xác thực CMIS" class="cmis-illu is-lg">
+          <div style="min-width:0">
+            <h2 class="brand-title" style="font-size:1.38rem;margin:0 0 3px">Đăng nhập hệ thống</h2>
+            <div id="loginDomainSubtitle" class="panel-sub" style="font-size:0.82rem">Dùng tài khoản do quản trị viên cấp.</div>
+          </div>
+        </div>
+
         <form id="loginForm">
           <div class="field">
             <label class="label" for="loginUser">Tên đăng nhập</label>
@@ -16708,6 +17551,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <input id="loginPass" class="input" type="password" placeholder="Nhập mật khẩu..." autocomplete="current-password" required>
               <button id="btnToggleLoginPass" type="button" class="pw-eye-btn" title="Hiện / Ẩn mật khẩu">Hiện</button>
             </div>
+            <div id="loginCapsWarn" class="ux-login-caps-hint" hidden>Đang bật phím viết hoa (Caps Lock) — kiểm tra lại mật khẩu trước khi bấm Đăng nhập.</div>
           </div>
           <div id="loginOtpWrap" class="field" hidden>
             <label class="label" for="loginOtpInput">Mã xác thực 2 lớp (6 số OTP hoặc Mã khôi phục 8 ký tự)</label>
@@ -16717,11 +17561,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:7px;cursor:pointer">
               <input id="loginRemember" type="checkbox" checked> Ghi nhớ đăng nhập 14 ngày
             </label>
-            <span class="panel-sub" style="font-size:0.74rem">Phân quyền theo Tỉnh / Toàn quốc</span>
+            <span class="tag tag-info" style="font-size:0.71rem">Phân quyền Vùng / Tỉnh / Toàn quốc</span>
           </div>
-          <p id="loginErr" role="alert" style="color:var(--err-text);font-size:0.82rem;margin:6px 0 12px;padding:8px 10px;border-radius:8px;background:var(--err-bg)" hidden></p>
-          <button id="btnLoginSubmit" type="submit" class="btn btn-primary" style="width:100%;min-height:48px">Đăng nhập</button>
+          <p id="loginErr" role="alert" style="color:var(--err-text);font-size:0.82rem;margin:6px 0 12px;padding:9px 11px;border-radius:9px;background:var(--err-bg);border:1px solid var(--err-border)" hidden></p>
+          <button id="btnLoginSubmit" type="submit" class="btn btn-primary" style="width:100%;min-height:48px">Đăng nhập vào bàn điều hành</button>
         </form>
+
+        <div id="loginRoleHintStrip" class="ux-login-role-foot">
+          <span><b>3 cấp phân quyền chuẩn:</b> Quản trị tổng (Admin) · Kỹ thuật vùng (Operator) · Giám sát chỉ xem (Viewer) · Hỗ trợ bảo mật 2FA TOTP</span>
+        </div>
       </div>
     </div>
   </section>
@@ -16798,7 +17646,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         <header class="cmis-top">
           <button id="btnToggleSidebar" type="button" class="btn btn-sm btn-secondary cmis-mobile-menu-btn" aria-label="Mở menu điều hướng" aria-controls="cmisSidebar" aria-expanded="false">Menu</button>
           <div class="cmis-gsearch">
-            <input id="cmisGlobalSearch" class="input" type="text" placeholder="Tìm ID, tên Box, trường, phân hiệu, IP…" autocomplete="off" aria-label="Tìm kiếm toàn hệ thống">
+            <input id="cmisGlobalSearch" class="input" type="text" placeholder="Tìm Box, trường, IP…" autocomplete="off" aria-label="Tìm kiếm toàn hệ thống (ID, tên Box, trường, phân hiệu, IP)">
             <kbd id="cmisGsearchKbd" class="diag-kbd" style="position:absolute;right:9px;top:50%;transform:translateY(-50%);pointer-events:none">Ctrl+K</kbd>
             <div id="cmisGlobalResults" class="cmis-gresults" role="listbox" hidden></div>
           </div>
@@ -16816,7 +17664,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <button id="btnOpenGuideCenter" type="button" class="cmis-help-btn" aria-label="Mở Trung tâm Hướng dẫn &amp; Tour thao tác" title="Trung tâm Hướng dẫn, Tour dẫn đường từng bước &amp; Cẩm nang thực chiến (Phím tắt: ?)">
               <span class="cmis-help-lbl">Hướng dẫn</span>
             </button>
-            <button id="btnTheme" type="button" class="btn btn-sm btn-outline" title="Đổi giao diện Sáng / Tối">Nền tối</button>
+            <button id="btnTheme" type="button" class="btn btn-sm btn-outline" title="Đổi giao diện Sáng / Tối">Nền: Sáng</button>
             <div class="cmis-user-wrap" id="cmisUserMenuWrap">
               <button id="cmisUserMenuBtn" type="button" class="cmis-user-btn" aria-haspopup="menu">
                 <span class="cmis-user-meta">
@@ -16951,10 +17799,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <div id="deviceListPagerBar" class="cmis-pager-compact" hidden></div>
           </aside>
 
-          <div id="emptySelectionPanel" class="panel" style="padding:32px;text-align:center">
-            <h2 class="panel-title">Chưa có TV Box kết nối</h2>
-            <p class="panel-sub" style="max-width:46ch;margin:6px auto 0">
-              Cắm điện và mạng cho TV Box (PM Quẹt thẻ hoặc PM Chấm công), thiết bị sẽ tự hiện ở cột trái.
+          <div id="emptySelectionPanel" class="panel ux-empty-illu-panel" style="padding:32px;text-align:center">
+            <img src="/frontend/public/illustrations/empty-devices-setup.svg" alt="Minh họa kết nối và cài đặt TV Box" class="ux-empty-illu-img">
+            <h2 class="panel-title">Chưa chọn hoặc chưa có TV Box trong bộ lọc</h2>
+            <p class="panel-sub" style="max-width:48ch;margin:6px auto 12px">
+              Cắm điện và dây mạng cho TV Box (PM Quẹt thẻ hoặc PM Chấm công), thiết bị sẽ tự hiện ở cột trái — hoặc bấm <b>+ Setup Box</b> trên thanh trên để khai báo trước theo mã 6 số / MAC.
             </p>
             <div id="quickServerUrlBox" hidden></div>
           </div>
@@ -17659,7 +18508,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
               <h2 class="panel-title">Thông báo khi có máy lỗi</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                <span id="centralAlertStateBadge" class="tag">Đang tắt</span>
+                <span id="centralAlertStateBadge" class="tag">Email/Telegram: Chưa bật</span>
                 <button id="btnEnableBrowserNotif" type="button" class="btn btn-sm btn-outline">Bật báo trên trình duyệt</button>
               </div>
             </div>
@@ -17835,7 +18684,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               <h2 class="panel-title">Cập nhật &amp; Sao lưu</h2>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <span id="srvOtaStatusTag" class="tag tag-ok">Tự động</span>
-                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v3.4.5</span>
+                <span id="srvOtaCurVerBadge" class="tag tag-info mono">Web Tổng: v4.1.2</span>
               </div>
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
@@ -18068,15 +18917,27 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       const LIVE_SCREEN_IDLE_TIMEOUT_MS = 90 * 1000;
       const MAX_CLIENT_WALL_LIVE_STREAMS = 12;
       const UNIFIED_THEME_KEY = 'cr_central_theme';
+      const DEFAULT_LIGHT_MIGRATED_KEY = 'cmis_default_light_v2';
       try {
+        if (localStorage.getItem(DEFAULT_LIGHT_MIGRATED_KEY) !== '1') {
+          localStorage.setItem(DEFAULT_LIGHT_MIGRATED_KEY, '1');
+          localStorage.setItem('cmis_default_light_v1', '1');
+          localStorage.setItem('cr_central_theme_mode', 'light');
+          localStorage.setItem(UNIFIED_THEME_KEY, 'light');
+          localStorage.setItem('cr_simple_theme', 'light');
+        }
+        const savedMode = localStorage.getItem('cr_central_theme_mode');
         const savedTheme = localStorage.getItem(UNIFIED_THEME_KEY);
         const prefersDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        const initTheme = (savedTheme === 'dark' || savedTheme === 'light')
-          ? savedTheme
-          : (prefersDark ? 'dark' : 'light');
+        const initTheme = savedMode === 'auto'
+          ? (prefersDark ? 'dark' : 'light')
+          : ((savedMode === 'dark' || savedMode === 'light')
+            ? savedMode
+            : ((savedTheme === 'dark' || savedTheme === 'light') ? savedTheme : 'light'));
         document.documentElement.setAttribute('data-theme', initTheme);
+        document.documentElement.setAttribute('data-theme-mode', (savedMode === 'dark' || savedMode === 'light' || savedMode === 'auto') ? savedMode : 'light');
         const metaTc = document.getElementById('metaThemeColor');
-        if (metaTc) metaTc.setAttribute('content', initTheme === 'dark' ? '#090d16' : '#f5f6fa');
+        if (metaTc) metaTc.setAttribute('content', initTheme === 'dark' ? '#090d16' : '#f4f6fb');
       } catch (_) {
         document.documentElement.setAttribute('data-theme', 'light');
       }
@@ -18311,7 +19172,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 : ' · Toàn quốc');
           const dispName = String(u.name || u.username || 'Admin').trim();
           const roleLbl = (CMIS_ROLE_LABEL[u.role] || u.role) + scopeTxt;
-          const initials = dispName.split(/\s+/).filter(Boolean).slice(-2).map(function (w) { return (w[0] || '').toUpperCase(); }).join('') || 'AD';
+          const initials = dispName.split(/s+/).filter(Boolean).slice(-2).map(function (w) { return (w[0] || '').toUpperCase(); }).join('') || 'AD';
           if ($('cmisUserRoleBadge')) $('cmisUserRoleBadge').textContent = dispName + ' · ' + roleLbl;
           if ($('cmisUserAvatarTxt')) $('cmisUserAvatarTxt').textContent = initials;
           if ($('cmisUserNameTxt')) $('cmisUserNameTxt').textContent = dispName;
@@ -18355,7 +19216,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       function describeDeviceRootBadge(d) {
         if (!d) return { label: 'Chờ báo', cls: 'tag-info', known: false };
         if (d.rooted) return { label: 'Đã Root', cls: 'tag-ok', known: true };
-        if (d.isDeviceOwner || String(d.rebootCapability || '').indexOf('DEVICE_OWNER') === 0 || /device\s*owner/i.test(String(d.rootStatusText || ''))) {
+        if (d.isDeviceOwner || String(d.rebootCapability || '').indexOf('DEVICE_OWNER') === 0 || /devices*owner/i.test(String(d.rootStatusText || ''))) {
           return { label: 'Device Owner', cls: 'tag-info', known: true };
         }
         if (d.rootChecked) return { label: 'Chưa Root', cls: 'tag-warn', known: true };
@@ -18379,7 +19240,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           { id: 'assign', num: '2', title: 'Gán & Setup Box' + (pendingCount > 0 ? (' (' + fmtNumVi(pendingCount) + ' chờ)') : ''), sub: 'Gắn TV Box & Tài khoản trường' },
           { id: 'fleet', num: '3', title: 'Thiết bị & Localhost (' + fmtNumVi(totalDevs || 0) + ')', sub: 'Điều khiển 1:1 & giám sát 24/7' }
         ];
-        return '<div class="panel" style="padding:8px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--surface-2)">' +
+        return '<div class="panel ops-wf-bar" style="padding:8px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--surface-2)">' +
           '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
             steps.map(function (st, idx) {
               const cur = st.id === activeStep;
@@ -18527,19 +19388,38 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
       }
 
+      async function refreshLoginServerReadiness() {
+        const txtEl = $('loginServerStatusTxt');
+        const pillEl = $('loginServerStatusPill');
+        if (!txtEl) return;
+        try {
+          const r = await fetch('/api/health', { cache: 'no-store' });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const h = await r.json();
+          if (h && h.ok) {
+            const dbTxt = h.mongodbConnected ? 'MongoDB trực tuyến' : 'Lưu trữ sẵn sàng';
+            txtEl.textContent = 'Máy chủ sẵn sàng · v' + (h.version || '4.7.0') + ' · ' + dbTxt;
+            if (pillEl) pillEl.title = 'Cổng :' + (h.port || 5008) + (h.domain ? (' · ' + h.domain) : '');
+          }
+        } catch (_) {
+          txtEl.textContent = 'Đang kiểm tra kết nối máy chủ...';
+        }
+      }
+
       function showLoginView() {
         $('loginView').hidden = false;
         $('appView').hidden = true;
         if (state.ws) { try { state.ws.close(); } catch (_) {} state.ws = null; }
+        refreshLoginServerReadiness();
       }
 
       function stripViAccents(str) {
         return String(str == null ? '' : str)
           .normalize('NFD')
-          .replace(/[\u0300-\u036f]+/g, '')
+          .replace(/[̀-ͯ]+/g, '')
           .replace(/[đĐ]/g, 'd')
           .toLowerCase()
-          .replace(/\s+/g, ' ')
+          .replace(/s+/g, ' ')
           .trim();
       }
 
@@ -18744,7 +19624,22 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               }
             } else if (msg.type === 'server_restarting_ota') {
               toast(msg.message || ('Web Tổng vừa cập nhật lên v' + (msg.version || '') + ' từ GitHub!'));
-              setTimeout(function () { location.reload(); }, 1100);
+              (function waitForOtaServerReady() {
+                const deadline = Date.now() + 15000;
+                function probe() {
+                  fetch('/api/health?ota=' + Date.now(), { cache: 'no-store' })
+                    .then(function (r) {
+                      if (r && r.ok) location.reload();
+                      else if (Date.now() < deadline) setTimeout(probe, 400);
+                      else location.reload();
+                    })
+                    .catch(function () {
+                      if (Date.now() < deadline) setTimeout(probe, 400);
+                      else location.reload();
+                    });
+                }
+                setTimeout(probe, 650);
+              })();
             }
           } catch (_) {}
         };
@@ -19094,33 +19989,58 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
       }
 
+      function hasDeviceHardwareRebootPrivilege(d) {
+        if (!d) return false;
+        const cap = String(d.rebootCapability || '');
+        return Boolean(
+          d.rooted ||
+          d.isDeviceOwner ||
+          d.accessibilityEnabled ||
+          cap === 'ROOT_OS_REBOOT' ||
+          cap === 'DEVICE_OWNER_OS_REBOOT' ||
+          cap === 'LOCAL_ADB_OS_REBOOT'
+        );
+      }
+
       function buildResetTrackerBannerHtml(d) {
         const tr = d && d.resetTracker;
         if (!tr || !tr.state) return '';
         const isDone = tr.state === 'completed';
         const isFailed = tr.state === 'failed';
         const isQueued = tr.state === 'queued';
+        const canOp = canUserMinRole('operator');
         const bgVar = isDone ? 'var(--ok-bg)' : (isFailed ? 'var(--err-bg)' : (isQueued ? 'var(--warn-bg)' : 'var(--info-bg)'));
         const bdVar = isDone ? 'var(--ok-border)' : (isFailed ? 'var(--err-border)' : (isQueued ? 'var(--warn-border)' : 'var(--info-border)'));
         const txVar = isDone ? 'var(--ok-text)' : (isFailed ? 'var(--err-text)' : (isQueued ? 'var(--warn-text)' : 'var(--primary)'));
         const stepTitle = isDone
           ? 'Đã bật nguồn trở lại & vào thẳng App'
           : (isFailed
-              ? 'Chưa tắt được nguồn TV Box'
+              ? 'Chưa tắt được nguồn cứng TV Box — Chọn thao tác xử lý nhanh bên dưới'
               : (isQueued ? 'Đang chờ TV Box có mạng để khởi động lại' : 'Đang tắt nguồn & khởi động lại TV Box (~45–60 giây)...'));
         const pct = isDone ? 100 : (isFailed ? 100 : (isQueued ? 34 : 68));
-        return '<div class="reset-live-banner" style="padding:10px 12px;border-radius:10px;background:' + bgVar + ';border:1px solid ' + bdVar + ';margin-bottom:12px">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-            '<div>' +
-              '<b style="font-size:0.82rem;color:' + txVar + '">' + escHtml(stepTitle) + '</b>' +
-              '<div style="font-size:0.76rem;color:var(--text);margin-top:2px">' + escHtml(tr.label || '') + (tr.requestedBy ? (' · bởi ' + escHtml(tr.requestedBy)) : '') + ' · ' + cmisAgo(tr.completedAtMs || tr.requestedAtMs) + '</div>' +
+        return '<div class="reset-live-banner" style="padding:10px 12px;border-radius:10px;background:' + bgVar + ';border:1px solid ' + bdVar + ';margin-bottom:12px;min-width:0;max-width:100%;overflow-wrap:anywhere">' +
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;min-width:0">' +
+            '<div style="min-width:0;flex:1 1 240px">' +
+              '<b style="font-size:0.82rem;color:' + txVar + ';display:block;overflow-wrap:anywhere">' + escHtml(stepTitle) + '</b>' +
+              '<div style="font-size:0.76rem;color:var(--text);margin-top:2px;overflow-wrap:anywhere">' + escHtml(tr.label || '') + (tr.requestedBy ? (' · bởi ' + escHtml(tr.requestedBy)) : '') + ' · ' + cmisAgo(tr.completedAtMs || tr.requestedAtMs) + '</div>' +
             '</div>' +
-            ((tr.hasQueuedReset || isQueued) && canUserMinRole('operator')
-              ? ('<button type="button" class="btn btn-sm btn-outline" data-cancel-reset="' + escHtml(d.deviceId) + '">Hủy lệnh chờ</button>')
-              : '') +
+            '<div style="display:flex;gap:5px;flex-wrap:wrap;flex-shrink:0">' +
+              ((tr.hasQueuedReset || isQueued) && canOp
+                ? ('<button type="button" class="btn btn-sm btn-outline" data-cancel-reset="' + escHtml(d.deviceId) + '">Hủy lệnh chờ</button>')
+                : ((isFailed || isDone) && canOp
+                    ? ('<button type="button" class="dev-mini-btn" data-cancel-reset="' + escHtml(d.deviceId) + '">Ẩn thông báo</button>')
+                    : '')) +
+            '</div>' +
           '</div>' +
           '<div class="cmis-bar" style="margin-top:7px;height:5px"><span style="width:' + pct + '%;background:' + txVar + '"></span></div>' +
-          (tr.message ? ('<div class="panel-sub" style="font-size:0.74rem;margin-top:5px;color:var(--text)">' + escHtml(tr.message) + '</div>') : '') +
+          (tr.message ? ('<div class="panel-sub" style="font-size:0.74rem;margin-top:5px;color:var(--text);white-space:normal;overflow-wrap:anywhere;word-break:break-word">' + escHtml(tr.message) + '</div>') : '') +
+          (isFailed && canOp && d.online
+            ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed ' + bdVar + '">' +
+                (!d.accessibilityEnabled ? ('<button type="button" class="btn btn-sm btn-primary" data-reset-fix-a11y="' + escHtml(d.deviceId) + '">1. Bật Trợ năng trên TV</button>') : '') +
+                '<button type="button" class="btn btn-sm btn-secondary" data-reset-fix-unlock="' + escHtml(d.deviceId) + '">Mở khóa quyền nguồn</button>' +
+                '<button type="button" class="btn btn-sm btn-outline" data-reset-soft-app="' + escHtml(d.deviceId) + '">Mở lại nhanh phần mềm (3s)</button>' +
+              '</div>')
+            : '') +
         '</div>';
       }
 
@@ -19136,12 +20056,42 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             btn.disabled = false;
             if (r) {
               if (r.device) mergeSingleDevice(r.device);
-              toast(r.message || 'Đã hủy lệnh Reset đang chờ.');
+              toast(r.cancelledCount > 0 ? (r.message || 'Đã hủy lệnh Reset đang chờ.') : 'Đã ẩn thông báo trạng thái khởi động lại.');
               refreshLiveResetModalIfOpen();
               refreshCmisDeviceDrawer(true);
+              renderSelectedDevice();
             }
           };
         });
+        const runQuickBannerCmd = function (attrName, actionCode) {
+          containerEl.querySelectorAll('[' + attrName + ']').forEach(function (btn) {
+            btn.onclick = async function (ev) {
+              ev.stopPropagation();
+              const devId = btn.getAttribute(attrName);
+              const target = findDeviceFast(devId);
+              if (!target) return;
+              btn.disabled = true;
+              const cmdType = isPaluzzBox(target) ? 'chamcong' : 'action';
+              const extra = actionCode === 'reset_app' ? { bootStraightToApp: true } : {};
+              const r = await api('POST', '/api/admin/devices/' + encodeURIComponent(target.deviceId) + '/command', {
+                commandType: cmdType,
+                payload: { action: actionCode, payload: extra },
+                forceUnlockReset: true
+              });
+              btn.disabled = false;
+              if (r) {
+                if (r.device) mergeSingleDevice(r.device);
+                toast(r.message || 'Đã gửi lệnh xuống TV Box.', r.ok === false);
+                refreshLiveResetModalIfOpen();
+                refreshCmisDeviceDrawer(true);
+                renderSelectedDevice();
+              }
+            };
+          });
+        };
+        runQuickBannerCmd('data-reset-fix-a11y', 'open_accessibility');
+        runQuickBannerCmd('data-reset-fix-unlock', 'unlock_system_permissions');
+        runQuickBannerCmd('data-reset-soft-app', 'reset_app');
       }
 
       function refreshLiveResetModalIfOpen() {
@@ -19263,6 +20213,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           ? d.schoolGroup
           : (d.schoolName || 'Chưa gán trường');
 
+        const hasHwPerm = hasDeviceHardwareRebootPrivilege(d);
         openCmisModal(
           '<div style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--err-bg);border:1px solid var(--err-border);color:var(--err-text);font-size:0.72rem;font-weight:800;margin-bottom:8px">' +
             'CẢNH BÁO NGUY HIỂM — KHỞI ĐỘNG LẠI PHẦN CỨNG' +
@@ -19275,10 +20226,20 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '</div>' +
             '<span id="modalResetOnlineTag" class="tag ' + (d.online ? 'tag-ok' : 'tag-warn') + '">' + (d.online ? 'Đang trực tuyến' : 'Đang tắt / Chờ lệnh') + '</span>' +
           '</div>' +
-          '<div style="padding:10px 12px;border-radius:9px;background:var(--err-bg);border:1px solid var(--err-border);color:var(--err-text);font-size:0.82rem;margin-bottom:10px">' +
+          '<div style="padding:10px 12px;border-radius:9px;background:var(--err-bg);border:1px solid var(--err-border);color:var(--err-text);font-size:0.82rem;margin-bottom:10px;overflow-wrap:anywhere">' +
             '<b>' + escHtml(d.deviceName || d.name || 'TV Box') + '</b> · ' + escHtml(cleanGrp) +
             '<div style="font-size:0.78rem;margin-top:4px">Tắt nguồn và bật lại toàn bộ TV Box (như rút điện cắm lại, gián đoạn quẹt thẻ/chấm công khoảng 45–60 giây). Khi máy lên nguồn sẽ tự vào thẳng phần mềm.</div>' +
           '</div>' +
+          (d.online && !hasHwPerm
+            ? ('<div style="padding:10px 12px;border-radius:9px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.79rem;margin-bottom:10px;overflow-wrap:anywhere">' +
+                '<b>Lưu ý quan trọng: TV Box này hiện Chưa bật Trợ năng &amp; Chưa mở khóa nguồn (Root / Device Owner).</b>' +
+                '<div style="margin-top:4px">• Nếu chỉ cần làm mới ứng dụng ngay (100% thành công, không cần Trợ năng): bấm <b>Mở lại nhanh phần mềm (3s)</b> bên dưới.<br>• Để mở quyền tắt/bật nguồn cứng từ xa: bấm <b>1. Bật Trợ năng trên TV</b> hoặc <b>2. Mở khóa quyền nguồn 1 chạm</b>.</div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' +
+                  '<button type="button" class="btn btn-sm btn-primary" id="btnModalEnableA11yFirst">1. Bật Trợ năng trên TV</button>' +
+                  '<button type="button" class="btn btn-sm btn-secondary" id="btnModalUnlockBoxPerms">2. Mở khóa quyền nguồn 1 chạm</button>' +
+                '</div>' +
+              '</div>')
+            : '') +
           '<div id="modalLiveResetTrackerMount">' + buildResetTrackerBannerHtml(d) + '</div>' +
           (!d.online
             ? '<div style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;margin-bottom:10px">TV Box đang mất tín hiệu: Lệnh khởi động lại sẽ được giữ trong hàng đợi và tự chạy ngay khi Box có mạng lại.</div>'
@@ -19291,10 +20252,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '<b>Xác nhận Khởi động lại nguồn TV Box</b>' +
           '</button>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">' +
-            '<button type="button" class="btn btn-sm btn-danger" id="btnModalDoColdResetApp" disabled>Chỉ mở lại phần mềm (3s)</button>' +
+            '<button type="button" class="btn btn-sm ' + (!hasHwPerm ? 'btn-primary' : 'btn-danger') + '" id="btnModalDoColdResetApp"' + (hasHwPerm ? ' disabled' : '') + '>Chỉ mở lại phần mềm (3s)</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseResetBox">Hủy an toàn</button>' +
           '</div>',
-          510
+          530
         );
 
         bindResetTrackerBannerEvents($('modalLiveResetTrackerMount'));
@@ -19302,7 +20263,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('chkResetModalConfirm').onchange = function (ev) {
             const ok = Boolean(ev.target.checked);
             if ($('btnModalDoHardReboot')) $('btnModalDoHardReboot').disabled = !ok;
-            if ($('btnModalDoColdResetApp')) $('btnModalDoColdResetApp').disabled = !ok;
+            if ($('btnModalDoColdResetApp') && hasHwPerm) $('btnModalDoColdResetApp').disabled = !ok;
           };
         }
 
@@ -19360,6 +20321,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             dispatchSystemCmdToTarget('unlock_system_permissions', { interactiveOnTv: true });
           };
         }
+        if ($('btnModalEnableA11yFirst')) {
+          $('btnModalEnableA11yFirst').onclick = function () {
+            dispatchSystemCmdToTarget('open_accessibility', {});
+          };
+        }
       }
 
       function matchesShortIdOrText(d, rawQuery, extraText) {
@@ -19369,19 +20335,19 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const seqN = Number(d && d.seqNum) || Number(sid) || 0;
 
         // Hỗ trợ lọc theo dải ID (VD: 1..200, 001..500, id:100-250) cho quy mô 5.000 máy
-        const dotRange = q.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)\s*(?:\.\.|~|->)\s*0*([1-9][0-9]*)$/i);
+        const dotRange = q.match(/^#?(?:id[s:-]*)?0*([1-9][0-9]*)s*(?:..|~|->)s*0*([1-9][0-9]*)$/i);
         if (dotRange) {
           const rA = Number(dotRange[1]), rB = Number(dotRange[2]);
           const lo = Math.min(rA, rB), hi = Math.max(rA, rB);
           return seqN >= lo && seqN <= hi;
         }
-        const idPrefixedRange = q.match(/^(?:id[\s:]+)0*([1-9][0-9]*)\s*-\s*0*([1-9][0-9]*)$/i);
+        const idPrefixedRange = q.match(/^(?:id[s:]+)0*([1-9][0-9]*)s*-s*0*([1-9][0-9]*)$/i);
         if (idPrefixedRange) {
           const rA = Number(idPrefixedRange[1]), rB = Number(idPrefixedRange[2]);
           if (rB > rA) return seqN >= rA && seqN <= rB;
         }
 
-        const subMatch = q.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)-([1-9][0-9]*)$/i);
+        const subMatch = q.match(/^#?(?:id[s:-]*)?0*([1-9][0-9]*)-([1-9][0-9]*)$/i);
         if (subMatch) {
           const wantBoxSeq = Number(subMatch[1]);
           const wantSubIdx = Number(subMatch[2]);
@@ -19392,11 +20358,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           const leaves = collectUnifiedScannerLeaves(d);
           return wantSubIdx >= 1 && wantSubIdx <= leaves.length;
         }
-        const pureIdMatch = q.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)$/i);
+        const pureIdMatch = q.match(/^#?(?:id[s:-]*)?0*([1-9][0-9]*)$/i);
         if (pureIdMatch) {
           const wantSeq = Number(pureIdMatch[1]);
           if (seqN === wantSeq) return true;
-          const rawDigits = q.replace(/^#?(?:id[\s:-]*)?/i, '');
+          const rawDigits = q.replace(/^#?(?:id[s:-]*)?/i, '');
           if (rawDigits.length >= 2 && sid.includes(rawDigits)) return true;
           if (/^#|^id/i.test(q)) return false;
         }
@@ -20852,7 +21818,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           $('bulkRowsTextarea').value = sampleRows;
         };
         $('btnBulkDownloadTpl').onclick = function () {
-          const csvContent = '\uFEFFMa_ID_hoac_MAC,Tinh_Thanh,Phuong_Xa,Truong,Phan_hieu,Ten_Box,Vi_tri,He_thong,Tai_khoan,Mat_khau\\r\\n' +
+          const csvContent = '﻿Ma_ID_hoac_MAC,Tinh_Thanh,Phuong_Xa,Truong,Phan_hieu,Ten_Box,Vi_tri,He_thong,Tai_khoan,Mat_khau\\r\\n' +
             '001,Tỉnh Hưng Yên,Xã Thần Khê,Trường Mầm non Thần Khê,Cơ sở chính,BOX-HY-MNTHK-01,Cổng chính,DONTRA,mn_thankhe,123456\\r\\n';
           const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
           const url = URL.createObjectURL(blob);
@@ -21840,13 +22806,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         if (!filtered.length) {
           if (pagerBar) pagerBar.hidden = true;
           const empty = document.createElement('div');
-          empty.className = 'panel';
+          empty.className = 'panel ux-empty-illu-panel';
           empty.style.gridColumn = '1 / -1';
           empty.style.textAlign = 'center';
           empty.style.padding = '32px';
-          empty.textContent = state.wallOnlyOnline
-            ? 'Hiện chưa có TV Box nào đang trực tuyến khớp bộ lọc (bỏ tích "Đang bật" nếu muốn xem cả máy đang tắt).'
-            : 'Chưa có TV Box nào khớp bộ lọc.';
+          empty.innerHTML =
+            '<img src="/frontend/public/illustrations/empty-devices-setup.svg" alt="Chưa có màn hình khớp bộ lọc" class="ux-empty-illu-img">' +
+            '<b style="display:block;font-size:0.95rem;margin-bottom:4px">Chưa có màn hình TV Box trong bộ lọc này</b>' +
+            '<span class="panel-sub">' + escHtml(state.wallOnlyOnline
+              ? 'Hiện chưa có TV Box nào đang trực tuyến khớp bộ lọc (chuyển bộ lọc Trạng thái sang Tất cả để xem cả máy đang tắt).'
+              : 'Chưa có TV Box nào khớp điều kiện lọc địa bàn / phần mềm hiện tại.') + '</span>';
           grid.appendChild(empty);
           return;
         }
@@ -21907,12 +22876,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
           const ph = document.createElement('div');
           ph.id = 'wall-empty-' + d.deviceId;
-          ph.className = 'preview-empty';
+          ph.className = 'preview-empty ux-wall-rest-illu';
           ph.style.fontSize = '0.77rem';
           ph.hidden = Boolean(existingBlob && d.online);
-          ph.textContent = d.online
+          const restIllu = isPz ? '/frontend/public/illustrations/scanner-face-fp.svg' : '/frontend/public/illustrations/tvbox-kiosk.svg';
+          const restTxt = d.online
             ? (isCardLive ? 'Đang mở luồng trực tiếp...' : 'Đang nghỉ tiết kiệm tải — Bấm để xem màn hình Box này')
-            : 'Đang tắt';
+            : 'Thiết bị đang ngoại tuyến';
+          ph.innerHTML = '<img src="' + restIllu + '" alt=""><span>' + escHtml(restTxt) + '</span>';
 
           const hud = document.createElement('span');
           hud.className = 'preview-hud';
@@ -22567,6 +23538,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           if (state.healthFilter === 'ONLINE' && !d.online) return false;
           if (state.healthFilter === 'OFFLINE' && d.online) return false;
           if (state.healthFilter === 'UNSETUP' && !isDeviceNeedsSetup(d)) return false;
+          if (state.healthFilter === 'MAINT' && !d.maintenance) return false;
           if (state.healthFilter === 'ALERT' && getDeviceHealthAlerts(d).length === 0) return false;
           if (state.fleetZoneFilter && (state.fleetZoneFilter === '__none__' ? Boolean(d.zoneId) : d.zoneId !== state.fleetZoneFilter)) return false;
           if (state.fleetProvinceFilter && d.provinceId !== state.fleetProvinceFilter) return false;
@@ -24644,7 +25616,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         const al = ov.alerts || {};
         if ($('centralAlertStateBadge')) {
-          $('centralAlertStateBadge').textContent = al.enabled ? 'Đang giám sát 24/7' : 'Đang tắt';
+          $('centralAlertStateBadge').textContent = al.enabled ? 'Email/Telegram: Đang gửi 24/7' : 'Email/Telegram: Chưa bật';
           $('centralAlertStateBadge').className = 'tag ' + (al.enabled ? 'tag-ok' : '');
         }
         if ($('btnEnableBrowserNotif')) {
@@ -25739,18 +26711,97 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         });
       }
 
+      function cmisIlluImgHtml(name, extraCls) {
+        return '<img class="cmis-illu' + (extraCls ? (' ' + extraCls) : '') + '" src="/frontend/public/illustrations/' + escHtml(name) + '.svg" alt="" loading="lazy" decoding="async">';
+      }
+
+      function openWiringBlueprintModal() {
+        openCmisModal(
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+            '<div>' +
+              '<h2 class="panel-title" style="font-size:1.06rem;margin:0">Sơ đồ Minh họa Đấu nối Chuẩn tại Cổng trường &amp; Web Tổng CMIS</h2>' +
+              '<span class="panel-sub">Mô hình lắp đặt thực tế từ Máy quét ngoại vi › Android TV Box &amp; Màn TV › Switch LAN › Server Trung Tâm</span>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sm btn-outline" id="btnCloseWiringModal">Đóng</button>' +
+          '</div>' +
+          '<div class="ux-wiring-banner-card">' +
+            '<img src="/frontend/public/illustrations/wiring-guide-banner.svg" alt="Sơ đồ đấu nối vật lý chuẩn CMIS" style="width:100%;height:auto;display:block;border-radius:10px">' +
+          '</div>' +
+          '<div class="cmis-kv-grid" style="margin-top:12px">' +
+            '<div class="cmis-kv-cell"><span>1. Đầu đọc thẻ RFID USB</span><b>Cắm thẳng cổng USB chính trên thân TV Box (tự nhận HID, không cần cài driver)</b></div>' +
+            '<div class="cmis-kv-cell"><span>2. Máy Khuôn mặt / Vân tay</span><b>Cắm chung lớp mạng Switch LAN với TV Box (cổng :80/:8000 Hikvision hoặc :5005 FK)</b></div>' +
+            '<div class="cmis-kv-cell"><span>3. Quyền vận hành 24/7</span><b>Bật Trợ năng 1 bước trên TV (hoặc nạp Device Owner 1 lần) để tự cập nhật &amp; bật lại từ xa</b></div>' +
+            '<div class="cmis-kv-cell"><span>4. Mất mạng Internet</span><b>TV Box tự lưu tạm toàn bộ lượt quẹt vào bộ nhớ và tự đẩy bù ngay khi có mạng lại</b></div>' +
+          '</div>',
+          780
+        );
+        if ($('btnCloseWiringModal')) $('btnCloseWiringModal').onclick = closeCmisModal;
+      }
+
+      function exportVisualDiagramAsSvg(titleText, nodesSpec, edgesSpec, widthPx, heightPx, fileBase) {
+        const w = Math.max(520, Number(widthPx) || 820);
+        const h = Math.max(280, Number(heightPx) || 400) + 52;
+        const xmlEsc = function (s) {
+          return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        };
+        const svgLines = [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">',
+          '<rect width="' + w + '" height="' + h + '" fill="#F8FAFC"/>',
+          '<text x="20" y="28" fill="#0F172A" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="800">' + xmlEsc(titleText || 'Sơ đồ hệ thống CMIS') + '</text>',
+          '<g transform="translate(0,40)">',
+          edgesSpec.lan ? ('<path d="' + edgesSpec.lan + '" fill="none" stroke="#94A3B8" stroke-width="2"/>') : '',
+          edgesSpec.maint ? ('<path d="' + edgesSpec.maint + '" fill="none" stroke="#9CA3AF" stroke-width="2"/>') : '',
+          edgesSpec.ok ? ('<path d="' + edgesSpec.ok + '" fill="none" stroke="#16A34A" stroke-width="2.4"/>') : '',
+          edgesSpec.warn ? ('<path d="' + edgesSpec.warn + '" fill="none" stroke="#D97706" stroke-width="2.5"/>') : '',
+          edgesSpec.down ? ('<path d="' + edgesSpec.down + '" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="6 4"/>') : '',
+          (nodesSpec || []).map(function (n) {
+            const stCol = n.dot || '#2563EB';
+            return '<g transform="translate(' + Math.round(n.x) + ',' + Math.round(n.y) + ')">' +
+              '<rect width="' + Math.round(n.w) + '" height="' + Math.round(n.h || 58) + '" rx="10" fill="#FFFFFF" stroke="' + stCol + '" stroke-width="1.6"/>' +
+              '<circle cx="14" cy="20" r="4.5" fill="' + stCol + '"/>' +
+              '<text x="25" y="24" fill="#0F172A" font-family="system-ui,-apple-system,sans-serif" font-size="11.5" font-weight="700">' + xmlEsc(String(n.title || '').slice(0, 34)) + '</text>' +
+              '<text x="14" y="43" fill="#475569" font-family="system-ui,-apple-system,sans-serif" font-size="10">' + xmlEsc(String(n.sub || '').slice(0, 40)) + '</text>' +
+            '</g>';
+          }).join(''),
+          '</g></svg>'
+        ].join('\\n');
+        try {
+          const blob = new Blob([svgLines], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = (fileBase || 'cmis_so_do') + '.svg';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+          toast('Đã tải tệp hình ảnh sơ đồ vector (.svg).');
+        } catch (_) {}
+      }
+
+      let _lastTopoExportPayload = null;
+
       function buildVisualSvgLanTopoHtml(siteDevs, subLanLabel) {
         if (!siteDevs || !siteDevs.length) {
-          return '<div class="cmis-map-empty" style="height:220px"><b>Chưa có TV Box nào tại điểm này</b><span>Gán Box vào phân hiệu để hiển thị sơ đồ mạng LAN.</span></div>';
+          return '<div class="cmis-map-empty" style="height:240px">' +
+            cmisIlluImgHtml('tvbox-kiosk', 'is-lg') +
+            '<b>Chưa có TV Box nào tại điểm này</b>' +
+            '<span>Gán Box vào phân hiệu để hiển thị sơ đồ mạng LAN trực quan.</span>' +
+          '</div>';
         }
         const MAX_SVG_BOXES = 18;
         const svgDevs = siteDevs.slice(0, MAX_SVG_BOXES);
         const overflowCount = Math.max(0, siteDevs.length - svgDevs.length);
-        const SLOT_W = 172;
-        const BOX_W = 160;
-        const SCAN_W = 158;
-        const HUB_W = 216;
-        const NH = 56;
+        const SLOT_W = 192;
+        const BOX_W = 180;
+        const SCAN_W = 176;
+        const HUB_W = 244;
+        const NH = 64;
         const padX = 18;
 
         const devItems = svgDevs.map(function (d) {
@@ -25765,30 +26816,35 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         });
 
         const hasAnyLeaves = devItems.some(function (it) { return it.leaves.length > 0; });
-        const TW = Math.max(460, padX * 2 + totalSlots * SLOT_W);
-        const TH = hasAnyLeaves ? 358 : 262;
+        const TW = Math.max(500, padX * 2 + totalSlots * SLOT_W);
+        const TH = hasAnyLeaves ? 392 : 286;
         const midX = Math.round(TW / 2);
         const yModem = 12;
-        const ySwitch = 98;
-        const yBox = 190;
-        const yScan = 286;
+        const ySwitch = 108;
+        const yBox = 208;
+        const yScan = 312;
 
         const E = { lan: '', ok: '', warn: '', down: '' };
         const nodes = [];
+        const exportNodes = [];
         const anyBoxOnline = siteDevs.some(function (x) { return x.online; });
         const allBoxesOnline = siteDevs.every(function (x) { return x.online; });
         const uplinkBucket = allBoxesOnline ? 'ok' : (anyBoxOnline ? 'warn' : 'down');
         const uplinkDot = allBoxesOnline ? '#16A34A' : (anyBoxOnline ? '#D97706' : '#DC2626');
 
-        // Tầng 1: Internet · Web Tổng CMIS
+        // Tầng 1: Internet · Web Tổng CMIS (kèm hình minh họa Server Rack & MongoDB)
         nodes.push(
-          '<div class="cmis-tnode is-hub" style="left:' + (midX - Math.round(HUB_W / 2)) + 'px;top:' + yModem + 'px;width:' + HUB_W + 'px">' +
-            '<span class="dot" style="width:9px;height:9px;border-radius:50%;flex-shrink:0;background:' + uplinkDot + '"></span>' +
-            '<div style="min-width:0;flex:1"><b>Internet · Web Tổng CMIS</b><span>Kết nối 2 chiều · Tự đồng bộ</span></div>' +
+          '<div class="cmis-tnode is-hub has-illu" style="left:' + (midX - Math.round(HUB_W / 2)) + 'px;top:' + yModem + 'px;width:' + HUB_W + 'px;min-height:' + NH + 'px">' +
+            cmisIlluImgHtml('server-cloud', 'is-node') +
+            '<div style="min-width:0;flex:1">' +
+              '<div style="display:flex;align-items:center;gap:5px"><span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + uplinkDot + '"></span><b>Web Tổng CMIS</b></div>' +
+              '<span>WS 2 chiều · MongoDB 24/7</span>' +
+            '</div>' +
           '</div>'
         );
+        exportNodes.push({ x: midX - Math.round(HUB_W / 2), y: yModem, w: HUB_W, h: NH, dot: uplinkDot, title: 'Web Tổng CMIS (cmis.io.vn)', sub: 'Kết nối WebSocket 2 chiều 24/7' });
 
-        // Tầng 2: Switch Mạng LAN nội bộ tại điểm
+        // Tầng 2: Switch Mạng LAN nội bộ tại điểm (kèm hình minh họa Switch 8 cổng RJ45)
         let totalScans = 0, okScans = 0;
         siteDevs.forEach(function (d) {
           const lvs = collectUnifiedScannerLeaves(d);
@@ -25796,14 +26852,18 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           okScans += lvs.filter(function (l) { return l.online === true; }).length;
         });
         nodes.push(
-          '<div class="cmis-tnode" style="left:' + (midX - Math.round(HUB_W / 2)) + 'px;top:' + ySwitch + 'px;width:' + HUB_W + 'px">' +
-            '<span class="dot" style="width:9px;height:9px;border-radius:50%;flex-shrink:0;background:' + uplinkDot + '"></span>' +
-            '<div style="min-width:0;flex:1"><b>Switch LAN · ' + escHtml(subLanLabel || 'Nội bộ') + '</b><span>' + siteDevs.length + ' Box · ' + okScans + '/' + totalScans + ' máy quét</span></div>' +
+          '<div class="cmis-tnode has-illu" style="left:' + (midX - Math.round(HUB_W / 2)) + 'px;top:' + ySwitch + 'px;width:' + HUB_W + 'px;min-height:' + NH + 'px">' +
+            cmisIlluImgHtml('lan-switch', 'is-node') +
+            '<div style="min-width:0;flex:1">' +
+              '<div style="display:flex;align-items:center;gap:5px"><span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + uplinkDot + '"></span><b>Switch · ' + escHtml(subLanLabel || 'Nội bộ') + '</b></div>' +
+              '<span>' + siteDevs.length + ' TV Box · ' + okScans + '/' + totalScans + ' máy quét</span>' +
+            '</div>' +
           '</div>'
         );
+        exportNodes.push({ x: midX - Math.round(HUB_W / 2), y: ySwitch, w: HUB_W, h: NH, dot: uplinkDot, title: 'Switch LAN · ' + (subLanLabel || 'Nội bộ'), sub: siteDevs.length + ' Box · ' + okScans + '/' + totalScans + ' máy quét' });
         E[uplinkBucket] += 'M' + midX + ' ' + (yModem + NH) + ' L' + midX + ' ' + ySwitch + ' ';
 
-        // Tầng 3: TV Box (chia cột theo bề rộng cây con để 0 bao giờ chéo dây / đè nhãn)
+        // Tầng 3: TV Box (kèm ảnh thu nhỏ màn hình TV thật nếu có, hoặc hình minh họa Trạm TV Box Kiosk)
         devItems.forEach(function (it) {
           const d = it.d;
           const isPz = isPaluzzBox(d);
@@ -25824,44 +26884,69 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
           E[boxBucket] += 'M' + midX + ' ' + (ySwitch + NH) + ' C' + midX + ' ' + (ySwitch + NH + 20) + ' ' + boxCx + ' ' + (yBox - 22) + ' ' + boxCx + ' ' + yBox + ' ';
 
+          const shotStamp = Number(d.screenshotCapturedAtMs || (d.lastScreenshot && d.lastScreenshot.atMs) || 0);
+          const boxThumbHtml = (d.online && d.hasScreenshot && shotStamp > 0)
+            ? ('<img class="cmis-illu is-node is-shot" src="/api/devices/' + encodeURIComponent(d.key || d.deviceId) + '/screenshot?cachedOnly=1&amp;t=' + shotStamp + '" alt="">')
+            : cmisIlluImgHtml('tvbox-kiosk', 'is-node');
+
           nodes.push(
-            '<button type="button" class="cmis-tnode is-box' + (!d.online ? ' is-off' : (boxBucket === 'warn' ? ' is-warn' : '')) + '" data-svg-drawer="' + escHtml(d.key) + '" title="Nhấp để mở Ngăn điều khiển ' + escHtml(d.name || d.deviceName) + '" style="left:' + (boxCx - Math.round(BOX_W / 2)) + 'px;top:' + yBox + 'px;width:' + BOX_W + 'px">' +
-              '<span class="dot" style="width:9px;height:9px;border-radius:50%;flex-shrink:0;background:' + boxDot + '"></span>' +
+            '<button type="button" class="cmis-tnode is-box has-illu' + (!d.online ? ' is-off' : (boxBucket === 'warn' ? ' is-warn' : '')) + '" data-svg-drawer="' + escHtml(d.key) + '" title="Nhấp để mở Ngăn điều khiển ' + escHtml(d.name || d.deviceName) + '" style="left:' + (boxCx - Math.round(BOX_W / 2)) + 'px;top:' + yBox + 'px;width:' + BOX_W + 'px;min-height:' + NH + 'px">' +
+              boxThumbHtml +
               '<div style="min-width:0;flex:1">' +
                 '<div style="display:flex;align-items:center;gap:4px;margin-bottom:1px">' +
-                  '<span class="id-pill" style="font-size:0.62rem;padding:0 5px">ID ' + escHtml(sid) + '</span>' +
-                  '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '" style="font-size:0.6rem;padding:0 5px">' + (isPz ? 'Chấm công' : 'Quẹt thẻ') + '</span>' +
+                  '<span class="dot" style="width:7px;height:7px;border-radius:50%;flex-shrink:0;background:' + boxDot + '"></span>' +
+                  '<span class="id-pill" style="font-size:0.61rem;padding:0 5px">ID ' + escHtml(sid) + '</span>' +
+                  '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '" style="font-size:0.59rem;padding:0 4px">' + (isPz ? 'CC' : 'QT') + '</span>' +
                 '</div>' +
                 '<b>' + escHtml(shortTitle) + '</b>' +
                 '<span>' + escHtml(subLine) + '</span>' +
               '</div>' +
             '</button>'
           );
+          exportNodes.push({ x: boxCx - Math.round(BOX_W / 2), y: yBox, w: BOX_W, h: NH, dot: boxDot, title: '[ID ' + sid + '] ' + shortTitle, sub: subLine });
 
-          // Tầng 4: Máy quét con trực thuộc từng TV Box
+          // Tầng 4: Máy quét con trực thuộc từng TV Box (kèm hình minh họa Đầu đọc RFID USB / Máy Khuôn mặt Vân tay)
           it.leaves.forEach(function (lf, idx) {
             const leafCx = Math.round(padX + (it.startSlot + idx + 0.5) * SLOT_W);
             const lfBucket = !d.online ? 'down' : (lf.online === false ? 'down' : (lf.online === true ? 'ok' : 'lan'));
             const lfDot = lfBucket === 'down' ? '#DC2626' : (lfBucket === 'ok' ? '#16A34A' : '#94A3B8');
             E[lfBucket] += 'M' + boxCx + ' ' + (yBox + NH) + ' C' + boxCx + ' ' + (yBox + NH + 20) + ' ' + leafCx + ' ' + (yScan - 20) + ' ' + leafCx + ' ' + yScan + ' ';
+            const leafIllu = lf.kind === 'USB' ? 'scanner-usb-rfid' : 'scanner-face-fp';
 
             nodes.push(
-              '<div class="cmis-tnode' + (lfBucket === 'down' ? ' is-off' : '') + '" style="left:' + (leafCx - Math.round(SCAN_W / 2)) + 'px;top:' + yScan + 'px;width:' + SCAN_W + 'px">' +
-                '<span class="dot" style="width:9px;height:9px;border-radius:50%;flex-shrink:0;background:' + lfDot + '"></span>' +
+              '<div class="cmis-tnode has-illu' + (lfBucket === 'down' ? ' is-off' : '') + '" style="left:' + (leafCx - Math.round(SCAN_W / 2)) + 'px;top:' + yScan + 'px;width:' + SCAN_W + 'px;min-height:' + NH + 'px">' +
+                cmisIlluImgHtml(leafIllu, 'is-node') +
                 '<div style="min-width:0;flex:1">' +
                   '<div style="display:flex;align-items:center;gap:4px;margin-bottom:1px">' +
-                    '<span class="mono" style="font-size:0.64rem;font-weight:800;color:var(--primary)">' + escHtml(lf.subCode) + '</span>' +
-                    '<span class="' + lf.pillCls + '" style="font-size:0.59rem;padding:0 4px">' + escHtml(lf.pillTxt) + '</span>' +
+                    '<span class="dot" style="width:7px;height:7px;border-radius:50%;flex-shrink:0;background:' + lfDot + '"></span>' +
+                    '<span class="mono" style="font-size:0.63rem;font-weight:800;color:var(--primary)">' + escHtml(lf.subCode) + '</span>' +
+                    '<span class="' + lf.pillCls + '" style="font-size:0.58rem;padding:0 4px">' + escHtml(lf.pillTxt) + '</span>' +
                   '</div>' +
                   '<b title="' + escHtml(lf.name) + '">' + escHtml(lf.name) + '</b>' +
-                  '<span class="mono">' + escHtml(lf.addr || (lf.kind === 'USB' ? 'Cổng USB HID' : 'LAN')) + '</span>' +
+                  '<span class="mono">' + escHtml(lf.addr || (lf.kind === 'USB' ? 'Cổng USB HID' : 'Mạng LAN')) + '</span>' +
                 '</div>' +
               '</div>'
             );
+            exportNodes.push({ x: leafCx - Math.round(SCAN_W / 2), y: yScan, w: SCAN_W, h: NH, dot: lfDot, title: lf.subCode + ' · ' + lf.name, sub: lf.addr || (lf.kind === 'USB' ? 'Cổng USB HID' : 'Mạng LAN') });
           });
         });
 
-        return '<div class="cmis-topo-scroll">' +
+        _lastTopoExportPayload = {
+          title: 'Sơ đồ Đấu nối Mạng LAN · ' + (subLanLabel || 'Điểm trường'),
+          nodes: exportNodes,
+          edges: E,
+          w: TW,
+          h: TH
+        };
+
+        return '<div class="ux-topo-toolbar">' +
+            '<span class="panel-sub" style="font-size:0.74rem">Tầng 1: Web Tổng CMIS › Tầng 2: Switch LAN › Tầng 3: Android TV Box &amp; Màn TV › Tầng 4: Máy quét Thẻ / Khuôn mặt</span>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<button type="button" class="dev-mini-btn" data-open-wiring-illu="1">Hình minh họa đấu nối chuẩn</button>' +
+              '<button type="button" class="dev-mini-btn" data-export-topo-svg="1">Tải sơ đồ (.svg)</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="cmis-topo-scroll">' +
           '<div class="cmis-topo" style="width:' + TW + 'px;height:' + TH + 'px">' +
             '<svg width="' + TW + '" height="' + TH + '" style="position:absolute;inset:0" aria-hidden="true">' +
               '<path d="' + E.lan + '" fill="none" stroke="#94A3B8" stroke-width="2"/>' +
@@ -26023,6 +27108,27 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             state.cmisMap.b = btn.getAttribute('data-topo-branch') || '';
             if ($('main-tab-map')) $('main-tab-map').innerHTML = '';
             renderCmisMapTab();
+          };
+        });
+        containerEl.querySelectorAll('[data-open-wiring-illu]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            openWiringBlueprintModal();
+          };
+        });
+        containerEl.querySelectorAll('[data-export-topo-svg]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            if (_lastTopoExportPayload) {
+              exportVisualDiagramAsSvg(
+                _lastTopoExportPayload.title,
+                _lastTopoExportPayload.nodes,
+                _lastTopoExportPayload.edges,
+                _lastTopoExportPayload.w,
+                _lastTopoExportPayload.h,
+                'cmis_so_do_lan'
+              );
+            }
           };
         });
       }
@@ -26256,9 +27362,15 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '<div><h1>Sơ đồ Kiến trúc &amp; Luồng Dữ liệu Hệ sinh thái</h1><p class="panel-sub">Mô hình vận hành thời gian thực 4 tầng từ Cổng trường ⇄ Android TV Box ⇄ Đường hầm Bảo mật Web Tổng ⇄ Hệ thống Nghiệp vụ</p></div>' +
               buildDiagramModeTabsHtml('arch') +
             '</div>' +
+            '<div class="panel ux-wiring-banner-card" style="margin-bottom:16px;padding:12px 14px">' +
+              '<img src="/frontend/public/illustrations/wiring-guide-banner.svg" alt="Mô hình đấu nối vật lý chuẩn tại cổng trường" style="width:100%;height:auto;display:block;border-radius:10px">' +
+            '</div>' +
             '<div class="arch-flow-grid" style="margin-bottom:16px">' +
               '<div class="arch-stage-card" style="border-top-color:#3B82F6">' +
-                '<div style="display:flex;justify-content:space-between;align-items:center"><span class="tag tag-info">Tầng 1 · Cổng trường</span><b>Thiết bị Thu nhận</b></div>' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+                  '<div style="display:flex;align-items:center;gap:8px">' + cmisIlluImgHtml('scanner-face-fp', 'is-sm') + '<b>Thiết bị Thu nhận</b></div>' +
+                  '<span class="tag tag-info">Tầng 1 · Cổng trường</span>' +
+                '</div>' +
                 '<div class="panel-sub" style="font-size:0.77rem">Quét thẻ RFID qua cổng USB HID và nhận diện Khuôn mặt / Vân tay qua mạng LAN nội bộ</div>' +
                 '<div class="stack" style="gap:6px;margin-top:auto">' +
                   '<div class="cmis-kv-cell"><span>Đầu đọc thẻ RFID USB</span><b>' + fmtNumVi(sum.totalUsbScanners || 0) + ' đầu đọc đang cắm</b></div>' +
@@ -26267,7 +27379,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '</div>' +
               '</div>' +
               '<div class="arch-stage-card" style="border-top-color:#2563EB">' +
-                '<div style="display:flex;justify-content:space-between;align-items:center"><span class="tag tag-info">Tầng 2 · Trạm Kiosk 24/7</span><b>Dàn Android TV Box</b></div>' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+                  '<div style="display:flex;align-items:center;gap:8px">' + cmisIlluImgHtml('tvbox-kiosk', 'is-sm') + '<b>Dàn Android TV Box</b></div>' +
+                  '<span class="tag tag-info">Tầng 2 · Trạm Kiosk 24/7</span>' +
+                '</div>' +
                 '<div class="panel-sub" style="font-size:0.77rem">Chạy song song Web Localhost (:8080 / :8686), lưu hàng đợi Offline tự bù khi rớt mạng &amp; tự cập nhật APK ngầm</div>' +
                 '<div class="stack" style="gap:6px;margin-top:auto">' +
                   '<div class="cmis-kv-cell"><span>TV Box Trực tuyến / Tổng</span><b>' + fmtNumVi(sum.onlineDevices || 0) + ' / ' + fmtNumVi(sum.totalDevices || 0) + ' Box (QT: ' + fmtNumVi(sum.tvBoxTotal || 0) + ' · CC: ' + fmtNumVi(sum.paluzzBoxTotal || 0) + ')</b></div>' +
@@ -26276,8 +27391,11 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '</div>' +
               '</div>' +
               '<div class="arch-stage-card" style="border-top-color:#1D4ED8">' +
-                '<div style="display:flex;justify-content:space-between;align-items:center"><span class="tag tag-info">Tầng 3 · Trung tâm Điều phối</span><b>Web Tổng CMIS v' + escHtml(ov.serverVersion || PORTAL_UI_VERSION) + '</b></div>' +
-                '<div class="panel-sub" style="font-size:0.77rem">Đường hầm WebSocket 2 chiều &amp; Reverse Proxy /box/:id/ bọc phân quyền Tỉnh, 2FA, AES-256-GCM &amp; Audit SHA-256</div>' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+                  '<div style="display:flex;align-items:center;gap:8px">' + cmisIlluImgHtml('server-cloud', 'is-sm') + '<b>Web Tổng CMIS v' + escHtml(ov.serverVersion || PORTAL_UI_VERSION) + '</b></div>' +
+                  '<span class="tag tag-info">Tầng 3 · Điều phối</span>' +
+                '</div>' +
+                '<div class="panel-sub" style="font-size:0.77rem">Đường hầm WebSocket 2 chiều &amp; Reverse Proxy /box/:id/ bọc phân quyền Vùng/Tỉnh, 2FA, MongoDB 12 bảng &amp; Audit SHA-256</div>' +
                 '<div class="stack" style="gap:6px;margin-top:auto">' +
                   '<div class="cmis-kv-cell"><span>Đơn vị Chuẩn 5 Tầng</span><b>' + fmtNumVi((U.provinces || []).length) + ' Tỉnh · ' + fmtNumVi((U.schools || []).length) + ' Trường · ' + fmtNumVi((U.branches || []).length) + ' PH</b></div>' +
                   '<div class="cmis-kv-cell"><span>Sức khỏe &amp; Bảo mật Máy chủ</span><b>RAM ' + (srvH.rssMb || '—') + ' MB · Điểm an toàn ' + (sec.score !== undefined ? (sec.score + '/100') : 'Chuẩn RBAC') + '</b></div>' +
@@ -26285,7 +27403,10 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '</div>' +
               '</div>' +
               '<div class="arch-stage-card" style="border-top-color:#1E40AF">' +
-                '<div style="display:flex;justify-content:space-between;align-items:center"><span class="tag">Tầng 4 · Đích &amp; Giám sát</span><b>Cổng Trường &amp; Cảnh báo</b></div>' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+                  '<div style="display:flex;align-items:center;gap:8px">' + cmisIlluImgHtml('unit-school-campus', 'is-sm') + '<b>Cổng Trường &amp; Cảnh báo</b></div>' +
+                  '<span class="tag">Tầng 4 · Nghiệp vụ</span>' +
+                '</div>' +
                 '<div class="panel-sub" style="font-size:0.77rem">Đồng bộ điểm danh thời gian thực lên cổng trường đích &amp; bắn cảnh báo tự động qua Email / Telegram / Webhook</div>' +
                 '<div class="stack" style="gap:6px;margin-top:auto">' +
                   '<div class="cmis-kv-cell"><span>Phân bổ Hệ thống Nghiệp vụ</span><b>Đón trả: ' + fmtNumVi(dontraCnt) + ' · Điểm danh: ' + fmtNumVi(diemdanhCnt) + ' · Paluzz: ' + fmtNumVi(paluzzCnt) + '</b></div>' +
@@ -26300,26 +27421,26 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '<div class="cmis-topo-scroll" style="padding:14px">' +
                 '<svg viewBox="0 0 980 170" style="width:100%;min-width:760px;height:auto;display:block" aria-label="Sơ đồ luồng điều khiển 2 chiều">' +
                   '<defs><marker id="arwBl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/></marker><marker id="arwGr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/></marker></defs>' +
-                  '<rect x="14" y="28" width="205" height="112" rx="12" fill="#0f172a" stroke="#334155" stroke-width="2"/>' +
-                  '<text x="116" y="60" fill="#f8fafc" font-size="13" font-weight="700" text-anchor="middle">Quản trị viên / KTV Tỉnh</text>' +
-                  '<text x="116" y="82" fill="#94a3b8" font-size="11" text-anchor="middle">2FA TOTP · Phân quyền Tỉnh</text>' +
-                  '<text x="116" y="102" fill="#60a5fa" font-size="11" text-anchor="middle">Cây đơn vị · Localhost 1:1</text>' +
-                  '<text x="116" y="122" fill="#6ee7b7" font-size="11" text-anchor="middle">Điều khiển lẻ &amp; Hàng loạt</text>' +
-                  '<rect x="274" y="28" width="215" height="112" rx="12" fill="#1e3a8a" stroke="#3b82f6" stroke-width="2"/>' +
-                  '<text x="381" y="60" fill="#ffffff" font-size="13" font-weight="700" text-anchor="middle">Server Trung Tâm (cmis.io.vn)</text>' +
-                  '<text x="381" y="82" fill="#bfdbfe" font-size="11" text-anchor="middle">AES-256-GCM · Audit SHA-256</text>' +
-                  '<text x="381" y="102" fill="#93c5fd" font-size="11" text-anchor="middle">Hàng đợi lệnh Offline tự đẩy</text>' +
-                  '<text x="381" y="122" fill="#fde68a" font-size="11" text-anchor="middle">Hot-OTA GitHub không gián đoạn</text>' +
-                  '<rect x="544" y="28" width="205" height="112" rx="12" fill="#064e3b" stroke="#10b981" stroke-width="2"/>' +
-                  '<text x="646" y="60" fill="#ffffff" font-size="13" font-weight="700" text-anchor="middle">Android TV Box (Root / DO)</text>' +
-                  '<text x="646" y="82" fill="#a7f3d0" font-size="11" text-anchor="middle">CardReader :8686 · Paluzz :8080</text>' +
-                  '<text x="646" y="102" fill="#6ee7b7" font-size="11" text-anchor="middle">Tự cài APK ngầm 0 hộp thoại</text>' +
-                  '<text x="646" y="122" fill="#fde68a" font-size="11" text-anchor="middle">Reboot cứng tự vào thẳng App</text>' +
-                  '<rect x="804" y="28" width="162" height="112" rx="12" fill="#1e293b" stroke="#64748b" stroke-width="2"/>' +
-                  '<text x="885" y="60" fill="#f8fafc" font-size="13" font-weight="700" text-anchor="middle">Máy Quét &amp; Cổng Đích</text>' +
-                  '<text x="885" y="82" fill="#cbd5e1" font-size="11" text-anchor="middle">Thẻ USB · Mặt :80 · VT :5005</text>' +
-                  '<text x="885" y="102" fill="#93c5fd" font-size="11" text-anchor="middle">Đón trả · Điểm danh</text>' +
-                  '<text x="885" y="122" fill="#c4b5fd" font-size="11" text-anchor="middle">Paluzz Cloud API</text>' +
+                  '<rect x="14" y="28" width="205" height="112" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2"/>' +
+                  '<text x="116" y="60" fill="#0F172A" font-size="13" font-weight="700" text-anchor="middle">Quản trị viên / KTV Vùng</text>' +
+                  '<text x="116" y="82" fill="#475569" font-size="11" text-anchor="middle">2FA TOTP · Phân quyền Vùng/Tỉnh</text>' +
+                  '<text x="116" y="102" fill="#1D4ED8" font-size="11" text-anchor="middle">Cây đơn vị · Localhost 1:1</text>' +
+                  '<text x="116" y="122" fill="#047857" font-size="11" text-anchor="middle">Điều khiển lẻ &amp; Hàng loạt</text>' +
+                  '<rect x="274" y="28" width="215" height="112" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>' +
+                  '<text x="381" y="60" fill="#1E3A8A" font-size="13" font-weight="700" text-anchor="middle">Server Trung Tâm (cmis.io.vn)</text>' +
+                  '<text x="381" y="82" fill="#1D4ED8" font-size="11" text-anchor="middle">MongoDB 12 bảng · AES-256-GCM</text>' +
+                  '<text x="381" y="102" fill="#0369A1" font-size="11" text-anchor="middle">Hàng đợi lệnh Offline &amp; Auto-Heal</text>' +
+                  '<text x="381" y="122" fill="#B45309" font-size="11" text-anchor="middle">Hot-OTA GitHub không gián đoạn</text>' +
+                  '<rect x="544" y="28" width="205" height="112" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>' +
+                  '<text x="646" y="60" fill="#064E3B" font-size="13" font-weight="700" text-anchor="middle">Android TV Box (Root / DO)</text>' +
+                  '<text x="646" y="82" fill="#047857" font-size="11" text-anchor="middle">CardReader :8686 · Paluzz :8080</text>' +
+                  '<text x="646" y="102" fill="#059669" font-size="11" text-anchor="middle">Tự cài APK ngầm 0 hộp thoại</text>' +
+                  '<text x="646" y="122" fill="#B45309" font-size="11" text-anchor="middle">Reboot cứng tự vào thẳng App</text>' +
+                  '<rect x="804" y="28" width="162" height="112" rx="12" fill="#F8FAFC" stroke="#64748B" stroke-width="2"/>' +
+                  '<text x="885" y="60" fill="#0F172A" font-size="13" font-weight="700" text-anchor="middle">Máy Quét &amp; Cổng Đích</text>' +
+                  '<text x="885" y="82" fill="#475569" font-size="11" text-anchor="middle">Thẻ USB · Mặt :80 · VT :5005</text>' +
+                  '<text x="885" y="102" fill="#1D4ED8" font-size="11" text-anchor="middle">Đón trả · Điểm danh</text>' +
+                  '<text x="885" y="122" fill="#6D28D9" font-size="11" text-anchor="middle">Paluzz Cloud API</text>' +
                   '<line x1="221" y1="68" x2="270" y2="68" stroke="#2563EB" stroke-width="2.4" marker-end="url(#arwBl)"/>' +
                   '<line x1="272" y1="102" x2="223" y2="102" stroke="#059669" stroke-width="2.2" marker-end="url(#arwGr)"/>' +
                   '<line x1="491" y1="68" x2="540" y2="68" stroke="#2563EB" stroke-width="2.4" marker-end="url(#arwBl)"/>' +
@@ -27135,7 +28256,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           return Boolean(onActivePath);
         };
         const mapAxis = S.treeAxis === 'GEO' ? 'GEO' : 'ORG';
-        const lvlBadges = ['<span class="std-tree-lvl-badge std-lvl-prov">Tỉnh</span>', '<span class="std-tree-lvl-badge std-lvl-ward">Xã</span>', '<span class="std-tree-lvl-badge std-lvl-school">TR</span>', '<span class="std-tree-lvl-badge std-lvl-branch">PH</span>'];
+        const lvlBadges = [
+          '<span class="std-tree-lvl-badge std-lvl-prov">Tỉnh</span>',
+          '<span class="std-tree-lvl-badge std-lvl-ward">Xã</span>',
+          '<span class="std-tree-lvl-badge std-lvl-school">TR</span>',
+          '<span class="std-tree-lvl-badge std-lvl-branch">PH</span>',
+          '<span class="std-tree-lvl-badge" style="background:var(--primary-soft);color:var(--primary-text)">Vùng</span>'
+        ];
         const treeRows = [];
         const pushTreeRow = function (node, depth, isExp, hasKids, isCur, rightTxt, expKey, badgeIdx, actionKind) {
           const stKey = (node.stats && node.stats.status) || 'empty';
@@ -27153,7 +28280,25 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             '</div>'
           );
         };
-        if (mapAxis === 'ORG') {
+        const zonesListMap = (U && Array.isArray(U.zones) && U.zones.length)
+          ? U.zones
+          : ((ov && ov.cmisUnits && Array.isArray(ov.cmisUnits.zones)) ? ov.cmisUnits.zones : ((ov && Array.isArray(ov.cmisZones)) ? ov.cmisZones : []));
+        if (mapAxis === 'ZONE') {
+          zonesListMap.forEach(function (zn) {
+            const onZ = S.zoneFilter === zn.id;
+            const zKey = 'Z:' + zn.id;
+            const zBrs = U.branches.filter(function (b) { return b.zoneId === zn.id && keepUnit(b); });
+            if (mapTreeQNorm && !stripViAccents(zn.name).includes(mapTreeQNorm) && !zBrs.some(function (b) { return stripViAccents((b.schoolName || '') + ' ' + b.name).includes(mapTreeQNorm); })) return;
+            const zOpen = isMapNodeOpen(zKey, onZ || zonesListMap.length <= 8);
+            const zSt = zn.stats || {};
+            pushTreeRow(zn, 0, zOpen, zBrs.length > 0, onZ && !S.b, zBrs.length + ' PH · ' + (zSt.boxOn || 0) + '/' + (zSt.boxTotal || 0), zKey, 4, 'Z');
+            if (!zOpen) return;
+            zBrs.forEach(function (b) {
+              const fullBrTitle = [b.schoolName, b.name].filter(Boolean).join(' › ');
+              pushTreeRow(Object.assign({}, b, { name: fullBrTitle }), 1, b.id === S.b, false, b.id === S.b, ((b.stats && b.stats.boxOn) || 0) + '/' + ((b.stats && b.stats.boxTotal) || 0), 'B:' + b.id, 3, 'B');
+            });
+          });
+        } else if (mapAxis === 'ORG') {
           // Cây chuẩn theo Trường (mỗi Trường 1 nút duy nhất, không nhân bản khi trải nhiều Tỉnh / nhiều Xã)
           U.schools.filter(keepUnit).forEach(function (s) {
             const onS = s.id === S.s;
@@ -27207,11 +28352,12 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
         $('cmisMapTree').innerHTML =
           '<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 4px 6px;border-bottom:1px solid var(--border);margin-bottom:6px"><b style="font-size:0.84rem">Cây đơn vị</b><button type="button" class="dev-mini-btn" id="btnMapTreeResetExp">Thu gọn</button></div>' +
-          '<div class="box-mode-switch" style="width:100%;display:grid;grid-template-columns:1fr 1fr;margin-bottom:6px">' +
-            '<button type="button" class="box-mode-btn' + (mapAxis === 'ORG' ? ' is-active' : '') + '" data-map-axis="ORG" style="font-size:0.71rem;padding:3px 4px">Theo Trường (Đa tỉnh)</button>' +
-            '<button type="button" class="box-mode-btn' + (mapAxis === 'GEO' ? ' is-active' : '') + '" data-map-axis="GEO" style="font-size:0.71rem;padding:3px 4px">Theo Địa bàn (Tỉnh›Xã)</button>' +
+          '<div class="box-mode-switch" style="width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:6px">' +
+            '<button type="button" class="box-mode-btn' + (mapAxis === 'ORG' ? ' is-active' : '') + '" data-map-axis="ORG" style="font-size:0.69rem;padding:3px 3px">Theo Trường</button>' +
+            '<button type="button" class="box-mode-btn' + (mapAxis === 'ZONE' ? ' is-active' : '') + '" data-map-axis="ZONE" style="font-size:0.69rem;padding:3px 3px">Theo Vùng</button>' +
+            '<button type="button" class="box-mode-btn' + (mapAxis === 'GEO' ? ' is-active' : '') + '" data-map-axis="GEO" style="font-size:0.69rem;padding:3px 3px">Tỉnh › Xã</button>' +
           '</div>' +
-          '<input id="cmisMapTreeQInput" class="input" style="min-height:32px;font-size:0.76rem;padding:4px 8px;margin-bottom:7px" type="text" value="' + escHtml(S.treeQ || '') + '" placeholder="Lọc nhanh Trường, PH, Tỉnh, Xã...">' +
+          '<input id="cmisMapTreeQInput" class="input" style="min-height:32px;font-size:0.76rem;padding:4px 8px;margin-bottom:7px" type="text" value="' + escHtml(S.treeQ || '') + '" placeholder="Lọc nhanh Trường, Vùng, PH, Tỉnh, Xã...">' +
           (treeRows.join('') || '<div class="panel-sub" style="padding:18px 8px;text-align:center">Chưa có đơn vị phù hợp.</div>');
         if ($('btnMapTreeResetExp')) {
           $('btnMapTreeResetExp').onclick = function () { S.expandedTree = {}; S.treeQ = ''; renderCmisMapTab(); };
@@ -27220,6 +28366,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           b.onclick = function () {
             S.treeAxis = b.getAttribute('data-map-axis') || 'ORG';
             if (S.treeAxis === 'ORG') { S.p = ''; S.w = ''; }
+            else if (S.treeAxis === 'ZONE') { S.p = ''; S.w = ''; S.s = ''; }
             else { S.s = ''; }
             S.b = '';
             S.graphPage = 1;
@@ -27250,6 +28397,9 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             S.graphPage = 1;
             if (kind === 'UN' || id === '__UNASSIGNED__') {
               Object.assign(S, S.b === '__UNASSIGNED__' ? { p: '', w: '', s: '', b: '' } : { p: '', w: '', s: '', b: '__UNASSIGNED__' });
+            } else if (kind === 'Z') {
+              S.expandedTree['Z:' + id] = true;
+              Object.assign(S, { zoneFilter: S.zoneFilter === id ? '' : id, p: '', w: '', s: '', b: '' });
             } else if (kind === 'P') {
               S.expandedTree['P:' + id] = true;
               Object.assign(S, { p: id, w: '', s: '', b: '' });
@@ -27288,13 +28438,21 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
       function renderCmisBezierTreeGraph(rightPane, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit) {
         const S = state.cmisMap;
-        const mapAxis = S.treeAxis === 'GEO' ? 'GEO' : 'ORG';
+        const mapAxis = (S.treeAxis === 'GEO' || S.treeAxis === 'ZONE') ? S.treeAxis : 'ORG';
+        const zonesAll = (U && Array.isArray(U.zones) && U.zones.length)
+          ? U.zones
+          : ((state.overview && state.overview.cmisUnits && Array.isArray(state.overview.cmisUnits.zones)) ? state.overview.cmisUnits.zones : ((state.overview && Array.isArray(state.overview.cmisZones)) ? state.overview.cmisZones : []));
+        const zoneRootMode = (mapAxis === 'ZONE' && !curSchool && !curWard && !curProv);
         const orgRootMode = (mapAxis === 'ORG' && !curSchool && !curWard && !curProv);
         // Khi xem theo Địa bàn tại 1 Xã cụ thể (level === 2), chỉ vẽ đúng các Phân hiệu đặt tại Xã đó (KHÔNG vẽ nhầm phân hiệu của tỉnh/xã khác!)
         const level = curSchool ? 3 : (curWard ? 2 : (curProv ? 1 : 0));
         const focus = curSchool || curWard || curProv || null;
         const rawChildren = (
-          orgRootMode
+          zoneRootMode
+            ? zonesAll.filter(function (zn) { return !S.zoneFilter || zn.id === S.zoneFilter; }).map(function (zn) {
+                return Object.assign({}, zn, { _graphKind: 'Z' });
+              }).concat(unassignedNode ? [unassignedNode] : [])
+            : (orgRootMode
             ? U.schools.map(function (sc) {
                 const pCnt = Array.isArray(sc.activeProvinceIds) ? sc.activeProvinceIds.length : 0;
                 const wCnt = Array.isArray(sc.activeWardIds) ? sc.activeWardIds.length : 0;
@@ -27312,13 +28470,20 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                         : U.branches.filter(function (b) { return b.schoolId === S.s; }).map(function (b) {
                             const locTxt = [b.wardName, b.provinceName].filter(Boolean).join(', ');
                             return Object.assign({}, b, { _graphKind: 'B', name: b.name + (locTxt ? (' [' + locTxt + ']') : '') });
-                          }))))
+                          })))))
         );
         const children = rawChildren.filter(keepUnit);
 
         const useThreeColsAtLv0 = (level === 0 && children.length <= 10);
         const grandResolved = function (n) {
           if (n && n.isVirtualUnassigned) return (unassignedDevs || []).slice(0, 12);
+          if (zoneRootMode) {
+            return useThreeColsAtLv0
+              ? U.branches.filter(function (b) { return b.zoneId === n.id; }).filter(keepUnit).map(function (b) {
+                  return Object.assign({}, b, { _graphKind: 'B', name: [b.schoolName, b.name].filter(Boolean).join(' › ') });
+                })
+              : [];
+          }
           if (orgRootMode) {
             return useThreeColsAtLv0
               ? U.branches.filter(function (b) { return b.schoolId === n.id; }).filter(keepUnit).map(function (b) {
@@ -27338,14 +28503,16 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           return assignedDevs.filter(function (d) { return d.branchId === n.id; });
         };
 
-        const titles = orgRootMode
+        const titles = zoneRootMode
+          ? ['Toàn hệ thống › Vùng quản lý › Các Phân hiệu & TV Box']
+          : (orgRootMode
           ? ['Toàn hệ thống › Trường học (Đa Tỉnh/Xã) › Các Phân hiệu' + (unassignedNode ? ' & Box chờ gán' : '')]
           : [
               'Toàn hệ thống › Tỉnh / Thành phố' + (unassignedNode ? ' & TV Box chờ gán' : ''),
               (curProv ? curProv.name : '') + ' › Phường/Xã › Phân hiệu (Điểm trường)',
               (curWard ? curWard.name : '') + ' › Phân hiệu đóng tại xã › Android TV Box',
               (curSchool ? curSchool.name : '') + ' › Toàn bộ Phân hiệu (mọi Tỉnh/Xã) › Android TV Box'
-            ];
+            ]);
 
         if (!children.length) {
           rightPane.innerHTML =
@@ -27446,19 +28613,30 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           return ['province', 'ward', 'branch', 'branch'][lv] || 'branch';
         };
 
+        const illuForGraphNode = function (n) {
+          if (n && n.deviceId !== undefined) return 'tvbox-kiosk';
+          if (n && n.isVirtualUnassigned) return 'tvbox-kiosk';
+          if (n && (n._graphKind === 'Z' || n._graphKind === 'P' || n._graphKind === 'W')) return 'unit-zone-province';
+          return 'unit-school-campus';
+        };
+        const bezierExportNodes = [];
         const nodesHtml = [];
         const totalBoxesRoot = (U.total ? (U.total.boxTotal || 0) : 0) + (unassignedNode ? unassignedNode.stats.boxTotal : 0);
         const onBoxesRoot = (U.total ? (U.total.boxOn || 0) : 0) + (unassignedNode ? unassignedNode.stats.boxOn : 0);
         const rootSt = focus
           ? ((focus.stats && focus.stats.status) || 'empty')
           : (totalBoxesRoot === 0 ? 'empty' : (onBoxesRoot < totalBoxesRoot ? 'down' : ((U.total && U.total.status === 'warn') || (unassignedNode && unassignedNode.stats.status === 'warn') ? 'warn' : 'ok')));
+        const rootTitleStr = focus ? focus.name : 'Máy chủ Web Tổng CMIS';
+        const rootSubStr = focus ? ((focus.stats.branches || 0) + ' phân hiệu · Box ' + (focus.stats.boxOn || 0) + '/' + (focus.stats.boxTotal || 0)) : (U.provinces.length + ' tỉnh/thành · Box ' + onBoxesRoot + '/' + totalBoxesRoot);
 
         nodesHtml.push(
-          '<div class="cmis-gnode is-root" style="left:' + cols[0] + 'px;top:' + Math.round(rootY - NH / 2) + 'px;width:' + NW[0] + 'px">' +
-          '<span class="dot" style="width:9px;height:9px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[rootSt] || '#94A3B8') + '"></span>' +
-          '<span class="cmis-gnode-txt"><b>' + escHtml(focus ? focus.name : 'Máy chủ Web Tổng CMIS') + '</b>' +
-          '<span>' + escHtml(focus ? ((focus.stats.branches || 0) + ' phân hiệu · Box ' + (focus.stats.boxOn || 0) + '/' + (focus.stats.boxTotal || 0)) : (U.provinces.length + ' tỉnh/thành · Box ' + onBoxesRoot + '/' + totalBoxesRoot)) + '</span></span></div>'
+          '<div class="cmis-gnode is-root has-illu" style="left:' + cols[0] + 'px;top:' + Math.round(rootY - NH / 2) + 'px;width:' + NW[0] + 'px">' +
+          cmisIlluImgHtml(focus ? (curSchool ? 'unit-school-campus' : 'unit-zone-province') : 'server-cloud', 'is-gnode') +
+          '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[rootSt] || '#94A3B8') + '"></span>' +
+          '<span class="cmis-gnode-txt"><b>' + escHtml(rootTitleStr) + '</b>' +
+          '<span>' + escHtml(rootSubStr) + '</span></span></div>'
         );
+        bezierExportNodes.push({ x: cols[0], y: Math.round(rootY - NH / 2), w: NW[0], h: NH, dot: CMIS_ST_COLOR[rootSt] || '#2563EB', title: rootTitleStr, sub: rootSubStr });
 
         placed.forEach(function (item) {
           const k = item.k;
@@ -27471,32 +28649,42 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             : '';
           const kKind = k.isVirtualUnassigned ? 'UN' : (k._graphKind || 'B');
           E[edgeBucket(kSt)] += bez(cols[0] + NW[0], Math.round(rootY), cols[1], Math.round(item.y));
+          const kSubStr = subOfNode(k);
           nodesHtml.push(
-            '<button type="button" class="cmis-gnode" data-gkind="' + escHtml(kKind) + '" data-gid="' + escHtml(k.id) + '" style="left:' + cols[1] + 'px;top:' + Math.round(item.y - NH / 2) + 'px;width:' + NW[1] + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
-            '<span class="dot" style="width:9px;height:9px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span>' +
-            '<span class="cmis-gnode-txt"><b>' + escHtml(k.name) + '</b><span>' + escHtml(subOfNode(k)) + '</span>' + barHtml + '</span></button>'
+            '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(kKind) + '" data-gid="' + escHtml(k.id) + '" style="left:' + cols[1] + 'px;top:' + Math.round(item.y - NH / 2) + 'px;width:' + NW[1] + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
+            cmisIlluImgHtml(illuForGraphNode(k), 'is-gnode') +
+            '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span>' +
+            '<span class="cmis-gnode-txt"><b>' + escHtml(k.name) + '</b><span>' + escHtml(kSubStr) + '</span>' + barHtml + '</span></button>'
           );
+          bezierExportNodes.push({ x: cols[1], y: Math.round(item.y - NH / 2), w: NW[1], h: NH, dot: CMIS_ST_COLOR[kSt] || '#94A3B8', title: k.name, sub: kSubStr });
           item.g.forEach(function (gn, j) {
             const gSt = stOfNode(gn);
             E[edgeBucket(gSt)] += bez(cols[1] + NW[1], Math.round(item.y), cols[2], Math.round(item.ys[j]));
             const isBox = gn.deviceId !== undefined;
             const targetGid = isBox ? (gn.branchId || '__UNASSIGNED__') : gn.id;
             const gKind = isBox ? 'B' : (gn._graphKind || 'B');
+            const gTitleStr = (isBox ? ('[ID ' + getDevShortId(gn) + '] ') : '') + (gn.name || gn.deviceName || gn.mac);
+            const gSubStr = subOfNode(gn);
             nodesHtml.push(
-              '<button type="button" class="cmis-gnode" data-gkind="' + escHtml(gKind) + '" data-gp="' + escHtml(kKind === 'P' && !isBox ? k.id : S.p) + '" data-gid="' + escHtml(targetGid) + '" data-gbox="' + escHtml(isBox ? gn.deviceId : '') + '" style="left:' + cols[2] + 'px;top:' + Math.round(item.ys[j] - NH / 2) + 'px;width:' + NW[2] + 'px;' + ((gSt === 'down' || gSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[gSt]) : '') + '">' +
-              '<span class="dot" style="width:9px;height:9px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[gSt] || '#94A3B8') + '"></span>' +
-              '<span class="cmis-gnode-txt"><b>' + escHtml('[ID ' + (isBox ? getDevShortId(gn) : '') + '] ').replace('[ID ] ', '') + escHtml(gn.name || gn.deviceName || gn.mac) + '</b><span>' + escHtml(subOfNode(gn)) + '</span></span></button>'
+              '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(gKind) + '" data-gp="' + escHtml(kKind === 'P' && !isBox ? k.id : S.p) + '" data-gid="' + escHtml(targetGid) + '" data-gbox="' + escHtml(isBox ? gn.deviceId : '') + '" style="left:' + cols[2] + 'px;top:' + Math.round(item.ys[j] - NH / 2) + 'px;width:' + NW[2] + 'px;' + ((gSt === 'down' || gSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[gSt]) : '') + '">' +
+              cmisIlluImgHtml(illuForGraphNode(gn), 'is-gnode') +
+              '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[gSt] || '#94A3B8') + '"></span>' +
+              '<span class="cmis-gnode-txt"><b>' + escHtml(gTitleStr) + '</b><span>' + escHtml(gSubStr) + '</span></span></button>'
             );
+            bezierExportNodes.push({ x: cols[2], y: Math.round(item.ys[j] - NH / 2), w: NW[2], h: NH, dot: CMIS_ST_COLOR[gSt] || '#94A3B8', title: gTitleStr, sub: gSubStr });
           });
         });
 
         const zoomVal = Math.max(70, Math.min(130, Number(S.zoomPct) || 100));
+        const curGraphTitle = titles[(orgRootMode || zoneRootMode) ? 0 : level];
         rightPane.innerHTML =
           '<div class="panel">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">' +
-              '<div><h3 class="panel-title">' + escHtml(titles[orgRootMode ? 0 : level]) + '</h3><p class="panel-sub">Nhấp vào nút để đi xuống cấp dưới — chọn Phân hiệu hoặc TV Box để xem Sơ đồ dây mạng LAN SVG, Bản đồ &amp; Điều khiển Box</p></div>' +
+              '<div><h3 class="panel-title">' + escHtml(curGraphTitle) + '</h3><p class="panel-sub">Nhấp vào nút để đi xuống cấp dưới — chọn Phân hiệu hoặc TV Box để xem Sơ đồ dây mạng LAN SVG, Bản đồ &amp; Điều khiển Box</p></div>' +
               '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
                 (level > 0 ? '<button type="button" class="btn btn-sm btn-outline" id="btnGraphUpLevel">↑ Lên 1 cấp</button>' : '') +
+                '<button type="button" class="btn btn-sm btn-outline" id="btnGraphWiringIllu">Hình đấu nối chuẩn</button>' +
+                '<button type="button" class="btn btn-sm btn-outline" id="btnGraphExportSvg">Tải sơ đồ (.svg)</button>' +
                 '<div class="box-mode-switch">' +
                   [80, 100, 115].map(function (z) {
                     return '<button type="button" class="box-mode-btn' + (zoomVal === z ? ' is-active' : '') + '" data-graph-zoom="' + z + '">' + z + '%</button>';
@@ -27526,6 +28714,14 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         rightPane.querySelectorAll('[data-graph-zoom]').forEach(function (b) {
           b.onclick = function () { S.zoomPct = Number(b.getAttribute('data-graph-zoom')) || 100; renderCmisMapTab(); };
         });
+        if ($('btnGraphWiringIllu')) {
+          $('btnGraphWiringIllu').onclick = openWiringBlueprintModal;
+        }
+        if ($('btnGraphExportSvg')) {
+          $('btnGraphExportSvg').onclick = function () {
+            exportVisualDiagramAsSvg(curGraphTitle, bezierExportNodes, E, W, H, 'cmis_so_do_cay_bezier');
+          };
+        }
         if ($('btnGraphUpLevel')) {
           $('btnGraphUpLevel').onclick = function () {
             if (S.s) S.s = '';
@@ -27565,6 +28761,8 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             S.graphPage = 1;
             if (gKind === 'UN' || id === '__UNASSIGNED__') {
               Object.assign(S, { p: '', w: '', s: '', b: '__UNASSIGNED__', hot: boxId || '' });
+            } else if (gKind === 'Z') {
+              Object.assign(S, { zoneFilter: id, p: '', w: '', s: '', b: '', hot: '' });
             } else if (gKind === 'P') {
               Object.assign(S, { p: id, w: '', s: '', b: '', hot: '' });
             } else if (gKind === 'W') {
@@ -27751,11 +28949,76 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
       }
 
+      function guessVietnamProvinceCoords(provName) {
+        const s = stripViAccents(provName || '');
+        const presets = [
+          ['ha noi', [21.0285, 105.8542]],
+          ['ho chi minh', [10.7769, 106.7009]],
+          ['da nang', [16.0544, 108.2022]],
+          ['hai phong', [20.8449, 106.6881]],
+          ['can tho', [10.0452, 105.7469]],
+          ['thanh hoa', [19.8067, 105.7852]],
+          ['nghe an', [18.6796, 105.6813]],
+          ['bac ninh', [21.1861, 106.0763]],
+          ['quang ninh', [20.9599, 107.0425]],
+          ['hai duong', [20.9373, 106.3146]],
+          ['hung yen', [20.6464, 106.0511]],
+          ['nam dinh', [20.4388, 106.1621]],
+          ['thai binh', [20.4463, 106.3366]],
+          ['ninh binh', [20.2506, 105.9745]],
+          ['vinh phuc', [21.3089, 105.6049]],
+          ['phu tho', [21.3227, 105.4019]],
+          ['thai nguyen', [21.5942, 105.8482]],
+          ['hue', [16.4637, 107.5909]],
+          ['khanh hoa', [12.2388, 109.1967]],
+          ['dong nai', [10.9574, 106.8427]],
+          ['binh duong', [10.9804, 106.6519]]
+        ];
+        for (let i = 0; i < presets.length; i++) {
+          if (s.includes(presets[i][0])) return presets[i][1];
+        }
+        return [21.0285, 105.8542];
+      }
+
       function mountCmisBranchLeafletMap(b, curSchool, U) {
         const mount = $('cmisBranchMapMount');
         if (!mount) return;
         if (b.lat == null || b.lng == null) {
-          mount.innerHTML = '<div class="cmis-map-empty"><b style="color:var(--text)">Phân hiệu chưa có tọa độ GPS</b><span>' + (canUserMinRole('admin') ? 'Bấm "Sửa tọa độ" phía trên để chấm vị trí trên bản đồ.' : 'Liên hệ Quản trị viên để bổ sung tọa độ.') + '</span></div>';
+          const canOp = canUserMinRole('operator');
+          const provLbl = b.provinceName || 'Tỉnh/Thành phố';
+          mount.innerHTML =
+            '<div class="cmis-map-empty" style="padding:14px;gap:8px">' +
+              '<img src="/frontend/public/illustrations/wiring-guide-banner.svg" alt="Mô hình điểm trường" style="max-width:100%;max-height:112px;width:auto;border-radius:8px;border:1px solid var(--border)">' +
+              '<b style="color:var(--text)">Phân hiệu chưa ghim tọa độ GPS trên bản đồ</b>' +
+              '<span>Ghim nhanh tọa độ trung tâm <b>' + escHtml(provLbl) + '</b> chỉ với 1 chạm để hiển thị trên bản đồ OpenStreetMap.</span>' +
+              (canOp && !b.isVirtualUnassigned
+                ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:4px">' +
+                    '<button type="button" class="btn btn-sm btn-primary" id="btnQuickPinBranchProvGps">Ghim nhanh theo ' + escHtml(provLbl) + '</button>' +
+                  '</div>')
+                : '') +
+            '</div>';
+          if ($('btnQuickPinBranchProvGps')) {
+            $('btnQuickPinBranchProvGps').onclick = async function () {
+              const coords = guessVietnamProvinceCoords(b.provinceName || '');
+              const btn = $('btnQuickPinBranchProvGps');
+              btn.disabled = true;
+              const r = await api('PUT', '/api/units/branches/' + encodeURIComponent(b.id), {
+                name: b.name,
+                code: b.code || '',
+                wardId: b.wardId || '',
+                address: b.address || '',
+                contact: b.contact || '',
+                lat: coords[0],
+                lng: coords[1]
+              });
+              btn.disabled = false;
+              if (r && r.ok !== false) {
+                toast('Đã ghim tọa độ GPS (' + coords[0] + ', ' + coords[1] + ') cho "' + b.name + '"!');
+                await refreshOverview();
+                renderCmisMapTab();
+              }
+            };
+          }
           return;
         }
         if (!window.L) {
@@ -28061,7 +29324,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         const hdr = $('diagHeaderActions');
         if (hdr) {
           hdr.innerHTML =
-            '<button type="button" class="btn btn-sm btn-primary" id="btnAlertsRefreshNow">' + (S.loading ? 'Đang quét...' : 'Quét chẩn đoán lại') + '</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" id="btnAlertsRefreshNow">' + (S.loading ? 'Đang quét...' : 'Quét chẩn đoán lại') + '</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnDiagExportCsv">Xuất CSV (' + filtered.length + ')</button>' +
             (canOp && unackedInFiltered.length > 1
               ? ('<button type="button" class="btn btn-sm btn-accent" id="btnDiagAckBulk">Xác nhận tất cả (' + unackedInFiltered.length + ')</button>')
@@ -28194,6 +29457,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           } else {
             resMount.innerHTML =
               '<div class="panel" style="padding:34px 20px;text-align:center">' +
+                '<img src="/frontend/public/illustrations/security-shield-2fa.svg" alt="Hệ thống hoạt động an toàn" class="cmis-illu is-xl" style="margin:0 auto 10px;display:block">' +
                 '<h3 class="panel-title" style="font-size:1.1rem">Toàn bộ Server &amp; Dàn thiết bị hoạt động hoàn hảo (0 lỗi phát hiện)</h3>' +
                 '<p class="panel-sub" style="max-width:56ch;margin:6px auto 0">Đã kiểm tra tự động tất cả 6 tầng vận hành của hệ thống CMIS theo thời gian thực:</p>' +
                 '<div class="diag-healthy-grid">' +
@@ -30118,19 +31382,29 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               : '<div class="panel-sub" style="padding:20px;text-align:center">Chưa có TV Box nào trong phạm vi đơn vị này.</div>') +
           '</div>';
 
+        const unitHeaderIllu = S.selectedNode === 'UNASSIGNED'
+          ? 'tvbox-kiosk'
+          : (selBranch || selSchool ? 'unit-school-campus' : (selProv || selWard ? 'unit-zone-province' : 'server-cloud'));
+
         const rightPaneHtml =
           '<div class="stack" id="stdUnitInspectorPane">' +
             '<div class="panel">' +
-              '<nav class="cmis-crumbs" style="margin:0 0 6px">' + crumbsHtml + '</nav>' +
+              '<nav class="cmis-crumbs" style="margin:0 0 8px">' + crumbsHtml + '</nav>' +
               '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">' +
-                '<div>' +
-                  '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-                    unitLevelBadge +
-                    '<h2 class="panel-title" style="font-size:1.18rem">' + escHtml(unitTitle) + '</h2>' +
+                '<div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">' +
+                  cmisIlluImgHtml(unitHeaderIllu, 'is-lg') +
+                  '<div style="min-width:0">' +
+                    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                      unitLevelBadge +
+                      '<h2 class="panel-title" style="font-size:1.18rem">' + escHtml(unitTitle) + '</h2>' +
+                    '</div>' +
+                    '<p class="panel-sub" style="margin-top:4px">' + escHtml(unitMetaLine) + '</p>' +
                   '</div>' +
-                  '<p class="panel-sub" style="margin-top:4px">' + escHtml(unitMetaLine) + '</p>' +
                 '</div>' +
-                '<div style="display:flex;gap:7px;flex-wrap:wrap">' + actionBtnsHtml + '</div>' +
+                '<div style="display:flex;gap:7px;flex-wrap:wrap">' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnUtOpenWiringIllu">Hình đấu nối chuẩn</button>' +
+                  actionBtnsHtml +
+                '</div>' +
               '</div>' +
             '</div>' +
             '<div class="cmis-kpis-4" style="margin-bottom:0">' +
@@ -30157,7 +31431,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
               '</div>' +
               (canOp ? '<button type="button" class="btn btn-sm btn-primary" data-unit-add="2">+ Tạo Trường mới</button>' : '') +
               (canAdm ? '<button type="button" class="btn btn-sm btn-outline" data-unit-add="0">+ Tỉnh tùy chỉnh</button>' : '') +
-              (canAdm ? '<button type="button" class="btn btn-sm btn-accent" id="btnUnitsAutoFromGroups">Tự tạo từ Nhóm Box</button>' : '') +
+              (canAdm ? '<button type="button" class="btn btn-sm btn-outline" id="btnUnitsAutoFromGroups">Tự tạo từ Nhóm Box</button>' : '') +
             '</div>' +
           '</div>' +
           buildOpsWorkflowBarHtml('units', pendingDevsCount, allDevs.length) +
@@ -30354,6 +31628,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           btn.onclick = function () { jumpToFleetDevice(btn.getAttribute('data-unit-jump-dev')); };
         });
         if ($('utInlineLanSvgMount')) bindTopoDiagramActions($('utInlineLanSvgMount'));
+        if ($('btnUtOpenWiringIllu')) $('btnUtOpenWiringIllu').onclick = openWiringBlueprintModal;
       }
 
       function renderCmisUnitsTab(fromUserAction) {
@@ -31369,9 +32644,13 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           '<div class="panel" style="margin-bottom:16px">' +
             '<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Họ tên &amp; Tài khoản</th><th>Vai trò</th><th>Phạm vi phụ trách</th><th>Đăng nhập cuối</th><th>Trạng thái</th><th style="text-align:right">Thao tác</th></tr></thead><tbody>' +
             users.map(function (u) {
+              const adminCount = users.filter(function (x) { return x.role === 'admin'; }).length;
+              const adminTierTag = (u.role === 'admin' && adminCount > 1)
+                ? (' <span class="tag ' + (u.isPrimaryAdmin ? 'tag-info' : '') + '" style="font-size:0.68rem;padding:1px 6px">' + (u.isPrimaryAdmin ? 'Admin chính' : 'Admin phụ') + '</span>')
+                : '';
               return '<tr>' +
                 '<td><b>' + escHtml(u.name) + '</b><div class="mono panel-sub" style="font-size:0.74rem">' + escHtml(u.username) + '</div></td>' +
-                '<td><b>' + escHtml(CMIS_ROLE_LABEL[u.role] || u.role) + '</b> ' + (u.totpEnabled ? '<span class="tag tag-ok" style="font-size:0.68rem;padding:1px 6px">2FA OTP</span>' : '<span class="tag" style="font-size:0.68rem;padding:1px 6px">Chưa 2FA</span>') + '</td>' +
+                '<td><b>' + escHtml(CMIS_ROLE_LABEL[u.role] || u.role) + '</b>' + adminTierTag + ' ' + (u.totpEnabled ? '<span class="tag tag-ok" style="font-size:0.68rem;padding:1px 6px">2FA OTP</span>' : '<span class="tag" style="font-size:0.68rem;padding:1px 6px">Chưa 2FA</span>') + '</td>' +
                 '<td>' + escHtml(u.scopeSummary || provNames(u.provinceIds)) + '</td>' +
                 '<td style="white-space:nowrap">' + (u.lastLoginMs ? cmisAgo(u.lastLoginMs) : 'Chưa đăng nhập') + '</td>' +
                 '<td>' + (u.active ? (u.mustChangePassword ? cmisStatusTag('warn', 'Chờ đổi MK') : cmisStatusTag('ok', 'Hoạt động')) : cmisStatusTag('maint', 'Đã khóa')) + '</td>' +
@@ -31827,7 +33106,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
                 '<h3 class="panel-title" style="font-size:0.9rem;margin-bottom:8px">2. Sao lưu &amp; Khôi phục Mã hóa AES-256-GCM (.enc.json)</h3>' +
                 '<div class="panel-sub" style="margin-bottom:8px">Mã hóa toàn bộ danh sách trường, phân hiệu, cấu hình và mật khẩu bằng thuật toán quân sự AES-256-GCM + Scrypt KDF.</div>' +
                 '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
-                  '<input id="secEncBackupPassInp" type="password" class="input" style="flex:1;min-width:190px;min-height:35px" placeholder="Đặt mật khẩu bảo vệ file sao lưu (>= 6 ký tự)...">' +
+                  '<input id="secEncBackupPassInp" type="password" class="input" style="flex:1;min-width:190px;min-height:35px" placeholder="Mật khẩu file sao lưu (≥ 6 ký tự)" aria-label="Đặt mật khẩu bảo vệ file sao lưu (tối thiểu 6 ký tự)">' +
                   '<button type="button" class="btn btn-sm btn-primary" id="btnSecExportEncBackup">Tải Sao lưu Mã hóa (.enc.json)</button>' +
                 '</div>' +
                 '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
@@ -32777,40 +34056,70 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         }
         setupCmisGlobalSearch();
 
+        if ($('loginPass') && $('loginCapsWarn')) {
+          const syncCapsWarn = function (ev) {
+            try {
+              const on = Boolean(ev && typeof ev.getModifierState === 'function' && ev.getModifierState('CapsLock'));
+              $('loginCapsWarn').hidden = !on;
+            } catch (_) {}
+          };
+          $('loginPass').addEventListener('keydown', syncCapsWarn);
+          $('loginPass').addEventListener('keyup', syncCapsWarn);
+          $('loginPass').addEventListener('blur', function () { $('loginCapsWarn').hidden = true; });
+        }
+
         $('loginForm').addEventListener('submit', async function (ev) {
           ev.preventDefault();
           $('loginErr').hidden = true;
-          const resp = await fetch('/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              username: $('loginUser').value.trim(),
-              password: $('loginPass').value,
-              otpCode: $('loginOtpInput') ? $('loginOtpInput').value.trim() : '',
-              remember: $('loginRemember') ? $('loginRemember').checked : true
-            })
-          });
-          const data = await resp.json().catch(function () { return {}; });
-          if (data && data.requires2fa) {
-            if ($('loginOtpWrap')) $('loginOtpWrap').hidden = false;
-            if ($('loginOtpInput')) $('loginOtpInput').focus();
-            $('loginErr').textContent = data.message || 'Nhập mã OTP 6 số từ ứng dụng xác thực.';
-            $('loginErr').hidden = false;
-            return;
+          const submitBtn = $('btnLoginSubmit');
+          const origBtnTxt = submitBtn ? submitBtn.textContent : 'Đăng nhập';
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.classList.add('is-busy');
+            submitBtn.textContent = 'Đang xác thực...';
           }
-          if (!resp.ok || !data.ok) {
-            $('loginErr').textContent = data.message || 'Đăng nhập thất bại.';
+          try {
+            const resp = await fetch('/api/auth/login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                username: $('loginUser').value.trim(),
+                password: $('loginPass').value,
+                otpCode: $('loginOtpInput') ? $('loginOtpInput').value.trim() : '',
+                remember: $('loginRemember') ? $('loginRemember').checked : true
+              })
+            });
+            const data = await resp.json().catch(function () { return {}; });
+            if (data && data.requires2fa) {
+              if ($('loginOtpWrap')) $('loginOtpWrap').hidden = false;
+              if ($('loginOtpInput')) $('loginOtpInput').focus();
+              $('loginErr').textContent = data.message || 'Nhập mã OTP 6 số từ ứng dụng xác thực.';
+              $('loginErr').hidden = false;
+              return;
+            }
+            if (!resp.ok || !data.ok) {
+              $('loginErr').textContent = data.message || 'Đăng nhập thất bại.';
+              $('loginErr').hidden = false;
+              return;
+            }
+            state.token = data.token || '';
+            state.currentUser = data.user || null;
+            localStorage.setItem('cr_central_token', state.token);
+            $('loginPass').value = '';
+            if ($('loginOtpInput')) $('loginOtpInput').value = '';
+            if ($('loginOtpWrap')) $('loginOtpWrap').hidden = true;
+            applyRbacUiVisibility();
+            showAppView();
+          } catch (_) {
+            $('loginErr').textContent = 'Không thể kết nối tới máy chủ CMIS. Vui lòng thử lại.';
             $('loginErr').hidden = false;
-            return;
+          } finally {
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.classList.remove('is-busy');
+              submitBtn.textContent = origBtnTxt;
+            }
           }
-          state.token = data.token || '';
-          state.currentUser = data.user || null;
-          localStorage.setItem('cr_central_token', state.token);
-          $('loginPass').value = '';
-          if ($('loginOtpInput')) $('loginOtpInput').value = '';
-          if ($('loginOtpWrap')) $('loginOtpWrap').hidden = true;
-          applyRbacUiVisibility();
-          showAppView();
         });
 
         $('btnLogoutAdmin').addEventListener('click', async function () {
@@ -32823,7 +34132,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
         function syncThemeButtonLabel() {
           const cur = document.documentElement.getAttribute('data-theme') || 'light';
-          $('btnTheme').textContent = cur === 'light' ? 'Nền tối' : 'Nền sáng';
+          $('btnTheme').textContent = cur === 'light' ? 'Nền: Sáng' : 'Nền: Tối';
           $('btnTheme').setAttribute('aria-pressed', cur === 'dark' ? 'true' : 'false');
           const metaTc = $('metaThemeColor');
           if (metaTc) metaTc.setAttribute('content', cur === 'dark' ? '#090d16' : '#f5f6fa');
@@ -35041,7 +36350,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 
       async function boot() {
         const savedTheme = localStorage.getItem('cr_central_theme');
-        if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+        document.documentElement.setAttribute('data-theme', (savedTheme === 'dark' || savedTheme === 'light') ? savedTheme : 'light');
         bindUiEvents();
 
         state.shotTimer = setInterval(function () {
@@ -35133,6 +36442,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
         openClassifyModal: openClassifyModal,
         sendDeviceCommand: sendDeviceCommand,
         openBoxSystemResetModal: openBoxSystemResetModal,
+        openCmisBulkBranchesModal: openCmisBulkBranchesModal,
         openDangerConfirmModal: openDangerConfirmModal,
         buildBatchExecReportHtml: buildBatchExecReportHtml,
         openCmisModal: openCmisModal,
@@ -35147,7 +36457,7 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
       boot();
     })();
   </script>
-  <script src="/web/cmis-ux.js?v=4.1.0" defer></script>
+  <script src="/web/cmis-ux.js?v=4.7.0-336931260d" defer></script>
 </body>
 </html>`;
 
@@ -35155,7 +36465,46 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
 // 8B. TỰ ĐỘNG CẬP NHẬT WEB TỔNG (SERVER TRUNG TÂM) TỪ NHÁNH `server` TRÊN GITHUB
 // ============================================================================
 
-const SERVER_OTA_CHECK_INTERVAL_MS = 3 * 60 * 1000; // Tự động kiểm tra nhánh server trên GitHub mỗi 3 phút (dùng ETag 0 tốn hạn ngạch + GitHub Actions ping tức thì)
+const SERVER_OTA_CHECK_INTERVAL_MS = 3 * 60 * 1000; // Mặc định tự dò GitHub mỗi 3 phút (cấu hình được 1..60 phút + nhận GitHub Actions Ping tức thì)
+let serverOtaIntervalHandle = null;
+let productOtaEngine = null;
+try {
+  const pOtaModPath = path.join(SCRIPT_WORK_DIR, 'backend', 'github-product-ota.js');
+  if (fs.existsSync(pOtaModPath)) productOtaEngine = require(pOtaModPath);
+} catch (_) {}
+let _cachedLocalProductInfo = null;
+let _cachedLocalProductAtMs = 0;
+
+function getCachedLocalProductInfo() {
+  const now = Date.now();
+  if (_cachedLocalProductInfo && (now - _cachedLocalProductAtMs) < 30000) {
+    return _cachedLocalProductInfo;
+  }
+  if (productOtaEngine && typeof productOtaEngine.computeLocalProductManifest === 'function') {
+    try {
+      const m = productOtaEngine.computeLocalProductManifest(SCRIPT_WORK_DIR);
+      _cachedLocalProductInfo = {
+        fileCount: m.fileCount || 1,
+        productSha: m.productSha256 ? m.productSha256.slice(0, 10) : '',
+        productShaFull: m.productSha256 || ''
+      };
+      _cachedLocalProductAtMs = now;
+      return _cachedLocalProductInfo;
+    } catch (_) {}
+  }
+  _cachedLocalProductInfo = { fileCount: 1, productSha: LOCAL_SCRIPT_SHA256 ? LOCAL_SCRIPT_SHA256.slice(0, 10) : '', productShaFull: LOCAL_SCRIPT_SHA256 || '' };
+  _cachedLocalProductAtMs = now;
+  return _cachedLocalProductInfo;
+}
+
+function getEffectiveOtaIntervalMs() {
+  const mins = Number(db && db.settings && db.settings.serverOtaIntervalMinutes);
+  if (Number.isFinite(mins) && mins >= 1 && mins <= 60) {
+    return Math.round(mins * 60 * 1000);
+  }
+  return SERVER_OTA_CHECK_INTERVAL_MS;
+}
+
 let serverOtaBusy = false;
 let lastPublicOtaPingAtMs = 0;
 const githubCommitEtagCache = new Map(); // repo@branch -> { etag, commitSha, candidate }
@@ -35163,12 +36512,15 @@ const serverOtaState = {
   status: 'IDLE',
   currentVersion: SERVER_VERSION,
   latestVersion: '',
+  latestSha: '',
+  lastSyncedCommitSha: '',
+  lastUpdatedFiles: [],
   updateAvailable: false,
   lastCheckedAtMs: 0,
   lastCheckedText: '',
   sourceRepo: '',
   notes: '',
-  message: 'Đang bật tự động cập nhật từ GitHub (tức thì qua GitHub Actions + tự dò mỗi 3 phút).'
+  message: 'Đang bật tự động cập nhật toàn bộ Backend + Frontend từ GitHub (tức thì qua GitHub Ping + tự dò định kỳ).'
 };
 
 function sanitizeGithubRepoSlug(raw) {
@@ -35208,13 +36560,46 @@ function isNewerSemver(remoteVer, localVer) {
   return false;
 }
 
+function getRollbackBackupSnapshot() {
+  const bakFile = `${SCRIPT_ABS_PATH}.bak`;
+  try {
+    if (!fs.existsSync(bakFile)) return { hasRollbackBackup: false, rollbackVersion: '' };
+    const st = fs.statSync(bakFile);
+    if (!st.isFile() || st.size < 40000) return { hasRollbackBackup: false, rollbackVersion: '' };
+    const fd = fs.openSync(bakFile, 'r');
+    const headBuf = Buffer.alloc(Math.min(16384, st.size));
+    try {
+      fs.readSync(fd, headBuf, 0, headBuf.length, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const ver = extractServerVersionFromScript(headBuf.toString('utf8'));
+    return { hasRollbackBackup: Boolean(ver), rollbackVersion: ver || '' };
+  } catch (_) {
+    return { hasRollbackBackup: false, rollbackVersion: '' };
+  }
+}
+
 function getServerOtaPublicSnapshot() {
+  const rb = getRollbackBackupSnapshot();
+  const prodInfo = getCachedLocalProductInfo();
+  const effIntervalMs = getEffectiveOtaIntervalMs();
+  const hasGhTok = Boolean(String(process.env.GITHUB_TOKEN || (db && db.settings && db.settings.serverGithubToken) || '').trim());
   return {
     status: serverOtaState.status,
     currentVersion: SERVER_VERSION,
+    currentSha: LOCAL_SCRIPT_SHA256 ? LOCAL_SCRIPT_SHA256.slice(0, 10) : '',
+    productFileCount: prodInfo.fileCount,
+    productSha: prodInfo.productSha,
     latestVersion: serverOtaState.latestVersion,
+    latestSha: serverOtaState.latestSha || '',
+    lastSyncedCommit: serverOtaState.lastSyncedCommitSha ? serverOtaState.lastSyncedCommitSha.slice(0, 7) : '',
+    lastUpdatedFiles: Array.isArray(serverOtaState.lastUpdatedFiles) ? serverOtaState.lastUpdatedFiles.slice(0, 12) : [],
     updateAvailable: serverOtaState.updateAvailable,
     autoUpdateEnabled: db.settings.autoUpdateServerFromGithub !== false,
+    checkIntervalSeconds: Math.round(effIntervalMs / 1000),
+    intervalMinutes: Math.max(1, Math.round(effIntervalMs / 60000)),
+    hasGithubToken: hasGhTok,
     repo: sanitizeGithubRepoSlug(db.settings.serverGithubRepo || 'danhhoa20005/cardreader'),
     fallbackRepo: sanitizeGithubRepoSlug(db.settings.serverGithubFallbackRepo || 'danhhoa20005/paluzz'),
     branch: String(db.settings.serverGithubBranch || 'server-stable').trim() || 'server-stable',
@@ -35222,7 +36607,9 @@ function getServerOtaPublicSnapshot() {
     lastCheckedText: serverOtaState.lastCheckedText,
     sourceRepo: serverOtaState.sourceRepo,
     notes: serverOtaState.notes,
-    message: serverOtaState.message
+    message: serverOtaState.message,
+    hasRollbackBackup: rb.hasRollbackBackup,
+    rollbackVersion: rb.rollbackVersion
   };
 }
 
@@ -35321,6 +36708,8 @@ function fetchGithubBranchHeadCommit(repoSlug, branchName, prevEtag = '', timeou
       'Accept': 'application/vnd.github+json',
       'Cache-Control': 'no-cache'
     };
+    const ghToken = String(process.env.GITHUB_TOKEN || (db && db.settings && db.settings.serverGithubToken) || '').trim();
+    if (ghToken) headers.Authorization = `Bearer ${ghToken}`;
     if (prevEtag) headers['If-None-Match'] = prevEtag;
     const req = https.get(parsed, { timeout: timeoutMs, headers }, (res) => {
       const code = res.statusCode || 0;
@@ -35364,6 +36753,7 @@ function fetchGithubBranchHeadCommit(repoSlug, branchName, prevEtag = '', timeou
 
 async function fetchCandidateServerReleaseFromSource(manifestUrl, scriptUrl, label, bustToken = '') {
   let manifest = null;
+  let manifestRaw = '';
   const bustedManifestUrl = bustToken ? appendCacheBustParam(manifestUrl, bustToken) : manifestUrl;
   if (bustedManifestUrl) {
     try {
@@ -35371,6 +36761,7 @@ async function fetchCandidateServerReleaseFromSource(manifestUrl, scriptUrl, lab
       const parsed = JSON.parse(rawJson);
       if (parsed && typeof parsed === 'object' && parsed.version) {
         manifest = parsed;
+        manifestRaw = rawJson;
       }
     } catch (_) {}
   }
@@ -35402,10 +36793,184 @@ async function fetchCandidateServerReleaseFromSource(manifestUrl, scriptUrl, lab
     version: bestVer,
     scriptUrl: effectiveScriptUrl,
     scriptText,
+    manifestRaw,
+    manifestObj: manifest,
     sha256,
+    productSha256: (manifest && typeof manifest.productSha256 === 'string') ? manifest.productSha256.trim().toLowerCase() : '',
     notes: (manifest && manifest.notes) ? String(manifest.notes) : '',
     sourceLabel: label
   };
+}
+
+function validateServerScriptBundleInRam(scriptContent, expectedVer = '', expectedSha256 = '') {
+  if (!scriptContent || scriptContent.length < 40000 || !scriptContent.includes('CARDREADER CENTRAL SERVER')) {
+    throw new Error('Nội dung file Server tải về không đầy đủ hoặc sai định dạng.');
+  }
+  const embeddedVer = extractServerVersionFromScript(scriptContent);
+  if (!embeddedVer) {
+    throw new Error('Không tìm thấy hằng số SERVER_VERSION hợp lệ trong file tải về.');
+  }
+  const actualSha = crypto.createHash('sha256').update(Buffer.from(scriptContent, 'utf8')).digest('hex').toLowerCase();
+  if (expectedSha256 && expectedSha256.length === 64 && (!expectedVer || embeddedVer === expectedVer)) {
+    if (actualSha !== expectedSha256.toLowerCase()) {
+      throw new Error('Sai mã kiểm tra toàn vẹn SHA-256 — đã hủy cập nhật để bảo vệ Server.');
+    }
+  }
+  try {
+    const strippedShebang = scriptContent.replace(/^#![^\r\n]*/, '');
+    new vm.Script(Module.wrap(strippedShebang), { filename: 'cardreader-central-server.ota-check.js' });
+    const hStart = scriptContent.indexOf('const ADMIN_PORTAL_HTML = `');
+    const hEnd = scriptContent.indexOf('</html>`;', hStart);
+    if (hStart > 0 && hEnd > hStart) {
+      const htmlRaw = scriptContent.slice(hStart + 'const ADMIN_PORTAL_HTML = `'.length, hEnd + '</html>'.length);
+      const evaluatedHtml = vm.runInNewContext('`' + htmlRaw + '`', { SERVER_VERSION: embeddedVer }, { timeout: 1500 });
+      for (const inlineM of evaluatedHtml.matchAll(/<script>([\s\S]*?)<\/script>/gi)) {
+        if (inlineM[1] && inlineM[1].trim()) {
+          new vm.Script(inlineM[1], { filename: 'admin-portal-browser.ota-check.js' });
+        }
+      }
+    }
+    const embJsM = scriptContent.match(/const EMBEDDED_CMIS_UX_JS = ("[\s\S]*?");\r?\n\/\/ END_EMBEDDED_CMIS_UX_JS/);
+    if (embJsM && embJsM[1]) {
+      const uxJsSource = JSON.parse(embJsM[1]);
+      if (uxJsSource && uxJsSource.trim()) {
+        new vm.Script(uxJsSource, { filename: 'cmis-ux-bundle.ota-check.js' });
+      }
+    }
+  } catch (syntaxErr) {
+    throw new Error(`Mã nguồn mới có lỗi cú pháp JS (${syntaxErr.message}) — đã chặn cập nhật an toàn.`);
+  }
+  return { embeddedVer, actualSha };
+}
+
+function closeAllListeningSocketsForRestart() {
+  try {
+    if (udpBeaconSocket) {
+      const s = udpBeaconSocket;
+      udpBeaconSocket = null;
+      s.close();
+    }
+  } catch (_) {}
+  try {
+    if (mdnsResponderSocket) {
+      const s = mdnsResponderSocket;
+      mdnsResponderSocket = null;
+      s.close();
+    }
+  } catch (_) {}
+  try {
+    for (const ws of adminSockets) {
+      try { ws.close(); } catch (_) {}
+      try { if (ws.socket) ws.socket.destroy(); } catch (_) {}
+    }
+    adminSockets.clear();
+  } catch (_) {}
+  try {
+    for (const ws of deviceSockets.values()) {
+      try { ws.close(); } catch (_) {}
+      try { if (ws.socket) ws.socket.destroy(); } catch (_) {}
+    }
+    deviceSockets.clear();
+  } catch (_) {}
+  try {
+    if (typeof server !== 'undefined' && server) {
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+      server.close();
+    }
+  } catch (_) {}
+}
+
+function triggerServerHotRestart(targetVer, okMsg) {
+  for (const ws of adminSockets) {
+    try { ws.sendJson({ type: 'server_restarting_ota', version: targetVer, message: okMsg }); } catch (_) {}
+  }
+  if (process.env.CR_WORKER === '1') {
+    setTimeout(async () => {
+      saveDatabaseNow();
+      await flushMongoBeforeExit();
+      stopBackupQuickTunnel();
+      stopCloudflareTunnel(false);
+      closeAllListeningSocketsForRestart();
+      setTimeout(() => process.exit(OTA_RESTART_EXIT_CODE), 60);
+    }, 280);
+  } else if (process.env.CR_OTA_NO_EXIT !== '1') {
+    setTimeout(async () => {
+      saveDatabaseNow();
+      await flushMongoBeforeExit();
+      stopBackupQuickTunnel();
+      stopCloudflareTunnel(false);
+      let spawned = false;
+      const launchNext = () => {
+        if (spawned) return;
+        spawned = true;
+        try {
+          const nextProc = spawn(process.execPath, [SCRIPT_ABS_PATH, ...process.argv.slice(2)], {
+            cwd: SCRIPT_WORK_DIR,
+            env: process.env,
+            detached: true,
+            stdio: 'ignore'
+          });
+          nextProc.unref();
+        } catch (_) {}
+        process.exit(0);
+      };
+      try {
+        if (typeof server !== 'undefined' && server) {
+          server.once('close', launchNext);
+        }
+      } catch (_) {}
+      closeAllListeningSocketsForRestart();
+      setTimeout(launchNext, 750);
+    }, 300);
+  } else {
+    console.log(`[OTA GitHub] Đã ghi bản v${targetVer} vào ${SCRIPT_ABS_PATH}.`);
+  }
+}
+
+async function rollbackServerFromLocalBackup() {
+  if (serverOtaBusy) {
+    return { ok: false, message: 'Server đang xử lý tiến trình cập nhật khác.' };
+  }
+  const bakFile = `${SCRIPT_ABS_PATH}.bak`;
+  if (!fs.existsSync(bakFile)) {
+    return { ok: false, message: 'Chưa có bản sao lưu Server trước đó (.bak) trên ổ cứng.' };
+  }
+  serverOtaBusy = true;
+  try {
+    const bakContent = fs.readFileSync(bakFile, 'utf8');
+    const { embeddedVer, actualSha } = validateServerScriptBundleInRam(bakContent, '', '');
+    writeLocalAutoBackup('pre-rollback', true);
+    saveDatabaseNow();
+    const tmpRollFile = `${SCRIPT_ABS_PATH}.rollback.tmp.${process.pid}`;
+    const fd = fs.openSync(tmpRollFile, 'w', 0o755);
+    try {
+      fs.writeFileSync(fd, bakContent, 'utf8');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmpRollFile, SCRIPT_ABS_PATH);
+    let restoredExtraFiles = [];
+    if (productOtaEngine && typeof productOtaEngine.rollbackProductFilesBackup === 'function') {
+      restoredExtraFiles = productOtaEngine.rollbackProductFilesBackup(SCRIPT_WORK_DIR);
+    }
+    _cachedLocalProductInfo = null;
+    LOCAL_SCRIPT_SHA256 = actualSha;
+    modularWebAssetCache.css = null;
+    modularWebAssetCache.js = null;
+    const okMsg = `Đã khôi phục Server Tổng về bản ổn định trước đó (v${embeddedVer}${restoredExtraFiles.length ? ` · +${restoredExtraFiles.length} tệp Backend/Frontend` : ''}) — đang khởi động nóng...`;
+    serverOtaState.status = 'UP_TO_DATE';
+    serverOtaState.currentVersion = embeddedVer;
+    serverOtaState.updateAvailable = false;
+    serverOtaState.message = okMsg;
+    appendFleetEvent('WARN', `Khôi phục Server Tổng về v${embeddedVer}`, 'Admin đã kích hoạt khôi phục bản ổn định .bak.');
+    triggerServerHotRestart(embeddedVer, okMsg);
+    return { ok: true, rolledBack: true, newVersion: embeddedVer, message: okMsg };
+  } catch (err) {
+    return { ok: false, message: `Khôi phục bản .bak thất bại: ${err.message}` };
+  } finally {
+    serverOtaBusy = false;
+  }
 }
 
 async function checkAndApplyServerGithubUpdate(options = {}) {
@@ -35427,12 +36992,14 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
 
     if (process.env.CR_OTA_MANIFEST_URL) {
       try {
-        bestCandidate = await fetchCandidateServerReleaseFromSource(
+        const customBase = process.env.CR_OTA_MANIFEST_URL.replace(/\/server-version\.json(?:\?.*)?$/i, '');
+        const fetchedCustom = await fetchCandidateServerReleaseFromSource(
           process.env.CR_OTA_MANIFEST_URL,
           process.env.CR_OTA_SCRIPT_URL || '',
           'Custom OTA Endpoint',
           bustToken
         );
+        bestCandidate = { ...fetchedCustom, customBaseUrl: customBase, repoSlug: '', branchName: '', commitSha: '' };
       } catch (err) {
         lastErr = err;
       }
@@ -35449,11 +37016,8 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
         try {
           const headInfo = await fetchGithubBranchHeadCommit(r, rawBranch, (!bypassEtag && cachedEntry) ? cachedEntry.etag : '');
           if (headInfo && headInfo.notModified && cachedEntry && cachedEntry.candidate) {
-            const reused = cachedEntry.candidate;
-            if (!bestCandidate || isNewerSemver(reused.version, bestCandidate.version)) {
-              bestCandidate = reused;
-            }
-            continue;
+            bestCandidate = cachedEntry.candidate;
+            break;
           }
           if (headInfo && headInfo.sha) {
             // Tải trực tiếp theo mã Commit SHA bất biến để 0% bị kẹt bộ nhớ đệm CDN 5 phút của GitHub Raw
@@ -35464,15 +37028,14 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
               `${r}@${rawBranch}`,
               ''
             );
+            const enriched = { ...fetched, repoSlug: r, branchName: rawBranch, commitSha: commitRef, customBaseUrl: '' };
             githubCommitEtagCache.set(cacheKey, {
               etag: headInfo.etag || '',
               commitSha: commitRef,
-              candidate: { ...fetched, scriptText: '' }
+              candidate: { ...enriched, scriptText: '', manifestRaw: fetched.manifestRaw || '' }
             });
-            if (!bestCandidate || isNewerSemver(fetched.version, bestCandidate.version)) {
-              bestCandidate = fetched;
-            }
-            continue;
+            bestCandidate = enriched;
+            break;
           }
 
           // Dự phòng khi API GitHub giới hạn tốc độ: dùng raw.githubusercontent.com kèm cache-bust tức thì
@@ -35482,9 +37045,8 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
             `${r}@${rawBranch}`,
             bustToken
           );
-          if (!bestCandidate || isNewerSemver(fetchedFallback.version, bestCandidate.version)) {
-            bestCandidate = fetchedFallback;
-          }
+          bestCandidate = { ...fetchedFallback, repoSlug: r, branchName: rawBranch, commitSha: '', customBaseUrl: '' };
+          break;
         } catch (err) {
           lastErr = err;
         }
@@ -35504,8 +37066,10 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
     }
 
     serverOtaState.latestVersion = bestCandidate.version;
+    serverOtaState.latestSha = bestCandidate.sha256 ? bestCandidate.sha256.slice(0, 10) : '';
     serverOtaState.sourceRepo = bestCandidate.sourceLabel;
     serverOtaState.notes = bestCandidate.notes;
+    const ghToken = String(process.env.GITHUB_TOKEN || (db && db.settings && db.settings.serverGithubToken) || '').trim();
     const newerSemver = isNewerSemver(bestCandidate.version, SERVER_VERSION);
     const sameVersionNewCommit = Boolean(
       !newerSemver &&
@@ -35515,11 +37079,54 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
       LOCAL_SCRIPT_SHA256 &&
       bestCandidate.sha256.toLowerCase() !== LOCAL_SCRIPT_SHA256
     );
-    const newer = newerSemver || sameVersionNewCommit;
+    const productFilesDrift = Boolean(
+      !newerSemver &&
+      bestCandidate.version === SERVER_VERSION &&
+      productOtaEngine &&
+      bestCandidate.manifestObj &&
+      productOtaEngine.hasLocalProductDriftFromManifest(SCRIPT_WORK_DIR, bestCandidate.manifestObj)
+    );
+    // Phát hiện cả trường hợp sửa lẻ trực tiếp 1 file trong frontend/ hoặc backend/ trên GitHub mà chưa nâng số version / chưa chạy build
+    let unbundledTreeChanges = false;
+    if (
+      !newerSemver &&
+      !sameVersionNewCommit &&
+      !productFilesDrift &&
+      bestCandidate.version === SERVER_VERSION &&
+      productOtaEngine &&
+      bestCandidate.repoSlug &&
+      bestCandidate.commitSha &&
+      bestCandidate.commitSha !== serverOtaState.lastSyncedCommitSha
+    ) {
+      const treeBlobs = await productOtaEngine.fetchGithubCommitTreeIfAvailable(bestCandidate.repoSlug, bestCandidate.commitSha, ghToken);
+      if (Array.isArray(treeBlobs)) {
+        for (const blob of treeBlobs) {
+          if (!blob.path || blob.path === 'cardreader-central-server.js' || blob.path === 'server-version.json') continue;
+          const absP = path.join(SCRIPT_WORK_DIR, blob.path);
+          if (!fs.existsSync(absP)) { unbundledTreeChanges = true; break; }
+          try {
+            if (productOtaEngine.gitBlobSha1(fs.readFileSync(absP)) !== String(blob.sha || '').toLowerCase()) {
+              unbundledTreeChanges = true;
+              break;
+            }
+          } catch (_) {
+            unbundledTreeChanges = true;
+            break;
+          }
+        }
+        if (!unbundledTreeChanges) {
+          serverOtaState.lastSyncedCommitSha = bestCandidate.commitSha;
+        }
+      }
+    }
+
+    const newer = newerSemver || sameVersionNewCommit || productFilesDrift || unbundledTreeChanges;
     serverOtaState.updateAvailable = newer;
 
     if (!newer && !forceReinstall) {
-      const upMsg = `Web Tổng đang ở bản mới nhất (v${SERVER_VERSION} • GitHub ${bestCandidate.sourceLabel}: v${bestCandidate.version}).`;
+      if (bestCandidate.commitSha) serverOtaState.lastSyncedCommitSha = bestCandidate.commitSha;
+      const pInf = getCachedLocalProductInfo();
+      const upMsg = `Hệ thống đang ở bản code mới nhất (v${SERVER_VERSION} · ${pInf.fileCount} tệp Backend/Frontend đồng bộ với ${bestCandidate.sourceLabel}).`;
       serverOtaState.status = 'UP_TO_DATE';
       serverOtaState.message = upMsg;
       broadcastAdminOverview();
@@ -35527,55 +37134,27 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
     }
 
     if (!autoApply) {
-      const availMsg = `Phát hiện bản mới v${bestCandidate.version} trên GitHub (${bestCandidate.sourceLabel})! Bấm "Cập nhật Web Tổng" để nâng cấp ngay.`;
+      const changeKind = newerSemver ? `phiên bản mới v${bestCandidate.version}` : `code mới (${bestCandidate.commitSha ? bestCandidate.commitSha.slice(0, 7) : 'SHA mới'})`;
+      const availMsg = `Phát hiện ${changeKind} trên GitHub (${bestCandidate.sourceLabel})! Bấm "Kiểm tra & Cập nhật ngay" để đồng bộ toàn bộ Backend + Frontend.`;
       serverOtaState.status = 'UPDATE_AVAILABLE';
       serverOtaState.message = availMsg;
       broadcastAdminOverview();
       return { ok: true, updated: false, updateAvailable: true, message: availMsg };
     }
 
-    // Tiến hành tải (nếu chưa có sẵn) và kiểm định 3 cổng an toàn trước khi cập nhật nóng
+    // Tiến hành tải (nếu chưa có sẵn) và kiểm định an toàn toàn bộ Backend + Frontend trước khi cập nhật nóng
     serverOtaState.status = 'INSTALLING';
-    serverOtaState.message = `Đang tải & kiểm định cú pháp bản v${bestCandidate.version} từ ${bestCandidate.sourceLabel}...`;
+    serverOtaState.message = `Đang tải & đồng bộ code mới (v${bestCandidate.version}) từ ${bestCandidate.sourceLabel}...`;
     broadcastAdminOverview();
 
     const scriptContent = bestCandidate.scriptText || await fetchRemoteUrlText(bestCandidate.scriptUrl, 20000);
-    if (!scriptContent || scriptContent.length < 40000 || !scriptContent.includes('CARDREADER CENTRAL SERVER')) {
-      throw new Error('Nội dung file Server tải về không đầy đủ hoặc sai định dạng.');
-    }
+    const { embeddedVer, actualSha } = validateServerScriptBundleInRam(
+      scriptContent,
+      bestCandidate.version,
+      bestCandidate.sha256
+    );
 
-    const embeddedVer = extractServerVersionFromScript(scriptContent);
-    if (!embeddedVer) {
-      throw new Error('Không tìm thấy hằng số SERVER_VERSION hợp lệ trong file tải về.');
-    }
-
-    if (bestCandidate.sha256 && bestCandidate.sha256.length === 64 && embeddedVer === bestCandidate.version) {
-      const actualSha = crypto.createHash('sha256').update(Buffer.from(scriptContent, 'utf8')).digest('hex');
-      if (actualSha.toLowerCase() !== bestCandidate.sha256.toLowerCase()) {
-        throw new Error('Sai mã kiểm tra toàn vẹn SHA-256 — đã hủy cập nhật để bảo vệ Server.');
-      }
-    }
-
-    // Kiểm tra biên dịch cú pháp CommonJS JavaScript + cú pháp JS trình duyệt trong ADMIN_PORTAL_HTML ngay trong RAM trước khi chạm vào ổ cứng
-    try {
-      const strippedShebang = scriptContent.replace(/^#![^\r\n]*/, '');
-      new vm.Script(Module.wrap(strippedShebang), { filename: 'cardreader-central-server.ota-check.js' });
-      const hStart = scriptContent.indexOf('const ADMIN_PORTAL_HTML = `');
-      const hEnd = scriptContent.indexOf('</html>`;', hStart);
-      if (hStart > 0 && hEnd > hStart) {
-        const htmlRaw = scriptContent.slice(hStart + 'const ADMIN_PORTAL_HTML = `'.length, hEnd + '</html>'.length);
-        const evaluatedHtml = vm.runInNewContext('`' + htmlRaw + '`', { SERVER_VERSION: embeddedVer }, { timeout: 1500 });
-        const sc1 = evaluatedHtml.indexOf('<script>');
-        const sc2 = evaluatedHtml.lastIndexOf('</script>');
-        if (sc1 > 0 && sc2 > sc1) {
-          new vm.Script(evaluatedHtml.slice(sc1 + 8, sc2), { filename: 'admin-portal-browser.ota-check.js' });
-        }
-      }
-    } catch (syntaxErr) {
-      throw new Error(`Mã nguồn mới có lỗi cú pháp JS (${syntaxErr.message}) — đã chặn cập nhật an toàn.`);
-    }
-
-    // Lưu bản sao lưu tự động pre-ota, lưu DB, tạo bản sao .bak và ghi đè nguyên tử
+    // Lưu bản sao lưu tự động pre-ota, lưu DB, tạo bản sao .bak
     writeLocalAutoBackup('pre-ota', true);
     saveDatabaseNow();
     try {
@@ -35584,57 +37163,75 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
       }
     } catch (_) {}
 
-    const tmpOtaFile = `${SCRIPT_ABS_PATH}.ota.tmp.${process.pid}`;
-    const fd = fs.openSync(tmpOtaFile, 'w', 0o755);
-    try {
-      fs.writeFileSync(fd, scriptContent, 'utf8');
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
+    // Đồng bộ toàn bộ các file Backend + Frontend + Deploy + Bộ cài đã thay đổi
+    let syncedExtraFiles = [];
+    if (productOtaEngine && typeof productOtaEngine.syncProductFilesFromRemote === 'function') {
+      const syncRes = await productOtaEngine.syncProductFilesFromRemote({
+        rootDir: SCRIPT_WORK_DIR,
+        repoSlug: bestCandidate.repoSlug || '',
+        branchName: bestCandidate.branchName || 'server-stable',
+        commitSha: bestCandidate.commitSha || '',
+        githubToken: ghToken,
+        remoteManifest: bestCandidate.manifestObj || null,
+        customBaseUrl: bestCandidate.customBaseUrl || ''
+      });
+      if (syncRes && Array.isArray(syncRes.updatedFiles)) {
+        syncedExtraFiles = syncRes.updatedFiles;
+      }
     }
-    fs.renameSync(tmpOtaFile, SCRIPT_ABS_PATH);
-    LOCAL_SCRIPT_SHA256 = crypto.createHash('sha256').update(Buffer.from(scriptContent, 'utf8')).digest('hex').toLowerCase();
 
-    const okMsg = `Đã tự động cập nhật Web Tổng lên v${embeddedVer} từ GitHub — đang khởi động nóng (< 0.5s)...`;
+    // Nếu commit mới sửa trực tiếp file trong frontend/ hoặc web/ trên GitHub mà chưa build sẵn cardreader-central-server.js,
+    // tự động biên dịch gộp ngay trên Server trước khi khởi động nóng!
+    const onlyUnbundledFrontendOrWebEdited = Boolean(
+      unbundledTreeChanges &&
+      !newerSemver &&
+      !sameVersionNewCommit &&
+      syncedExtraFiles.some((p) => p.startsWith('frontend/') || p.startsWith('web/')) &&
+      fs.existsSync(path.join(SCRIPT_WORK_DIR, 'web', 'build-bundle.js'))
+    );
+
+    if (onlyUnbundledFrontendOrWebEdited) {
+      const bundlerPath = path.join(SCRIPT_WORK_DIR, 'web', 'build-bundle.js');
+      delete require.cache[require.resolve(bundlerPath)];
+      require(bundlerPath).syncIntoServer({ quiet: true });
+      LOCAL_SCRIPT_SHA256 = crypto.createHash('sha256').update(fs.readFileSync(SCRIPT_ABS_PATH)).digest('hex').toLowerCase();
+    } else {
+      const tmpOtaFile = `${SCRIPT_ABS_PATH}.ota.tmp.${process.pid}`;
+      const fd = fs.openSync(tmpOtaFile, 'w', 0o755);
+      try {
+        fs.writeFileSync(fd, scriptContent, 'utf8');
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(tmpOtaFile, SCRIPT_ABS_PATH);
+      try {
+        const localMetaPath = path.join(SCRIPT_WORK_DIR, 'server-version.json');
+        if (bestCandidate.manifestRaw) {
+          const tmpMeta = `${localMetaPath}.ota.tmp.${process.pid}`;
+          fs.writeFileSync(tmpMeta, bestCandidate.manifestRaw, 'utf8');
+          fs.renameSync(tmpMeta, localMetaPath);
+        }
+      } catch (_) {}
+      LOCAL_SCRIPT_SHA256 = actualSha;
+    }
+
+    _cachedLocalProductInfo = null;
+    modularWebAssetCache.css = null;
+    modularWebAssetCache.js = null;
+    serverOtaState.lastSyncedCommitSha = bestCandidate.commitSha || '';
+    serverOtaState.lastUpdatedFiles = ['cardreader-central-server.js', ...syncedExtraFiles];
+
+    const filesNote = syncedExtraFiles.length > 0 ? ` (+${syncedExtraFiles.length} tệp Backend/Frontend)` : '';
+    const okMsg = `Đã tự động cập nhật Server Tổng lên v${embeddedVer}${filesNote} từ GitHub — đang khởi động nóng (< 0.5s)...`;
     serverOtaState.status = 'UP_TO_DATE';
     serverOtaState.currentVersion = embeddedVer;
     serverOtaState.updateAvailable = false;
     serverOtaState.message = okMsg;
-    appendFleetEvent('SUCCESS', `Tự động cập nhật Web Tổng lên v${embeddedVer}`, `Đã tải & kiểm định 3 cổng an toàn từ GitHub (${bestCandidate.sourceLabel}).`);
-    for (const ws of adminSockets) {
-      ws.sendJson({ type: 'server_restarting_ota', version: embeddedVer, message: okMsg });
-    }
+    appendFleetEvent('SUCCESS', `Tự động cập nhật Server Tổng lên v${embeddedVer}`, `Đã đồng bộ an toàn từ GitHub (${bestCandidate.sourceLabel})${filesNote}.`);
+    triggerServerHotRestart(embeddedVer, okMsg);
 
-    if (process.env.CR_WORKER === '1') {
-      setTimeout(() => {
-        saveDatabaseNow();
-        stopCloudflareTunnel(false);
-        process.exit(OTA_RESTART_EXIT_CODE);
-      }, 320);
-    } else if (process.env.CR_OTA_NO_EXIT !== '1') {
-      setTimeout(() => {
-        saveDatabaseNow();
-        stopCloudflareTunnel(false);
-        try {
-          server.close(() => {
-            const nextProc = spawn(process.execPath, [SCRIPT_ABS_PATH, ...process.argv.slice(2)], {
-              cwd: SCRIPT_WORK_DIR,
-              env: process.env,
-              detached: true,
-              stdio: 'ignore'
-            });
-            nextProc.unref();
-            process.exit(0);
-          });
-        } catch (_) {
-          process.exit(0);
-        }
-      }, 350);
-    } else {
-      console.log(`[OTA GitHub] Đã ghi bản mới v${embeddedVer} vào ${SCRIPT_ABS_PATH}.`);
-    }
-
-    return { ok: true, updated: true, newVersion: embeddedVer, message: okMsg };
+    return { ok: true, updated: true, newVersion: embeddedVer, updatedFiles: serverOtaState.lastUpdatedFiles, message: okMsg };
   } catch (err) {
     const failMsg = `Cập nhật Web Tổng thất bại: ${err.message}`;
     serverOtaState.status = 'ERROR';
@@ -35647,6 +37244,19 @@ async function checkAndApplyServerGithubUpdate(options = {}) {
   }
 }
 
+function resetServerGithubAutoUpdateTimer() {
+  if (serverOtaIntervalHandle) {
+    clearInterval(serverOtaIntervalHandle);
+    serverOtaIntervalHandle = null;
+  }
+  serverOtaIntervalHandle = setInterval(() => {
+    if (db.settings.autoUpdateServerFromGithub !== false) {
+      checkAndApplyServerGithubUpdate({ autoApply: true, manual: false }).catch(() => {});
+    }
+  }, getEffectiveOtaIntervalMs());
+  if (serverOtaIntervalHandle.unref) serverOtaIntervalHandle.unref();
+}
+
 function startServerGithubAutoUpdateLoop() {
   setTimeout(() => {
     if (db.settings.autoUpdateServerFromGithub !== false) {
@@ -35654,11 +37264,7 @@ function startServerGithubAutoUpdateLoop() {
     }
   }, 12000).unref();
 
-  setInterval(() => {
-    if (db.settings.autoUpdateServerFromGithub !== false) {
-      checkAndApplyServerGithubUpdate({ autoApply: true, manual: false }).catch(() => {});
-    }
-  }, SERVER_OTA_CHECK_INTERVAL_MS).unref();
+  resetServerGithubAutoUpdateTimer();
 }
 
 // ============================================================================
@@ -37043,6 +38649,36 @@ function startAutoBackupAndSchedulerLoops() {
 // 9. KHỞI CHẠY SERVER TRUNG TÂM
 // ============================================================================
 
+if (process.argv.includes('--ensure-cloudflared')) {
+  const hasCfNeed = Boolean(
+    process.argv.includes('--force') ||
+    (process.env.CLOUDFLARE_TUNNEL_TOKEN && String(process.env.CLOUDFLARE_TUNNEL_TOKEN).trim().length > 15) ||
+    fs.existsSync(path.join(SCRIPT_WORK_DIR, '.cloudflared', 'config.yml'))
+  );
+  if (!hasCfNeed) {
+    console.log('[OK] Không yêu cầu Cloudflare Tunnel Token — bỏ qua tải trước cloudflared.');
+    process.exit(0);
+  }
+  const existingCf = resolveCloudflaredBinaryPath();
+  if (existingCf) {
+    console.log(`[OK] Đã sẵn sàng công cụ Cloudflare Tunnel: ${existingCf}`);
+    process.exit(0);
+  }
+  console.log('[*] Đang tự động tải & cài đặt công cụ Cloudflare Tunnel (cloudflared) chính hãng...');
+  downloadAndInstallCloudflaredBinary()
+    .then((res) => {
+      if (res && res.ok) {
+        console.log(`[OK] ${res.message}`);
+      } else {
+        console.log(`[LƯU Ý] ${res ? res.message : 'Chưa tải được cloudflared'} — Server vẫn chạy mạng LAN 24/24 và tự tải lại khi có Internet.`);
+      }
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.log(`[LƯU Ý] Chưa tải được cloudflared (${err && err.message ? err.message : err}) — Server vẫn chạy mạng LAN 24/24.`);
+      process.exit(0);
+    });
+} else {
 loadDatabase();
 
 const server = http.createServer((req, res) => {
@@ -37082,11 +38718,26 @@ server.on('upgrade', (req, socket) => {
 });
 
 let hasBoundServerOnce = false;
+let portBindRetryCount = 0;
+const MAX_PORT_BIND_RETRIES = 8;
 
 server.on('error', (err) => {
   if (err && err.code === 'EADDRINUSE') {
+    const retryOrFailPort = () => {
+      if (!hasBoundServerOnce && portBindRetryCount < MAX_PORT_BIND_RETRIES) {
+        portBindRetryCount += 1;
+        setTimeout(() => {
+          try {
+            server.listen(DEFAULT_PORT, BIND_HOST);
+          } catch (_) {}
+        }, 380);
+        return;
+      }
+      console.error(`[LỖI CỔNG :${DEFAULT_PORT}] Cổng ${DEFAULT_PORT} đang bị một phần mềm khác chiếm giữ (EADDRINUSE).`);
+      process.exit(1);
+    };
     const probeReq = http.get(
-      { host: '127.0.0.1', port: DEFAULT_PORT, path: '/api/health', timeout: 2200 },
+      { host: '127.0.0.1', port: DEFAULT_PORT, path: '/api/health', timeout: 1800 },
       (probeRes) => {
         let raw = '';
         probeRes.on('data', (c) => { if (raw.length < 4096) raw += c.toString('utf8'); });
@@ -37099,28 +38750,53 @@ server.on('error', (err) => {
               return;
             }
           } catch (_) {}
-          console.error(`[LỖI CỔNG :${DEFAULT_PORT}] Cổng ${DEFAULT_PORT} đang bị một phần mềm khác chiếm giữ (EADDRINUSE).`);
-          process.exit(0);
+          retryOrFailPort();
         });
       }
     );
-    probeReq.on('error', () => {
-      console.error(`[LỖI CỔNG :${DEFAULT_PORT}] Không thể mở cổng ${DEFAULT_PORT} (EADDRINUSE).`);
-      process.exit(0);
-    });
+    probeReq.on('error', retryOrFailPort);
     probeReq.on('timeout', () => {
       probeReq.destroy();
-      process.exit(0);
+      retryOrFailPort();
     });
     return;
   }
   console.error('[SERVER SOCKET ERROR]', err);
 });
 
-server.listen(DEFAULT_PORT, BIND_HOST, () => {
+const compatLoopbackListeners = [];
+
+function startTunnelLoopbackCompatListeners() {
+  if (process.env.CR_NO_SUPERVISOR === '1' || process.env.CR_DISABLE_COMPAT_PORTS === '1') return;
+  for (const compatPort of [9090, 3588]) {
+    if (Number(activeBoundPort) === compatPort) continue;
+    try {
+      const mirror = http.createServer((req, res) => {
+        handleHttpRequest(req, res).catch(() => {
+          if (!res.headersSent) {
+            sendJson(res, 500, { ok: false, error: 'INTERNAL_ERROR', message: 'Lỗi xử lý nội bộ trên Server.' });
+          }
+        });
+      });
+      mirror.keepAliveTimeout = 65000;
+      mirror.headersTimeout = 66000;
+      mirror.on('upgrade', (req, socket) => {
+        try { handleWebSocketUpgrade(req, socket); } catch (_) { socket.destroy(); }
+      });
+      mirror.on('error', () => {});
+      mirror.listen(compatPort, '127.0.0.1', () => {
+        compatLoopbackListeners.push(mirror);
+      });
+      if (mirror.unref) mirror.unref();
+    } catch (_) {}
+  }
+}
+
+const onCentralServerListening = () => {
   hasBoundServerOnce = true;
   const addr = server.address();
   activeBoundPort = (addr && typeof addr === 'object' && addr.port) ? addr.port : DEFAULT_PORT;
+  startTunnelLoopbackCompatListeners();
   startUdpLanBeacon();
   startMdnsLanResponder();
   startServerGithubAutoUpdateLoop();
@@ -37147,18 +38823,32 @@ server.listen(DEFAULT_PORT, BIND_HOST, () => {
   } else {
     console.log(`  • Truy cập trên máy này:          http://127.0.0.1:${activeBoundPort}`);
   }
-  console.log(`  • Tài khoản quản trị:             ${db.admin.username}`);
-  const bannerRootAdmin = (db.users || []).find((u) => u && u.username === db.admin.username) || null;
-  if (db.admin.mustChangeDefaultPassword || (bannerRootAdmin && bannerRootAdmin.mustChangePassword)) {
+  const activeAdmins = (db.users || []).filter((u) => u && u.role === 'admin' && u.active !== false);
+  const adminNamesList = activeAdmins.length ? activeAdmins.map((u) => u.username).join(', ') : db.admin.username;
+  console.log(`  • Tài khoản quản trị:             ${adminNamesList}`);
+  if (db.admin.mustChangeDefaultPassword || activeAdmins.some((u) => u.mustChangePassword)) {
     console.log('  ! CẢNH BÁO BẢO MẬT:               Đang dùng mật khẩu khởi tạo — đăng nhập và đổi mật khẩu NGAY.');
   }
-  if (!bannerRootAdmin || !bannerRootAdmin.totpEnabled) {
+  if (!activeAdmins.length || activeAdmins.some((u) => !u.totpEnabled)) {
     console.log('  ! CẢNH BÁO BẢO MẬT:               Admin chưa bật xác thực 2 lớp (2FA) — vào Cài đặt > Hồ sơ cá nhân để bật.');
   }
-  console.log(`  • File lưu trữ dữ liệu:           ${DB_FILE}`);
+  if (mongoStore && mongoStore.connected) {
+    console.log(`  • Cơ sở dữ liệu chính:            MongoDB${mongoStore.mongoVersion ? ' v' + mongoStore.mongoVersion : ''} (${mongoStore.getPublicSnapshot().maskedUri} · 12 Collections)`);
+    console.log(`  • Bản sao dự phòng cục bộ:        ${DB_FILE}`);
+  } else {
+    console.log(`  • File lưu trữ dữ liệu:           ${DB_FILE}`);
+  }
   console.log('  • Bảo vệ chống sập 24/7:          ' + (process.env.CR_WORKER === '1' ? 'Watchdog tự phục hồi 1.5s + Sao lưu DB .bak' : 'Sao lưu DB .bak'));
   console.log('======================================================================');
-});
+};
+
+initMongoStorageBeforeListen()
+  .catch((err) => {
+    console.warn('[MongoDB] Không thể kết nối MongoDB lúc khởi động, chuyển sang chế độ lưu dự phòng JSON cục bộ:', err && err.message ? err.message : err);
+  })
+  .finally(() => {
+    server.listen(DEFAULT_PORT, BIND_HOST, onCentralServerListening);
+  });
 
 process.on('uncaughtException', (err) => {
   console.error('[FATAL] Lỗi ngoại lệ không mong muốn:', err);
@@ -37179,15 +38869,18 @@ process.on('unhandledRejection', (reason) => {
   scheduleSaveDatabase();
 });
 
-process.on('SIGINT', () => {
+process.on('SIGINT', async () => {
   saveDatabaseNow();
+  await flushMongoBeforeExit();
   stopBackupQuickTunnel();
   stopCloudflareTunnel(true);
   process.exit(0);
 });
-process.on('SIGTERM', () => {
+process.on('SIGTERM', async () => {
   saveDatabaseNow();
+  await flushMongoBeforeExit();
   stopBackupQuickTunnel();
   stopCloudflareTunnel(true);
   process.exit(0);
 });
+}

@@ -1,6 +1,8 @@
 /* ============================================================================
  * MODULE 2: UNIFIED DEVICE WORKSPACE
  * - Consolidates Fleet Console + 5,000+ Table + Batch Assign under Pillar 2 (Thiết bị)
+ * - Adds Top Unified Quick-Filter & Management Toolbar (#uxDevicesQuickToolbar)
+ * - Adds Compact Device Quick-Summary & Direct-Action Strip (#uxDevQuickSummaryStrip)
  * - Unifies 100% single-Box actions inside a clean 4-Tab Device Detail Workspace:
  *     1. Điều khiển  2. Giao diện gốc 1:1  3. Cấu hình & Cập nhật  4. Lịch sử & Kỹ thuật
  * ============================================================================ */
@@ -46,6 +48,157 @@
     }
   }
 
+  function ensureDevicesQuickToolbar() {
+    const fleetSec = document.getElementById('main-tab-fleet');
+    const tblWrap = document.getElementById('cmisDevicesTableModeWrap');
+    const splitWrap = document.getElementById('fleetConsoleSplitWrap');
+    const anchor = tblWrap || splitWrap;
+    if (!fleetSec || !anchor || document.getElementById('uxDevicesQuickToolbar')) return;
+
+    const bar = document.createElement('div');
+    bar.id = 'uxDevicesQuickToolbar';
+    bar.className = 'panel ux-dev-qbar';
+    const bulkBar = document.getElementById('cmisContextualBulkBar');
+    if (bulkBar && bulkBar.parentNode === anchor.parentNode) {
+      anchor.parentNode.insertBefore(bar, bulkBar);
+    } else {
+      anchor.parentNode.insertBefore(bar, anchor);
+    }
+  }
+
+  function renderDevicesQuickToolbar() {
+    if (!core || !core.state.overview) return;
+    ensureDevicesQuickToolbar();
+    const bar = document.getElementById('uxDevicesQuickToolbar');
+    if (!bar) return;
+
+    if (UX.devicesSubView === 'ASSIGN') {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+
+    const devs = core.state.overview.devices || [];
+    const canOp = core.canUserMinRole('operator');
+    const isTable = UX.devicesSubView === 'TABLE';
+    const T = core.state.cmisDevicesTable || {};
+    const curHealth = isTable ? (T.status || '') : (core.state.healthFilter || 'ALL');
+    const curCat = isTable ? (T.cat || 'ALL') : (core.state.categoryFilter || 'ALL');
+
+    let onCnt = 0;
+    let offCnt = 0;
+    let unsetupCnt = 0;
+    let maintCnt = 0;
+    let cardCnt = 0;
+    let pzCnt = 0;
+    for (let i = 0; i < devs.length; i++) {
+      const d = devs[i];
+      if (d.online) onCnt++;
+      else offCnt++;
+      if (d.maintenance) maintCnt++;
+      if (core.isDeviceNeedsSetup && core.isDeviceNeedsSetup(d)) unsetupCnt++;
+      if (core.isPaluzzBox(d)) pzCnt++;
+      else cardCnt++;
+    }
+
+    const sig = JSON.stringify([canOp, isTable, curHealth, curCat, devs.length, onCnt, offCnt, unsetupCnt, maintCnt, cardCnt, pzCnt]);
+    if (bar._sig === sig) return;
+    bar._sig = sig;
+
+    const num = core.fmtNumVi;
+    const isAllActive = (isTable ? !curHealth : curHealth === 'ALL') && curCat === 'ALL';
+    const isOnActive = isTable ? curHealth === 'ok' : curHealth === 'ONLINE';
+    const isOffActive = isTable ? curHealth === 'down' : curHealth === 'OFFLINE';
+    const isSetupActive = isTable ? curHealth === 'pending' : curHealth === 'UNSETUP';
+    const isMaintActive = isTable ? curHealth === 'maint' : curHealth === 'MAINT';
+
+    bar.innerHTML =
+      '<div class="ux-dev-qbar-filters">' +
+        '<button type="button" class="filter-chip' + (isAllActive ? ' is-active' : '') + '" data-ux-dflt="ALL">Tất cả (' + num(devs.length) + ')</button>' +
+        '<button type="button" class="filter-chip' + (isOnActive ? ' is-active' : '') + '" data-ux-dflt="ONLINE">Đang bật (' + num(onCnt) + ')</button>' +
+        '<button type="button" class="filter-chip' + (isOffActive ? ' is-active' : '') + '" data-ux-dflt="OFFLINE">Mất tín hiệu (' + num(offCnt) + ')</button>' +
+        '<button type="button" class="filter-chip' + (isSetupActive ? ' is-active' : '') + '" data-ux-dflt="UNSETUP">Chưa cài xong (' + num(unsetupCnt) + ')</button>' +
+        '<button type="button" class="filter-chip' + (isMaintActive ? ' is-active' : '') + '" data-ux-dflt="MAINT">Bảo trì (' + num(maintCnt) + ')</button>' +
+        '<span class="ux-bulk-sep" aria-hidden="true"></span>' +
+        '<button type="button" class="filter-chip' + (curCat === 'TV_BOX' ? ' is-active' : '') + '" data-ux-dcat="TV_BOX">PM Quẹt thẻ (' + num(cardCnt) + ')</button>' +
+        '<button type="button" class="filter-chip' + (curCat === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ux-dcat="PALUZZ_BOX">PM Chấm công (' + num(pzCnt) + ')</button>' +
+      '</div>' +
+      '<div class="ux-dev-qbar-actions">' +
+        (canOp
+          ? ('<button type="button" class="btn btn-sm btn-primary" id="btnUxDevBarQuickSetup">+ Setup trọn gói</button>' +
+             '<button type="button" class="btn btn-sm btn-secondary" id="btnUxDevBarPair">+ Ghép mã 6 số</button>' +
+             '<button type="button" class="btn btn-sm btn-secondary" id="btnUxDevBarExcel">Nhập Excel/CSV</button>')
+          : '') +
+        '<button type="button" class="btn btn-sm btn-outline" id="btnUxDevBarExportCsv">Xuất kiểm kê (.csv)</button>' +
+        '<button type="button" class="btn btn-sm btn-outline" id="btnUxDevBarRefresh">Làm mới</button>' +
+      '</div>';
+
+    bar.querySelectorAll('[data-ux-dflt]').forEach(function (btn) {
+      btn.onclick = function () {
+        const f = btn.getAttribute('data-ux-dflt');
+        if (f === 'ALL') {
+          core.state.healthFilter = 'ALL';
+          core.state.categoryFilter = 'ALL';
+          if (core.state.cmisDevicesTable) {
+            core.state.cmisDevicesTable.status = '';
+            core.state.cmisDevicesTable.cat = 'ALL';
+            core.state.cmisDevicesTable.page = 1;
+          }
+        } else if (f === 'ONLINE') {
+          core.state.healthFilter = 'ONLINE';
+          if (core.state.cmisDevicesTable) { core.state.cmisDevicesTable.status = 'ok'; core.state.cmisDevicesTable.page = 1; }
+        } else if (f === 'OFFLINE') {
+          core.state.healthFilter = 'OFFLINE';
+          if (core.state.cmisDevicesTable) { core.state.cmisDevicesTable.status = 'down'; core.state.cmisDevicesTable.page = 1; }
+        } else if (f === 'UNSETUP') {
+          core.state.healthFilter = 'UNSETUP';
+          if (core.state.cmisDevicesTable) { core.state.cmisDevicesTable.status = 'pending'; core.state.cmisDevicesTable.page = 1; }
+        } else if (f === 'MAINT') {
+          core.state.healthFilter = 'MAINT';
+          if (core.state.cmisDevicesTable) { core.state.cmisDevicesTable.status = 'maint'; core.state.cmisDevicesTable.page = 1; }
+        }
+        core.state.fleetPage = 1;
+        core.state.renderSigs['deviceList'] = '';
+        bar._sig = '';
+        core.renderAll();
+      };
+    });
+
+    bar.querySelectorAll('[data-ux-dcat]').forEach(function (btn) {
+      btn.onclick = function () {
+        const c = btn.getAttribute('data-ux-dcat');
+        const nextCat = curCat === c ? 'ALL' : c;
+        core.state.categoryFilter = nextCat;
+        if (core.state.cmisDevicesTable) {
+          core.state.cmisDevicesTable.cat = nextCat;
+          core.state.cmisDevicesTable.page = 1;
+        }
+        core.state.fleetPage = 1;
+        core.state.renderSigs['deviceList'] = '';
+        bar._sig = '';
+        core.renderAll();
+      };
+    });
+
+    const btnSetup = document.getElementById('btnUxDevBarQuickSetup');
+    if (btnSetup) btnSetup.onclick = function () { core.openQuickSetupModal({ addNew: true }); };
+    const btnPair = document.getElementById('btnUxDevBarPair');
+    if (btnPair) btnPair.onclick = function () { if (UX.openPairBoxModal) UX.openPairBoxModal(); };
+    const btnExcel = document.getElementById('btnUxDevBarExcel');
+    if (btnExcel) btnExcel.onclick = function () { core.openBulkExcelSetupModal(); };
+    const btnCsv = document.getElementById('btnUxDevBarExportCsv');
+    if (btnCsv) btnCsv.onclick = function () { if (UX.triggerFleetCsvExport) UX.triggerFleetCsvExport(); };
+    const btnRef = document.getElementById('btnUxDevBarRefresh');
+    if (btnRef) {
+      btnRef.onclick = async function () {
+        btnRef.disabled = true;
+        await core.refreshOverview();
+        btnRef.disabled = false;
+        core.toast('Đã làm mới danh sách và trạng thái TV Box.');
+      };
+    }
+  }
+
   function ensureDetailTabsBar() {
     const detailPanel = document.getElementById('deviceDetailPanel');
     const headerCard = document.getElementById('detHeaderCard');
@@ -54,6 +207,11 @@
     // Ẩn nút chuyển chế độ 2 mục cũ trên header (đã tích hợp vào 4 tab chuẩn của Chi tiết thiết bị)
     const oldSwitch = document.getElementById('detViewModeSwitch');
     if (oldSwitch) oldSwitch.hidden = true;
+
+    const quickStrip = document.createElement('div');
+    quickStrip.id = 'uxDevQuickSummaryStrip';
+    quickStrip.className = 'ux-dev-qstrip';
+    quickStrip.hidden = true;
 
     const tabsBar = document.createElement('div');
     tabsBar.id = 'cmisDevDetailTabs';
@@ -66,7 +224,8 @@
       '<button type="button" role="tab" class="ux-dev-tab" data-dev-tab="config" aria-selected="false">3. Cấu hình &amp; Cập nhật</button>' +
       '<button type="button" role="tab" class="ux-dev-tab" data-dev-tab="history" aria-selected="false">4. Lịch sử &amp; Kỹ thuật</button>';
 
-    headerCard.insertAdjacentElement('afterend', tabsBar);
+    headerCard.insertAdjacentElement('afterend', quickStrip);
+    quickStrip.insertAdjacentElement('afterend', tabsBar);
 
     // Khung Tab 3 (Cấu hình & Cập nhật tổng hợp) và Tab 4 (Lịch sử lệnh & Kỹ thuật)
     const cfgPane = document.createElement('div');
@@ -96,6 +255,95 @@
   function getSelectedDeviceObj() {
     if (!core || !core.state.selectedDeviceId) return null;
     return core.findDeviceFast(core.state.selectedDeviceId);
+  }
+
+  function renderDeviceQuickSummaryStrip(dev) {
+    const strip = document.getElementById('uxDevQuickSummaryStrip');
+    if (!strip || !core) return;
+    if (!dev) {
+      strip.hidden = true;
+      strip._sig = '';
+      return;
+    }
+    strip.hidden = false;
+
+    const canOp = core.canUserMinRole('operator');
+    const isPz = core.isPaluzzBox(dev);
+    const esc = core.escHtml;
+    const sid = core.getDevShortId(dev);
+    const hwCode = dev.hwBoxId || dev.mac || '—';
+    const lanTxt = (dev.lanIp || dev.ip || '—') + (dev.lanPort ? (':' + dev.lanPort) : '');
+    const unitTxt = dev.branchId
+      ? [dev.provinceName, dev.wardName, dev.schoolName, dev.branchName].filter(Boolean).join(' › ')
+      : (dev.schoolGroup || 'Chưa gán đơn vị 4 cấp');
+    const acctTxt = dev.loggedInUser || (dev.config && dev.config.username) || 'Chưa nạp tài khoản';
+    const a11yOk = Boolean(dev.accessibilityEnabled);
+    const a11yTxt = a11yOk ? 'Đã bật' : (dev.accessibilityKnown ? 'Chưa bật' : 'Chưa báo');
+    const pwrTxt = dev.rootStatusText || (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Tiêu chuẩn'));
+    const boxPath = dev.boxConsolePath || ('/box/' + encodeURIComponent(dev.boxSlug || sid) + '/');
+
+    const sig = JSON.stringify([
+      dev.deviceId, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.hasScreenshot), hwCode, lanTxt,
+      unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, pwrTxt, boxPath
+    ]);
+    if (strip._sig === sig) return;
+    strip._sig = sig;
+
+    strip.innerHTML =
+      '<div class="ux-dev-qstrip-facts">' +
+        '<span class="ux-qfact"><span>Mã cứng:</span><b class="mono">' + esc(hwCode) + '</b></span>' +
+        '<span class="ux-qfact"><span>IP LAN:</span><b class="mono">' + esc(lanTxt) + '</b></span>' +
+        '<span class="ux-qfact"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +
+        '<span class="ux-qfact"><span>Tài khoản:</span><b>' + esc(acctTxt) + '</b></span>' +
+        '<span class="ux-qfact"><span>Trợ năng:</span><b style="color:' + (a11yOk ? 'var(--ok-text)' : 'var(--warn-text)') + '">' + esc(a11yTxt) + '</b>' +
+          (!a11yOk && canOp ? ' <button type="button" class="dev-mini-btn" id="btnUxStripEnableA11y">Bật 1 bước</button>' : '') +
+        '</span>' +
+        '<span class="ux-qfact"><span>Quyền nguồn:</span><b>' + esc(pwrTxt) + '</b></span>' +
+        (dev.maintenance ? '<span class="tag tag-warn">Đang bảo trì</span>' : '') +
+      '</div>' +
+      '<div class="ux-dev-qstrip-btns">' +
+        ((dev.online || dev.hasScreenshot) ? '<button type="button" class="dev-mini-btn" id="btnUxStripViewScreen">Xem màn TV</button>' : '') +
+        (canOp
+          ? ('<button type="button" class="dev-mini-btn" id="btnUxStripToggleMaint">' + (dev.maintenance ? 'Tắt Bảo trì' : 'Bật Bảo trì') + '</button>' +
+             '<button type="button" class="dev-mini-btn" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Đổi phân hiệu / TK' : 'Gán phân hiệu &amp; TK') + '</button>' +
+             ((dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false)
+               ? ('<a class="dev-mini-btn" href="' + esc(boxPath) + '" target="_blank" rel="noopener">Mở tab Localhost riêng</a>')
+               : ''))
+          : '') +
+      '</div>';
+
+    const btnA11y = document.getElementById('btnUxStripEnableA11y');
+    if (btnA11y) {
+      btnA11y.onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} });
+      };
+    }
+    const btnSc = document.getElementById('btnUxStripViewScreen');
+    if (btnSc) {
+      btnSc.onclick = function () {
+        if (UX.openLiveTvLightbox) UX.openLiveTvLightbox(dev);
+      };
+    }
+    const btnMt = document.getElementById('btnUxStripToggleMaint');
+    if (btnMt) {
+      btnMt.onclick = async function () {
+        btnMt.disabled = true;
+        const r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/maintenance', {
+          maintenance: !dev.maintenance
+        });
+        btnMt.disabled = false;
+        if (r) {
+          core.toast(r.message || 'Đã cập nhật trạng thái bảo trì TV Box.');
+          await core.refreshOverview();
+        }
+      };
+    }
+    const btnQs = document.getElementById('btnUxStripQuickSetup');
+    if (btnQs) {
+      btnQs.onclick = function () {
+        core.openQuickSetupModal({ dev: dev });
+      };
+    }
   }
 
   function renderConfigTab(dev) {
@@ -164,7 +412,7 @@
         '<div class="panel">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
             '<h3 class="panel-title">Cập nhật phần mềm (OTA) &amp; Quản trị Box</h3>' +
-            '<span class="tag ' + (dev.updateAvailable ? 'tag-warn' : 'tag-ok') + ' mono">v' + core.escHtml(curVer) + (dev.updateAvailable && latestVer ? (' → v' + core.escHtml(latestVer)) : '') + '</span>' +
+            '<span class="tag ' + (dev.updateAvailable ? 'tag-warn' : 'tag-ok') + ' mono">v' + core.escHtml(curVer) + (dev.updateAvailable && latestVer ? (' › v' + core.escHtml(latestVer)) : '') + '</span>' +
           '</div>' +
           '<p class="panel-sub" style="margin:0 0 10px">' + core.escHtml(dev.updateMessage || (dev.updateAvailable ? ('Đã có bản mới v' + latestVer + ' sẵn sàng cập nhật ngầm từ GitHub.') : 'Ứng dụng trên TV Box đang ở phiên bản mới nhất.')) + '</p>' +
           (canOp
@@ -174,6 +422,21 @@
                 '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgOpenA11y">Bật Trợ năng (1 bước)</button>' +
                 '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgUnlockRoot">Mở khóa quyền Root/Nguồn</button>' +
               '</div>' +
+              '<form id="uxDevMaintNotesForm" style="border-top:1px solid var(--border);padding:10px 0;margin-bottom:8px">' +
+                '<label style="display:flex;align-items:center;gap:7px;font-size:0.81rem;font-weight:700;cursor:pointer;margin-bottom:8px">' +
+                  '<input id="uxCfgMaintChk" type="checkbox"' + (dev.maintenance ? ' checked' : '') + '>' +
+                  '<span>Bật chế độ Bảo trì (tạm ngưng cảnh báo mất tín hiệu khi đem sửa / nghỉ hè)</span>' +
+                '</label>' +
+                '<div class="form-grid-2">' +
+                  '<div class="field"><label class="label" for="uxCfgCustomTag">Nhãn vị trí / Phân loại</label>' +
+                    '<input id="uxCfgCustomTag" class="input" type="text" value="' + core.escHtml(dev.customTag || '') + '" placeholder="VD: Cổng chính, Nhà hiệu bộ">' +
+                  '</div>' +
+                  '<div class="field"><label class="label" for="uxCfgOpsNotes">Ghi chú vận hành</label>' +
+                    '<input id="uxCfgOpsNotes" class="input" type="text" value="' + core.escHtml(dev.notes || '') + '" placeholder="VD: Đang thay nguồn 12V">' +
+                  '</div>' +
+                '</div>' +
+                '<button type="submit" class="btn btn-secondary btn-sm" style="width:100%">Lưu trạng thái Bảo trì &amp; Ghi chú</button>' +
+              '</form>' +
               '<div class="danger-zone-strip">' +
                 '<div class="danger-zone-title"><span>Thao tác nguy hiểm trên TV Box</span></div>' +
                 '<div class="btn-grid-2">' +
@@ -281,6 +544,24 @@
         if (delBtn) delBtn.click();
       };
     }
+    if (document.getElementById('uxDevMaintNotesForm')) {
+      document.getElementById('uxDevMaintNotesForm').onsubmit = async function (ev) {
+        ev.preventDefault();
+        const nextMaint = Boolean(document.getElementById('uxCfgMaintChk') && document.getElementById('uxCfgMaintChk').checked);
+        const nextTag = document.getElementById('uxCfgCustomTag') ? document.getElementById('uxCfgCustomTag').value.trim() : '';
+        const nextNotes = document.getElementById('uxCfgOpsNotes') ? document.getElementById('uxCfgOpsNotes').value.trim() : '';
+        const r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/maintenance', {
+          maintenance: nextMaint,
+          customTag: nextTag,
+          notes: nextNotes
+        });
+        if (r) {
+          core.toast(r.message || 'Đã lưu trạng thái Bảo trì & Ghi chú vận hành.');
+          await core.refreshOverview();
+          renderConfigTab(getSelectedDeviceObj() || dev);
+        }
+      };
+    }
   }
 
   async function loadAndRenderDeviceHistory(dev, forceReload) {
@@ -322,9 +603,12 @@
     mount.innerHTML =
       '<div class="ux-dev-pane-grid">' +
         '<div class="panel">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
             '<h3 class="panel-title">Thông số kỹ thuật &amp; Phần cứng</h3>' +
-            '<span class="tag mono">ID ' + core.escHtml(core.getDevShortId(dev)) + '</span>' +
+            '<div style="display:flex;gap:6px;align-items:center">' +
+              '<button type="button" class="dev-mini-btn" id="btnUxHistCopyProfile">Chép hồ sơ kỹ thuật</button>' +
+              '<span class="tag mono">ID ' + core.escHtml(core.getDevShortId(dev)) + '</span>' +
+            '</div>' +
           '</div>' +
           '<div class="cmis-kv-grid">' +
             '<div class="cmis-kv-cell"><span>MAC / Mã ghép</span><b class="mono">' + core.escHtml(dev.mac || '—') + (dev.pairingCode ? (' · ' + core.escHtml(dev.pairingCode)) : '') + '</b></div>' +
@@ -376,6 +660,22 @@
         loadAndRenderDeviceHistory(dev, true);
       };
     }
+    if (document.getElementById('btnUxHistCopyProfile')) {
+      document.getElementById('btnUxHistCopyProfile').onclick = async function () {
+        const txt = [
+          'ID: ' + core.getDevShortId(dev) + (dev.hwBoxId ? (' (' + dev.hwBoxId + ')') : ''),
+          'Tên Box: ' + (dev.name || dev.deviceName || ''),
+          'Phần mềm: ' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + ' v' + (dev.appVersion || ''),
+          'Đơn vị: ' + (dev.branchId ? [dev.provinceName, dev.wardName, dev.schoolName, dev.branchName].filter(Boolean).join(' > ') : (dev.schoolGroup || 'Chưa gán')),
+          'IP LAN / MAC: ' + (dev.lanIp || '') + ' / ' + (dev.mac || ''),
+          'Trợ năng: ' + (dev.accessibilityEnabled ? 'Đã bật' : 'Chưa bật') + ' | Quyền nguồn: ' + (dev.rootStatusText || 'Chưa Root')
+        ].join('\n');
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(txt);
+        } catch (_) {}
+        core.toast('Đã sao chép hồ sơ kỹ thuật TV Box.');
+      };
+    }
     if (document.getElementById('btnUxHistClearLogs')) {
       document.getElementById('btnUxHistClearLogs').onclick = function () {
         const b = document.getElementById(isPz ? 'btnCcClearLogs' : '');
@@ -391,6 +691,7 @@
 
     const dev = getSelectedDeviceObj();
     const isPz = dev ? core.isPaluzzBox(dev) : false;
+    renderDeviceQuickSummaryStrip(dev);
 
     document.querySelectorAll('#cmisDevDetailTabs [data-dev-tab]').forEach(function (btn) {
       const isAct = btn.getAttribute('data-dev-tab') === tabName;
@@ -429,6 +730,8 @@
     core.state.detailViewMode = 'QUICK';
     if (lhWrap) lhWrap.hidden = true;
     if (addrBar) addrBar.hidden = true;
+    const reloadLhBtn = document.getElementById('btnReloadLocalhostFrame');
+    if (reloadLhBtn) reloadLhBtn.hidden = true;
     if (techPanel) techPanel.hidden = true;
 
     if (tabName === 'control') {
@@ -455,7 +758,11 @@
   UX.modules.devices = {
     init: function (c) {
       core = c;
+      if (core && core.state && !core.state.cmisDevicesTable) {
+        core.state.cmisDevicesTable = { status: '', zone: '', prov: '', ward: '', school: '', branch: '', cat: 'ALL', q: '', page: 1, perPage: 50 };
+      }
       ensureDevicesModeHeader();
+      ensureDevicesQuickToolbar();
       ensureDetailTabsBar();
     },
 
@@ -464,11 +771,14 @@
       if (assignBtn && core) assignBtn.hidden = !core.canUserMinRole('operator');
       const lhTab = document.querySelector('#cmisDevDetailTabs [data-dev-tab="localhost"]');
       if (lhTab && core) lhTab.hidden = !core.canUserMinRole('operator');
+      renderDevicesQuickToolbar();
+      renderDeviceQuickSummaryStrip(getSelectedDeviceObj());
     },
 
     activate: function (subView) {
       if (!core) return;
       ensureDevicesModeHeader();
+      ensureDevicesQuickToolbar();
       ensureDetailTabsBar();
       const mode = subView || UX.devicesSubView || 'CONSOLE';
       UX.devicesSubView = mode;
@@ -494,6 +804,7 @@
         if (splitWrap) splitWrap.hidden = true;
         if (tableWrap) tableWrap.hidden = true;
         if (assignSec) assignSec.hidden = false;
+        renderDevicesQuickToolbar();
         core.renderCmisAssignTab();
       } else {
         core.state.mainTab = 'fleet';
@@ -502,6 +813,7 @@
         if (splitWrap) splitWrap.hidden = mode !== 'CONSOLE';
         if (tableWrap) tableWrap.hidden = mode !== 'TABLE';
         core.renderAll();
+        renderDevicesQuickToolbar();
         core.syncSelectedLiveScreenControlsUi();
         if (mode === 'CONSOLE') {
           setDeviceDetailTab(UX.deviceDetailTab);
@@ -510,6 +822,7 @@
     },
 
     onDeviceSelected: function (dev) {
+      renderDeviceQuickSummaryStrip(dev);
       if (UX.activePillar === 'devices' && UX.devicesSubView === 'CONSOLE') {
         if (dev && core.state.detailViewMode === 'LOCALHOST') {
           UX.deviceDetailTab = 'localhost';
@@ -526,8 +839,10 @@
         pill.hidden = pendCnt === 0;
         pill.textContent = String(pendCnt);
       }
+      renderDevicesQuickToolbar();
       if (UX.activePillar === 'devices' && UX.devicesSubView === 'CONSOLE') {
         const dev = getSelectedDeviceObj();
+        renderDeviceQuickSummaryStrip(dev);
         if (dev && UX.deviceDetailTab === 'config') renderConfigTab(dev);
         if (dev && UX.deviceDetailTab === 'history') renderHistoryHtml(dev);
       }

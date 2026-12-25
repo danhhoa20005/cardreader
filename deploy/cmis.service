@@ -1,6 +1,6 @@
 [Unit]
 Description=CMIS (cmis.io.vn) - He thong giam sat va dieu khien tap trung Android TV Box & May cham cong
-After=network-online.target
+After=network-online.target mongod.service mongodb.service
 Wants=network-online.target
 
 [Service]
@@ -8,12 +8,15 @@ Type=simple
 User=cmis
 Group=cmis
 WorkingDirectory=/opt/cmis
-ExecStart=/usr/bin/node /opt/cmis/cardreader-central-server.js
+ExecStart=/usr/bin/node /opt/cmis/backend/server.js
 Restart=always
 RestartSec=2
 Environment=PORT=8080
 Environment=HOST=127.0.0.1
 Environment=DATA_DIR=/var/lib/cmis
+Environment=MONGODB_ENABLED=1
+Environment=MONGODB_URI=mongodb://127.0.0.1:27017/cmis
+Environment=MONGODB_DB=cmis
 Environment=PRIMARY_DOMAIN=cmis.io.vn
 Environment=PUBLIC_SERVER_URL=https://cmis.io.vn
 Environment=COOKIE_SECURE=1

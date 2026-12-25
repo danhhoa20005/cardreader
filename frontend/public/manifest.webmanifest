@@ -1,0 +1,27 @@
+{
+  "name": "CMIS · Trung Tâm Giám Sát & Điều Khiển TV Box",
+  "short_name": "CMIS",
+  "description": "Hệ thống giám sát & điều khiển tập trung Android TV Box trường học chuẩn toàn quốc",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6fb",
+  "theme_color": "#f4f6fb",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "64x64",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.svg",
+      "sizes": "180x180",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

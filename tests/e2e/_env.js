@@ -10,6 +10,11 @@
 const fs = require('fs');
 const path = require('path');
 
+// Cô lập hoàn toàn máy chủ kiểm thử E2E trên loopback 127.0.0.1 (0 phát sóng UDP/mDNS ra mạng LAN làm ảnh hưởng TV Box thật)
+if (!process.env.HOST) process.env.HOST = '127.0.0.1';
+if (!process.env.CR_DISABLE_UDP_BEACON) process.env.CR_DISABLE_UDP_BEACON = '1';
+if (!process.env.CR_DISABLE_MDNS) process.env.CR_DISABLE_MDNS = '1';
+
 const SERVER_DIR = path.resolve(__dirname, '..', '..');
 const WORKSPACE_ROOT = process.env.CMIS_WORKSPACE_ROOT
   ? path.resolve(process.env.CMIS_WORKSPACE_ROOT)
