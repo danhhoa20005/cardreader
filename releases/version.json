@@ -1,7 +1,7 @@
 {
-  "versionCode": 30302,
-  "versionName": "3.3.2",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.2/CardReader_v3.3.2_LAN_8686.apk",
-  "sha256": "b1c9d0fdaf683268b80df4e90fa81e92f75438bd5e357a4a413082de4b5ff7ec",
-  "notes": "PM Quẹt thẻ v3.3.2: Khóa cứng cổng BẬT HẾT 100% yêu cầu hệ thống (Trợ năng TV Box + Hệ điều hành TV / Thay thế Giao diện Hệ thống + Pin 24/7 + OTA + Thông báo) thì mới hiển thị trang Đăng nhập và mới cho phép Đăng nhập trên cả màn hình TV Box và cổng Localhost :8686; đồng bộ CMIS Web Tổng v5.5.2."
+  "versionCode": 30303,
+  "versionName": "3.3.3",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.3/CardReader_v3.3.3_LAN_8686.apk",
+  "sha256": "88e0d689caa7ee5e7b04d0bca78bd17ca92103f97d3ca6c59632f1ab25bb636a",
+  "notes": "PM Quẹt thẻ v3.3.3: Gỡ bỏ toàn bộ hình minh họa poster 2D không chính xác trên cổng Localhost :8686, tích hợp biểu tượng favicon.svg thẻ từ RFID chuẩn sắc nét, giữ nguyên khóa cứng đủ 5/5 quyền hệ thống & Hệ điều hành TV mới mở khóa Đăng nhập; đồng bộ CMIS Web Tổng v5.5.3."
 }

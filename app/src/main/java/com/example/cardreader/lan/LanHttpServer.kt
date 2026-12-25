@@ -103,7 +103,7 @@ class LanHttpServer(
         )
 
         private const val DEFAULT_FAVICON_SVG =
-            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0F172A"/><rect x="10" y="16" width="44" height="32" rx="6" fill="#38BDF8"/><rect x="16" y="24" width="14" height="10" rx="2" fill="#0F172A"/><rect x="34" y="25" width="14" height="3" rx="1.5" fill="#0F172A"/><rect x="34" y="31" width="10" height="3" rx="1.5" fill="#0F172A"/><rect x="16" y="39" width="32" height="3" rx="1.5" fill="#0284C7"/></svg>"""
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="15" fill="#1D4ED8"/><rect x="11" y="18" width="32" height="28" rx="5" fill="#FFFFFF"/><rect x="16" y="24" width="9" height="7" rx="1.8" fill="#2563EB"/><rect x="16" y="35" width="20" height="3" rx="1.5" fill="#93C5FD"/><rect x="16" y="40" width="13" height="2.6" rx="1.3" fill="#BFDBFE"/><path d="M47 26.5C49.4 28.9 49.4 35.1 47 37.5" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/><path d="M51.5 22.5C55.6 26.8 55.6 37.2 51.5 41.5" stroke="#93C5FD" stroke-width="2.6" stroke-linecap="round"/></svg>"""
 
         private fun createAndroidAssetLoader(context: Context): (String) -> ByteArray? {
             val appContext = context.applicationContext
@@ -756,6 +756,17 @@ class LanHttpServer(
                 }
                 "/app.js" -> {
                     serveAssetOr404("app.js", "application/javascript; charset=utf-8", headOnly, output)
+                    return
+                }
+                "/favicon.svg" -> {
+                    val customSvg = assetLoader("favicon.svg")
+                    sendResponse(
+                        output = output,
+                        statusCode = 200,
+                        contentType = "image/svg+xml; charset=utf-8",
+                        body = customSvg ?: DEFAULT_FAVICON_SVG.toByteArray(Charsets.UTF_8),
+                        headOnly = headOnly
+                    )
                     return
                 }
                 "/favicon.ico" -> {
