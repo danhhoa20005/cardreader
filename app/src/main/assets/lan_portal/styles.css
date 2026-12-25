@@ -1941,9 +1941,10 @@ html[data-theme="dark"] .sw-badge.is-pz {
 /* Responsive cho điện thoại và màn hình hẹp (320px+) */
 @media (max-width: 860px) {
   .grid-2,
+  .grid-2.grid-control-flow,
   .form-grid-2,
   .form-actions {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .topbar-main {
