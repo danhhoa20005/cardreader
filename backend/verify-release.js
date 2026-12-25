@@ -56,6 +56,7 @@ function main() {
       execFileSync('bash', ['-n', path.join(ROOT, shRel)]);
     }
     const tvCmdCandidates = [
+      path.join(ROOT, 'Cong_Cu_Mo_Khoa_TVBox', 'Cai_Dat_TVBox_1_Lan_Vinh_Vien.command'),
       path.join(ROOT, 'Cai_Dat_TVBox_1_Lan_Vinh_Vien.command'),
       path.join(ROOT, '..', 'Cai_Dat_TVBox_1_Lan_Vinh_Vien.command')
     ];

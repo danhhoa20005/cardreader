@@ -101,8 +101,11 @@ if not "%PALUZZ_APK%"=="" (
   "%ADB_BIN%" %TARGET_S% install -r -g -d -i com.edusing.chamcongtvbox "%PALUZZ_APK%" || "%ADB_BIN%" %TARGET_S% install -r -g "%PALUZZ_APK%"
 )
 "%ADB_BIN%" %TARGET_S% shell dumpsys deviceidle whitelist +com.edusing.chamcongtvbox >nul 2>&1
+"%ADB_BIN%" %TARGET_S% shell cmd deviceidle whitelist +com.edusing.chamcongtvbox >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell cmd appops set com.edusing.chamcongtvbox SYSTEM_ALERT_WINDOW allow >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell cmd appops set com.edusing.chamcongtvbox REQUEST_INSTALL_PACKAGES allow >nul 2>&1
+"%ADB_BIN%" %TARGET_S% shell cmd appops set com.edusing.chamcongtvbox PROJECT_MEDIA allow >nul 2>&1
+"%ADB_BIN%" %TARGET_S% shell cmd appops set com.edusing.chamcongtvbox WRITE_SETTINGS allow >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell cmd appops set com.edusing.chamcongtvbox RUN_IN_BACKGROUND allow >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell cmd appops set com.edusing.chamcongtvbox RUN_ANY_IN_BACKGROUND allow >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell pm grant com.edusing.chamcongtvbox android.permission.POST_NOTIFICATIONS >nul 2>&1
@@ -127,8 +130,11 @@ if not "%CARD_APK%"=="" (
   "%ADB_BIN%" %TARGET_S% install -r -g -d -i com.example.cardreader "%CARD_APK%" || "%ADB_BIN%" %TARGET_S% install -r -g "%CARD_APK%"
 )
 "%ADB_BIN%" %TARGET_S% shell dumpsys deviceidle whitelist +com.example.cardreader >nul 2>&1
+"%ADB_BIN%" %TARGET_S% shell cmd deviceidle whitelist +com.example.cardreader >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell cmd appops set com.example.cardreader SYSTEM_ALERT_WINDOW allow >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell cmd appops set com.example.cardreader REQUEST_INSTALL_PACKAGES allow >nul 2>&1
+"%ADB_BIN%" %TARGET_S% shell cmd appops set com.example.cardreader PROJECT_MEDIA allow >nul 2>&1
+"%ADB_BIN%" %TARGET_S% shell cmd appops set com.example.cardreader WRITE_SETTINGS allow >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell cmd appops set com.example.cardreader RUN_IN_BACKGROUND allow >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell cmd appops set com.example.cardreader RUN_ANY_IN_BACKGROUND allow >nul 2>&1
 "%ADB_BIN%" %TARGET_S% shell pm grant com.example.cardreader android.permission.POST_NOTIFICATIONS >nul 2>&1

@@ -758,14 +758,31 @@
         if (!d) return;
         const sid = getDevShortId(d).toLowerCase();
         const hwId = getDevHwBoxId(d);
+        const macClean = String(d.mac || '').replace(/[:-]/g, '');
+        let zoneName = d.zoneName || '';
+        if (!zoneName && d.zoneId && state.overview && state.overview.cmisUnits && Array.isArray(state.overview.cmisUnits.zones)) {
+          const zObj = state.overview.cmisUnits.zones.find(function (z) { return z && z.id === d.zoneId; });
+          if (zObj) zoneName = zObj.name || '';
+        }
+        let subLeavesTxt = '';
+        try {
+          const leaves = collectUnifiedScannerLeaves(d);
+          if (Array.isArray(leaves) && leaves.length) {
+            subLeavesTxt = leaves.map(function (lf) {
+              return [lf.name || '', lf.ip || '', lf.host || '', lf.model || '', lf.typeLabel || '', lf.serial || ''].join(' ');
+            }).join(' ');
+          }
+        } catch (_) {}
         const raw = [
           'id ' + sid, '#' + sid, 'id' + sid, sid,
           hwId, hwId.replace('TVB-', ''), d.hwFingerprint || '',
-          d.name || '', d.deviceName || '', d.schoolGroup || '', d.customTag || '',
-          d.provinceName || '', d.wardName || '', d.schoolName || '', d.branchName || '',
-          d.pairingCode || '', d.lanIp || '', d.ip || '', d.publicIp || '', d.mac || '', d.location || '',
+          d.name || '', d.deviceName || '', d.schoolGroup || '', d.customTag || '', d.notes || '',
+          zoneName, d.provinceName || '', d.wardName || '', d.schoolName || '', d.branchName || '',
+          d.pairingCode || '', d.lanIp || '', d.ip || '', d.publicIp || '', d.mac || '', macClean, d.location || '',
+          d.appVersion || '', d.versionName || '', d.model || '', d.brand || '', d.rootStatusText || '',
           (d.config && d.config.username) || '', d.loggedInUser || '',
-          isPaluzzBox(d) ? 'pm chấm công paluzz khuôn mặt vân tay' : 'pm quẹt thẻ cardreader thẻ usb'
+          subLeavesTxt,
+          isPaluzzBox(d) ? 'pm chấm công paluzz khuôn mặt vân tay hikvision fkattend' : 'pm quẹt thẻ cardreader thẻ usb'
         ].join(' ').toLowerCase();
         d._searchHay = raw;
         d._searchNorm = stripViAccents(raw);
@@ -1417,51 +1434,173 @@
         }
       }
 
-      function matchesShortIdOrText(d, rawQuery, extraText) {
-        const q = String(rawQuery || '').trim().toLowerCase();
-        if (!q) return true;
-        const sid = getDevShortId(d).toLowerCase();
-        const seqN = Number(d && d.seqNum) || Number(sid) || 0;
-
-        // Hỗ trợ lọc theo dải ID (VD: 1..200, 001..500, id:100-250) cho quy mô 5.000 máy
-        const dotRange = q.match(/^#?(?:id[s:-]*)?0*([1-9][0-9]*)s*(?:..|~|->)s*0*([1-9][0-9]*)$/i);
+      function matchSingleDeviceToken(d, tok, sid, seqN, hay, normHay) {
+        if (!tok) return true;
+        // Dải ID: 1..200, 001~500, id:100-250
+        const dotRange = tok.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)\s*(?:\.\.|~|->)\s*0*([1-9][0-9]*)$/i);
         if (dotRange) {
           const rA = Number(dotRange[1]), rB = Number(dotRange[2]);
-          const lo = Math.min(rA, rB), hi = Math.max(rA, rB);
-          return seqN >= lo && seqN <= hi;
+          return seqN >= Math.min(rA, rB) && seqN <= Math.max(rA, rB);
         }
-        const idPrefixedRange = q.match(/^(?:id[s:]+)0*([1-9][0-9]*)s*-s*0*([1-9][0-9]*)$/i);
+        const idPrefixedRange = tok.match(/^(?:id[\s:]+)0*([1-9][0-9]*)\s*-\s*0*([1-9][0-9]*)$/i);
         if (idPrefixedRange) {
           const rA = Number(idPrefixedRange[1]), rB = Number(idPrefixedRange[2]);
-          if (rB > rA) return seqN >= rA && seqN <= rB;
+          if (rB >= rA) return seqN >= rA && seqN <= rB;
         }
-
-        const subMatch = q.match(/^#?(?:id[s:-]*)?0*([1-9][0-9]*)-([1-9][0-9]*)$/i);
+        // Toán tử chuyên sâu key:value
+        const kv = tok.match(/^([a-z0-9_]+):(.+)$/i);
+        if (kv) {
+          const k = stripViAccents(kv[1]).toLowerCase();
+          const vRaw = kv[2].trim().toLowerCase();
+          const v = stripViAccents(vRaw);
+          if (k === 'id' || k === 'box') {
+            const n = Number(vRaw.replace(/^0+/, ''));
+            if (n > 0 && seqN === n) return true;
+            return sid.includes(vRaw) || String(getDevHwBoxId(d)).toLowerCase().includes(vRaw);
+          }
+          if (k === 'ip') {
+            const ipHay = [d.lanIp || '', d.ip || '', d.publicIp || '', hay].join(' ').toLowerCase();
+            return ipHay.includes(vRaw);
+          }
+          if (k === 'mac') {
+            const mClean = vRaw.replace(/[:-]/g, '');
+            const dMac = String(d.mac || '').toLowerCase();
+            return dMac.includes(vRaw) || (mClean.length >= 2 && dMac.replace(/[:-]/g, '').includes(mClean));
+          }
+          if (k === 'ver' || k === 'apk' || k === 'v') {
+            return String(d.appVersion || d.versionName || '').toLowerCase().includes(vRaw.replace(/^v/, ''));
+          }
+          if (k === 'vung' || k === 'zone') {
+            if (v === 'thieu' || v === 'chua' || v === 'none') return !d.zoneId;
+            let zTxt = d.zoneName || d.zoneId || '';
+            if (d.zoneId && state.overview && state.overview.cmisUnits && Array.isArray(state.overview.cmisUnits.zones)) {
+              const zObj = state.overview.cmisUnits.zones.find(function (z) { return z && z.id === d.zoneId; });
+              if (zObj) zTxt += ' ' + (zObj.name || '');
+            }
+            return stripViAccents(zTxt).includes(v);
+          }
+          if (k === 'tinh' || k === 'prov') return stripViAccents(d.provinceName || '').includes(v);
+          if (k === 'xa' || k === 'phuong' || k === 'ward') return stripViAccents(d.wardName || '').includes(v);
+          if (k === 'truong' || k === 'school') return stripViAccents((d.schoolName || '') + ' ' + (d.schoolGroup || '')).includes(v);
+          if (k === 'ph' || k === 'diem' || k === 'branch') {
+            if (v === 'thieu' || v === 'chua' || v === 'none') return !d.branchId;
+            if (v === 'du' || v === 'co') return Boolean(d.branchId);
+            return stripViAccents(d.branchName || '').includes(v);
+          }
+          if (k === 'vitri' || k === 'tag' || k === 'cong') {
+            return stripViAccents((d.location || '') + ' ' + (d.customTag || '') + ' ' + (d.notes || '')).includes(v);
+          }
+          if (k === 'tk' || k === 'user' || k === 'acc') {
+            const acct = String(d.loggedInUser || (d.config && d.config.username) || '');
+            if (v === 'thieu' || v === 'chua' || v === 'none') return !acct;
+            if (v === 'du' || v === 'co') return Boolean(acct);
+            return stripViAccents(acct).includes(v);
+          }
+          if (k === 'quyen' || k === 'a11y' || k === 'perm') {
+            const okPerm = Boolean(d.accessibilityEnabled && d.allMandatoryPermissionsGranted !== false);
+            if (v === 'thieu' || v === 'chua' || v === 'loi' || v === '0') return !okPerm;
+            if (v === 'du' || v === 'ok' || v === '1') return okPerm;
+          }
+          if (k === 'quet' || k === 'scan') {
+            const isPzD = isPaluzzBox(d);
+            const sTot = isPzD
+              ? (Number(d.fkTerminalsTotal != null ? d.fkTerminalsTotal : d.scanTotal) || 0)
+              : (Number(d.scanTotal != null ? d.scanTotal : d.usbScannersCount) || 0);
+            const sOk = isPzD
+              ? (Number(d.fkTerminalsConnected != null ? d.fkTerminalsConnected : d.scanOk) || 0)
+              : (Number(d.usbScannersCount != null ? d.usbScannersCount : d.scanOk) || 0);
+            if (v === 'loi' || v === 'thieu' || v === '0') return Boolean(d.online && (sTot === 0 || sOk === 0 || sOk < sTot));
+            if (v === 'ok' || v === 'du') return Boolean(d.online && sTot > 0 && sOk >= sTot);
+          }
+          if (k === 'ton' || k === 'offline_queue' || k === 'sync') {
+            const pend = (Number(d.pendingCheckInCount) || 0) + (Number(d.offlinePendingCards) || 0) +
+              (Number(d.offlinePendingCount) || 0) + (Number(d.pendingLogsCount) || 0) + (d.pendingConfigSync ? 1 : 0);
+            if (v === '>0' || v === 'co' || v === 'ton') return pend > 0;
+            if (v === '0' || v === 'sach') return pend === 0;
+          }
+          if (k === 'ota') {
+            if (v === 'cu' || v === 'update' || v === 'moi') return Boolean(d.updateAvailable);
+          }
+          if (k === 'is' || k === 'tt' || k === 'status') {
+            if (v === 'online' || v === 'bat' || v === 'on') return Boolean(d.online);
+            if (v === 'offline' || v === 'tat' || v === 'off' || v === 'down') return !d.online;
+            if (v === 'maint' || v === 'baotri') return Boolean(d.maintenance);
+            if (v === 'alert' || v === 'loi' || v === 'warn') return d.status === 'down' || d.status === 'warn' || getDeviceHealthState(d) === 'ALERT';
+            if (v === 'unsetup' || v === 'chuacai' || v === 'pending') return isDeviceNeedsSetup(d);
+          }
+        }
+        // Mã thiết bị con hoặc dải ngắn (001-2 hoặc 1-50)
+        const subMatch = tok.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)-([1-9][0-9]*)$/i);
         if (subMatch) {
           const wantBoxSeq = Number(subMatch[1]);
           const wantSubIdx = Number(subMatch[2]);
-          if (wantSubIdx > 16 && wantSubIdx > wantBoxSeq && !/^#|^id/i.test(q)) {
+          if (wantSubIdx > 16 && wantSubIdx > wantBoxSeq && !/^#|^id/i.test(tok)) {
             return seqN >= wantBoxSeq && seqN <= wantSubIdx;
           }
           if (seqN !== wantBoxSeq) return false;
           const leaves = collectUnifiedScannerLeaves(d);
           return wantSubIdx >= 1 && wantSubIdx <= leaves.length;
         }
-        const pureIdMatch = q.match(/^#?(?:id[s:-]*)?0*([1-9][0-9]*)$/i);
+        const pureIdMatch = tok.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)$/i);
         if (pureIdMatch) {
           const wantSeq = Number(pureIdMatch[1]);
           if (seqN === wantSeq) return true;
-          const rawDigits = q.replace(/^#?(?:id[s:-]*)?/i, '');
+          const rawDigits = tok.replace(/^#?(?:id[\s:-]*)?/i, '');
           if (rawDigits.length >= 2 && sid.includes(rawDigits)) return true;
-          if (/^#|^id/i.test(q)) return false;
+          if (/^#|^id/i.test(tok)) return false;
         }
-        if (d && !d._searchHay) ensureDevSearchIndex(d);
-        const hay = ((d && d._searchHay) || '') + (extraText ? (' ' + String(extraText).toLowerCase()) : '');
-        if (hay.includes(q)) return true;
-        const qNorm = stripViAccents(q);
-        if (!qNorm) return true;
-        const normHay = ((d && d._searchNorm) || '') + (extraText ? (' ' + stripViAccents(extraText)) : '');
-        return normHay.includes(qNorm);
+        if (hay.includes(tok)) return true;
+        const tokNorm = stripViAccents(tok);
+        if (tok !== tokNorm) return false;
+        return tokNorm ? normHay.includes(tokNorm) : true;
+      }
+
+      function matchesShortIdOrText(d, rawQuery, extraText) {
+        const q = String(rawQuery || '').trim().toLowerCase();
+        if (!q) return true;
+        if (!d) return false;
+
+        // Hỗ trợ dán danh sách nhiều ID / MAC / IP phân cách bằng dấu phẩy, chấm phẩy hoặc gạch đứng (VD: "001, 008, 019" hoặc "TVB-8BACE7; 192.168.1.50")
+        if (/[,;|]/.test(q)) {
+          const batchParts = q.split(/[,;|]+/).map(function (p) { return p.trim(); }).filter(Boolean);
+          if (batchParts.length > 1) {
+            return batchParts.some(function (part) { return matchesShortIdOrText(d, part, extraText); });
+          }
+        }
+
+        const sid = getDevShortId(d).toLowerCase();
+        const seqN = Number(d && d.seqNum) || Number(sid) || 0;
+
+        // Hỗ trợ dải ID có khoảng trắng (VD: "1 .. 200", "id: 100 - 250")
+        const fullDotRange = q.match(/^#?(?:id[\s:-]*)?0*([1-9][0-9]*)\s*(?:\.\.|~|->)\s*0*([1-9][0-9]*)$/i);
+        if (fullDotRange) {
+          const rA = Number(fullDotRange[1]), rB = Number(fullDotRange[2]);
+          return seqN >= Math.min(rA, rB) && seqN <= Math.max(rA, rB);
+        }
+        const fullIdRange = q.match(/^(?:id[\s:]+)0*([1-9][0-9]*)\s*-\s*0*([1-9][0-9]*)$/i);
+        if (fullIdRange) {
+          const rA = Number(fullIdRange[1]), rB = Number(fullIdRange[2]);
+          if (rB >= rA) return seqN >= rA && seqN <= rB;
+        }
+
+        if (!d._searchHay) ensureDevSearchIndex(d);
+        const hay = (d._searchHay || '') + (extraText ? (' ' + String(extraText).toLowerCase()) : '');
+        const normHay = (d._searchNorm || '') + (extraText ? (' ' + stripViAccents(extraText)) : '');
+
+        // Khớp nguyên cụm nhanh nếu không chứa toán tử key:value
+        if (!q.includes(':')) {
+          if (hay.includes(q)) return true;
+          const qNorm = stripViAccents(q);
+          if (q === qNorm && qNorm && normHay.includes(qNorm)) return true;
+        }
+
+        // Tìm kiếm đa từ khóa độc lập thứ tự (AND) + Toán tử chuyên sâu
+        const tokens = q.split(/\s+/).filter(Boolean);
+        if (!tokens.length) return true;
+        for (let i = 0; i < tokens.length; i++) {
+          if (!matchSingleDeviceToken(d, tokens[i], sid, seqN, hay, normHay)) return false;
+        }
+        return true;
       }
 
       function isPaluzzBox(d) {
@@ -2083,21 +2222,31 @@
             '</div>' +
           '</div>' +
 
-          '<div id="qsuStepByStepGuide" style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:10px;font-size:0.76rem;line-height:1.45">' +
+          '<div id="qsuStepByStepGuide" style="padding:10px 12px;border-radius:10px;background:' + (!a11yKnownOn ? 'var(--err-bg)' : 'var(--surface-2)') + ';border:1.5px solid ' + (!a11yKnownOn ? 'var(--err-border)' : 'var(--border)') + ';margin-bottom:10px;font-size:0.76rem;line-height:1.45">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
-              '<b style="color:var(--text);font-size:0.8rem">Quy trình đầy đủ khi mới lắp đặt 1 TV Box:</b>' +
+              '<b style="color:' + (!a11yKnownOn ? 'var(--err-text)' : 'var(--text)') + ';font-size:0.8rem">' +
+                (!a11yKnownOn ? 'CẢNH BÁO ĐỎ: CHƯA BẬT TRỢ NĂNG · Quy trình đầy đủ khi mới lắp đặt 1 TV Box:' : 'Quy trình đầy đủ khi mới lắp đặt 1 TV Box:') +
+              '</b>' +
               (a11yKnownOn
                 ? '<span class="tag tag-ok" style="font-size:0.7rem">TV Box đã bật Trợ năng</span>'
                 : (a11yKnownOff
-                    ? '<button type="button" class="btn btn-sm btn-primary" id="btnQsuTriggerTvA11y" style="min-height:26px;padding:2px 9px;font-size:0.72rem">Bật Trợ năng trên TV (1 bước)</button>'
-                    : '<span class="tag" style="font-size:0.7rem">Nhớ bật Trợ năng 1 bước trên TV</span>')) +
+                    ? '<button type="button" class="btn btn-sm btn-danger" id="btnQsuTriggerTvA11y" style="min-height:26px;padding:2px 9px;font-size:0.72rem">Bật Trợ năng trên TV (1 bước)</button>'
+                    : '<span class="tag tag-err" style="font-size:0.7rem">CHƯA BẬT TRỢ NĂNG (BẮT BUỘC)</span>')) +
             '</div>' +
             '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px">' +
               '<div style="padding:6px 9px;border-radius:8px;background:' + (step1Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step1Done ? 'var(--ok-border)' : 'var(--border)') + '"><b>1. Thiết bị &amp; PM:</b> ' + (step1Done ? 'Đã chọn Box' : 'Nhập Mã / Chọn Box') + '</div>' +
               '<div style="padding:6px 9px;border-radius:8px;background:' + (step2Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step2Done ? 'var(--ok-border)' : 'var(--border)') + '"><b>2. Đơn vị 4 cấp:</b> ' + (step2Done ? 'Đã chọn Trường/PH' : 'Chọn Tỉnh › Xã › PH') + '</div>' +
               '<div style="padding:6px 9px;border-radius:8px;background:' + (step3Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step3Done ? 'var(--ok-border)' : 'var(--border)') + '"><b>3. Tài khoản trường:</b> ' + (step3Done ? 'Đã điền TK' : 'Nhập Hệ thống &amp; TK') + '</div>' +
-              '<div style="padding:6px 9px;border-radius:8px;background:' + (a11yKnownOn ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (a11yKnownOn ? 'var(--ok-border)' : 'var(--border)') + '"><b>Tại TV Box:</b> Bấm <b>OK</b> bật <b>Trợ năng</b></div>' +
+              '<div style="padding:6px 9px;border-radius:8px;background:' + (a11yKnownOn ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1.5px solid ' + (a11yKnownOn ? 'var(--ok-border)' : 'var(--err-border)') + ';color:' + (a11yKnownOn ? 'var(--ok-text)' : 'var(--err-text)') + '"><b>4. Trực tiếp trên Box:</b> ' + (a11yKnownOn ? 'Đã bật Trợ năng' : '<b>CHƯA BẬT TRỢ NĂNG</b>') + '</div>' +
             '</div>' +
+            (!a11yKnownOn
+              ? ('<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px dashed var(--err-border);color:var(--text);font-size:0.74rem">' +
+                  '<b style="color:var(--err-text);display:block;margin-bottom:3px">Hướng dẫn &amp; Sơ đồ 2D bật trực tiếp trên màn hình TV Box (không bỏ sót quyền nào):</b>' +
+                  '<img src="/frontend/public/illustrations/onbox-a11y-remote-2d.svg" alt="Sơ đồ 2D bật Trợ năng và Toàn quyền trực tiếp trên TV Box" style="width:100%;height:auto;display:block;border-radius:7px;border:1px solid var(--border);margin:5px 0 6px">' +
+                  '<div>1. Trên Tivi đang mở App, dùng Remote bấm <b>Bật Trợ năng TV Box (1 bước)</b> (hoặc vào <b>Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng</b>) › Chọn ứng dụng › Gạt <b>BẬT (ON)</b> › Bấm <b>Cho phép / OK</b>.</div>' +
+                  '<div>2. Bấm tiếp các mục bắt buộc ngay trên màn hình TV: <b>Bỏ giới hạn Pin 24/7</b> + <b>Hiển thị trên ứng dụng khác / Màn hình chính TV</b> + <b>Cho phép cài cập nhật APK</b> (hoặc bấm <b>Mở khóa Toàn quyền 1 chạm</b> nếu máy đã Root / chạy file <code>Cai_Dat_TVBox_1_Lan_Vinh_Vien</code>).</div>' +
+                '</div>')
+              : '') +
           '</div>' +
 
           '<form id="cmisQuickSetupForm" novalidate>' +
@@ -3548,13 +3697,17 @@
           if (T.zone && (T.zone === '__none__' ? Boolean(d.zoneId) : d.zoneId !== T.zone)) return false;
           if (T.prov && d.provinceId !== T.prov) return false;
           if (T.ward && d.wardId !== T.ward) return false;
-          if (T.school && d.unitSchoolId !== T.school) return false;
+          if (T.school && d.unitSchoolId !== T.school && d.schoolGroup !== T.school && d.schoolName !== T.school) return false;
           if (T.branch && d.branchId !== T.branch) return false;
           const cat = isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';
           if (T.cat && T.cat !== 'ALL' && cat !== T.cat) return false;
+          if (typeof window.__CMIS_UX_DEVICE_PREDICATE__ === 'function' && !window.__CMIS_UX_DEVICE_PREDICATE__(d)) return false;
           if (T.q && !matchesShortIdOrText(d, T.q, '')) return false;
           return true;
         }).sort(function (a, b) {
+          if (typeof window.__CMIS_UX_DEVICE_SORTER__ === 'function') {
+            return window.__CMIS_UX_DEVICE_SORTER__(a, b);
+          }
           const ra = statusRank[a.status] !== undefined ? statusRank[a.status] : 5;
           const rb = statusRank[b.status] !== undefined ? statusRank[b.status] : 5;
           if (ra !== rb) return ra - rb;
@@ -3656,7 +3809,9 @@
                 '<td class="mono" style="font-size:0.76rem">' + escHtml(d.mac) + (d.duplicateMac ? ' <span class="tag tag-err" style="font-size:0.65rem">Trùng</span>' : '') +
                   '<div class="panel-sub mono" style="font-size:0.71rem">' + escHtml(d.ip || d.lanIp || '—') + '</div></td>' +
                 '<td><b>' + escHtml(unitMain) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(unitSub) + '</div></td>' +
-                '<td>' + cmisStatusTag(d.status) + '</td>' +
+                '<td>' + cmisStatusTag(d.status) +
+                  (!d.accessibilityEnabled ? ' <div style="margin-top:3px"><span class="tag tag-err" style="font-size:0.66rem;padding:1px 6px">Chưa bật Trợ năng</span></div>' : '') +
+                '</td>' +
                 '<td>' + scanCell + '</td>' +
                 '<td class="mono" style="font-size:0.76rem">v' + escHtml(d.appVersion || d.versionName || '—') + '</td>' +
                 '<td style="white-space:nowrap;font-size:0.76rem">' + escHtml(cmisAgo(d.lastSeenMs)) + '</td>' +
@@ -4438,8 +4593,11 @@
 
       function buildSingleDeviceCardElement(d) {
         const hw = describeBoxHardware(d);
+        const missingA11y = !d.accessibilityEnabled;
         const card = document.createElement('div');
-        card.className = 'dev-item ' + (hw.isPaluzz ? 'is-sw-bio' : 'is-sw-card') + (d.deviceId === state.selectedDeviceId ? ' is-active' : '');
+        card.className = 'dev-item ' + (hw.isPaluzz ? 'is-sw-bio' : 'is-sw-card') +
+          (missingA11y ? ' is-a11y-red' : '') +
+          (d.deviceId === state.selectedDeviceId ? ' is-active' : '');
         card.setAttribute('data-ux-dev-id', d.deviceId);
         card.setAttribute('role', 'button');
         card.tabIndex = 0;
@@ -4495,6 +4653,15 @@
         swBadge.className = hw.swClass;
         swBadge.textContent = hw.swLabel;
         badgeRow.appendChild(swBadge);
+
+        if (!d.accessibilityEnabled) {
+          const a11yTag = document.createElement('span');
+          a11yTag.className = 'tag tag-err';
+          a11yTag.style.fontSize = '0.67rem';
+          a11yTag.style.padding = '1px 6px';
+          a11yTag.textContent = 'Chưa Trợ năng';
+          badgeRow.appendChild(a11yTag);
+        }
 
         if (isDeviceNeedsSetup(d)) {
           const unsetupTag = document.createElement('span');
@@ -4642,10 +4809,14 @@
           if (state.schoolFilter && d.schoolGroup !== state.schoolFilter && d.schoolName !== state.schoolFilter && d.unitSchoolId !== state.schoolFilter) return false;
           if (state.fleetBranchFilter && d.branchId !== state.fleetBranchFilter) return false;
           if (state.tagFilter && (d.customTag || '') !== state.tagFilter) return false;
+          if (typeof window.__CMIS_UX_DEVICE_PREDICATE__ === 'function' && !window.__CMIS_UX_DEVICE_PREDICATE__(d)) return false;
           if (!q) return true;
           const hw = describeBoxHardware(d);
           return matchesShortIdOrText(d, q, hw.swLabel + ' ' + hw.hwSummary);
         });
+        if (typeof window.__CMIS_UX_DEVICE_SORTER__ === 'function') {
+          filtered.sort(window.__CMIS_UX_DEVICE_SORTER__);
+        }
 
         $('listCountTag').textContent = fmtNumVi(filtered.length);
         let onFiltered = 0, pendFiltered = 0, scanFiltered = 0;
@@ -4672,6 +4843,7 @@
           state.fleetBranchFilter,
           state.fleetPage,
           state.fleetPerPage,
+          window.__CMIS_UX_FILTER_SIG__ || '',
           filtered.length,
           onFiltered,
           pendFiltered,
@@ -4726,13 +4898,15 @@
           return;
         }
 
-        if (state.groupByMode === 'SEQ_ID' || state.groupByMode === 'NAME_AZ') {
-          const sortedFlat = filtered.slice().sort(function (a, b) {
-            if (state.groupByMode === 'SEQ_ID') {
-              return (Number(a.seqNum) || 999999) - (Number(b.seqNum) || 999999);
-            }
-            return a.deviceName.localeCompare(b.deviceName, 'vi');
-          });
+        if (state.groupByMode === 'SEQ_ID' || state.groupByMode === 'NAME_AZ' || window.__CMIS_UX_FLAT_SORT_ACTIVE__) {
+          const sortedFlat = window.__CMIS_UX_FLAT_SORT_ACTIVE__ && typeof window.__CMIS_UX_DEVICE_SORTER__ === 'function'
+            ? filtered.slice().sort(window.__CMIS_UX_DEVICE_SORTER__)
+            : filtered.slice().sort(function (a, b) {
+                if (state.groupByMode === 'SEQ_ID') {
+                  return (Number(a.seqNum) || 999999) - (Number(b.seqNum) || 999999);
+                }
+                return a.deviceName.localeCompare(b.deviceName, 'vi');
+              });
           const perPg = Math.max(20, Number(state.fleetPerPage) || 50);
           const totPgs = Math.max(1, Math.ceil(sortedFlat.length / perPg));
           if (state.fleetPage > totPgs) state.fleetPage = totPgs;
@@ -7815,27 +7989,109 @@
         return '<img class="cmis-illu' + (extraCls ? (' ' + extraCls) : '') + '" src="/frontend/public/illustrations/' + escHtml(name) + '.svg" alt="" loading="lazy" decoding="async">';
       }
 
-      function openWiringBlueprintModal() {
-        openCmisModal(
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
-            '<div>' +
-              '<h2 class="panel-title" style="font-size:1.06rem;margin:0">Sơ đồ Minh họa Đấu nối Chuẩn tại Cổng trường &amp; Web Tổng CMIS</h2>' +
-              '<span class="panel-sub">Mô hình lắp đặt thực tế từ Máy quét ngoại vi › Android TV Box &amp; Màn TV › Switch LAN › Server Trung Tâm</span>' +
+      function openWiringBlueprintModal(initialTab) {
+        const BLUEPRINTS_2D = [
+          {
+            key: 'onbox',
+            tabLabel: '1. Sơ đồ 2D Bật Trợ năng trên Box',
+            title: 'Bản vẽ Sơ đồ 2D · Cổng thân máy, Phím Remote & Bật Trợ năng / Toàn quyền trực tiếp trên TV Box',
+            sub: 'Minh họa chi tiết mặt sau cổng cắm, phím điều khiển TV, màn hình Cài đặt gạt Trợ năng từ ĐỎ sang XANH và 4 quyền trực 24/7 không bỏ sót',
+            src: '/frontend/public/illustrations/onbox-a11y-remote-2d.svg',
+            downloadName: 'cmis_so_do_2d_bat_tro_nang_toan_quyen_tvbox.svg',
+            notes: [
+              ['1. Mặt sau Android TV Box', 'Cắm đúng DC 12V, HDMI lên Tivi, dây mạng LAN RJ45 về Switch và Đầu đọc thẻ vào cổng USB chính'],
+              ['2. Bật Trợ năng (Hết Báo Đỏ)', 'Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › Dịch vụ đã cài › Gạt BẬT (ON) › Cho phép / OK'],
+              ['3. Đủ 4 Quyền trực 24/7', 'Bỏ giới hạn Pin (Không hạn chế) + Hiển thị trên App khác / Home TV + Tự cài APK OTA + Thông báo nền'],
+              ['4. Chu trình Vào thẳng App', 'Khi mất điện có lại hoặc nhận lệnh Khởi động lại cứng từ xa, máy tự mở thẳng vào màn hình làm việc (0 giây chờ)']
+            ]
+          },
+          {
+            key: 'campus',
+            tabLabel: '2. Mặt bằng 2D Cổng trường & LAN',
+            title: 'Bản vẽ Mặt bằng 2D · Bố trí Trạm Quẹt thẻ Cổng chính, Sảnh Chấm công, Tủ mạng Switch & Web Tổng',
+            sub: 'Sơ đồ nguyên lý kiến trúc 2D chuẩn triển khai thực tế tại Điểm trường / Phân hiệu đa cổng',
+            src: '/frontend/public/illustrations/campus-gate-2d-blueprint.svg',
+            downloadName: 'cmis_mat_bang_2d_lap_dat_cong_truong.svg',
+            notes: [
+              ['Khu A · Cổng chính (:8686)', 'TV Box Quẹt thẻ nối 1–2 Đầu đọc RFID USB cho làn Vào/Ra + Màn hình Tivi HDMI hiển thị tín hiệu Đón Trả'],
+              ['Khu B · Sảnh hiệu bộ (:8080)', 'TV Box Chấm công nối cùng lớp mạng LAN với máy Khuôn mặt Hikvision (:80/:8000) & Vân tay FK (:5005)'],
+              ['Khu C · Tủ mạng Điểm trường', 'Switch LAN tập trung + Modem Cáp quang (0 cần mở Port NAT, đứt Internet vẫn lưu tạm & tự đẩy bù 100%)'],
+              ['Khu D · Web Tổng CMIS', 'Đồng bộ WebSocket 2 chiều < 0.2s, mở Giao diện gốc 1:1 (/box/001/) và giám sát báo Đỏ tức thì']
+            ]
+          },
+          {
+            key: 'multisite',
+            tabLabel: '3. Sơ đồ 2D Đa điểm 5 Cấp',
+            title: 'Sơ đồ 2D · Phân cấp Quản lý Đa điểm 5 Tầng & 4 Trạng thái Chẩn đoán Điểm trường (5.000+ Máy)',
+            sub: 'Giúp người vận hành phân biệt ngay Điểm chuẩn 100%, Điểm mất lẻ cổng, Máy Báo Đỏ thiếu Trợ năng và Điểm mất điện toàn trường 0%',
+            src: '/frontend/public/illustrations/multisite-hierarchy-2d.svg',
+            downloadName: 'cmis_so_do_2d_kien_truc_da_diem_5_cap.svg',
+            notes: [
+              ['Chuỗi 5 cấp linh hoạt', '1. Vùng quản lý › 2. Tỉnh/Thành › 3. Phường/Xã › 4. Trường (hỗ trợ liên xã/tỉnh) › 5. Điểm / Phân hiệu'],
+              ['Điểm mất lẻ vs Mất toàn điểm', '1/2 Box bật = kiểm tra riêng cổng mất lẻ; 0/N Box bật (0%) = nghi mất điện hoặc rớt mạng cả điểm trường'],
+              ['Báo Đỏ Chưa bật Trợ năng', 'Gõ toán tử quyen:thieu hoặc bấm Chip Đỏ trên thanh kỹ thuật để lọc toàn bộ máy chưa bật Trợ năng'],
+              ['Thao tác cả điểm 1 chạm', 'Trong chế độ Theo Điểm / Phân hiệu, bấm "Chọn cả điểm (N máy)" để gửi lệnh hàng loạt chính xác']
+            ]
+          },
+          {
+            key: 'wiring',
+            tabLabel: '4. Chuỗi Đấu nối 4 Chặng',
+            title: 'Sơ đồ 2D · Chuỗi Đấu nối Vật lý 4 Chặng từ Thiết bị Quét tới Web Tổng CMIS',
+            sub: 'Tóm tắt luồng tín hiệu chuẩn từ ngoại vi cổng trường về cơ sở dữ liệu MongoDB trung tâm',
+            src: '/frontend/public/illustrations/wiring-guide-banner.svg',
+            downloadName: 'cmis_so_do_2d_chuoi_dau_noi_4_chang.svg',
+            notes: [
+              ['1. Đầu đọc thẻ RFID USB', 'Cắm thẳng cổng USB chính trên thân TV Box (tự nhận HID, không cần cài driver)'],
+              ['2. Máy Khuôn mặt / Vân tay', 'Cắm chung lớp mạng Switch LAN với TV Box (cổng :80/:8000 Hikvision hoặc :5005 FK)'],
+              ['3. Quyền vận hành 24/7', 'Bật Trợ năng 1 bước trên TV (hoặc nạp Device Owner 1 lần) để tự cập nhật & bật lại từ xa'],
+              ['4. Mất mạng Internet', 'TV Box tự lưu tạm toàn bộ lượt quẹt vào bộ nhớ và tự đẩy bù ngay khi có mạng lại']
+            ]
+          }
+        ];
+
+        let curKey = BLUEPRINTS_2D.some(function (b) { return b.key === initialTab; }) ? initialTab : 'onbox';
+
+        const renderModalTab = function () {
+          const item = BLUEPRINTS_2D.find(function (b) { return b.key === curKey; }) || BLUEPRINTS_2D[0];
+          const mount = $('cmis2dBlueprintStudioMount');
+          if (!mount) return;
+          mount.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
+              '<div style="min-width:0;flex:1">' +
+                '<h2 class="panel-title" style="font-size:1.05rem;margin:0">' + escHtml(item.title) + '</h2>' +
+                '<span class="panel-sub">' + escHtml(item.sub) + '</span>' +
+              '</div>' +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+                '<a id="lnkBlueprint2dFull" class="btn btn-sm btn-secondary" href="' + escHtml(item.src) + '" target="_blank" rel="noopener">Mở ảnh 2D toàn màn hình</a>' +
+                '<a id="btnBlueprint2dDownload" class="btn btn-sm btn-primary" href="' + escHtml(item.src) + '" download="' + escHtml(item.downloadName) + '">Tải bản vẽ 2D (.svg)</a>' +
+                '<button type="button" class="btn btn-sm btn-outline" id="btnCloseWiringModal">Đóng</button>' +
+              '</div>' +
             '</div>' +
-            '<button type="button" class="btn btn-sm btn-outline" id="btnCloseWiringModal">Đóng</button>' +
-          '</div>' +
-          '<div class="ux-wiring-banner-card">' +
-            '<img src="/frontend/public/illustrations/wiring-guide-banner.svg" alt="Sơ đồ đấu nối vật lý chuẩn CMIS" style="width:100%;height:auto;display:block;border-radius:10px">' +
-          '</div>' +
-          '<div class="cmis-kv-grid" style="margin-top:12px">' +
-            '<div class="cmis-kv-cell"><span>1. Đầu đọc thẻ RFID USB</span><b>Cắm thẳng cổng USB chính trên thân TV Box (tự nhận HID, không cần cài driver)</b></div>' +
-            '<div class="cmis-kv-cell"><span>2. Máy Khuôn mặt / Vân tay</span><b>Cắm chung lớp mạng Switch LAN với TV Box (cổng :80/:8000 Hikvision hoặc :5005 FK)</b></div>' +
-            '<div class="cmis-kv-cell"><span>3. Quyền vận hành 24/7</span><b>Bật Trợ năng 1 bước trên TV (hoặc nạp Device Owner 1 lần) để tự cập nhật &amp; bật lại từ xa</b></div>' +
-            '<div class="cmis-kv-cell"><span>4. Mất mạng Internet</span><b>TV Box tự lưu tạm toàn bộ lượt quẹt vào bộ nhớ và tự đẩy bù ngay khi có mạng lại</b></div>' +
-          '</div>',
-          780
-        );
-        if ($('btnCloseWiringModal')) $('btnCloseWiringModal').onclick = closeCmisModal;
+            '<div class="ux-tabs" style="margin-bottom:10px;width:100%;justify-content:flex-start">' +
+              BLUEPRINTS_2D.map(function (b) {
+                return '<button type="button" class="ux-tab-btn' + (b.key === item.key ? ' is-active' : '') + '" data-bp2d-tab="' + escHtml(b.key) + '">' + escHtml(b.tabLabel) + '</button>';
+              }).join('') +
+            '</div>' +
+            '<div class="ux-wiring-banner-card" style="padding:10px;background:var(--surface-2);border-radius:12px;border:1px solid var(--border)">' +
+              '<img id="imgActive2dBlueprint" src="' + escHtml(item.src) + '" alt="' + escHtml(item.title) + '" style="width:100%;height:auto;display:block;border-radius:10px;background:#f8fafc">' +
+            '</div>' +
+            '<div class="cmis-kv-grid" style="margin-top:11px">' +
+              item.notes.map(function (pair) {
+                return '<div class="cmis-kv-cell"><span>' + escHtml(pair[0]) + '</span><b>' + escHtml(pair[1]) + '</b></div>';
+              }).join('') +
+            '</div>';
+
+          if ($('btnCloseWiringModal')) $('btnCloseWiringModal').onclick = closeCmisModal;
+          mount.querySelectorAll('[data-bp2d-tab]').forEach(function (btn) {
+            btn.onclick = function () {
+              curKey = btn.getAttribute('data-bp2d-tab') || 'onbox';
+              renderModalTab();
+            };
+          });
+        };
+
+        openCmisModal('<div id="cmis2dBlueprintStudioMount"></div>', 940);
+        renderModalTab();
       }
 
       function exportVisualDiagramAsSvg(titleText, nodesSpec, edgesSpec, widthPx, heightPx, fileBase) {
@@ -7970,9 +8226,10 @@
           const sid = getDevShortId(d);
           const boxCx = Math.round(padX + (it.startSlot + it.span / 2) * SLOT_W);
           const badLeaf = it.leaves.some(function (l) { return l.online === false; });
+          const missingA11yNode = !d.accessibilityEnabled;
           const boxBucket = d.maintenance
             ? 'lan'
-            : (!d.online ? 'down' : ((badLeaf || (isPz && !d.attendanceRunning)) ? 'warn' : 'ok'));
+            : ((!d.online || missingA11yNode) ? 'down' : ((badLeaf || (isPz && !d.attendanceRunning)) ? 'warn' : 'ok'));
           const boxDot = boxBucket === 'down' ? '#DC2626' : (boxBucket === 'warn' ? '#D97706' : (boxBucket === 'ok' ? '#16A34A' : '#94A3B8'));
           const shortTitle = String(d.name || d.deviceName || 'TV Box').replace(/^BOX-/, '');
           const resetTr = d.resetTracker;
@@ -7980,7 +8237,9 @@
             ? 'Đang khởi động lại...'
             : (!d.online
                 ? ('Mất tín hiệu ' + cmisAgo(d.lastSeenMs))
-                : ((d.lanIp ? d.lanIp + ' · ' : '') + (isPz ? (d.attendanceRunning ? 'Đang trực' : 'Tạm dừng') : 'Đang bật')));
+                : (missingA11yNode
+                    ? ('BÁO ĐỎ: Chưa Trợ năng' + (d.lanIp ? (' · ' + d.lanIp) : ''))
+                    : ((d.lanIp ? d.lanIp + ' · ' : '') + (isPz ? (d.attendanceRunning ? 'Đang trực' : 'Tạm dừng') : 'Đang bật'))));
 
           E[boxBucket] += 'M' + midX + ' ' + (ySwitch + NH) + ' C' + midX + ' ' + (ySwitch + NH + 20) + ' ' + boxCx + ' ' + (yBox - 22) + ' ' + boxCx + ' ' + yBox + ' ';
 
@@ -10866,7 +11125,9 @@
                        '<td><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span></td>' +
                        '<td>' + escHtml(d.provinceName + ' › ' + d.wardName + ' › ') + '<b>' + escHtml(d.schoolName + ' › ' + d.branchName) + '</b></td>' +
                        '<td class="mono" style="font-size:0.75rem">' + escHtml(d.lanIp || '—') + '<div class="panel-sub mono" style="font-size:0.7rem">' + escHtml(d.mac) + '</div></td>' +
-                       '<td>' + cmisStatusTag(d.status) + '</td>' +
+                       '<td>' + cmisStatusTag(d.status) +
+                  (!d.accessibilityEnabled ? ' <div style="margin-top:3px"><span class="tag tag-err" style="font-size:0.66rem;padding:1px 6px">Chưa bật Trợ năng</span></div>' : '') +
+                '</td>' +
                        '<td style="text-align:right;white-space:nowrap">' +
                          '<button type="button" class="btn btn-sm btn-accent" data-quick-setup="' + escHtml(d.key) + '">Setup</button> ' +
                          '<button type="button" class="btn btn-sm btn-primary" data-asg-drawer="' + escHtml(d.key) + '">Điều khiển</button> ' +
@@ -17584,6 +17845,7 @@
         buildBatchExecReportHtml: buildBatchExecReportHtml,
         openCmisModal: openCmisModal,
         closeCmisModal: closeCmisModal,
+        openWiringBlueprintModal: openWiringBlueprintModal,
         openPersonalSecurityModal: openPersonalSecurityModal,
         jumpToFleetDevice: jumpToFleetDevice
       };

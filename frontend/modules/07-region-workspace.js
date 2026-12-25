@@ -865,9 +865,15 @@
               '<td class="mono">' + num(r.boxOn) + '/' + num(r.boxTotal) + '</td>' +
               '<td style="min-width:120px"><div style="display:flex;align-items:center;gap:6px">' + onlineBarHtml(r.boxOn, r.boxTotal) + '<b class="mono">' + (r.boxTotal ? r.onlinePct + '%' : '—') + '</b></div></td>' +
               '<td class="mono">' + num(r.scanOk) + '/' + num(r.scanTotal) + '</td>' +
-              '<td>' + (r.openAlerts ? core.cmisStatusTag('down', num(r.openAlerts)) : core.cmisStatusTag('ok', '0')) + '</td>' +
+              '<td>' +
+                (r.openAlerts ? core.cmisStatusTag('down', num(r.openAlerts)) : core.cmisStatusTag('ok', '0')) +
+                (r.missingA11y > 0 ? (' <span class="tag tag-err" style="font-size:0.68rem">Chưa Trợ năng: ' + num(r.missingA11y) + '</span>') : '') +
+              '</td>' +
               '<td>' + esc(r.managers || (r.zoneId ? 'Chưa giao' : '—')) + '</td>' +
-              '<td style="text-align:right">' + (r.provinces && r.provinces.length ? ('<button type="button" class="dev-mini-btn" data-rep-toggle="' + esc(key) + '">' + (open ? 'Thu gọn' : 'Chi tiết tỉnh') + '</button>') : '') + '</td>' +
+              '<td style="text-align:right;white-space:nowrap">' +
+                (r.boxTotal > 0 ? ('<button type="button" class="dev-mini-btn" data-rep-dossier="' + esc(key) + '" style="margin-right:4px">Hồ sơ 2D</button>') : '') +
+                (r.provinces && r.provinces.length ? ('<button type="button" class="dev-mini-btn" data-rep-toggle="' + esc(key) + '">' + (open ? 'Thu gọn' : 'Chi tiết tỉnh') + '</button>') : '') +
+              '</td>' +
             '</tr>';
             const sub = open ? (r.provinces || []).map(function (p) {
               return '<tr class="ux-rep-prov"><td></td><td><b>' + esc(p.provinceName) + '</b></td>' +
@@ -900,6 +906,23 @@
       b.onclick = function () {
         R.selectedZoneId = b.getAttribute('data-rep-open');
         activate('zones');
+      };
+    });
+    mount.querySelectorAll('[data-rep-dossier]').forEach(function (b) {
+      b.onclick = function () {
+        const zKey = b.getAttribute('data-rep-dossier');
+        const allDevs = (core.state && core.state.overview && core.state.overview.devices) || [];
+        const zDevs = allDevs.filter(function (d) {
+          return zKey === UNZONED_ID ? !d.zoneId : d.zoneId === zKey;
+        });
+        const zRow = rows.find(function (x) { return (x.zoneId || UNZONED_ID) === zKey; });
+        if (UX.modules.devices && UX.modules.devices.open2dHandoverDossier) {
+          UX.modules.devices.open2dHandoverDossier({
+            devs: zDevs,
+            title: (zRow && zRow.zoneName) || 'Vùng quản lý',
+            area: 'Báo cáo nghiệm thu kỹ thuật 2D cấp Vùng quản lý'
+          });
+        }
       };
     });
   }

@@ -63,6 +63,9 @@ const PRODUCT_STATIC_FILES = [
   'frontend/public/illustrations/unit-zone-province.svg',
   'frontend/public/illustrations/unit-school-campus.svg',
   'frontend/public/illustrations/wiring-guide-banner.svg',
+  'frontend/public/illustrations/onbox-a11y-remote-2d.svg',
+  'frontend/public/illustrations/campus-gate-2d-blueprint.svg',
+  'frontend/public/illustrations/multisite-hierarchy-2d.svg',
   'web/build-bundle.js',
   'web/styles/cmis-ux.css',
   'web/modules/01-ia-router.js',
@@ -74,7 +77,9 @@ const PRODUCT_STATIC_FILES = [
   'web/modules/07-region-workspace.js',
   'deploy/cmis.service',
   'deploy/install-vps-cmis.sh',
-  'deploy/nginx-cmis.conf'
+  'deploy/nginx-cmis.conf',
+  'Cong_Cu_Mo_Khoa_TVBox/Cai_Dat_TVBox_1_Lan_Vinh_Vien.bat',
+  'Cong_Cu_Mo_Khoa_TVBox/Cai_Dat_TVBox_1_Lan_Vinh_Vien.command'
 ];
 
 const PROTECTED_LOCAL_PREFIXES = [

@@ -1,4 +1,4 @@
-# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v4.8.0`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v5.4.0`)
 
 Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 12 Collections` + `CMIS Enterprise Design System` + `Giao diện Sáng/Tối đồng bộ & 12 Hình minh họa Vector` + `Tự động cập nhật GitHub OTA 24/7`), thiết kế chuyên dụng để vận hành **5.000 – 50.000+ Android TV Box** (Phần mềm Quẹt thẻ `CardReader` & Chấm công `Paluzz`) theo mô hình **Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu**.
 
@@ -6,11 +6,11 @@ Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 1
 
 ---
 
-## 1. Cấu Trúc Sản Phẩm Phát Hành (`v4.8.0`)
+## 1. Cấu Trúc Sản Phẩm Phát Hành (`v5.4.0`)
 
 ```text
 Server_TrungTam/
-├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v4.8.0
+├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v5.4.0
 ├── backend/                              # Tầng Backend, MongoDB Storage, GitHub Auto-OTA & Release Gates
 │   ├── server.js                         # Điểm khởi chạy chính (`npm start` / `node backend/server.js`)
 │   ├── mongodb-store.js                  # Lưu trữ chính thức MongoDB (12 Collections + Index + Auto-mongod)
@@ -38,7 +38,7 @@ Server_TrungTam/
 ## 2. Giao Diện Quản Trị 6 Trụ Cột Đầy Đủ & Dễ Vận Hành
 
 1. **`1. Tổng quan`:** Thanh sức khỏe Máy chủ trực tiếp, Trung tâm thao tác nhanh toàn hệ thống, Lộ trình 4 bước triển khai, Dải tình trạng theo Vùng và Bảng điều khiển nhanh danh sách TV Box ngay trên trang đầu.
-2. **`2. Thiết bị`:** Hợp nhất `Danh sách & Điều khiển`, `Bảng 5.000+ máy` và `Chờ gán phân hiệu`; thanh lọc nhanh 1 chạm; thanh thao tác hàng loạt theo ngữ cảnh chọn nhiều máy; không gian chi tiết 1 Box gồm Dải tóm tắt thiết yếu + 4 tab (`1. Điều khiển`, `2. Giao diện gốc 1:1`, `3. Cấu hình & Cập nhật`, `4. Lịch sử & Kỹ thuật`).
+2. **`2. Thiết bị`:** Hợp nhất 4 chế độ (`Danh sách & Điều khiển`, `Theo Điểm / Phân hiệu`, `Bảng 5.000+ máy`, `Chờ gán phân hiệu`); tìm kiếm đa từ khóa/danh sách ID/toán tử chuyên sâu, bộ lọc địa bàn 5 cấp & tiêu chí kỹ thuật đồng bộ 100%, lưu bộ lọc thường dùng; thanh thao tác hàng loạt đa điểm; không gian chi tiết 1 Box gồm Dải tóm tắt + 4 tab (`1. Điều khiển`, `2. Giao diện gốc 1:1`, `3. Cấu hình & Cập nhật`, `4. Lịch sử & Kỹ thuật`).
 3. **`3. Khu vực & Đơn vị`:** Quản lý `1. Vùng quản lý` (gom Tỉnh trọn vẹn hoặc Xã/Phường riêng lẻ không trùng lặp, giao Kỹ thuật viên phụ trách), `2. Cây đơn vị 4 cấp` (hỗ trợ 1 trường có phân hiệu ở nhiều xã/tỉnh khác nhau) và `3. Báo cáo khu vực` xuất Excel (`.csv`).
 4. **`4. Giám sát`:** Dùng chung một bộ lọc địa bàn cho `1. Bản đồ vị trí`, `2. Sơ đồ mạng LAN` và `3. Màn hình trực tiếp (TV Wall)` theo cơ chế bật hình theo yêu cầu (on-demand) tiết kiệm băng thông.
 5. **`5. Cảnh báo`:** Gồm `1. Cảnh báo & Chẩn đoán`, `2. Lịch sử lệnh & Hoạt động` và `3. Nhật ký hệ thống & Kiểm toán` (hợp nhất sự kiện thiết bị, cảnh báo máy chủ và chuỗi kiểm toán bảo mật SHA-256).
@@ -63,7 +63,7 @@ sudo certbot --nginx -d cmis.io.vn -d www.cmis.io.vn
 Tự động cài đặt Node.js 20, MongoDB 7.0, dịch vụ `systemd` (`cmis.service` có bảo vệ `ProtectSystem=strict`), sinh mật khẩu khởi tạo ngẫu nhiên và cấu hình Nginx Reverse Proxy hỗ trợ đầy đủ WebSocket 2 chiều (`/ws/`, `/box/`, `/remote-console/`).
 
 ### Phương án C — Tự động cập nhật nóng từ GitHub (`Auto-OTA 24/7`)
-- Mọi thay đổi đẩy lên nhánh `server` sẽ được GitHub Actions (`.github/workflows/server-auto-ota.yml`) chạy đủ **7 cổng `npm run release:verify`** và **28 bộ kiểm thử E2E (`npm test`)** trên container `mongo:7` thực tế.
+- Mọi thay đổi đẩy lên nhánh `server` sẽ được GitHub Actions (`.github/workflows/server-auto-ota.yml`) chạy đủ **7 cổng `npm run release:verify`** và **34 bộ kiểm thử E2E (`npm test`)** trên container `mongo:7` thực tế.
 - **Chỉ khi đạt 100%**, commit mới được tự động promote sang nhánh `server-stable` để các máy chủ đang vận hành kéo code mới, kiểm tra cú pháp trong RAM, sao lưu `.bak`/`.ota-backup/` và khởi động nóng `< 0.5 giây` (tự động Rollback nếu `/api/health` không phản hồi).
 
 ---
@@ -73,7 +73,7 @@ Tự động cài đặt Node.js 20, MongoDB 7.0, dịch vụ `systemd` (`cmis.s
 ```bash
 npm run build            # Đồng bộ 2 chiều frontend/ <-> web/ <-> runtime & cập nhật SHA-256 manifest
 npm run release:verify   # Chạy 7 cổng kiểm định phát hành (cú pháp, phiên bản, SHA-256, quét secret, ZIP sạch)
-npm test                 # Chạy trọn bộ 24 bài kiểm thử E2E (bao gồm MongoDB 7.0, Auto-OTA, RBAC, UI v4.4.0)
+npm test                 # Chạy trọn bộ 34 bài kiểm thử E2E (bao gồm MongoDB 7.0, Auto-OTA, RBAC, Sơ đồ & Hồ sơ 2D v5.4.0)
 npm run pack:zip         # Xuất gói phát hành sạch ra ~/Downloads/Server_TrungTam.zip
 npm start                # Khởi chạy Server Full-Stack + MongoDB + Watchdog 24/7
 ```

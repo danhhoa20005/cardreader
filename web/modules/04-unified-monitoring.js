@@ -67,6 +67,8 @@
             '<span id="uxMonKpiStrip" class="ux-mon-kpis"></span>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+            '<button type="button" class="dev-mini-btn" id="btnUxMonOpen2dStudio">Bản vẽ Sơ đồ 2D (.svg)</button>' +
+            '<button type="button" class="dev-mini-btn" id="btnUxMonDossier2d">Hồ sơ 2D nhóm lọc</button>' +
             '<button type="button" class="dev-mini-btn" id="btnUxMonBulkFiltered" data-min-role="operator">Điều khiển hàng loạt nhóm này</button>' +
             '<button type="button" class="dev-mini-btn" id="btnUxMonOpenDevices">Mở trong mục Thiết bị</button>' +
             '<button type="button" class="dev-mini-btn" id="btnUxMonClearFilter" hidden>Xóa bộ lọc</button>' +
@@ -143,15 +145,64 @@
       Object.assign(UX.monFilter, { zone: '', prov: '', ward: '', school: '', branch: '', cat: 'ALL', health: 'ALL', q: '' });
       applySharedFiltersAndRender();
     });
+    const btnMon2d = document.getElementById('btnUxMonOpen2dStudio');
+    if (btnMon2d) {
+      btnMon2d.addEventListener('click', function () {
+        if (core && core.openWiringBlueprintModal) core.openWiringBlueprintModal('campus');
+      });
+    }
+    const btnMonDos = document.getElementById('btnUxMonDossier2d');
+    if (btnMonDos) {
+      btnMonDos.addEventListener('click', function () {
+        if (!core || !core.state || !core.state.overview) return;
+        const f = UX.monFilter;
+        const list = (core.state.overview.devices || []).filter(function (d) {
+          if (f.zone && (f.zone === '__none__' ? Boolean(d.zoneId) : d.zoneId !== f.zone)) return false;
+          if (f.prov && d.provinceId !== f.prov) return false;
+          if (f.ward && d.wardId !== f.ward) return false;
+          if (f.school && d.unitSchoolId !== f.school) return false;
+          if (f.branch && d.branchId !== f.branch) return false;
+          const cat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';
+          if (f.cat && f.cat !== 'ALL' && cat !== f.cat) return false;
+          if (f.health === 'ONLINE' && !d.online) return false;
+          if (f.health === 'OFFLINE' && d.online) return false;
+          if (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn' && d.accessibilityEnabled && d.allMandatoryPermissionsGranted !== false) return false;
+          if (f.q && !core.matchesShortIdOrText(d, f.q, '')) return false;
+          return true;
+        });
+        if (UX.modules.devices && UX.modules.devices.open2dHandoverDossier) {
+          UX.modules.devices.open2dHandoverDossier({
+            devs: list,
+            title: 'Phạm vi Giám sát (' + list.length + ' TV Box)',
+            area: 'Biên bản nghiệm thu 2D từ bộ lọc Giám sát hợp nhất'
+          });
+        }
+      });
+    }
     document.getElementById('btnUxMonOpenDevices').addEventListener('click', function () {
       const f = UX.monFilter;
+      const mappedHealth = f.health === 'ALERT' ? 'WARN' : (f.health || 'ALL');
+      if (UX.modules.devices && UX.modules.devices.applyQuickPreset) {
+        UX.modules.devices.applyQuickPreset({
+          zone: f.zone || '',
+          prov: f.prov || '',
+          ward: f.ward || '',
+          school: f.school || '',
+          branch: f.branch || '',
+          cat: f.cat || 'ALL',
+          health: mappedHealth,
+          q: f.q || '',
+          subView: 'CONSOLE'
+        });
+        return;
+      }
       core.state.fleetZoneFilter = f.zone || '';
       core.state.fleetProvinceFilter = f.prov || '';
       core.state.fleetWardFilter = f.ward || '';
       core.state.schoolFilter = f.school || '';
       core.state.fleetBranchFilter = f.branch || '';
       core.state.categoryFilter = f.cat || 'ALL';
-      core.state.healthFilter = f.health || 'ALL';
+      core.state.healthFilter = mappedHealth;
       core.state.searchQuery = f.q || '';
       UX.navigate('devices', { devicesSubView: 'CONSOLE' });
     });
@@ -228,7 +279,7 @@
       if (f.cat && f.cat !== 'ALL' && cat !== f.cat) return false;
       if (f.health === 'ONLINE' && !d.online) return false;
       if (f.health === 'OFFLINE' && d.online) return false;
-      if (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn') return false;
+      if (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn' && d.accessibilityEnabled && d.allMandatoryPermissionsGranted !== false) return false;
       if (f.q && !core.matchesShortIdOrText(d, f.q, '')) return false;
       return true;
     });

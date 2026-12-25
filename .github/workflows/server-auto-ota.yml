@@ -1,8 +1,8 @@
 name: CMIS Server - Test, Verify Release & Promote to server-stable
 
-# Quy trình phát hành & tự cập nhật (OTA) an toàn cho Web Tổng CMIS:
+# Quy trình phát hành & tự cập nhật (OTA) an toàn cho Web Tổng CMIS (v5.4.0):
 #   push nhánh `server` -> chạy 7 cổng kiểm định phát hành (`npm run release:verify`)
-#   + chạy toàn bộ 24 bộ kiểm thử E2E (`npm test`) trên MongoDB 7 thực tế
+#   + chạy toàn bộ 34 bộ kiểm thử E2E (`npm test`) trên MongoDB 7 thực tế
 #   + đóng gói artifact `Server_TrungTam.zip` sạch 100%
 #   -> CHỈ KHI ĐẠT TOÀN BỘ: đẩy đúng commit đó sang nhánh `server-stable`
 #   -> báo máy chủ cmis.io.vn kéo bản mới và khởi động nóng < 0.5s.
@@ -53,7 +53,7 @@ jobs:
       - name: Chạy 7 cổng kiểm định phát hành (release:verify)
         run: npm run release:verify
 
-      - name: Chạy toàn bộ bộ kiểm thử E2E (28 suites)
+      - name: Chạy toàn bộ bộ kiểm thử E2E (34 suites)
         env:
           CR_SKIP_AUTOSTART_TUNNEL: '1'
           CR_DISABLE_UDP_BEACON: '1'

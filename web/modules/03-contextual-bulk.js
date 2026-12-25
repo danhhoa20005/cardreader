@@ -29,6 +29,9 @@
   }
 
   function getVisibleFilteredDevices() {
+    if (UX.modules.devices && typeof UX.modules.devices.getFilteredDevices === 'function') {
+      return UX.modules.devices.getFilteredDevices();
+    }
     const all = getAllDevices();
     if (!core) return [];
     const s = core.state;
@@ -82,7 +85,10 @@
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
           '<button type="button" class="dev-mini-btn" id="btnUxBulkSelFiltered">Chọn tất cả khớp lọc</button>' +
+          '<button type="button" class="dev-mini-btn" id="btnUxBulkSelNoPerm">Chọn máy thiếu Quyền/Trợ năng</button>' +
           '<button type="button" class="dev-mini-btn" id="btnUxBulkSelOnline">Chỉ giữ máy đang bật</button>' +
+          '<button type="button" class="dev-mini-btn" id="btnUxBulkDossier2d">Hồ sơ 2D nhóm chọn</button>' +
+          '<button type="button" class="dev-mini-btn" id="btnUxBulkExportSelectedCsv">Xuất CSV nhóm chọn</button>' +
           '<button type="button" class="dev-mini-btn" id="btnUxBulkClear">Bỏ chọn</button>' +
         '</div>' +
       '</div>' +
@@ -97,6 +103,7 @@
             '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="screenshot" data-ux-bulk-lbl="Chụp làm mới màn hình TV">Chụp màn TV</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="sync_offline" data-ux-bulk-lbl="Đẩy bù dữ liệu tồn">Đẩy bù dữ liệu</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="open_accessibility" data-ux-bulk-lbl="Bật Trợ năng 1 bước">Bật Trợ năng</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="unlock_system_permissions" data-ux-bulk-lbl="Mở khóa Toàn quyền 24/7 từ xa">Mở khóa Toàn quyền 24/7</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="install_update" data-ux-bulk-lbl="Cập nhật APK OTA mới nhất">Cập nhật OTA</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="maintenance_on" data-ux-bulk-lbl="Bật chế độ Bảo trì">Bật Bảo trì</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="maintenance_off" data-ux-bulk-lbl="Tắt chế độ Bảo trì">Tắt Bảo trì</button>' +
@@ -150,7 +157,23 @@
       pool.forEach(function (d) { selectedIds.add(d.deviceId); });
       syncBar();
       decorateRenderedLists();
+      if (UX.devicesSubView === 'SITES' && UX.modules.devices && UX.modules.devices.onRenderAll) UX.modules.devices.onRenderAll();
       core.toast('Đã chọn toàn bộ ' + pool.length + ' TV Box khớp bộ lọc hiện tại.');
+    };
+    document.getElementById('btnUxBulkSelNoPerm').onclick = function () {
+      const pool = getVisibleFilteredDevices().filter(function (d) {
+        return !d.accessibilityEnabled || d.allMandatoryPermissionsGranted === false;
+      });
+      if (!pool.length) {
+        core.toast('Không có TV Box nào thiếu Quyền / Trợ năng trong phạm vi đang lọc.');
+        return;
+      }
+      selectedIds.clear();
+      pool.forEach(function (d) { selectedIds.add(d.deviceId); });
+      syncBar();
+      decorateRenderedLists();
+      if (UX.devicesSubView === 'SITES' && UX.modules.devices && UX.modules.devices.onRenderAll) UX.modules.devices.onRenderAll();
+      core.toast('Đã chọn ' + pool.length + ' TV Box thiếu Toàn quyền / Trợ năng.');
     };
     document.getElementById('btnUxBulkSelOnline').onclick = function () {
       const sel = getSelectedDevices().filter(function (d) { return d.online; });
@@ -158,11 +181,70 @@
       sel.forEach(function (d) { selectedIds.add(d.deviceId); });
       syncBar();
       decorateRenderedLists();
+      if (UX.devicesSubView === 'SITES' && UX.modules.devices && UX.modules.devices.onRenderAll) UX.modules.devices.onRenderAll();
+    };
+    document.getElementById('btnUxBulkDossier2d').onclick = function () {
+      const sel = getSelectedDevices();
+      if (!sel.length) return;
+      if (UX.modules.devices && UX.modules.devices.open2dHandoverDossier) {
+        UX.modules.devices.open2dHandoverDossier({
+          devs: sel,
+          title: 'Nhóm ' + sel.length + ' TV Box đang chọn',
+          area: 'Biên bản nghiệm thu 2D nhóm thiết bị đã chọn'
+        });
+      }
+    };
+    document.getElementById('btnUxBulkExportSelectedCsv').onclick = function () {
+      const sel = getSelectedDevices();
+      if (!sel.length) return;
+      const escCsv = function (v) {
+        const s = String(v == null ? '' : v);
+        return /[",\n\r]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s;
+      };
+      const rows = [[
+        'Ma_ID', 'Ma_Cung', 'Ten_TV_Box', 'Phan_Mem', 'Phien_Ban', 'Trang_Thai',
+        'Tinh_Thanh', 'Phuong_Xa', 'Truong', 'Phan_Hieu', 'Vi_Tri_Cong',
+        'IP_LAN', 'MAC', 'Tro_Nang_Toan_Quyen', 'Tai_Khoan_Truong', 'Ghi_Chu'
+      ]];
+      sel.forEach(function (d) {
+        rows.push([
+          core.getDevShortId(d),
+          d.hwBoxId || '',
+          d.name || d.deviceName || '',
+          core.isPaluzzBox(d) ? 'PM Cham cong' : 'PM Quet the',
+          d.appVersion || d.versionName || '',
+          d.maintenance ? 'Bao tri' : (d.online ? 'Dang bat' : 'Mat tin hieu'),
+          d.provinceName || '',
+          d.wardName || '',
+          d.schoolName || d.schoolGroup || '',
+          d.branchName || '',
+          d.location || d.customTag || '',
+          d.lanIp || d.ip || '',
+          d.mac || '',
+          (d.accessibilityEnabled && d.allMandatoryPermissionsGranted !== false) ? 'Da bat du' : 'Thieu quyen/Tro nang',
+          d.loggedInUser || (d.config && d.config.username) || '',
+          d.notes || ''
+        ]);
+      });
+      const csvTxt = '\uFEFF' + rows.map(function (r) { return r.map(escCsv).join(','); }).join('\r\n');
+      try {
+        const blob = new Blob([csvTxt], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'cmis_nhom_tvbox_da_chon_' + sel.length + '_may.csv';
+        if (document.body) document.body.appendChild(a);
+        if (typeof a.click === 'function') a.click();
+        if (a.parentNode) a.parentNode.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      } catch (_) {}
+      core.toast('Đã xuất danh sách ' + sel.length + ' TV Box đang chọn (.csv).');
     };
     document.getElementById('btnUxBulkClear').onclick = function () {
       selectedIds.clear();
       syncBar();
       decorateRenderedLists();
+      if (UX.devicesSubView === 'SITES' && UX.modules.devices && UX.modules.devices.onRenderAll) UX.modules.devices.onRenderAll();
     };
 
     bar.querySelectorAll('[data-ux-bulk-cmd]').forEach(function (btn) {
@@ -364,13 +446,20 @@
 
     const tvCnt = devs.filter(function (d) { return !core.isPaluzzBox(d); }).length;
     const pzCnt = devs.length - tvCnt;
+    const onCnt = devs.filter(function (d) { return d.online; }).length;
+    const offCnt = devs.length - onCnt;
+    const siteKeys = new Set();
+    devs.forEach(function (d) {
+      siteKeys.add(d.branchId || d.unitSchoolId || d.schoolGroup || '__UNASSIGNED__');
+    });
     const filtCnt = getVisibleFilteredDevices().length;
 
     if (document.getElementById('uxBulkCountTxt')) {
       document.getElementById('uxBulkCountTxt').textContent = 'Đã chọn ' + devs.length + ' TV Box';
     }
     if (document.getElementById('uxBulkSplitPill')) {
-      document.getElementById('uxBulkSplitPill').textContent = tvCnt + ' Quẹt thẻ · ' + pzCnt + ' Chấm công';
+      document.getElementById('uxBulkSplitPill').textContent =
+        'tại ' + siteKeys.size + ' Điểm/Phân hiệu · ' + onCnt + ' Bật / ' + offCnt + ' Tắt · ' + tvCnt + ' Quẹt thẻ · ' + pzCnt + ' Chấm công';
     }
     if (document.getElementById('btnUxBulkSelFiltered')) {
       document.getElementById('btnUxBulkSelFiltered').textContent = 'Chọn tất cả khớp lọc (' + filtCnt + ')';

@@ -64,9 +64,12 @@ function packProductZip() {
         path.join(ROOT_DIR, name),
         path.join(WORKSPACE_PARENT, name)
       ];
-      const found = candidates.find((p) => fs.existsSync(p));
-      if (found && copyFileClean(found, path.join(pkgRoot, 'Cong_Cu_Mo_Khoa_TVBox', name), execFlag)) {
-        copiedCount += 1;
+      const dstTool = path.join(pkgRoot, 'Cong_Cu_Mo_Khoa_TVBox', name);
+      if (!fs.existsSync(dstTool)) {
+        const found = candidates.find((p) => fs.existsSync(p));
+        if (found && copyFileClean(found, dstTool, execFlag)) {
+          copiedCount += 1;
+        }
       }
     }
 
