@@ -868,6 +868,7 @@
               '<td>' +
                 (r.openAlerts ? core.cmisStatusTag('down', num(r.openAlerts)) : core.cmisStatusTag('ok', '0')) +
                 (r.missingA11y > 0 ? (' <span class="tag tag-err" style="font-size:0.68rem">Chưa Trợ năng: ' + num(r.missingA11y) + '</span>') : '') +
+                (r.missingHomeOs > 0 ? (' <span class="tag tag-err" style="font-size:0.68rem">Chưa Home OS: ' + num(r.missingHomeOs) + '</span>') : '') +
               '</td>' +
               '<td>' + esc(r.managers || (r.zoneId ? 'Chưa giao' : '—')) + '</td>' +
               '<td style="text-align:right;white-space:nowrap">' +

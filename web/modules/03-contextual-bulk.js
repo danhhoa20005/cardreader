@@ -102,7 +102,8 @@
           '<div class="ux-bulk-more-tray">' +
             '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="screenshot" data-ux-bulk-lbl="Chụp làm mới màn hình TV">Chụp màn TV</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-ux-bulk-cmd="sync_offline" data-ux-bulk-lbl="Đẩy bù dữ liệu tồn">Đẩy bù dữ liệu</button>' +
-            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="open_accessibility" data-ux-bulk-lbl="Bật Trợ năng 1 bước">Bật Trợ năng</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="open_accessibility" data-ux-bulk-lbl="Bật Trợ năng 1 bước (Trụ cột 1/2)">1. Bật Trợ năng</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="set_system_home" data-ux-bulk-lbl="Đặt làm Giao diện Hệ thống TV Box (Trụ cột 2/2)">2. Đặt Hệ điều hành TV</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="unlock_system_permissions" data-ux-bulk-lbl="Mở khóa Toàn quyền 24/7 từ xa">Mở khóa Toàn quyền 24/7</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="install_update" data-ux-bulk-lbl="Cập nhật APK OTA mới nhất">Cập nhật OTA</button>' +
             '<button type="button" class="btn btn-sm btn-outline" data-ux-bulk-cmd="maintenance_on" data-ux-bulk-lbl="Bật chế độ Bảo trì">Bật Bảo trì</button>' +
@@ -162,10 +163,10 @@
     };
     document.getElementById('btnUxBulkSelNoPerm').onclick = function () {
       const pool = getVisibleFilteredDevices().filter(function (d) {
-        return !d.accessibilityEnabled || d.allMandatoryPermissionsGranted === false;
+        return !d.accessibilityEnabled || (d.systemHomeOsKnown && !d.isDefaultHomeLauncher) || d.allMandatoryPermissionsGranted === false;
       });
       if (!pool.length) {
-        core.toast('Không có TV Box nào thiếu Quyền / Trợ năng trong phạm vi đang lọc.');
+        core.toast('Không có TV Box nào thiếu Trợ năng / Giao diện Hệ thống trong phạm vi đang lọc.');
         return;
       }
       selectedIds.clear();
@@ -173,7 +174,7 @@
       syncBar();
       decorateRenderedLists();
       if (UX.devicesSubView === 'SITES' && UX.modules.devices && UX.modules.devices.onRenderAll) UX.modules.devices.onRenderAll();
-      core.toast('Đã chọn ' + pool.length + ' TV Box thiếu Toàn quyền / Trợ năng.');
+      core.toast('Đã chọn ' + pool.length + ' TV Box thiếu Trợ năng / Giao diện Hệ thống.');
     };
     document.getElementById('btnUxBulkSelOnline').onclick = function () {
       const sel = getSelectedDevices().filter(function (d) { return d.online; });

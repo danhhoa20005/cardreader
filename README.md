@@ -1,4 +1,4 @@
-# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v5.4.0`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v5.5.0`)
 
 Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 12 Collections` + `CMIS Enterprise Design System` + `Giao diện Sáng/Tối đồng bộ & 12 Hình minh họa Vector` + `Tự động cập nhật GitHub OTA 24/7`), thiết kế chuyên dụng để vận hành **5.000 – 50.000+ Android TV Box** (Phần mềm Quẹt thẻ `CardReader` & Chấm công `Paluzz`) theo mô hình **Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu**.
 
@@ -6,11 +6,11 @@ Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 1
 
 ---
 
-## 1. Cấu Trúc Sản Phẩm Phát Hành (`v5.4.0`)
+## 1. Cấu Trúc Sản Phẩm Phát Hành (`v5.5.0`)
 
 ```text
 Server_TrungTam/
-├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v5.4.0
+├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v5.5.0
 ├── backend/                              # Tầng Backend, MongoDB Storage, GitHub Auto-OTA & Release Gates
 │   ├── server.js                         # Điểm khởi chạy chính (`npm start` / `node backend/server.js`)
 │   ├── mongodb-store.js                  # Lưu trữ chính thức MongoDB (12 Collections + Index + Auto-mongod)
@@ -73,7 +73,7 @@ Tự động cài đặt Node.js 20, MongoDB 7.0, dịch vụ `systemd` (`cmis.s
 ```bash
 npm run build            # Đồng bộ 2 chiều frontend/ <-> web/ <-> runtime & cập nhật SHA-256 manifest
 npm run release:verify   # Chạy 7 cổng kiểm định phát hành (cú pháp, phiên bản, SHA-256, quét secret, ZIP sạch)
-npm test                 # Chạy trọn bộ 34 bài kiểm thử E2E (bao gồm MongoDB 7.0, Auto-OTA, RBAC, Sơ đồ & Hồ sơ 2D v5.4.0)
+npm test                 # Chạy trọn bộ 35 bài kiểm thử E2E (bao gồm 2 Trụ cột Hệ thống Trợ năng + Home OS v5.5.0, MongoDB 7.0, Auto-OTA, RBAC, Sơ đồ & Hồ sơ 2D)
 npm run pack:zip         # Xuất gói phát hành sạch ra ~/Downloads/Server_TrungTam.zip
 npm start                # Khởi chạy Server Full-Stack + MongoDB + Watchdog 24/7
 ```

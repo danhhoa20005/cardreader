@@ -1519,7 +1519,12 @@
     const lanPortalTxt = dev.lanIp ? ('http://' + dev.lanIp + ':' + localPort) : ('http://<IP-LAN-TVBox>:' + localPort);
 
     const a11yOk = Boolean(dev.accessibilityEnabled);
-    const fullPermsOk = a11yOk && dev.allMandatoryPermissionsGranted !== false;
+    const homeOsKnown = Boolean(dev.systemHomeOsKnown || dev.isDefaultHomeLauncher !== undefined);
+    const homeOsOk = homeOsKnown
+      ? Boolean(dev.isDefaultHomeLauncher || dev.systemHomeOsEnabled || dev.isDeviceOwner)
+      : Boolean(a11yOk && dev.allMandatoryPermissionsGranted !== false);
+    const twoPillarsOk = Boolean(a11yOk && homeOsOk);
+    const fullPermsOk = twoPillarsOk && dev.allMandatoryPermissionsGranted !== false;
     const hardPowerOk = Boolean(dev.rooted || dev.isDeviceOwner || a11yOk);
     const unitOk = Boolean(dev.branchId);
     const hasAcct = Boolean(dev.loggedInUser || (dev.config && dev.config.username));
@@ -1534,8 +1539,8 @@
         key: 'a11y',
         criticalRed: !a11yOk,
         done: a11yOk,
-        title: '1. Bật Trợ năng (Accessibility) trực tiếp trên TV Box',
-        statusTxt: a11yOk ? 'ĐÃ BẬT' : 'CHƯA BẬT — BÁO ĐỎ BẮT BUỘC',
+        title: '1. Trụ cột 1/2: Bật Trợ năng (Accessibility) trực tiếp trên TV Box',
+        statusTxt: a11yOk ? 'ĐÃ BẬT (1/2)' : 'CHƯA BẬT — BÁO ĐỎ BẮT BUỘC',
         detail: a11yOk
           ? 'Dịch vụ Trợ năng đã bật sẵn sàng cho chạm màn hình từ xa, tự cập nhật ngầm & hỗ trợ tắt/bật nguồn.'
           : ('Dùng Remote/Chuột trên TV Box vào Cài đặt › Tùy chọn thiết bị › Hỗ trợ tiếp cận (Trợ năng) › Chọn "' + appTitleOnTv + '" › Gạt BẬT (ON) › Bấm Cho phép / OK.')
@@ -1543,11 +1548,13 @@
       {
         num: 2,
         key: 'perms247',
-        criticalRed: false,
-        done: fullPermsOk,
-        title: '2. Cấp đủ Toàn quyền trực 24/7 trên màn hình TV Box',
-        statusTxt: fullPermsOk ? 'ĐÃ ĐỦ QUYỀN' : 'CẦN KIỂM TRA TRÊN TV',
-        detail: 'Bật đủ 4 quyền trên cổng khởi động của App: Bỏ giới hạn Pin (Không hạn chế) · Hiển thị trên ứng dụng khác / Đặt Màn hình chính TV · Cho phép cài cập nhật APK · Thông báo trực 24/7.'
+        criticalRed: !homeOsOk,
+        done: homeOsOk,
+        title: '2. Trụ cột 2/2: Thay thế Giao diện Hệ thống (Mở lại máy vào thẳng App)',
+        statusTxt: homeOsOk ? 'ĐANG LÀM HỆ ĐIỀU HÀNH TV' : 'CHƯA ĐẶT — BÁO ĐỎ BẮT BUỘC',
+        detail: homeOsOk
+          ? 'Ứng dụng đã là Màn hình chính mặc định (Hệ điều hành giao diện TV Box) — mất điện có lại hoặc khởi động lại sẽ vào thẳng App trong 0 giây.'
+          : ('Bấm nút "2. Đặt làm Giao diện Hệ thống TV" ở trên (hoặc trên màn hình Tivi) › Chọn "' + appTitleOnTv + '" làm Ứng dụng Màn hình chính mặc định (Đặt làm mặc định / Luôn chọn).')
       },
       {
         num: 3,
@@ -1599,17 +1606,17 @@
 
     const doneCount = checklist.filter(function (c) { return c.done; }).length;
     const allSixDone = doneCount === checklist.length;
-    // Tự động bung mở toàn bộ khi CHƯA BẬT TRỢ NĂNG (báo đỏ!) hoặc khi người dùng bấm mở xem hướng dẫn
-    const isExpanded = !a11yOk || Boolean(devScope.forceExpandOnBoxGuide);
+    // Tự động bung mở toàn bộ khi thiếu 1 trong 2 trụ cột bắt buộc (Trợ năng hoặc Giao diện Hệ thống — báo đỏ!)
+    const isExpanded = !twoPillarsOk || Boolean(devScope.forceExpandOnBoxGuide);
 
     const sig = JSON.stringify([
-      dev.deviceId, canOp, isPz, dev.online, a11yOk, fullPermsOk, hardPowerOk, unitOk, hasAcct, scannerOk,
+      dev.deviceId, canOp, isPz, dev.online, a11yOk, homeOsOk, fullPermsOk, hardPowerOk, unitOk, hasAcct, scannerOk,
       doneCount, isExpanded, dev.location || '', dev.lanIp || '', dev.loggedInUser || (dev.config && dev.config.username) || ''
     ]);
     if (mount._sig === sig) return;
     mount._sig = sig;
 
-    mount.className = 'ux-onbox-setup-banner ' + (!a11yOk ? 'is-red-alert' : (allSixDone ? 'is-all-ok' : 'is-pending-setup'));
+    mount.className = 'ux-onbox-setup-banner ' + (!twoPillarsOk ? 'is-red-alert' : (allSixDone ? 'is-all-ok' : 'is-pending-setup'));
 
     if (!isExpanded) {
       mount.innerHTML =
@@ -1618,8 +1625,8 @@
             '<span class="tag ' + (allSixDone ? 'tag-ok' : 'tag-warn') + ' mono">' + doneCount + '/6 bước chuẩn</span>' +
             '<b style="font-size:0.81rem">' +
               (allSixDone
-                ? 'TV Box đã bật Trợ năng &amp; hoàn tất đủ 6/6 bước cài đặt không bỏ sót.'
-                : ('Đã bật Trợ năng · Còn ' + (6 - doneCount) + ' mục cần hoàn tất trước khi bàn giao (' +
+                ? 'TV Box đã đạt đủ 2 trụ cột hệ thống (Trợ năng + Giao diện Hệ thống) &amp; hoàn tất 6/6 bước cài đặt.'
+                : ('Đã đạt 2 trụ cột hệ thống · Còn ' + (6 - doneCount) + ' mục cần hoàn tất trước khi bàn giao (' +
                     checklist.filter(function (c) { return !c.done; }).map(function (c) { return 'Mục ' + c.num; }).join(', ') + ').')) +
             '</b>' +
           '</div>' +
@@ -1647,14 +1654,20 @@
       '<div class="ux-onbox-head">' +
         '<div style="min-width:0;flex:1">' +
           '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:3px">' +
-            '<span class="tag ' + (!a11yOk ? 'tag-err' : (allSixDone ? 'tag-ok' : 'tag-warn')) + '">' +
-              (!a11yOk ? 'CẢNH BÁO ĐỎ · CHƯA BẬT TRỢ NĂNG' : ('TIẾN ĐỘ SETUP TRÊN BOX: ' + doneCount + '/6 MỤC')) +
+            '<span class="tag ' + (!twoPillarsOk ? 'tag-err' : (allSixDone ? 'tag-ok' : 'tag-warn')) + '">' +
+              (!a11yOk && !homeOsOk
+                ? 'CẢNH BÁO ĐỎ · THIẾU CẢ 2 TRỤ CỘT HỆ THỐNG (0/2)'
+                : (!a11yOk
+                    ? 'CẢNH BÁO ĐỎ (1/2) · CHƯA BẬT TRỢ NĂNG TV'
+                    : (!homeOsOk
+                        ? 'CẢNH BÁO ĐỎ (2/2) · CHƯA ĐẶT LÀM GIAO DIỆN HỆ THỐNG'
+                        : ('TIẾN ĐỘ SETUP TRÊN BOX: ' + doneCount + '/6 MỤC')))) +
             '</span>' +
             '<span class="tag mono">Hoàn tất ' + doneCount + '/6 bước</span>' +
           '</div>' +
           '<b class="ux-onbox-title">' +
-            (!a11yOk
-              ? 'TV Box này CHƯA BẬT TRỢ NĂNG — Hãy bật trực tiếp trên Box và rà đủ 6 mục bên dưới để không bỏ sót khi lắp đặt'
+            (!twoPillarsOk
+              ? 'TV Box này chưa hoàn thành đủ 2 yêu cầu hệ thống bắt buộc: (1) Bật Trợ năng TV Box + (2) Đặt App thay thế Giao diện Hệ thống để mở lại máy vào thẳng App'
               : 'Hướng dẫn thao tác trực tiếp trên TV Box &amp; Checklist 6 bước cài đặt không bỏ sót') +
           '</b>' +
         '</div>' +
@@ -1662,7 +1675,10 @@
           (canOp && !a11yOk && dev.online
             ? '<button type="button" class="btn btn-sm btn-danger" id="btnUxOnBoxOpenA11y">1. Mở ngay trang Trợ năng trên TV</button>'
             : '') +
-          (canOp && (!fullPermsOk || !hardPowerOk) && dev.online
+          (canOp && !homeOsOk && dev.online
+            ? '<button type="button" class="btn btn-sm btn-danger" id="btnUxOnBoxSetHomeOs">2. Đặt làm Giao diện Hệ thống TV</button>'
+            : '') +
+          (canOp && (!twoPillarsOk || !fullPermsOk || !hardPowerOk) && dev.online
             ? '<button type="button" class="btn btn-sm btn-secondary" id="btnUxOnBoxUnlockAll">Mở khóa Toàn quyền 1 chạm (Root/ADB)</button>'
             : '') +
           (canOp && (!unitOk || !hasAcct)
@@ -1670,19 +1686,19 @@
             : '') +
           '<button type="button" class="btn btn-sm btn-outline" id="btnUxOnBoxDossier2d">Hồ sơ &amp; Biên bản 2D</button>' +
           '<button type="button" class="btn btn-sm btn-outline" id="btnUxOnBoxOpen2dStudio">Phóng to Bộ 4 Sơ đồ 2D (.svg)</button>' +
-          (a11yOk
+          (twoPillarsOk
             ? '<button type="button" class="dev-mini-btn" id="btnUxCollapseOnBoxGuide">Thu gọn</button>'
             : '') +
         '</div>' +
       '</div>' +
 
       '<div id="uxOnBoxLive2dMap" class="ux-live-2d-map">' +
-        '<div class="ux-live-2d-node ' + (a11yOk ? 'is-ok' : 'is-red') + '">' +
-          '<span class="ux-live-2d-step">KHỐI 1 · QUYỀN &amp; TRỢ NĂNG TV</span>' +
-          '<b>' + (a11yOk ? 'Trợ năng: ĐÃ BẬT (ON)' : 'CHƯA BẬT TRỢ NĂNG (BÁO ĐỎ)') + '</b>' +
-          '<span>' + (fullPermsOk ? 'Đủ 4 quyền trực 24/7' : 'Cần bật đủ Pin + Tự mở App + OTA') + '</span>' +
+        '<div class="ux-live-2d-node ' + (twoPillarsOk ? 'is-ok' : 'is-red') + '">' +
+          '<span class="ux-live-2d-step">KHỐI 1 · QUYỀN &amp; TRỢ NĂNG TV (2 TRỤ CỘT)</span>' +
+          '<b>' + (!a11yOk ? '1/2 CHƯA BẬT TRỢ NĂNG (ĐỎ)' : (!homeOsOk ? '2/2 CHƯA ĐẶT HOME OS (ĐỎ)' : 'ĐỦ 2/2: TRỢ NĂNG + HOME OS')) + '</b>' +
+          '<span>' + (homeOsOk ? 'Mở lại máy vào thẳng App (0s)' : 'Cần đặt làm Màn hình chính mặc định') + '</span>' +
         '</div>' +
-        '<div class="ux-live-2d-wire ' + (a11yOk ? 'is-ok' : 'is-red') + '"><span>HDMI / Hệ thống</span><b>──►</b></div>' +
+        '<div class="ux-live-2d-wire ' + (twoPillarsOk ? 'is-ok' : 'is-red') + '"><span>HDMI / Home OS</span><b>──►</b></div>' +
         '<div class="ux-live-2d-node ' + (dev.online ? 'is-ok' : 'is-red') + '">' +
           '<span class="ux-live-2d-step">KHỐI 2 · TRẠM ANDROID TV BOX</span>' +
           '<b>ID ' + esc(core.getDevShortId(dev)) + ' · ' + esc(isPz ? 'Chấm công :8080' : 'Quẹt thẻ :8686') + '</b>' +
@@ -1744,6 +1760,12 @@
     if (btnOpenA11y) {
       btnOpenA11y.onclick = function () {
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} });
+      };
+    }
+    const btnSetHomeOs = document.getElementById('btnUxOnBoxSetHomeOs');
+    if (btnSetHomeOs) {
+      btnSetHomeOs.onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
       };
     }
     const btnUnlock = document.getElementById('btnUxOnBoxUnlockAll');
@@ -1931,23 +1953,29 @@
     const latestVer = dev.updateLatestVersion || '';
 
     const hasAcct = Boolean(dev.loggedInUser || (dev.config && dev.config.username));
+    const homeOsReady = (dev.systemHomeOsKnown || dev.isDefaultHomeLauncher !== undefined)
+      ? Boolean(dev.isDefaultHomeLauncher || dev.systemHomeOsEnabled || dev.isDeviceOwner)
+      : Boolean(dev.accessibilityEnabled && dev.allMandatoryPermissionsGranted !== false);
     const hasHardReboot = Boolean(dev.rooted || dev.isDeviceOwner || dev.accessibilityEnabled);
+    const readyCount = [Boolean(dev.branchId), hasAcct, Boolean(dev.accessibilityEnabled), homeOsReady].filter(Boolean).length;
 
     mount.innerHTML =
       '<div id="uxDevReadinessBar" class="panel ux-readiness-bar" style="margin-bottom:12px">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
           '<b style="font-size:0.84rem">Danh mục kiểm tra chuẩn vận hành TV Box (4 tiêu chí)</b>' +
-          '<span class="tag ' + (!dev.accessibilityEnabled ? 'tag-err' : (dev.branchId && hasAcct ? 'tag-ok' : 'tag-warn')) + '">' +
+          '<span class="tag ' + ((!dev.accessibilityEnabled || !homeOsReady) ? 'tag-err' : (dev.branchId && hasAcct ? 'tag-ok' : 'tag-warn')) + '">' +
             (!dev.accessibilityEnabled
-              ? ('CHƯA BẬT TRỢ NĂNG · ' + ([Boolean(dev.branchId), hasAcct, Boolean(dev.accessibilityEnabled), hasHardReboot].filter(Boolean).length) + '/4 tiêu chí')
-              : (([Boolean(dev.branchId), hasAcct, Boolean(dev.accessibilityEnabled), hasHardReboot].filter(Boolean).length) + '/4 tiêu chí hoàn tất')) +
+              ? ('CHƯA BẬT TRỢ NĂNG (1/2) · ' + readyCount + '/4 tiêu chí')
+              : (!homeOsReady
+                  ? ('CHƯA ĐẶT GIAO DIỆN HỆ THỐNG (2/2) · ' + readyCount + '/4 tiêu chí')
+                  : (readyCount + '/4 tiêu chí hoàn tất'))) +
           '</span>' +
         '</div>' +
         '<div class="ux-readiness-grid">' +
           '<div class="ux-ready-cell ' + (dev.branchId ? 'is-ok' : 'is-todo') + '"><b>1. Phân hiệu 4 cấp</b><span>' + (dev.branchId ? 'Đã gán đúng đơn vị' : 'Chưa gán phân hiệu') + '</span></div>' +
           '<div class="ux-ready-cell ' + (hasAcct ? 'is-ok' : 'is-todo') + '"><b>2. Tài khoản trường</b><span>' + (hasAcct ? ('Đã nạp: ' + core.escHtml(acctTxt)) : 'Chưa nạp tài khoản') + '</span></div>' +
-          '<div class="ux-ready-cell ' + (dev.accessibilityEnabled ? 'is-ok' : 'is-err') + '"><b>3. Quyền Trợ năng TV</b><span>' + (dev.accessibilityEnabled ? 'Đã bật sẵn sàng' : 'CHƯA BẬT — BẮT BUỘC BẬT TRÊN TV') + '</span></div>' +
-          '<div class="ux-ready-cell ' + (hasHardReboot ? 'is-ok' : 'is-err') + '"><b>4. Quyền Nguồn từ xa</b><span>' + (hasHardReboot ? 'Khởi động lại cứng OK' : 'Chưa mở khóa nguồn') + '</span></div>' +
+          '<div class="ux-ready-cell ' + (dev.accessibilityEnabled ? 'is-ok' : 'is-err') + '"><b>3. Trụ cột 1/2: Trợ năng TV</b><span>' + (dev.accessibilityEnabled ? 'Đã bật sẵn sàng' : 'CHƯA BẬT — BẮT BUỘC BẬT TRÊN TV') + '</span></div>' +
+          '<div class="ux-ready-cell ' + (homeOsReady ? 'is-ok' : 'is-err') + '"><b>4. Trụ cột 2/2: Giao diện Hệ thống</b><span>' + (homeOsReady ? ('Mở lại máy vào thẳng App' + (hasHardReboot ? ' · Nguồn OK' : '')) : 'CHƯA ĐẶT — BẮT BUỘC ĐẶT MÀN HÌNH CHÍNH') + '</span></div>' +
         '</div>' +
       '</div>' +
       '<div class="ux-dev-pane-grid">' +
@@ -2367,7 +2395,12 @@
   function evaluateBox6Criteria(d) {
     const isPz = Boolean(core && core.isPaluzzBox && core.isPaluzzBox(d));
     const a11yOk = Boolean(d && d.accessibilityEnabled);
-    const fullPermsOk = a11yOk && d.allMandatoryPermissionsGranted !== false;
+    const homeOsKnown = Boolean(d && (d.systemHomeOsKnown || d.isDefaultHomeLauncher !== undefined));
+    const homeOsOk = homeOsKnown
+      ? Boolean(d.isDefaultHomeLauncher || d.systemHomeOsEnabled || d.isDeviceOwner)
+      : Boolean(a11yOk && d && d.allMandatoryPermissionsGranted !== false);
+    const twoPillarsOk = Boolean(a11yOk && homeOsOk);
+    const fullPermsOk = twoPillarsOk && Boolean(d && d.allMandatoryPermissionsGranted !== false);
     const hardPowerOk = Boolean(d && (d.rooted || d.isDeviceOwner || a11yOk));
     const unitOk = Boolean(d && d.branchId);
     const acct = (d && (d.loggedInUser || (d.config && d.config.username))) || '';
@@ -2376,10 +2409,12 @@
     const termOk = Number(d && d.fkTerminalsConnected != null ? d.fkTerminalsConnected : (d && d.scanOk || 0)) || 0;
     const termTot = Number(d && d.fkTerminalsTotal != null ? d.fkTerminalsTotal : (d && d.scanTotal || 0)) || 0;
     const scannerOk = isPz ? (termTot > 0 && termOk >= termTot) : (usbCnt > 0);
-    const passedCount = [a11yOk, fullPermsOk, hardPowerOk, unitOk, hasAcct, scannerOk].filter(Boolean).length;
+    const passedCount = [a11yOk, homeOsOk, hardPowerOk, unitOk, hasAcct, scannerOk].filter(Boolean).length;
     return {
       isPz: isPz,
       a11yOk: a11yOk,
+      homeOsOk: homeOsOk,
+      twoPillarsOk: twoPillarsOk,
       fullPermsOk: fullPermsOk,
       hardPowerOk: hardPowerOk,
       unitOk: unitOk,
@@ -2458,6 +2493,7 @@
     const num = core.fmtNumVi;
     let onlineCnt = 0;
     let redA11yCnt = 0;
+    let redPillarCnt = 0;
     let missingPermCnt = 0;
     let fullReadyCnt = 0;
 
@@ -2465,15 +2501,16 @@
       const ev = evaluateBox6Criteria(d);
       if (d.online) onlineCnt++;
       if (!ev.a11yOk) redA11yCnt++;
+      if (!ev.twoPillarsOk) redPillarCnt++;
       if (!ev.fullPermsOk) missingPermCnt++;
       if (ev.allSixDone) fullReadyCnt++;
       return { dev: d, ev: ev };
     });
 
-    const overallTone = redA11yCnt > 0 ? 'RED_FAIL' : (fullReadyCnt === targetDevs.length ? 'PASS_100' : 'PENDING_ITEMS');
+    const overallTone = redPillarCnt > 0 ? 'RED_FAIL' : (fullReadyCnt === targetDevs.length ? 'PASS_100' : 'PENDING_ITEMS');
     const overallBadgeCls = overallTone === 'RED_FAIL' ? 'tag-err' : (overallTone === 'PASS_100' ? 'tag-ok' : 'tag-warn');
     const overallBadgeTxt = overallTone === 'RED_FAIL'
-      ? ('CHƯA ĐẠT NGHIỆM THU · ' + redA11yCnt + ' MÁY BÁO ĐỎ CHƯA BẬT TRỢ NĂNG')
+      ? ('CHƯA ĐẠT NGHIỆM THU · ' + redPillarCnt + ' MÁY BÁO ĐỎ THIẾU TRỢ NĂNG / GIAO DIỆN HỆ THỐNG')
       : (overallTone === 'PASS_100'
           ? ('ĐẠT CHUẨN NGHIỆM THU 100% (' + fullReadyCnt + '/' + targetDevs.length + ' TRẠM ĐỦ 6/6 TIÊU CHÍ)')
           : ('CHỜ BỔ SUNG HẠNG MỤC (' + fullReadyCnt + '/' + targetDevs.length + ' TRẠM ĐẠT 6/6)'));
@@ -2515,8 +2552,8 @@
       const scanTxt = ev.isPz
         ? (ev.termTot > 0 ? (ev.termOk + '/' + ev.termTot + ' máy LAN') : '0 máy LAN')
         : (ev.usbCnt > 0 ? (ev.usbCnt + ' đầu đọc USB') : '0 đầu đọc USB');
-      const verdictCls = !ev.a11yOk ? 'is-red-cell' : (ev.allSixDone ? 'is-ok-cell' : 'is-warn-cell');
-      const verdictTxt = !ev.a11yOk
+      const verdictCls = !ev.twoPillarsOk ? 'is-red-cell' : (ev.allSixDone ? 'is-ok-cell' : 'is-warn-cell');
+      const verdictTxt = !ev.twoPillarsOk
         ? ('KHÔNG ĐẠT · BÁO ĐỎ (' + ev.passedCount + '/6)')
         : (ev.allSixDone ? 'ĐẠT CHUẨN 6/6' : ('BỔ SUNG (' + ev.passedCount + '/6)'));
 
@@ -2529,7 +2566,7 @@
           '<div class="mono" style="font-size:0.72rem;color:var(--text-muted)">IP: ' + esc(d.lanIp || d.ip || '—') + ' · MAC: ' + esc(d.mac || '—') + '</div>' +
         '</td>' +
         '<td class="' + (ev.a11yOk ? 'is-ok-cell' : 'is-red-cell') + '"><b>' + (ev.a11yOk ? 'ĐÃ BẬT (ON)' : 'CHƯA BẬT (BÁO ĐỎ)') + '</b></td>' +
-        '<td class="' + (ev.fullPermsOk ? 'is-ok-cell' : 'is-warn-cell') + '"><b>' + (ev.fullPermsOk ? ('ĐỦ QUYỀN' + permRatio) : ('THIẾU QUYỀN' + permRatio)) + '</b></td>' +
+        '<td class="' + (ev.homeOsOk ? 'is-ok-cell' : 'is-red-cell') + '"><b>' + (ev.homeOsOk ? ('ĐÃ ĐẶT HOME OS' + permRatio) : ('CHƯA ĐẶT (BÁO ĐỎ)' + permRatio)) + '</b></td>' +
         '<td class="' + (ev.hardPowerOk ? 'is-ok-cell' : 'is-red-cell') + '">' + esc(pwrLbl) + '</td>' +
         '<td class="' + (ev.unitOk && ev.hasAcct ? 'is-ok-cell' : 'is-warn-cell') + '">' + esc(unitAcctTxt) + '</td>' +
         '<td class="' + (ev.scannerOk ? 'is-ok-cell' : 'is-warn-cell') + '">' + esc(scanTxt) + '</td>' +
@@ -2562,7 +2599,7 @@
             '<div class="ux-dossier-kpi-box">' +
               '<div><span>Tổng số trạm</span><b class="mono">' + num(targetDevs.length) + ' Box</b></div>' +
               '<div><span>Đang trực tuyến</span><b class="mono">' + num(onlineCnt) + '/' + num(targetDevs.length) + '</b></div>' +
-              '<div><span>Chưa bật Trợ năng</span><b class="mono" style="color:' + (redA11yCnt > 0 ? 'var(--err-text)' : 'var(--ok-text)') + '">' + num(redA11yCnt) + ' Box</b></div>' +
+              '<div><span>Thiếu 2 trụ cột (Đỏ)</span><b class="mono" style="color:' + (redPillarCnt > 0 ? 'var(--err-text)' : 'var(--ok-text)') + '">' + num(redPillarCnt) + ' Box</b></div>' +
               '<div><span>Đạt đủ 6/6 mục</span><b class="mono">' + num(fullReadyCnt) + '/' + num(targetDevs.length) + '</b></div>' +
             '</div>' +
           '</div>' +
@@ -2586,7 +2623,7 @@
                   '<th>Mã ID &amp; Vị trí cổng</th>' +
                   '<th>Phần mềm · IP · MAC</th>' +
                   '<th>1. Trợ năng TV</th>' +
-                  '<th>2. Toàn quyền 24/7</th>' +
+                  '<th>2. Giao diện Hệ thống</th>' +
                   '<th>3. Nguồn cứng từ xa</th>' +
                   '<th>4–5. Đơn vị &amp; Tài khoản</th>' +
                   '<th>6. Thiết bị quét cổng</th>' +
@@ -2598,7 +2635,7 @@
           '</div>' +
 
           '<div class="ux-dossier-note-strip">' +
-            '<b>Quy chuẩn nghiệm thu bắt buộc:</b> Mọi TV Box trước khi bàn giao phải <b>ĐÃ BẬT TRỢ NĂNG (ON — không còn Báo Đỏ)</b>, cấp đủ <b>4 quyền trực 24/7</b> (Bỏ tối ưu Pin, Hiển thị trên ứng dụng khác / Màn hình chính TV, Tự cập nhật APK, Thông báo), thử <b>tắt nguồn bật lại vào thẳng màn hình trực trong 0 giây</b> và nhận đủ đầu đọc thẻ USB / máy chấm công LAN.' +
+            '<b>Quy chuẩn nghiệm thu bắt buộc (2 trụ cột hệ thống v3.3.0):</b> Mọi TV Box trước khi bàn giao bắt buộc đạt đủ <b>(1) ĐÃ BẬT TRỢ NĂNG (ON)</b> và <b>(2) ĐẶT APP THAY THẾ GIAO DIỆN HỆ THỐNG (Màn hình chính mặc định)</b> để khi khởi động lại cứng từ xa hoặc mất điện có lại sẽ <b>vào thẳng App trong 0 giây</b> (không còn Báo Đỏ).' +
           '</div>' +
 
           '<div class="ux-dossier-sign-grid">' +
@@ -2696,6 +2733,7 @@
       totalDevices: targetDevs.length,
       onlineDevices: onlineCnt,
       missingAccessibility: redA11yCnt,
+      missingTwoPillars: redPillarCnt,
       missingMandatoryPermissions: missingPermCnt,
       readySixOfSix: fullReadyCnt,
       overallTone: overallTone

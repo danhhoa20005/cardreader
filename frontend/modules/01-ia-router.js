@@ -30,7 +30,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '5.4.0',
+    version: '5.5.0',
     activePillar: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
     deviceDetailTab: 'control',   // control | localhost | config | history
@@ -461,6 +461,7 @@
     let unsetupCnt = 0;
     let maintCnt = 0;
     let missingA11yOn = 0;
+    let missingHomeOsOn = 0;
     let stoppedPzOn = 0;
     let pendingSyncOn = 0;
     for (let i = 0; i < devs.length; i++) {
@@ -471,6 +472,7 @@
       if (core.isDeviceNeedsSetup && core.isDeviceNeedsSetup(di)) unsetupCnt++;
       if (di.online && !di.maintenance) {
         if (di.accessibilityKnown && !di.accessibilityEnabled) missingA11yOn++;
+        if (di.systemHomeOsKnown && !di.isDefaultHomeLauncher) missingHomeOsOn++;
         const hasAcct = Boolean(di.loggedInUser || (di.config && di.config.username));
         if (core.isPaluzzBox(di) && !di.attendanceRunning && hasAcct) stoppedPzOn++;
         const pCnt = core.isPaluzzBox(di) ? (di.pendingCheckInCount || 0) : (di.offlinePendingCards || 0);
@@ -478,7 +480,7 @@
       }
     }
     const diagCount = Number(ov.cmisDiagCount != null ? ov.cmisDiagCount : 0) || 0;
-    const healableTotal = missingA11yOn + stoppedPzOn + pendingSyncOn;
+    const healableTotal = missingA11yOn + missingHomeOsOn + stoppedPzOn + pendingSyncOn;
 
     const qNorm = stripAccentsLocal(UX.ovDeckQuery.trim());
     const filtered = devs.filter(function (d) {
@@ -504,7 +506,7 @@
       canOp, canAdm, UX.ovDeckFilter, UX.ovDeckViewMode, UX.ovDeckQuery,
       devs.length, onCnt, offCnt, unsetupCnt, maintCnt, healableTotal, diagCount,
       sorted.slice(0, 12).map(function (d) {
-        return [d.deviceId, d.online, d.wsConnected, d.maintenance, d.hasScreenshot, d.name, d.deviceName, d.branchId, d.schoolGroup, d.lanIp, d.loggedInUser, d.attendanceRunning, d.accessibilityEnabled, d.scanOk, d.scanTotal];
+        return [d.deviceId, d.online, d.wsConnected, d.maintenance, d.hasScreenshot, d.name, d.deviceName, d.branchId, d.schoolGroup, d.lanIp, d.loggedInUser, d.attendanceRunning, d.accessibilityEnabled, d.isDefaultHomeLauncher, d.scanOk, d.scanTotal];
       })
     ]);
 
@@ -618,6 +620,7 @@
             '<span class="ux-chk-pill ' + (d.branchId ? 'is-ok' : 'is-todo') + '">' + (d.branchId ? 'Đã gán PH' : 'Chưa gán PH') + '</span>' +
             '<span class="ux-chk-pill ' + (hasAcct ? 'is-ok' : 'is-todo') + '">TK: ' + esc(acctTxt) + '</span>' +
             '<span class="ux-chk-pill ' + (a11yOk ? 'is-ok' : 'is-err') + '">' + (a11yOk ? 'Trợ năng: Đã bật' : 'Chưa Trợ năng (Bắt buộc)') + '</span>' +
+            (d.systemHomeOsKnown ? ('<span class="ux-chk-pill ' + (d.isDefaultHomeLauncher ? 'is-ok' : 'is-err') + '">' + (d.isDefaultHomeLauncher ? 'Home OS: Đã đặt' : 'Chưa Home OS (Bắt buộc)') + '</span>') : '') +
             '<span class="ux-chk-pill mono">' + esc(d.lanIp || d.mac || '—') + (d.scanTotal ? (' · Quét ' + (d.scanOk || 0) + '/' + d.scanTotal) : '') + '</span>' +
           '</div>' +
         '</div>' +
@@ -629,7 +632,10 @@
             ? ('<button type="button" class="dev-mini-btn" style="color:var(--primary-text);border-color:var(--primary)" data-ov-act="run_now" data-dev="' + esc(d.deviceId) + '">' + (isPz ? (d.attendanceRunning ? 'Dừng trực' : 'Bật trực') : 'Mở TV') + '</button>')
             : '') +
           (canOp && !a11yOk && d.online
-            ? ('<button type="button" class="dev-mini-btn ux-a11y-red-btn" data-ov-act="a11y" data-dev="' + esc(d.deviceId) + '">Bật Trợ năng</button>')
+            ? ('<button type="button" class="dev-mini-btn ux-a11y-red-btn" data-ov-act="a11y" data-dev="' + esc(d.deviceId) + '">1. Bật Trợ năng</button>')
+            : '') +
+          (canOp && d.systemHomeOsKnown && !d.isDefaultHomeLauncher && d.online
+            ? ('<button type="button" class="dev-mini-btn ux-a11y-red-btn" data-ov-act="home_os" data-dev="' + esc(d.deviceId) + '">2. Đặt Home OS</button>')
             : '') +
           '<button type="button" class="dev-mini-btn" data-ov-act="dossier2d" data-dev="' + esc(d.deviceId) + '">Hồ sơ 2D</button>' +
           (canOp ? ('<button type="button" class="dev-mini-btn" data-ov-act="setup" data-dev="' + esc(d.deviceId) + '">Setup</button>') : '') +
@@ -652,6 +658,7 @@
               (hasHealthTodos
                 ? ('<div class="ux-smart-health-pills">' +
                     (missingA11yOn > 0 ? '<span class="tag tag-err">BÁO ĐỎ: ' + num(missingA11yOn) + ' Box chưa bật Trợ năng</span>' : '') +
+                    (missingHomeOsOn > 0 ? '<span class="tag tag-err">BÁO ĐỎ: ' + num(missingHomeOsOn) + ' Box chưa đặt Giao diện Hệ thống</span>' : '') +
                     (stoppedPzOn > 0 ? '<span class="tag tag-warn">' + num(stoppedPzOn) + ' Box tạm dừng trực 24/7</span>' : '') +
                     (pendingSyncOn > 0 ? '<span class="tag tag-info">' + num(pendingSyncOn) + ' Box chờ đẩy bù dữ liệu</span>' : '') +
                     (unsetupCnt > 0 ? '<span class="tag tag-info">' + num(unsetupCnt) + ' Box chưa cài xong Trường/TK</span>' : '') +
@@ -854,6 +861,14 @@
           });
           btn.disabled = false;
           if (r) core.toast(r.message || 'Đã mở trang Trợ năng trên màn hình TV Box.');
+        } else if (act === 'home_os') {
+          btn.disabled = true;
+          const r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', {
+            commandType: isPz ? 'chamcong' : 'action',
+            payload: { action: 'set_system_home', payload: { enabled: true, interactive: true } }
+          });
+          btn.disabled = false;
+          if (r) core.toast(r.message || 'Đã gửi lệnh đặt App làm Giao diện Hệ thống trên TV Box.');
         } else if (act === 'run_now') {
           btn.disabled = true;
           const cmdBody = isPz
@@ -903,7 +918,7 @@
         { title: '4. Giám sát › Bản đồ vị trí', sub: 'Theo dõi phân hiệu trực quan trên bản đồ', kw: 'ban do vi tri map', run: function () { UX.navigate('map'); } },
         { title: '4. Giám sát › Sơ đồ mạng LAN', sub: 'Cây kết nối Server — Switch LAN — TV Box — Máy quét', kw: 'so do mang lan topology switch may quet', run: function () { UX.navigate('topo'); } },
         { title: 'Thư viện 4 Bản vẽ Sơ đồ Kỹ thuật 2D Chuẩn (.svg)', sub: 'Bản vẽ 2D bật Trợ năng trên Box, Mặt bằng Cổng trường & Kiến trúc Đa điểm 5 cấp', kw: 'so do 2d ban ve hinh anh ky thuat tro nang mat bang cong truong blueprint svg', run: function () { if (core.openWiringBlueprintModal) core.openWiringBlueprintModal('onbox'); } },
-        { title: 'Xuất Hồ sơ & Biên bản Nghiệm thu 2D (In A4 / PDF / .html)', sub: 'Bảng kiểm tra 6 tiêu chí lắp đặt, Báo Đỏ máy thiếu Trợ năng & nhúng 2 sơ đồ kỹ thuật 2D', kw: 'ho so bien ban nghiem thu 2d in a4 pdf ban giao lap dat', run: function () { const list = (core.state && core.state.overview && core.state.overview.devices) || []; if (UX.modules.devices && UX.modules.devices.open2dHandoverDossier) UX.modules.devices.open2dHandoverDossier({ devs: list, title: 'Toàn hệ thống CMIS (' + list.length + ' TV Box)', area: 'Hồ sơ nghiệm thu lắp đặt 2D toàn mạng' }); } },
+        { title: 'Xuất Hồ sơ & Biên bản Nghiệm thu 2D (In A4 / PDF / .html)', sub: 'Bảng kiểm tra 6 tiêu chí lắp đặt, Báo Đỏ máy thiếu 2 trụ cột (Trợ năng & Giao diện Hệ thống) kèm 2 sơ đồ 2D', kw: 'ho so bien ban nghiem thu 2d in a4 pdf ban giao lap dat he dieu hanh', run: function () { const list = (core.state && core.state.overview && core.state.overview.devices) || []; if (UX.modules.devices && UX.modules.devices.open2dHandoverDossier) UX.modules.devices.open2dHandoverDossier({ devs: list, title: 'Toàn hệ thống CMIS (' + list.length + ' TV Box)', area: 'Hồ sơ nghiệm thu lắp đặt 2D toàn mạng' }); } },
         { title: '4. Giám sát › Màn hình trực tiếp (TV Wall)', sub: 'Xem đồng thời nhiều màn hình TV Box theo yêu cầu', kw: 'tv wall man hinh truc tiep', run: function () { UX.navigate('wall'); } },
         { title: '5. Cảnh báo & Chẩn đoán sự cố', sub: 'Danh sách cảnh báo mất mạng, đầu đọc thẻ, máy chấm công', kw: 'canh bao loi su co chan doan alert', run: function () { UX.navigate('alerts'); } },
         { title: '5. Lịch sử lệnh điều khiển', sub: 'Tra cứu trạng thái các lệnh đã gửi xuống TV Box', kw: 'lich su lenh command queue', run: function () { UX.navigate('commands'); } },

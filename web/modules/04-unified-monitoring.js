@@ -166,7 +166,7 @@
           if (f.cat && f.cat !== 'ALL' && cat !== f.cat) return false;
           if (f.health === 'ONLINE' && !d.online) return false;
           if (f.health === 'OFFLINE' && d.online) return false;
-          if (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn' && d.accessibilityEnabled && d.allMandatoryPermissionsGranted !== false) return false;
+          if (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn' && d.accessibilityEnabled && !(d.systemHomeOsKnown && !d.isDefaultHomeLauncher) && d.allMandatoryPermissionsGranted !== false) return false;
           if (f.q && !core.matchesShortIdOrText(d, f.q, '')) return false;
           return true;
         });
@@ -279,7 +279,7 @@
       if (f.cat && f.cat !== 'ALL' && cat !== f.cat) return false;
       if (f.health === 'ONLINE' && !d.online) return false;
       if (f.health === 'OFFLINE' && d.online) return false;
-      if (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn' && d.accessibilityEnabled && d.allMandatoryPermissionsGranted !== false) return false;
+      if (f.health === 'ALERT' && d.status !== 'down' && d.status !== 'warn' && d.accessibilityEnabled && !(d.systemHomeOsKnown && !d.isDefaultHomeLauncher) && d.allMandatoryPermissionsGranted !== false) return false;
       if (f.q && !core.matchesShortIdOrText(d, f.q, '')) return false;
       return true;
     });
