@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.7.2",
+  "version": "5.7.3",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.7.2 — Chuan hoa Bo cuc Giao dien & Responsive Topbar/Mobile Dong bo 3 Ung dung (CMIS Web Tong + PM Quet the + PM Cham cong), Triage Canh bao Thong minh, MongoDB + GitHub Auto-OTA 24/7",
+  "description": "CMIS Web Tong Full-Stack Product v5.7.3 — He thong Kich thuoc Dong nhat Google Material Design 3 (4dp/8dp Grid, Nut/Input 36px, Huy hieu 24px, Luoi The TV Box & KPI Bang nhau 100%) tren ca 3 Ung dung, MongoDB + GitHub Auto-OTA 24/7",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

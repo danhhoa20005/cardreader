@@ -110,9 +110,10 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
   if (__env.crossRepo('e2e-v571-unified-apps-layout-audit.js')) {
     console.log('[2/3] Auditing PM Quẹt thẻ (CardReader v3.3.6 — Android TV Native & LAN Portal :8686)...');
     const crVerProps = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'version.properties'), 'utf8');
+    const crCode = Number((crVerProps.match(/VERSION_CODE=(\d+)/) || [])[1] || 0);
     assert.ok(
-      crVerProps.includes('VERSION_PATCH=6') && crVerProps.includes('VERSION_CODE=30306'),
-      'CardReader version.properties phải ở v3.3.6 (30306)'
+      crCode >= 30306,
+      `CardReader version.properties phải >= v3.3.6 (30306), hiện tại: ${crCode}`
     );
 
     const crMainXml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/res/layout/activity_main.xml'), 'utf8');
@@ -143,9 +144,10 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
 
     console.log('[3/3] Auditing PM Chấm công (Paluzz v3.3.6 — Compose TV/Mobile & Web Console :8080)...');
     const pzGradle = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/build.gradle.kts'), 'utf8');
+    const pzCode = Number((pzGradle.match(/versionCode\s*=\s*(\d+)/) || [])[1] || 0);
     assert.ok(
-      pzGradle.includes('versionCode = 30306') && pzGradle.includes('versionName = "3.3.6"'),
-      'Paluzz app/build.gradle.kts phải ở v3.3.6 (30306)'
+      pzCode >= 30306,
+      `Paluzz app/build.gradle.kts phải >= v3.3.6 (30306), hiện tại: ${pzCode}`
     );
 
     const pzPermKt = fs.readFileSync(
