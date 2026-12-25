@@ -118,6 +118,24 @@
 
     </LinearLayout>
 
+    <!-- Nhãn trạng thái cố định góc dưới trái: luôn hiển thị rõ ĐÃ CÀI / CHƯA CÀI bên trong màn hình làm việc (không chiếm focus máy quét thẻ USB) -->
+    <TextView
+        android:id="@+id/tvSystemInstallStatusPill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="12dp"
+        android:background="#15803D"
+        android:clickable="true"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:text="Hệ thống 2/2: ĐÃ CÀI (Trợ năng · Hệ điều hành TV)"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
     <!-- Nhãn nổi góc dưới báo địa chỉ điều khiển LAN & Trạng thái Trợ năng -->
     <TextView
         android:id="@+id/tvLanOverlayHint"
@@ -155,22 +173,24 @@
             android:padding="26dp">
 
             <TextView
+                android:id="@+id/tvWebGateStatusPill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="#FEE2E2"
                 android:paddingHorizontal="14dp"
                 android:paddingVertical="6dp"
-                android:text="TRẠNG THÁI TRỢ NĂNG: CHƯA BẬT — BẮT BUỘC PHẢI BẬT"
+                android:text="TRẠNG THÁI CÀI ĐẶT HỆ THỐNG: CHƯA CÀI ĐỦ 2 YÊU CẦU BẮT BUỘC"
                 android:textColor="#B91C1C"
                 android:textSize="12.5sp"
                 android:textStyle="bold"
                 android:layout_marginBottom="10dp" />
 
             <TextView
+                android:id="@+id/tvWebGateTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="Bắt buộc bật Trợ năng TV Box để tiếp tục Đón Trả"
+                android:text="Bắt buộc cài đủ Trợ năng &amp; Hệ điều hành TV để tiếp tục vận hành"
                 android:textColor="#0F172A"
                 android:textSize="20sp"
                 android:textStyle="bold"

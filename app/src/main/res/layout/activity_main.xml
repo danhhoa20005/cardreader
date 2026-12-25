@@ -63,16 +63,54 @@
                     android:layout_marginEnd="8dp" />
 
                 <TextView
+                    android:id="@+id/tvInstallOverallHeaderBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Hệ thống: Đang kiểm tra..."
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#991B1B"
+                    android:background="#FEE2E2"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="3dp" />
+            </LinearLayout>
+
+            <!-- Thanh hiển thị rõ ràng trạng thái ĐÃ CÀI / CHƯA CÀI của 2 yêu cầu hệ thống ngay trên màn hình Đăng nhập -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp">
+
+                <TextView
                     android:id="@+id/tvAccessibilityHeaderBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Trợ năng: Đang kiểm tra..."
+                    android:text="1. Trợ năng: Đang kiểm tra..."
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="#FFFFFF"
                     android:background="#DC2626"
                     android:paddingHorizontal="9dp"
-                    android:paddingVertical="3dp" />
+                    android:paddingVertical="4dp"
+                    android:layout_marginEnd="6dp"
+                    android:clickable="true"
+                    android:focusable="false" />
+
+                <TextView
+                    android:id="@+id/tvHomeOsHeaderBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="2. Hệ điều hành TV: Đang kiểm tra..."
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFF"
+                    android:background="#DC2626"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="4dp"
+                    android:clickable="true"
+                    android:focusable="false" />
             </LinearLayout>
 
             <TextView

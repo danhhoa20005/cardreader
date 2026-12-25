@@ -87,6 +87,7 @@ class WebViewActivity : FragmentActivity() {
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
     private lateinit var tvStatusBanner: TextView
+    private lateinit var tvSystemInstallStatusPill: TextView
     private lateinit var tvLanOverlayHint: TextView
     private lateinit var viewOfflineFullBackdrop: View
     private lateinit var cardOfflineRecorder: LinearLayout
@@ -96,8 +97,19 @@ class WebViewActivity : FragmentActivity() {
     private lateinit var tvOfflineQueueSummary: TextView
     private lateinit var tvOfflineRecentList: TextView
     private lateinit var layoutWebMandatoryAccessibilityGate: View
+    private lateinit var tvWebGateStatusPill: TextView
+    private lateinit var tvWebGateTitle: TextView
     private lateinit var tvWebGateGuide: TextView
     private lateinit var btnWebGateEnableAccessibility: Button
+    private var webRoleHomeRequestStartedElapsedMs: Long = 0L
+
+    private val webHubStateListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed && ::tvSystemInstallStatusPill.isInitialized) {
+                updateSystemInstallStatusPill()
+            }
+        }
+    }
 
     private lateinit var configStore: AppConfigStore
     private lateinit var offlineCardQueue: OfflineCardQueue
@@ -367,6 +379,7 @@ class WebViewActivity : FragmentActivity() {
         webView = findViewById(R.id.webView)
         progressBar = findViewById(R.id.progressBar)
         tvStatusBanner = findViewById(R.id.tvStatusBanner)
+        tvSystemInstallStatusPill = findViewById(R.id.tvSystemInstallStatusPill)
         tvLanOverlayHint = findViewById(R.id.tvLanOverlayHint)
         viewOfflineFullBackdrop = findViewById(R.id.viewOfflineFullBackdrop)
         cardOfflineRecorder = findViewById(R.id.cardOfflineRecorder)
@@ -376,12 +389,37 @@ class WebViewActivity : FragmentActivity() {
         tvOfflineQueueSummary = findViewById(R.id.tvOfflineQueueSummary)
         tvOfflineRecentList = findViewById(R.id.tvOfflineRecentList)
         layoutWebMandatoryAccessibilityGate = findViewById(R.id.layoutWebMandatoryAccessibilityGate)
+        tvWebGateStatusPill = findViewById(R.id.tvWebGateStatusPill)
+        tvWebGateTitle = findViewById(R.id.tvWebGateTitle)
         tvWebGateGuide = findViewById(R.id.tvWebGateGuide)
         btnWebGateEnableAccessibility = findViewById(R.id.btnWebGateEnableAccessibility)
+        tvSystemInstallStatusPill.setOnClickListener {
+            val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+            if (!snap.isAccessibilityGranted) {
+                com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(this)
+            } else if (!snap.isSystemHomeOsGranted) {
+                webRoleHomeRequestStartedElapsedMs = SystemClock.elapsedRealtime()
+                com.example.cardreader.lan.SystemRebootAndBootBridge.setSystemHomeKioskMode(
+                    context = this,
+                    enabled = true,
+                    allowInteractivePrompt = true,
+                    activity = this,
+                )
+            } else {
+                showBriefLanHint()
+            }
+            updateSystemInstallStatusPill()
+            if (layoutWebMandatoryAccessibilityGate.visibility != View.VISIBLE) {
+                scheduleScannerFocusRestore(60L)
+            }
+        }
         btnWebGateEnableAccessibility.setOnClickListener {
             val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
             val next = snap.nextPending
             val res = if (next != null) {
+                if (next.kind == com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT) {
+                    webRoleHomeRequestStartedElapsedMs = SystemClock.elapsedRealtime()
+                }
                 com.example.cardreader.lan.StartupMandatoryPermissions.requestPermission(this, next.kind)
             } else {
                 com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(this)
@@ -391,6 +429,8 @@ class WebViewActivity : FragmentActivity() {
             }
             syncWebMandatoryAccessibilityGate()
         }
+        AppStateHub.addStateListener(webHubStateListener)
+        updateSystemInstallStatusPill()
 
         isInternetOnline = hasRawInternetCapability()
         if (!isInternetOnline) {
@@ -788,16 +828,52 @@ class WebViewActivity : FragmentActivity() {
         }
     }
 
+    private fun updateSystemInstallStatusPill() {
+        val accOk = AppStateHub.refreshAccessibilityState(this)
+        val homeOk = AppStateHub.isDefaultHomeLauncher
+        val done = (if (accOk) 1 else 0) + (if (homeOk) 1 else 0)
+        tvSystemInstallStatusPill.visibility = View.VISIBLE
+        if (accOk && homeOk) {
+            tvSystemInstallStatusPill.text = "Hệ thống 2/2: ĐÃ CÀI (Trợ năng · Hệ điều hành TV)"
+            tvSystemInstallStatusPill.setBackgroundColor(0xD915803D.toInt())
+            tvSystemInstallStatusPill.setTextColor(0xFFFFFFFF.toInt())
+        } else if (!accOk && !homeOk) {
+            tvSystemInstallStatusPill.text = "CHƯA CÀI (0/2): Trợ năng CHƯA CÀI · Hệ điều hành TV CHƯA CÀI"
+            tvSystemInstallStatusPill.setBackgroundColor(0xF2DC2626.toInt())
+            tvSystemInstallStatusPill.setTextColor(0xFFFFFFFF.toInt())
+        } else if (!accOk) {
+            tvSystemInstallStatusPill.text = "CHƯA CÀI ĐỦ ($done/2): Trợ năng CHƯA CÀI · Hệ điều hành TV ĐÃ CÀI"
+            tvSystemInstallStatusPill.setBackgroundColor(0xF2DC2626.toInt())
+            tvSystemInstallStatusPill.setTextColor(0xFFFFFFFF.toInt())
+        } else {
+            tvSystemInstallStatusPill.text = "CHƯA CÀI ĐỦ ($done/2): Trợ năng ĐÃ CÀI · Hệ điều hành TV CHƯA CÀI"
+            tvSystemInstallStatusPill.setBackgroundColor(0xF2DC2626.toInt())
+            tvSystemInstallStatusPill.setTextColor(0xFFFFFFFF.toInt())
+        }
+    }
+
     private fun syncWebMandatoryAccessibilityGate(): Boolean {
         val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+        updateSystemInstallStatusPill()
         val mustBlock = !snap.allMandatoryGranted
         if (mustBlock) {
+            val done = snap.grantedMandatoryCount
+            val total = snap.totalMandatoryCount.coerceAtLeast(1)
+            val a11yTxt = if (snap.isAccessibilityGranted) "ĐÃ CÀI" else "CHƯA CÀI"
+            val homeTxt = if (snap.isSystemHomeOsGranted) "ĐÃ CÀI" else "CHƯA CÀI"
+            tvWebGateStatusPill.text = "TRẠNG THÁI CÀI ĐẶT ($done/$total): Trợ năng [$a11yTxt] · Hệ điều hành TV [$homeTxt]"
+            tvWebGateTitle.text = when {
+                !snap.isAccessibilityGranted && !snap.isSystemHomeOsGranted ->
+                    "Chưa cài cả 2 yêu cầu hệ thống bắt buộc (Trợ năng & Hệ điều hành TV)"
+                !snap.isAccessibilityGranted ->
+                    "Yêu cầu 1/2: Bắt buộc cài Trợ năng TV Box để tiếp tục Đón Trả"
+                else ->
+                    "Yêu cầu 2/2: Bắt buộc đặt App làm Hệ điều hành TV (Vào thẳng App)"
+            }
             val next = snap.nextPending
             if (next != null) {
-                val done = snap.grantedMandatoryCount
-                val total = snap.totalMandatoryCount.coerceAtLeast(1)
                 tvWebGateGuide.text = next.guideText + "\n\n" + snap.buildChecklistText()
-                btnWebGateEnableAccessibility.text = "Bấm OK bật ngay (${done + 1}/$total): ${next.actionButtonText}"
+                btnWebGateEnableAccessibility.text = "Bấm OK cài ngay (${done + 1}/$total): ${next.actionButtonText}"
             }
             if (layoutWebMandatoryAccessibilityGate.visibility != View.VISIBLE) {
                 layoutWebMandatoryAccessibilityGate.visibility = View.VISIBLE
@@ -864,6 +940,7 @@ class WebViewActivity : FragmentActivity() {
 
     override fun onPause() {
         super.onPause()
+        AppStateHub.removeStateListener(webHubStateListener)
         AppStateHub.clearActiveActivityIfMatches(this)
     }
 
@@ -882,11 +959,30 @@ class WebViewActivity : FragmentActivity() {
         val ip = AppStateHub.getNetworkSnapshot().lanIps.firstOrNull()
         val suffix = if (!ip.isNullOrEmpty()) " • IP: $ip:${AppStateHub.httpPort}" else ""
         val devLabel = activeConfig.deviceName.ifEmpty { "TV Box" }
-        val accText = if (AppStateHub.refreshAccessibilityState(this)) "Trợ năng: ĐÃ BẬT" else "Trợ năng: CHƯA BẬT"
+        val accText = if (AppStateHub.refreshAccessibilityState(this)) "Trợ năng: ĐÃ CÀI" else "Trợ năng: CHƯA CÀI"
+        val homeText = if (AppStateHub.isDefaultHomeLauncher) "Hệ điều hành TV: ĐÃ CÀI" else "Hệ điều hành TV: CHƯA CÀI"
+        updateSystemInstallStatusPill()
         tvLanOverlayHint.visibility = View.VISIBLE
-        tvLanOverlayHint.text = "$devLabel | $accText | Hub: http://${AppStateHub.mdnsHostname}:${AppStateHub.httpPort}$suffix"
+        tvLanOverlayHint.text = "$devLabel | $accText | $homeText | Hub: http://${AppStateHub.mdnsHostname}:${AppStateHub.httpPort}$suffix"
         mainHandler.removeCallbacks(fadeLanHintRunnable)
         mainHandler.postDelayed(fadeLanHintRunnable, 8000L)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == com.example.cardreader.lan.SystemRebootAndBootBridge.REQ_CODE_ROLE_HOME) {
+            val elapsedMs = SystemClock.elapsedRealtime() - webRoleHomeRequestStartedElapsedMs
+            val nowSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+            if (!nowSnap.isSystemHomeOsGranted && resultCode != RESULT_OK && elapsedMs in 0L..650L) {
+                val fb = com.example.cardreader.lan.SystemRebootAndBootBridge.launchHomeSettingsOrChooserFallback(this)
+                tvWebGateGuide.text = fb.message
+            }
+            if (!syncWebMandatoryAccessibilityGate()) {
+                scheduleScannerFocusRestore(60L)
+            }
+        }
     }
 
     private fun isTargetDomain(url: String): Boolean {
@@ -1908,6 +2004,7 @@ class WebViewActivity : FragmentActivity() {
             inputManager?.unregisterInputDeviceListener(inputDeviceListener)
         } catch (_: Exception) {
         }
+        AppStateHub.removeStateListener(webHubStateListener)
         AppStateHub.clearActiveActivityIfMatches(this)
 
         if (connectivityManager != null && networkCallback != null) {

@@ -55,7 +55,9 @@ class MainActivity : FragmentActivity() {
 
     private lateinit var tvDeviceTitle: TextView
     private lateinit var tvHwBoxBadge: TextView
+    private lateinit var tvInstallOverallHeaderBadge: TextView
     private lateinit var tvAccessibilityHeaderBadge: TextView
+    private lateinit var tvHomeOsHeaderBadge: TextView
     private lateinit var rgSystemDomain: RadioGroup
     private lateinit var rbDomainDontra: RadioButton
     private lateinit var rbDomainDiemdanh: RadioButton
@@ -309,7 +311,9 @@ class MainActivity : FragmentActivity() {
     private fun bindViews() {
         tvDeviceTitle = findViewById(R.id.tvDeviceTitle)
         tvHwBoxBadge = findViewById(R.id.tvHwBoxBadge)
+        tvInstallOverallHeaderBadge = findViewById(R.id.tvInstallOverallHeaderBadge)
         tvAccessibilityHeaderBadge = findViewById(R.id.tvAccessibilityHeaderBadge)
+        tvHomeOsHeaderBadge = findViewById(R.id.tvHomeOsHeaderBadge)
         rgSystemDomain = findViewById(R.id.rgSystemDomain)
         rbDomainDontra = findViewById(R.id.rbDomainDontra)
         rbDomainDiemdanh = findViewById(R.id.rbDomainDiemdanh)
@@ -382,15 +386,19 @@ class MainActivity : FragmentActivity() {
         val permSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
         val homeOsEnabled = permSnap.isSystemHomeOsGranted
         if (accEnabled && permSnap.allMandatoryGranted) {
-            tvAccessibilityStatusBadge.text = "Bước 1: Đã hoàn thành 2/2 trụ cột (Trợ năng + Giao diện Hệ thống)"
+            tvAccessibilityStatusBadge.text = "Bước 1: ĐÃ CÀI ĐỦ 2/2 (Trợ năng: Đã cài · Hệ điều hành TV: Đã cài)"
             tvAccessibilityStatusBadge.setBackgroundColor(0xFFDCFCE7.toInt())
             tvAccessibilityStatusBadge.setTextColor(0xFF166534.toInt())
+        } else if (!accEnabled && !homeOsEnabled) {
+            tvAccessibilityStatusBadge.text = "Bước 1 [CHƯA CÀI 0/2]: Trợ năng CHƯA CÀI · Hệ điều hành TV CHƯA CÀI"
+            tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
+            tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
         } else if (!accEnabled) {
-            tvAccessibilityStatusBadge.text = "Bước 1 [BÁO ĐỎ 1/2]: CHƯA BẬT TRỢ NĂNG TV BOX (Bắt buộc)"
+            tvAccessibilityStatusBadge.text = "Bước 1 [CHƯA CÀI ĐỦ 1/2]: Trợ năng CHƯA CÀI · Hệ điều hành TV ĐÃ CÀI"
             tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
             tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
         } else if (!homeOsEnabled) {
-            tvAccessibilityStatusBadge.text = "Bước 1 [BÁO ĐỎ 2/2]: CHƯA ĐẶT LÀM GIAO DIỆN HỆ THỐNG (Vào thẳng App)"
+            tvAccessibilityStatusBadge.text = "Bước 1 [CHƯA CÀI ĐỦ 1/2]: Trợ năng ĐÃ CÀI · Hệ điều hành TV CHƯA CÀI"
             tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
             tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
         } else {
@@ -557,6 +565,8 @@ class MainActivity : FragmentActivity() {
                 renderLanAndUpdatePanel()
             }
         }
+        tvAccessibilityHeaderBadge.setOnClickListener { btnEnableAccessibilityOneStep.performClick() }
+        tvHomeOsHeaderBadge.setOnClickListener { btnSetSystemHomeOs.performClick() }
         btnOpenAndroidSettings.setOnClickListener {
             isUserInteracting = true
             stopCountdown(paused = true)
@@ -950,21 +960,36 @@ class MainActivity : FragmentActivity() {
         btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
         val accEnabled = AppStateHub.refreshAccessibilityState(this)
         val homeOsActive = AppStateHub.isDefaultHomeLauncher
+        val donePillars = (if (accEnabled) 1 else 0) + (if (homeOsActive) 1 else 0)
+        tvInstallOverallHeaderBadge.visibility = View.VISIBLE
         if (accEnabled && homeOsActive) {
-            tvAccessibilityHeaderBadge.visibility = View.GONE
-            tvAccessibilityHeaderBadge.text = "Hệ thống: ĐỦ 2/2"
+            tvInstallOverallHeaderBadge.text = "Hệ thống: ĐÃ CÀI ĐỦ 2/2"
+            tvInstallOverallHeaderBadge.setBackgroundColor(0xFFDCFCE7.toInt())
+            tvInstallOverallHeaderBadge.setTextColor(0xFF166534.toInt())
+        } else {
+            tvInstallOverallHeaderBadge.text = "Hệ thống: CHƯA CÀI ĐỦ ($donePillars/2)"
+            tvInstallOverallHeaderBadge.setBackgroundColor(0xFFFEE2E2.toInt())
+            tvInstallOverallHeaderBadge.setTextColor(0xFFB91C1C.toInt())
+        }
+        tvAccessibilityHeaderBadge.visibility = View.VISIBLE
+        if (accEnabled) {
+            tvAccessibilityHeaderBadge.text = "1. Trợ năng: ĐÃ CÀI"
             tvAccessibilityHeaderBadge.setBackgroundColor(0xFF15803D.toInt())
             tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
-        } else if (!accEnabled) {
-            tvAccessibilityHeaderBadge.visibility = View.VISIBLE
-            tvAccessibilityHeaderBadge.text = "Trợ năng: CHƯA BẬT (BẮT BUỘC)"
-            tvAccessibilityHeaderBadge.setBackgroundColor(0xFFDC2626.toInt())
-            tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
         } else {
-            tvAccessibilityHeaderBadge.visibility = View.VISIBLE
-            tvAccessibilityHeaderBadge.text = "Hệ điều hành TV: CHƯA ĐẶT (BẮT BUỘC)"
+            tvAccessibilityHeaderBadge.text = "1. Trợ năng: CHƯA CÀI"
             tvAccessibilityHeaderBadge.setBackgroundColor(0xFFDC2626.toInt())
             tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
+        }
+        tvHomeOsHeaderBadge.visibility = View.VISIBLE
+        if (homeOsActive) {
+            tvHomeOsHeaderBadge.text = "2. Hệ điều hành TV: ĐÃ CÀI"
+            tvHomeOsHeaderBadge.setBackgroundColor(0xFF15803D.toInt())
+            tvHomeOsHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
+        } else {
+            tvHomeOsHeaderBadge.text = "2. Hệ điều hành TV: CHƯA CÀI"
+            tvHomeOsHeaderBadge.setBackgroundColor(0xFFDC2626.toInt())
+            tvHomeOsHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
         }
         renderSetupStepsChecklist(accEnabled)
         val lanHintForGate = if (ipUrl.isNotEmpty()) " · LAN $ipUrl" else ""

@@ -649,6 +649,47 @@
     const homeKnown = (data.isDefaultHomeLauncher !== undefined) || (app.isDefaultHomeLauncher !== undefined) || (data.systemHomeOsEnabled !== undefined);
     const homeOsNow = homeKnown ? !!(data.isDefaultHomeLauncher || app.isDefaultHomeLauncher || data.systemHomeOsEnabled || isDevOwnerEarly) : true;
     const allPermsNow = (data.allMandatoryPermissionsGranted !== false) && (app.allMandatoryPermissionsGranted !== false) && a11yNow && homeOsNow;
+    const headerA11yEl = $('headerA11yBadge');
+    if (headerA11yEl) {
+      headerA11yEl.hidden = false;
+      headerA11yEl.textContent = a11yNow ? 'Trợ năng: Đã cài' : 'Trợ năng: CHƯA CÀI';
+      headerA11yEl.className = a11yNow ? 'tag tag-ok' : 'tag tag-err';
+      if (!headerA11yEl._bound) {
+        headerA11yEl._bound = true;
+        headerA11yEl.addEventListener('click', async function () {
+          await apiPost('/api/action', { action: 'open_accessibility', payload: {} });
+          showToast('Đã gửi lệnh mở cài đặt Trợ năng trên TV Box.', false);
+        });
+      }
+    }
+    const headerHomeEl = $('headerHomeOsBadge');
+    if (headerHomeEl) {
+      headerHomeEl.hidden = false;
+      headerHomeEl.textContent = homeOsNow ? 'Hệ điều hành TV: Đã cài' : 'Hệ điều hành TV: CHƯA CÀI';
+      headerHomeEl.className = homeOsNow ? 'tag tag-ok' : 'tag tag-err';
+      if (!headerHomeEl._bound) {
+        headerHomeEl._bound = true;
+        headerHomeEl.addEventListener('click', async function () {
+          const res = await apiPost('/api/action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
+          showToast((res && res.message) || 'Đã mở bảng chọn đặt App làm Hệ điều hành TV.', false);
+        });
+      }
+    }
+    const pinInstallEl = $('pinModalInstallStatus');
+    if (pinInstallEl) {
+      const doneCnt = (a11yNow ? 1 : 0) + (homeOsNow ? 1 : 0);
+      if (a11yNow && homeOsNow) {
+        pinInstallEl.style.background = '#ecfdf5';
+        pinInstallEl.style.borderColor = '#86efac';
+        pinInstallEl.style.color = '#166534';
+        pinInstallEl.textContent = 'Hệ thống 2/2: ĐÃ CÀI HOÀN CHỈNH (Trợ năng: Đã cài · Hệ điều hành TV: Đã cài)';
+      } else {
+        pinInstallEl.style.background = '#fef2f2';
+        pinInstallEl.style.borderColor = '#fca5a5';
+        pinInstallEl.style.color = '#b91c1c';
+        pinInstallEl.textContent = 'CHƯA CÀI ĐỦ (' + doneCnt + '/2): Trợ năng [' + (a11yNow ? 'Đã cài' : 'CHƯA CÀI') + '] · Hệ điều hành TV [' + (homeOsNow ? 'Đã cài' : 'CHƯA CÀI') + ']';
+      }
+    }
     const redBan = $('lanA11yRedAlertBanner');
     if (redBan) {
       const missingTwoPillars = !a11yNow || !homeOsNow;

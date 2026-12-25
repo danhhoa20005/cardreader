@@ -1,7 +1,7 @@
 {
-  "versionCode": 30300,
-  "versionName": "3.3.0",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.0/CardReader_v3.3.0_LAN_8686.apk",
-  "sha256": "733e23a93f04de272cbddcf1141fa16578a6a4d4114a06b7e64c8a8d3e83c2ba",
-  "notes": "PM Quẹt thẻ v3.3.0: Áp dụng 2 Yêu cầu Bắt buộc để cài hoàn thành hệ thống — (1) Bật Trợ năng TV Box + (2) Đặt App thay thế Giao diện Hệ thống (Màn hình chính mặc định qua RoleManager.ROLE_HOME / Device Owner / Root / ADB) để khi mở lại máy vào thẳng App trong 0 giây; các quyền nền 24/7 tự động xin gọn kèm theo; đồng bộ telemetry Home OS về CMIS Web Tổng v5.5.0."
+  "versionCode": 30301,
+  "versionName": "3.3.1",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.1/CardReader_v3.3.1_LAN_8686.apk",
+  "sha256": "5958d95c08b0585fb0fa9e8c24bd216f94d1c4b03e0966b81ab3959ec5093b78",
+  "notes": "PM Quẹt thẻ v3.3.1: Hiển thị trực tiếp trạng thái ĐÃ CÀI / CHƯA CÀI của 2 yêu cầu hệ thống bắt buộc (1. Trợ năng TV Box & 2. Hệ điều hành TV / Thay thế Giao diện Hệ thống vào thẳng App) ngay trên Giao diện Đăng nhập, Bên trong Giao diện làm việc 24/7 (không chiếm focus đầu đọc thẻ USB) và Cổng Localhost :8686; đồng bộ CMIS Web Tổng v5.5.1."
 }
