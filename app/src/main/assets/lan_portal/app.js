@@ -3260,6 +3260,22 @@
         fetchScreenshot();
       }
     });
+
+    document.addEventListener('click', function (ev) {
+      const drop = document.getElementById('lanTopToolsDrop');
+      if (!drop || !drop.open) return;
+      if (!drop.contains(ev.target)) {
+        drop.open = false;
+      } else if (ev.target && ev.target.closest && ev.target.closest('.lan-drop-menu button')) {
+        setTimeout(function () { drop.open = false; }, 0);
+      }
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev && ev.key === 'Escape') {
+        const drop = document.getElementById('lanTopToolsDrop');
+        if (drop && drop.open) drop.open = false;
+      }
+    });
   }
 
   if (document.readyState === 'loading') {

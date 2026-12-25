@@ -24,6 +24,17 @@
     html.is-central-proxy #multiBoxBar { display: none !important; }
     html.is-central-proxy #lanPeerTreePanel { display: none !important; }
     html.is-central-proxy #tab-system .grid-2 { grid-template-columns: 1fr !important; }
+    details.lan-drop { position: relative; display: inline-flex; }
+    details.lan-drop > summary { list-style: none; cursor: pointer; user-select: none; white-space: nowrap; }
+    details.lan-drop > summary::-webkit-details-marker { display: none; }
+    .lan-drop-menu {
+      position: absolute; top: calc(100% + 6px); right: 0; z-index: 80;
+      min-width: 200px; padding: 6px; border-radius: 11px;
+      background: var(--surface); border: 1px solid var(--border);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .lan-drop-menu .btn { width: 100%; justify-content: flex-start; text-align: left; }
   </style>
 </head>
 <body>
@@ -61,25 +72,27 @@
           <span id="netStatusText">Đang kết nối</span>
         </span>
 
-        <button id="btnLanToggleDetails" type="button" class="btn btn-sm btn-outline">
-          <span>Xem chi tiết</span>
-        </button>
-
-        <button id="btnLanToggleGuide" type="button" class="btn btn-sm btn-outline">
-          <span>Hướng dẫn</span>
-        </button>
-
         <button id="btnUpdateNotice" type="button" class="btn btn-sm btn-accent" hidden>
           <span>Có bản mới</span>
         </button>
 
-        <button id="btnPinUnlock" type="button" class="btn btn-sm btn-outline" hidden>
-          <span>Mã PIN</span>
-        </button>
-
-        <button id="btnThemeToggle" type="button" class="btn btn-sm btn-outline" title="Chuyển giao diện Sáng / Tối">
-          <span id="themeLabel">Nền tối</span>
-        </button>
+        <details id="lanTopToolsDrop" class="lan-drop">
+          <summary class="btn btn-sm btn-outline">Tiện ích ▾</summary>
+          <div class="lan-drop-menu">
+            <button id="btnLanToggleDetails" type="button" class="btn btn-sm btn-outline">
+              <span>Xem chi tiết kỹ thuật</span>
+            </button>
+            <button id="btnLanToggleGuide" type="button" class="btn btn-sm btn-outline">
+              <span>Hướng dẫn 3 ngăn</span>
+            </button>
+            <button id="btnPinUnlock" type="button" class="btn btn-sm btn-outline" hidden>
+              <span>Nhập Mã PIN bảo vệ</span>
+            </button>
+            <button id="btnThemeToggle" type="button" class="btn btn-sm btn-outline" title="Chuyển giao diện Sáng / Tối">
+              <span id="themeLabel">Nền tối</span>
+            </button>
+          </div>
+        </details>
       </div>
     </div>
 
