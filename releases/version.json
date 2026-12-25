@@ -1,7 +1,7 @@
 {
-  "versionCode": 30307,
-  "versionName": "3.3.7",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.7/CardReader_v3.3.7_LAN_8686.apk",
-  "sha256": "bb9a212bf2f464f318eb3e3c1cd5ba0e43e9fe3f3717df05ae68377adb6c02ec",
-  "notes": "PM Quẹt thẻ v3.3.7: Chuẩn hóa kích thước đồng nhất theo Google Material Design 3 — bo góc thẻ 12dp / nút 8dp, 100% nút & ô nhập TV Box cao đúng 48dp, 2 cột thẻ Đăng nhập cao bằng khít nhau; cổng LAN :8686 chuẩn hóa chip 24px, nút gọn 36px, biểu mẫu 40px và lưới thẻ cao bằng nhau 100%; đồng bộ CMIS Web Tổng v5.7.3."
+  "versionCode": 30308,
+  "versionName": "3.3.8",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.8/CardReader_v3.3.8_LAN_8686.apk",
+  "sha256": "36c0ff07848ae25bb8173214b7767b6987a96ce918e1d5e37b952a927db96e0d",
+  "notes": "PM Quẹt thẻ v3.3.8: Chuẩn hóa thang chữ Google Material Design 3 từ nhỏ tới to (11 -> 12 -> 14 -> 16 -> 22 -> 28px/sp), cố định kích thước thẻ & nút (không co theo chữ, giới hạn 1 dòng chống xuống dòng) — 3 Tab rộng bằng nhau, 3 thẻ bước cao cố định 64px và lưới 2x3 = 6 thẻ chọn trang TV đồng kích thước 68px; đồng bộ CMIS Web Tổng v5.7.4."
 }
