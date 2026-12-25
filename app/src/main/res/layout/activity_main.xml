@@ -32,24 +32,26 @@
             android:layout_marginEnd="18dp"
             android:elevation="4dp">
 
+            <!-- Hàng 1: Định danh phần mềm & Trạng thái tổng thể gọn gàng -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginBottom="4dp">
+                android:layout_marginBottom="6dp">
 
                 <TextView
+                    android:id="@+id/tvBrandPill"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="PM QUẸT THẺ"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:textColor="#1D4ED8"
-                    android:background="#EFF6FF"
-                    android:paddingHorizontal="8dp"
+                    android:background="@drawable/bg_tv_segmented_group"
+                    android:paddingHorizontal="9dp"
                     android:paddingVertical="3dp"
-                    android:layout_marginEnd="8dp" />
+                    android:layout_marginEnd="7dp" />
 
                 <TextView
                     android:id="@+id/tvHwBoxBadge"
@@ -61,9 +63,9 @@
                     android:textStyle="bold"
                     android:textColor="#F8FAFC"
                     android:background="#0F172A"
-                    android:paddingHorizontal="8dp"
+                    android:paddingHorizontal="9dp"
                     android:paddingVertical="3dp"
-                    android:layout_marginEnd="8dp" />
+                    android:layout_marginEnd="7dp" />
 
                 <TextView
                     android:id="@+id/tvInstallOverallHeaderBadge"
@@ -74,17 +76,17 @@
                     android:textStyle="bold"
                     android:textColor="#991B1B"
                     android:background="#FEE2E2"
-                    android:paddingHorizontal="9dp"
+                    android:paddingHorizontal="10dp"
                     android:paddingVertical="3dp" />
             </LinearLayout>
 
-            <!-- Thanh hiển thị rõ ràng trạng thái ĐÃ CÀI / CHƯA CÀI của 2 yêu cầu hệ thống ngay trên màn hình Đăng nhập -->
+            <!-- Hàng 2: Hai trụ cột hệ thống bo tròn đồng bộ ngay trên đầu thẻ Đăng nhập -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginBottom="8dp">
+                android:layout_marginBottom="10dp">
 
                 <TextView
                     android:id="@+id/tvAccessibilityHeaderBadge"
@@ -95,9 +97,9 @@
                     android:textStyle="bold"
                     android:textColor="#FFFFFF"
                     android:background="#DC2626"
-                    android:paddingHorizontal="9dp"
+                    android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="7dp"
                     android:clickable="true"
                     android:focusable="false" />
 
@@ -110,7 +112,7 @@
                     android:textStyle="bold"
                     android:textColor="#FFFFFF"
                     android:background="#DC2626"
-                    android:paddingHorizontal="9dp"
+                    android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
                     android:clickable="true"
                     android:focusable="false" />
@@ -690,7 +692,7 @@
     </LinearLayout>
     </ScrollView>
 
-    <!-- Cổng KHÓA CỨNG BẮT BUỘC BẬT HẾT TOÀN BỘ YÊU CẦU HỆ THỐNG MỚI HIỂN THỊ & CHO ĐĂNG NHẬP -->
+    <!-- Cổng KHÓA CỨNG BẮT BUỘC BẬT HẾT TOÀN BỘ YÊU CẦU HỆ THỐNG MỚI HIỂN THỊ & CHO ĐĂNG NHẬP (Bố cục 2 cột 16:9 chuẩn TV không cuộn dọc) -->
     <FrameLayout
         android:id="@+id/layoutMandatoryAccessibilityGate"
         android:layout_width="match_parent"
@@ -706,132 +708,173 @@
             android:fillViewport="true">
 
             <LinearLayout
-                android:layout_width="700dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
-                android:layout_margin="20dp"
+                android:layout_marginHorizontal="24dp"
+                android:layout_marginVertical="16dp"
                 android:background="@drawable/bg_tv_card"
                 android:elevation="16dp"
-                android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:padding="24dp">
+                android:padding="22dp">
 
-                <TextView
-                    android:id="@+id/tvGateAccStatusPill"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="#FEE2E2"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="6dp"
-                    android:text="BƯỚC 1 / 3 · HAI YÊU CẦU BẮT BUỘC ĐỂ CÀI HOÀN THÀNH HỆ THỐNG: 0/2"
-                    android:textColor="#B91C1C"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold"
-                    android:layout_marginBottom="10dp" />
-
-                <TextView
-                    android:id="@+id/tvGateMainTitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="Bắt buộc bật hết toàn bộ yêu cầu hệ thống để mở trang Đăng nhập"
-                    android:textColor="#0F172A"
-                    android:textSize="20sp"
-                    android:textStyle="bold"
-                    android:layout_marginBottom="6dp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="Máy TV Box chưa Root — bạn phải dùng Remote/Chuột bật trực tiếp toàn bộ mục bên dưới ngay trên máy TV Box (Trợ năng TV Box, Đặt làm Hệ điều hành TV vào thẳng App, Bỏ giới hạn Pin 24/7, Tự cập nhật OTA &amp; Thông báo) thì mới hiển thị trang Đăng nhập và mới cho phép đăng nhập."
-                    android:textColor="#475569"
-                    android:textSize="13sp"
-                    android:lineSpacingExtra="2dp"
-                    android:layout_marginBottom="12dp" />
-
-                <TextView
-                    android:id="@+id/tvGateChecklist"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="#F8FAFC"
-                    android:padding="12dp"
-                    android:text="1. [CHƯA BẬT - BẮT BUỘC] Trợ năng TV Box"
-                    android:textColor="#0F172A"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold"
-                    android:typeface="monospace"
-                    android:lineSpacingExtra="4dp"
-                    android:layout_marginBottom="10dp" />
-
+                <!-- Tiêu đề cổng bắt buộc căn gọn 1 khối trên đỉnh -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_tv_segmented_group"
                     android:orientation="vertical"
-                    android:padding="12dp"
+                    android:gravity="center_horizontal"
                     android:layout_marginBottom="14dp">
 
                     <TextView
+                        android:id="@+id/tvGateAccStatusPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="#FEE2E2"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="5dp"
+                        android:text="BƯỚC 1 / 3 · HAI YÊU CẦU BẮT BUỘC ĐỂ CÀI HOÀN THÀNH HỆ THỐNG: 0/2"
+                        android:textColor="#B91C1C"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:layout_marginBottom="8dp" />
+
+                    <TextView
+                        android:id="@+id/tvGateMainTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Thao tác bắt buộc tiếp theo trên Remote TV:"
-                        android:textColor="#1D4ED8"
-                        android:textSize="13sp"
+                        android:gravity="center"
+                        android:text="Bắt buộc bật hết toàn bộ yêu cầu hệ thống để mở trang Đăng nhập"
+                        android:textColor="#0F172A"
+                        android:textSize="19sp"
                         android:textStyle="bold"
                         android:layout_marginBottom="4dp" />
 
                     <TextView
-                        android:id="@+id/tvGateStepGuide"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Bấm nút xanh bên dưới → Chọn mục &quot;CardReader TV Box (Điều khiển &amp; Tự cập nhật)&quot; → Gạt sang BẬT (ON) → Bấm OK (ứng dụng sẽ tự mở lại ngay)."
-                        android:textColor="#0F172A"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:lineSpacingExtra="3dp" />
+                        android:gravity="center"
+                        android:text="Máy TV Box chưa Root — dùng Remote/Chuột bật trực tiếp đủ các mục bắt buộc ngay trên TV Box (Trợ năng, Đặt làm Hệ điều hành TV vào thẳng App, Pin 24/7, Tự cập nhật OTA &amp; Thông báo) để mở khóa trang Đăng nhập."
+                        android:textColor="#475569"
+                        android:textSize="12.5sp"
+                        android:lineSpacingExtra="2dp" />
                 </LinearLayout>
 
-                <Button
-                    android:id="@+id/btnGateEnableAccessibility"
-                    android:layout_width="match_parent"
-                    android:layout_height="54dp"
-                    android:nextFocusDown="@+id/btnGateRecheckAccessibility"
-                    android:background="@drawable/bg_tv_btn_primary_selector"
-                    android:backgroundTint="@null"
-                    android:stateListAnimator="@null"
-                    android:text="Bấm OK mở cài đặt trên TV Box"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:layout_marginBottom="8dp" />
-
-                <Button
-                    android:id="@+id/btnGateRecheckAccessibility"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginBottom="10dp"
-                    android:nextFocusUp="@+id/btnGateEnableAccessibility"
-                    android:background="@drawable/bg_tv_input_selector"
-                    android:backgroundTint="@null"
-                    android:stateListAnimator="@null"
-                    android:text="Đã bật trên máy → Kiểm tra lại"
-                    android:textAllCaps="false"
-                    android:textColor="#0F172A"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvGateDeviceIdentity"
+                <!-- Thân 2 cột 16:9: Cột trái = Danh sách trạng thái 5 mục | Cột phải = Hướng dẫn bước kế tiếp & Nút bấm Remote -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:typeface="monospace"
-                    android:text="ID --- · Đang kết nối Web Tổng CMIS..."
-                    android:textColor="#64748B"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal"
+                    android:baselineAligned="false">
+
+                    <!-- Cột trái (1.05): Checklist tiến độ trên máy & Định danh Box -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1.05"
+                        android:layout_marginEnd="16dp"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Danh sách yêu cầu bắt buộc trên máy TV Box:"
+                            android:textColor="#334155"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:layout_marginBottom="6dp" />
+
+                        <TextView
+                            android:id="@+id/tvGateChecklist"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="#F8FAFC"
+                            android:padding="12dp"
+                            android:text="1. [CHƯA BẬT - BẮT BUỘC] Trợ năng TV Box"
+                            android:textColor="#0F172A"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:typeface="monospace"
+                            android:lineSpacingExtra="4dp"
+                            android:layout_marginBottom="10dp" />
+
+                        <TextView
+                            android:id="@+id/tvGateDeviceIdentity"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:typeface="monospace"
+                            android:text="ID --- · Đang kết nối Web Tổng CMIS..."
+                            android:textColor="#475569"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Cột phải (0.95): Hướng dẫn thao tác tiếp theo & Nút OK Remote chuẩn >= 48dp -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="0.95"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_tv_segmented_group"
+                            android:orientation="vertical"
+                            android:padding="12dp"
+                            android:layout_marginBottom="12dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Thao tác bắt buộc tiếp theo trên Remote TV:"
+                                android:textColor="#1D4ED8"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                android:layout_marginBottom="4dp" />
+
+                            <TextView
+                                android:id="@+id/tvGateStepGuide"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Bấm nút bên dưới → Chọn mục &quot;CardReader TV Box (Điều khiển &amp; Tự cập nhật)&quot; → Gạt sang BẬT (ON) → Bấm OK (ứng dụng sẽ tự mở lại ngay)."
+                                android:textColor="#0F172A"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                android:lineSpacingExtra="3dp" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/btnGateEnableAccessibility"
+                            android:layout_width="match_parent"
+                            android:layout_height="54dp"
+                            android:nextFocusDown="@+id/btnGateRecheckAccessibility"
+                            android:background="@drawable/bg_tv_btn_primary_selector"
+                            android:backgroundTint="@null"
+                            android:stateListAnimator="@null"
+                            android:text="Bấm OK mở cài đặt trên TV Box"
+                            android:textAllCaps="false"
+                            android:textColor="#FFFFFF"
+                            android:textSize="14.5sp"
+                            android:textStyle="bold"
+                            android:layout_marginBottom="8dp" />
+
+                        <Button
+                            android:id="@+id/btnGateRecheckAccessibility"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:nextFocusUp="@+id/btnGateEnableAccessibility"
+                            android:background="@drawable/bg_tv_input_selector"
+                            android:backgroundTint="@null"
+                            android:stateListAnimator="@null"
+                            android:text="Đã bật trên máy → Kiểm tra lại"
+                            android:textAllCaps="false"
+                            android:textColor="#0F172A"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                </LinearLayout>
 
             </LinearLayout>
         </ScrollView>

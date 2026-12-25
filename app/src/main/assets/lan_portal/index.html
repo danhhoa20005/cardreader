@@ -9,12 +9,14 @@
   <link rel="stylesheet" href="./styles.css">
   <style>
     .brand-icon, .nav-tab .icon, .btn .icon, .offline-banner .icon { display: none !important; }
-    .panel-sub { display: none; }
     .lh-chip {
       display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 6px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 0.74rem; font-weight: 700; background: var(--surface-2); color: var(--primary);
       border: 1px solid var(--border); cursor: pointer; white-space: nowrap;
+    }
+    .brand-meta-row {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 5px;
     }
     .id-guard-banner {
       margin-bottom: 14px; padding: 10px 14px; border-radius: 10px;
@@ -29,7 +31,7 @@
     details.lan-drop > summary::-webkit-details-marker { display: none; }
     .lan-drop-menu {
       position: absolute; top: calc(100% + 6px); right: 0; z-index: 80;
-      min-width: 200px; padding: 6px; border-radius: 11px;
+      min-width: 205px; padding: 6px; border-radius: 11px;
       background: var(--surface); border: 1px solid var(--border);
       box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
       display: flex; flex-direction: column; gap: 3px;
@@ -52,11 +54,13 @@
             <span id="headerShortId" class="id-pill" style="cursor:pointer" title="Mã ID gắn cố định với TV Box này (bấm để sao chép)">ID ---</span>
             <span class="sw-pill sw-card">PM Quẹt thẻ</span>
             <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
+            <span id="headerVersion" class="badge-ver" hidden>v3.3.6</span>
+          </div>
+          <div class="brand-meta-row">
             <span id="headerLocalhostChip" class="lh-chip" title="Địa chỉ Localhost riêng của TV Box này (bấm để sao chép)">http://dontra.local:8686</span>
             <span id="headerA11yBadge" class="tag" style="cursor:pointer" title="Trụ cột 1/2: Trạng thái cài đặt Trợ năng TV Box">Trợ năng: Đang dò...</span>
             <span id="headerHomeOsBadge" class="tag" style="cursor:pointer" title="Trụ cột 2/2: Trạng thái đặt App làm Hệ điều hành / Giao diện Hệ thống TV Box">Hệ điều hành TV: Đang dò...</span>
             <span id="headerRootBadge" class="tag" hidden title="Trạng thái quyền hệ thống của TV Box">Chưa Root</span>
-            <span id="headerVersion" class="badge-ver" hidden>v3.1.3</span>
           </div>
           <p id="headerAddress" class="brand-sub" hidden>dontra.local:8686</p>
         </div>
@@ -219,69 +223,8 @@
         </button>
       </div>
 
-      <div class="grid-2">
-        <!-- Cột trái: Xem trực tiếp màn hình TV & Điều khiển vận hành -->
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 class="panel-title">Bước 2: Xem Màn Hình TV &amp; Điều Khiển Nhanh</h2>
-              <p class="panel-sub">Tự động làm mới mỗi 2,5 giây từ TV Box</p>
-            </div>
-            <div class="head-controls">
-              <label class="toggle" for="chkTapToClick" title="Bật để chạm vào hình bên dưới giống như bấm chuột trên TV">
-                <input id="chkTapToClick" type="checkbox">
-                <span class="toggle-slider" aria-hidden="true"></span>
-                <span class="toggle-text">Chạm hình để bấm TV</span>
-              </label>
-              <button id="btnRefreshScreen" type="button" class="btn btn-sm btn-outline">Làm mới ảnh</button>
-            </div>
-          </div>
-
-          <!-- Khung màn hình TV tỉ lệ 16:9 -->
-          <div id="previewBox" class="preview-box">
-            <img id="previewImg" class="preview-img" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Crect width='160' height='90' fill='%23050811'/%3E%3C/svg%3E" alt="Hình chụp trực tiếp màn hình TV Box" draggable="false" hidden>
-            <div id="previewRippleLayer" class="ripple-layer" aria-hidden="true"></div>
-            <div id="previewPlaceholder" class="preview-empty">
-              <p id="previewEmptyText">Đang tải hình ảnh từ TV Box...</p>
-            </div>
-          </div>
-
-          <!-- Dải thông tin trạng thái (chỉ hiện khi bấm Xem chi tiết) -->
-          <div id="lanTechStatusBar" class="status-bar" aria-live="polite" hidden>
-            <span id="tvSystemBadge" class="tag tag-info">Hệ thống: Đón Trả</span>
-            <span id="tvScreenBadge" class="tag">Đang kiểm tra...</span>
-            <span id="tvLoginBadge" class="tag">Chưa rõ tài khoản</span>
-            <span id="tvScannerBadge" class="tag tag-ok" hidden></span>
-            <span id="tvOfflineQueueBadge" class="tag tag-warn" hidden></span>
-          </div>
-
-          <div id="tvErrorBox" class="alert-error" hidden></div>
-
-          <!-- Nhóm thao tác vận hành an toàn màu Xanh dương & Trung tính -->
-          <div class="btn-grid-2">
-            <button id="btnPrimaryOpenTv" type="button" class="btn btn-primary" data-action="connect_now">
-              <span id="btnPrimaryOpenTvLabel">Mở màn hình Đón Trả</span>
-            </button>
-            <button type="button" class="btn btn-secondary" data-action="reload">
-              <span>Tải lại trang Web</span>
-            </button>
-          </div>
-          <div class="mt-sm">
-            <button type="button" class="btn btn-outline" style="width:100%" data-action="open_settings">
-              <span>Về màn Cài đặt trên TV</span>
-            </button>
-          </div>
-
-          <!-- Tách riêng thao tác xoá phiên đăng nhập sang vùng Đỏ cảnh báo -->
-          <div class="danger-zone-box">
-            <div class="danger-zone-title">Thao tác nguy hiểm (Yêu cầu xác nhận)</div>
-            <button type="button" class="btn btn-danger btn-sm" style="width:100%" data-action="relogin">
-              <span>Đăng nhập lại (xoá phiên Web hiện tại)</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Cột phải: Chọn Hệ thống Web & Chọn trang hiển thị -->
+      <div class="grid-2 grid-control-flow">
+        <!-- Cột trái (Bước 1): Chọn Hệ thống Web & Chọn trang hiển thị trên TV đúng trình tự trái -> phải -->
         <div class="stack">
           <div class="panel">
             <div class="panel-head">
@@ -339,7 +282,7 @@
               <button type="button" class="route-btn" data-route="/danh-sach-don-tra">
                 <div class="route-copy">
                   <span class="route-title">Danh sách đón trả</span>
-                  <span class="route-desc"> Học sinh đã quẹt hôm nay</span>
+                  <span class="route-desc">Học sinh đã quẹt hôm nay</span>
                 </div>
                 <span class="route-state" data-route-tag="/danh-sach-don-tra"></span>
               </button>
@@ -405,6 +348,67 @@
                 </div>
               </div>
             </details>
+          </div>
+        </div>
+
+        <!-- Cột phải (Bước 2): Xem trực tiếp màn hình TV 16:9 & Điều khiển vận hành -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Bước 2: Xem Màn Hình TV &amp; Điều Khiển Nhanh</h2>
+              <p class="panel-sub">Tự động làm mới mỗi 2,5 giây từ TV Box</p>
+            </div>
+            <div class="head-controls">
+              <label class="toggle" for="chkTapToClick" title="Bật để chạm vào hình bên dưới giống như bấm chuột trên TV">
+                <input id="chkTapToClick" type="checkbox">
+                <span class="toggle-slider" aria-hidden="true"></span>
+                <span class="toggle-text">Chạm hình để bấm TV</span>
+              </label>
+              <button id="btnRefreshScreen" type="button" class="btn btn-sm btn-outline">Làm mới ảnh</button>
+            </div>
+          </div>
+
+          <!-- Khung màn hình TV tỉ lệ 16:9 -->
+          <div id="previewBox" class="preview-box">
+            <img id="previewImg" class="preview-img" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'%3E%3Crect width='160' height='90' fill='%23050811'/%3E%3C/svg%3E" alt="Hình chụp trực tiếp màn hình TV Box" draggable="false" hidden>
+            <div id="previewRippleLayer" class="ripple-layer" aria-hidden="true"></div>
+            <div id="previewPlaceholder" class="preview-empty">
+              <p id="previewEmptyText">Đang tải hình ảnh từ TV Box...</p>
+            </div>
+          </div>
+
+          <!-- Dải thông tin trạng thái (chỉ hiện khi bấm Xem chi tiết) -->
+          <div id="lanTechStatusBar" class="status-bar" aria-live="polite" hidden>
+            <span id="tvSystemBadge" class="tag tag-info">Hệ thống: Đón Trả</span>
+            <span id="tvScreenBadge" class="tag">Đang kiểm tra...</span>
+            <span id="tvLoginBadge" class="tag">Chưa rõ tài khoản</span>
+            <span id="tvScannerBadge" class="tag tag-ok" hidden></span>
+            <span id="tvOfflineQueueBadge" class="tag tag-warn" hidden></span>
+          </div>
+
+          <div id="tvErrorBox" class="alert-error" hidden></div>
+
+          <!-- Nhóm thao tác vận hành an toàn màu Xanh dương & Trung tính -->
+          <div class="btn-grid-2 mt-sm">
+            <button id="btnPrimaryOpenTv" type="button" class="btn btn-primary" data-action="connect_now">
+              <span id="btnPrimaryOpenTvLabel">Mở màn hình Đón Trả</span>
+            </button>
+            <button type="button" class="btn btn-secondary" data-action="reload">
+              <span>Tải lại trang Web</span>
+            </button>
+          </div>
+          <div class="mt-sm">
+            <button type="button" class="btn btn-outline" style="width:100%" data-action="open_settings">
+              <span>Về màn Cài đặt trên TV</span>
+            </button>
+          </div>
+
+          <!-- Tách riêng thao tác xoá phiên đăng nhập sang vùng Đỏ cảnh báo -->
+          <div class="danger-zone-box">
+            <div class="danger-zone-title">Thao tác nguy hiểm (Yêu cầu xác nhận)</div>
+            <button type="button" class="btn btn-danger btn-sm" style="width:100%" data-action="relogin">
+              <span>Đăng nhập lại (xoá phiên Web hiện tại)</span>
+            </button>
           </div>
         </div>
       </div>

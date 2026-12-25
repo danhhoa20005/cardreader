@@ -828,6 +828,17 @@ class WebViewActivity : FragmentActivity() {
         }
     }
 
+    private fun applyRoundedOverlayPill(view: TextView, bgColor: Int, textColor: Int, borderColor: Int) {
+        val density = resources.displayMetrics.density
+        view.background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 999f * density
+            setColor(bgColor)
+            setStroke((1f * density).toInt().coerceAtLeast(1), borderColor)
+        }
+        view.setTextColor(textColor)
+    }
+
     private fun updateSystemInstallStatusPill() {
         val accOk = AppStateHub.refreshAccessibilityState(this)
         val homeOk = AppStateHub.isDefaultHomeLauncher
@@ -835,20 +846,16 @@ class WebViewActivity : FragmentActivity() {
         tvSystemInstallStatusPill.visibility = View.VISIBLE
         if (accOk && homeOk) {
             tvSystemInstallStatusPill.text = "Hệ thống 2/2: ĐÃ CÀI (Trợ năng · Hệ điều hành TV)"
-            tvSystemInstallStatusPill.setBackgroundColor(0xD915803D.toInt())
-            tvSystemInstallStatusPill.setTextColor(0xFFFFFFFF.toInt())
+            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xE615803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF86EFAC.toInt())
         } else if (!accOk && !homeOk) {
             tvSystemInstallStatusPill.text = "CHƯA CÀI (0/2): Trợ năng CHƯA CÀI · Hệ điều hành TV CHƯA CÀI"
-            tvSystemInstallStatusPill.setBackgroundColor(0xF2DC2626.toInt())
-            tvSystemInstallStatusPill.setTextColor(0xFFFFFFFF.toInt())
+            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xF2DC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFFCA5A5.toInt())
         } else if (!accOk) {
             tvSystemInstallStatusPill.text = "CHƯA CÀI ĐỦ ($done/2): Trợ năng CHƯA CÀI · Hệ điều hành TV ĐÃ CÀI"
-            tvSystemInstallStatusPill.setBackgroundColor(0xF2DC2626.toInt())
-            tvSystemInstallStatusPill.setTextColor(0xFFFFFFFF.toInt())
+            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xF2DC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFFCA5A5.toInt())
         } else {
             tvSystemInstallStatusPill.text = "CHƯA CÀI ĐỦ ($done/2): Trợ năng ĐÃ CÀI · Hệ điều hành TV CHƯA CÀI"
-            tvSystemInstallStatusPill.setBackgroundColor(0xF2DC2626.toInt())
-            tvSystemInstallStatusPill.setTextColor(0xFFFFFFFF.toInt())
+            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xF2DC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFFCA5A5.toInt())
         }
     }
 
@@ -862,6 +869,7 @@ class WebViewActivity : FragmentActivity() {
             val a11yTxt = if (snap.isAccessibilityGranted) "ĐÃ CÀI" else "CHƯA CÀI"
             val homeTxt = if (snap.isSystemHomeOsGranted) "ĐÃ CÀI" else "CHƯA CÀI"
             tvWebGateStatusPill.text = "TRẠNG THÁI CÀI ĐẶT ($done/$total): Trợ năng [$a11yTxt] · Hệ điều hành TV [$homeTxt]"
+            applyRoundedOverlayPill(tvWebGateStatusPill, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt())
             tvWebGateTitle.text = when {
                 !snap.isAccessibilityGranted && !snap.isSystemHomeOsGranted ->
                     "Chưa cài cả 2 yêu cầu hệ thống bắt buộc (Trợ năng & Hệ điều hành TV)"

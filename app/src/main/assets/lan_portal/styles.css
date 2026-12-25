@@ -181,9 +181,9 @@ select {
 }
 
 .topbar-main {
-  max-width: 1140px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 12px 18px;
+  padding: 10px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -468,7 +468,7 @@ html[data-theme="light"] .brand-icon {
 
 /* 3 Tab điều hướng chính */
 .nav-tabs {
-  max-width: 1140px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 0 18px;
   display: flex;
@@ -486,8 +486,8 @@ html[data-theme="light"] .brand-icon {
   color: var(--text-muted);
   font-size: 0.875rem;
   font-weight: 600;
-  min-height: 46px;
-  padding: 10px 16px;
+  min-height: 44px;
+  padding: 9px 15px;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
@@ -501,7 +501,8 @@ html[data-theme="light"] .brand-icon {
 }
 
 .nav-tab.is-active {
-  color: var(--text);
+  color: var(--primary);
+  font-weight: 700;
   border-bottom-color: var(--primary);
 }
 
@@ -514,9 +515,9 @@ html[data-theme="light"] .brand-icon {
 
 /* Khung nội dung chính */
 .container {
-  max-width: 1140px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 20px 18px 52px;
+  padding: 16px 18px 44px;
 }
 
 /* Nhắc cài đặt lần đầu khi chưa có tài khoản */
@@ -605,27 +606,32 @@ html[data-theme="light"] .brand-icon {
 
 .grid-2 {
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+  gap: 16px;
   align-items: start;
+}
+
+.grid-2.grid-control-flow {
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
 }
 
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 18px;
+  padding: 16px;
   box-shadow: var(--shadow-panel);
+  min-width: 0;
 }
 
 .panel-narrow {
-  max-width: 720px;
+  max-width: 740px;
   margin: 0 auto;
 }
 
@@ -633,21 +639,21 @@ html[data-theme="light"] .brand-icon {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 
 .panel-title {
   margin: 0;
-  font-size: 1.0625rem;
+  font-size: 1.02rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 .panel-sub {
-  margin: 3px 0 0;
-  font-size: 0.8125rem;
+  margin: 2px 0 0;
+  font-size: 0.79rem;
   color: var(--text-muted);
   max-width: 65ch;
 }

@@ -176,6 +176,24 @@ class MainActivity : FragmentActivity() {
         return !com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this).allMandatoryGranted
     }
 
+    private fun applyRoundedSurface(
+        view: TextView,
+        bgColor: Int,
+        textColor: Int,
+        borderColor: Int = bgColor,
+        radiusDp: Float = 8f,
+    ) {
+        val density = resources.displayMetrics.density
+        val bg = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = radiusDp * density
+            setColor(bgColor)
+            setStroke((1f * density).toInt().coerceAtLeast(1), borderColor)
+        }
+        view.background = bg
+        view.setTextColor(textColor)
+    }
+
     private fun renderMandatoryGateContent(snap: com.example.cardreader.lan.MandatoryPermissionsSnapshot) {
         val done = snap.grantedMandatoryCount
         val total = snap.totalMandatoryCount.coerceAtLeast(1)
@@ -186,9 +204,17 @@ class MainActivity : FragmentActivity() {
             else -> "ĐÃ BẬT HẾT $done/$total YÊU CẦU HỆ THỐNG · SẴN SÀNG ĐĂNG NHẬP"
         }
         val anyPillarMissing = a11yMissing || homeMissing || !snap.allMandatoryGranted
+        if (anyPillarMissing) {
+            applyRoundedSurface(tvGateAccStatusPill, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 999f)
+        } else {
+            applyRoundedSurface(tvGateAccStatusPill, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 999f)
+        }
         tvGateChecklist.text = snap.buildChecklistText()
-        tvGateChecklist.setBackgroundColor(if (anyPillarMissing) 0xFFFEF2F2.toInt() else 0xFFF8FAFC.toInt())
-        tvGateChecklist.setTextColor(if (anyPillarMissing) 0xFF991B1B.toInt() else 0xFF0F172A.toInt())
+        if (anyPillarMissing) {
+            applyRoundedSurface(tvGateChecklist, 0xFFFEF2F2.toInt(), 0xFF991B1B.toInt(), 0xFFFECACA.toInt(), 10f)
+        } else {
+            applyRoundedSurface(tvGateChecklist, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), 0xFFDFE7F2.toInt(), 10f)
+        }
         val next = snap.nextPending
         if (next != null) {
             tvGateStepGuide.text = next.guideText
@@ -389,46 +415,37 @@ class MainActivity : FragmentActivity() {
         val homeOsEnabled = permSnap.isSystemHomeOsGranted
         if (accEnabled && permSnap.allMandatoryGranted) {
             tvAccessibilityStatusBadge.text = "Bước 1: ĐÃ CÀI ĐỦ 2/2 (Trợ năng: Đã cài · Hệ điều hành TV: Đã cài)"
-            tvAccessibilityStatusBadge.setBackgroundColor(0xFFDCFCE7.toInt())
-            tvAccessibilityStatusBadge.setTextColor(0xFF166534.toInt())
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 9f)
         } else if (!accEnabled && !homeOsEnabled) {
             tvAccessibilityStatusBadge.text = "Bước 1 [CHƯA CÀI 0/2]: Trợ năng CHƯA CÀI · Hệ điều hành TV CHƯA CÀI"
-            tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
-            tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 9f)
         } else if (!accEnabled) {
             tvAccessibilityStatusBadge.text = "Bước 1 [CHƯA CÀI ĐỦ 1/2]: Trợ năng CHƯA CÀI · Hệ điều hành TV ĐÃ CÀI"
-            tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
-            tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 9f)
         } else if (!homeOsEnabled) {
             tvAccessibilityStatusBadge.text = "Bước 1 [CHƯA CÀI ĐỦ 1/2]: Trợ năng ĐÃ CÀI · Hệ điều hành TV CHƯA CÀI"
-            tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
-            tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 9f)
         } else {
             tvAccessibilityStatusBadge.text = "Bước 1 [CẦN CẤP ĐỦ]: Yêu cầu hệ thống mới đạt ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount}"
-            tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
-            tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 9f)
         }
 
         val missing = collectMissingSetupFields()
         if (missing.isEmpty()) {
             tvStep2InfoBadge.text = "Bước 2: Đã điền đủ 5 thông tin bắt buộc"
-            tvStep2InfoBadge.setBackgroundColor(0xFFDCFCE7.toInt())
-            tvStep2InfoBadge.setTextColor(0xFF166534.toInt())
+            applyRoundedSurface(tvStep2InfoBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 9f)
         } else {
             tvStep2InfoBadge.text = "Bước 2: Còn thiếu (${missing.joinToString(", ")})"
-            tvStep2InfoBadge.setBackgroundColor(0xFFFEF3C7.toInt())
-            tvStep2InfoBadge.setTextColor(0xFF92400E.toInt())
+            applyRoundedSurface(tvStep2InfoBadge, 0xFFFEF3C7.toInt(), 0xFF92400E.toInt(), 0xFFFCD34D.toInt(), 9f)
         }
 
         val readyAll = accEnabled && permSnap.allMandatoryGranted && missing.isEmpty()
         if (readyAll) {
             tvStep3UsbBadge.text = "Bước 3: Cắm đầu đọc USB & bấm Hoàn tất để trực 24/7"
-            tvStep3UsbBadge.setBackgroundColor(0xFFDBEAFE.toInt())
-            tvStep3UsbBadge.setTextColor(0xFF1E40AF.toInt())
+            applyRoundedSurface(tvStep3UsbBadge, 0xFFDBEAFE.toInt(), 0xFF1E40AF.toInt(), 0xFF93C5FD.toInt(), 9f)
         } else {
             tvStep3UsbBadge.text = "3. Cắm đầu đọc thẻ USB → Bấm Hoàn tất để trực 24/7"
-            tvStep3UsbBadge.setBackgroundColor(0xFFF1F5F9.toInt())
-            tvStep3UsbBadge.setTextColor(0xFF334155.toInt())
+            applyRoundedSurface(tvStep3UsbBadge, 0xFFF1F5F9.toInt(), 0xFF334155.toInt(), 0xFFCBD5E1.toInt(), 9f)
         }
     }
 
@@ -894,6 +911,7 @@ class MainActivity : FragmentActivity() {
         }
         val idDisplay = if (assignedSid.isNotEmpty()) "ID $assignedSid" else "ID ---"
         tvHwBoxBadge.text = idDisplay
+        applyRoundedSurface(tvHwBoxBadge, 0xFF0F172A.toInt(), 0xFFF8FAFC.toInt(), 0xFF334155.toInt(), 6f)
         val pairingCode = central.pairingCode.ifEmpty { configStore.getOrCreateCentralPairingCode() }
         val rootSnap = com.example.cardreader.lan.SystemRebootAndBootBridge.currentRootStatus
         tvRootStatusBadge.text = rootSnap.shortLabel
@@ -916,32 +934,26 @@ class MainActivity : FragmentActivity() {
         tvInstallOverallHeaderBadge.visibility = View.VISIBLE
         if (permSnapNow.allMandatoryGranted) {
             tvInstallOverallHeaderBadge.text = "Hệ thống: ĐÃ BẬT ĐỦ $doneAll/$totalAll"
-            tvInstallOverallHeaderBadge.setBackgroundColor(0xFFDCFCE7.toInt())
-            tvInstallOverallHeaderBadge.setTextColor(0xFF166534.toInt())
+            applyRoundedSurface(tvInstallOverallHeaderBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 6f)
         } else {
             tvInstallOverallHeaderBadge.text = "Hệ thống: CHƯA BẬT HẾT ($doneAll/$totalAll)"
-            tvInstallOverallHeaderBadge.setBackgroundColor(0xFFFEE2E2.toInt())
-            tvInstallOverallHeaderBadge.setTextColor(0xFFB91C1C.toInt())
+            applyRoundedSurface(tvInstallOverallHeaderBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 6f)
         }
         tvAccessibilityHeaderBadge.visibility = View.VISIBLE
         if (accEnabled) {
             tvAccessibilityHeaderBadge.text = "1. Trợ năng: ĐÃ CÀI"
-            tvAccessibilityHeaderBadge.setBackgroundColor(0xFF15803D.toInt())
-            tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
+            applyRoundedSurface(tvAccessibilityHeaderBadge, 0xFF15803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF166534.toInt(), 6f)
         } else {
             tvAccessibilityHeaderBadge.text = "1. Trợ năng: CHƯA CÀI"
-            tvAccessibilityHeaderBadge.setBackgroundColor(0xFFDC2626.toInt())
-            tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
+            applyRoundedSurface(tvAccessibilityHeaderBadge, 0xFFDC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFB91C1C.toInt(), 6f)
         }
         tvHomeOsHeaderBadge.visibility = View.VISIBLE
         if (homeOsActive) {
             tvHomeOsHeaderBadge.text = "2. Hệ điều hành TV: ĐÃ CÀI"
-            tvHomeOsHeaderBadge.setBackgroundColor(0xFF15803D.toInt())
-            tvHomeOsHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
+            applyRoundedSurface(tvHomeOsHeaderBadge, 0xFF15803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF166534.toInt(), 6f)
         } else {
             tvHomeOsHeaderBadge.text = "2. Hệ điều hành TV: CHƯA CÀI"
-            tvHomeOsHeaderBadge.setBackgroundColor(0xFFDC2626.toInt())
-            tvHomeOsHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
+            applyRoundedSurface(tvHomeOsHeaderBadge, 0xFFDC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFB91C1C.toInt(), 6f)
         }
         renderSetupStepsChecklist(accEnabled)
         val lanHintForGate = if (ipUrl.isNotEmpty()) " · LAN $ipUrl" else ""
