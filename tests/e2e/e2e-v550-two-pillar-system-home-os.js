@@ -161,6 +161,16 @@ async function startTempServer(tmpDir, adminPassword) {
     assert.strictEqual(homeDiag.quickFix.payload.action, 'set_system_home');
     assert.strictEqual(homeDiag.quickFix.payload.payload.interactive, true);
 
+    // Giao diện Đăng nhập /api/health phải trả systemInstallSummary báo rõ CHƯA CÀI ĐỦ (missingHomeOsDevices = 1)
+    const health1 = await httpReq(srv.port, 'GET', '/api/health');
+    assert.strictEqual(health1.status, 200);
+    assert.ok(health1.json.systemInstallSummary, '/api/health phải trả về systemInstallSummary cho màn hình Đăng nhập');
+    assert.strictEqual(health1.json.systemInstallSummary.totalDevices, 1);
+    assert.strictEqual(health1.json.systemInstallSummary.fullyInstalledDevices, 0);
+    assert.strictEqual(health1.json.systemInstallSummary.pendingInstallDevices, 1);
+    assert.strictEqual(health1.json.systemInstallSummary.installedA11yDevices, 1);
+    assert.strictEqual(health1.json.systemInstallSummary.missingHomeOsDevices, 1);
+
     // Lệnh batch set_system_home & CSV export có cột Giao diện Hệ thống (Home OS)
     const batchHome = await httpReq(srv.port, 'POST', '/api/admin/batch', {
       targets: ['v550-pz-1'],
@@ -211,7 +221,12 @@ async function startTempServer(tmpDir, adminPassword) {
     const diag2 = await httpReq(srv.port, 'GET', '/api/diagnostics', undefined, admTok);
     const stillMissingHome = (diag2.json.items || []).some((it) => it.code === 'ERR_MISSING_SYSTEM_HOME_OS' && it.deviceId === 'v550-pz-1');
     assert.strictEqual(stillMissingHome, false, 'Sau khi đặt App làm Giao diện Hệ thống, cảnh báo Đỏ ERR_MISSING_SYSTEM_HOME_OS phải tự tắt ngay');
-    console.log('[PASS] 1/3 Backend v5.5.0: Telemetry 2 trụ cột, ERR_MISSING_SYSTEM_HOME_OS, batch set_system_home & O(1) cache invalidation chuẩn xác.');
+
+    const health2 = await httpReq(srv.port, 'GET', '/api/health');
+    assert.strictEqual(health2.json.systemInstallSummary.fullyInstalledDevices, 1);
+    assert.strictEqual(health2.json.systemInstallSummary.pendingInstallDevices, 0);
+    assert.strictEqual(health2.json.systemInstallSummary.missingHomeOsDevices, 0);
+    console.log('[PASS] 1/3 Backend v5.5.1: Telemetry 2 trụ cột, /api/health systemInstallSummary, ERR_MISSING_SYSTEM_HOME_OS, batch set_system_home & O(1) cache invalidation chuẩn xác.');
   } finally {
     await srv.stop();
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -264,6 +279,9 @@ async function startTempServer(tmpDir, adminPassword) {
     'Banner trên Chi tiết Thiết bị phải tự bung ở chế độ is-red-alert khi thiếu Trụ cột 2/2 (Giao diện Hệ thống)');
   assert.ok(onBoxBanner.innerHTML.includes('id="btnUxOnBoxSetHomeOs"'),
     'Banner phải hiện nút 1 chạm "2. Đặt làm Giao diện Hệ thống TV"');
+  const qStrip = adm.doc.getElementById('uxDevQuickSummaryStrip');
+  assert.ok(qStrip && qStrip.innerHTML.includes('CHƯA CÀI ĐỦ (1/2)') && qStrip.innerHTML.includes('id="btnUxStripSetHomeOs"'),
+    'Thanh thông tin nhanh bên trong giao diện Thiết bị phải hiện rõ CHƯA CÀI ĐỦ (1/2) & nút Đặt 1 bước cho Hệ điều hành TV');
 
   // Biên bản Nghiệm thu 2D phải kết luận KHÔNG ĐẠT · BÁO ĐỎ khi chưa đặt Giao diện Hệ thống
   UX.modules.devices.open2dHandoverDossier({ dev: testDev });
@@ -272,43 +290,58 @@ async function startTempServer(tmpDir, adminPassword) {
     'Biên bản Nghiệm thu 2D phải đánh dấu KHÔNG ĐẠT · BÁO ĐỎ khi thiếu Trụ cột 2/2 (Giao diện Hệ thống)');
   UX.modules.devices.close2dHandoverDossier();
 
-  // Khi hoàn thành Trụ cột 2/2 -> ĐẠT CHUẨN 6/6!
+  // Khi hoàn thành Trụ cột 2/2 -> ĐẠT CHUẨN 6/6 & hiển thị rõ ĐÃ CÀI ĐỦ 2/2!
   testDev.isDefaultHomeLauncher = true;
   testDev.systemHomeOsEnabled = true;
   testDev.allMandatoryPermissionsGranted = true;
   testDev.grantedMandatoryPermissions = 2;
   adm.core.renderAll();
   assert.ok(onBoxBanner.className.includes('is-all-ok'), 'Khi đủ cả 2 trụ cột & 6/6 mục, banner chuyển sang is-all-ok');
+  assert.ok(qStrip.innerHTML.includes('ĐÃ CÀI ĐỦ 2/2'), 'Thanh thông tin nhanh phải chuyển sang ĐÃ CÀI ĐỦ 2/2');
+  UX.navigate('overview');
+  adm.core.renderAll();
+  assert.ok(ovDeck.innerHTML.includes('Hệ thống: ĐÃ CÀI 2/2') && ovDeck.innerHTML.includes('1. Trợ năng: ĐÃ CÀI') && ovDeck.innerHTML.includes('2. Hệ điều hành TV: ĐÃ CÀI'),
+    'Thẻ Tổng quan phải hiển thị rõ Hệ thống: ĐÃ CÀI 2/2 · 1. Trợ năng: ĐÃ CÀI · 2. Hệ điều hành TV: ĐÃ CÀI');
   UX.modules.devices.open2dHandoverDossier({ dev: testDev });
   assert.ok(dosModal.innerHTML.includes('ĐẠT CHUẨN 6/6') && dosModal.innerHTML.includes('ĐẠT CHUẨN NGHIỆM THU 100%'),
     'Biên bản Nghiệm thu 2D phải chuyển sang ĐẠT CHUẨN 6/6 sau khi hoàn thành cả 2 trụ cột');
   UX.modules.devices.close2dHandoverDossier();
-  console.log('[PASS] 2/3 Frontend UX & Biên bản Nghiệm thu 2D đồng bộ 100% chuẩn 2 Trụ cột Hệ thống.');
+  const loginHtml = fs.readFileSync(path.join(__env.SERVER_DIR, 'frontend/index.html'), 'utf8');
+  assert.ok(loginHtml.includes('id="loginSystemInstallStrip"') && loginHtml.includes('id="loginInstallA11yBadge"') && loginHtml.includes('id="loginInstallHomeOsBadge"'),
+    'Giao diện Đăng nhập Web Tổng phải có khối hiển thị trạng thái ĐÃ CÀI / CHƯA CÀI của 2 trụ cột hệ thống');
+  console.log('[PASS] 2/3 Frontend UX (Đăng nhập + Bên trong Giao diện) & Biên bản Nghiệm thu 2D đồng bộ 100% chuẩn 2 Trụ cột Hệ thống.');
 
-  // ── 3. HỢP ĐỒNG XUYÊN REPO ANDROID (CardReader v3.3.0 & Paluzz v3.3.0) ──
+  // ── 3. HỢP ĐỒNG XUYÊN REPO ANDROID (CardReader v3.3.1 & Paluzz v3.3.1) ──
   const crVerFile = __env.CARDREADER_DIR ? path.join(__env.CARDREADER_DIR, 'version.properties') : '';
   const pzGradleFile = __env.PALUZZ_DIR ? path.join(__env.PALUZZ_DIR, 'app/build.gradle.kts') : '';
   if (!crVerFile || !pzGradleFile || !fs.existsSync(crVerFile) || !fs.existsSync(pzGradleFile)) {
-    console.log('[NOT_RUN] Bỏ qua kiểm tra mã nguồn Android v3.3.0 do chạy trong môi trường CI độc lập không có sibling repos.');
+    console.log('[NOT_RUN] Bỏ qua kiểm tra mã nguồn Android v3.3.1 do chạy trong môi trường CI độc lập không có sibling repos.');
   } else {
     const crVer = fs.readFileSync(crVerFile, 'utf8');
     const crCode = Number((crVer.match(/VERSION_CODE=(\d+)/) || [])[1] || 0);
-    assert.ok(crCode >= 30300, `CardReader VERSION_CODE (${crCode}) phải >= 30300 (v3.3.0)`);
+    assert.ok(crCode >= 30301, `CardReader VERSION_CODE (${crCode}) phải >= 30301 (v3.3.1)`);
     const crPerms = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/lan/StartupMandatoryPermissions.kt'), 'utf8');
+    const crMainXml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/res/layout/activity_main.xml'), 'utf8');
+    const crWebXml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/res/layout/activity_webview.xml'), 'utf8');
     assert.ok(crPerms.includes('Thay thế Giao diện Hệ thống') && crPerms.includes('RoleManager.ROLE_HOME') && crPerms.includes('autoRequestCompanionPermissionsOnce'),
-      'CardReader StartupMandatoryPermissions.kt phải thực thi 2 trụ cột bắt buộc + RoleManager.ROLE_HOME + tự xin quyền nền kèm theo');
+      'CardReader StartupMandatoryPermissions.kt phải thực thi 2 trụ cột bắt buộc + RoleManager.ROLE_HOME');
+    assert.ok(crMainXml.includes('tvHomeOsHeaderBadge') && crWebXml.includes('tvSystemInstallStatusPill'),
+      'CardReader phải hiển thị trạng thái ĐÃ CÀI / CHƯA CÀI trên cả màn Đăng nhập (activity_main) và bên trong màn làm việc (activity_webview)');
 
     const pzGradle = fs.readFileSync(pzGradleFile, 'utf8');
     const pzCode = Number((pzGradle.match(/versionCode\s*=\s*(\d+)/) || [])[1] || 0);
-    assert.ok(pzCode >= 30300, `Paluzz versionCode (${pzCode}) phải >= 30300 (v3.3.0)`);
+    assert.ok(pzCode >= 30301, `Paluzz versionCode (${pzCode}) phải >= 30301 (v3.3.1)`);
     const pzPerms = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/StartupPermissionsHelper.kt'), 'utf8');
     const pzHome = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/TvAutoBootHelper.kt'), 'utf8');
+    const pzStrip = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/presentation/components/SystemInstallStatusStrip.kt'), 'utf8');
     assert.ok(pzPerms.includes('Thay thế Giao diện Hệ thống') && pzPerms.includes('autoRequestCompanionPermissionsOnce') && pzHome.includes('RoleManager.ROLE_HOME'),
-      'Paluzz StartupPermissionsHelper.kt & TvAutoBootHelper.kt phải thực thi 2 trụ cột bắt buộc + RoleManager.ROLE_HOME + tự xin quyền nền kèm theo');
-    console.log('[PASS] 3/3 Hợp đồng xuyên repo Android (CardReader v3.3.0 & Paluzz v3.3.0) đạt chuẩn 2 Trụ cột Hệ thống 100%.');
+      'Paluzz StartupPermissionsHelper.kt & TvAutoBootHelper.kt phải thực thi 2 trụ cột bắt buộc + RoleManager.ROLE_HOME');
+    assert.ok(pzStrip.includes('Hệ điều hành TV: ĐÃ CÀI') && pzStrip.includes('Trợ năng: ĐÃ CÀI'),
+      'Paluzz SystemInstallStatusStrip.kt phải hiển thị rõ ĐÃ CÀI / CHƯA CÀI trên cả màn Đăng nhập và bên trong màn làm việc');
+    console.log('[PASS] 3/3 Hợp đồng xuyên repo Android (CardReader v3.3.1 & Paluzz v3.3.1) đạt chuẩn hiển thị ĐÃ CÀI / CHƯA CÀI 100%.');
   }
 
-  console.log('\nALL v5.5.0 TWO-PILLAR SYSTEM HOME OS E2E CHECKS PASSED 100%!');
+  console.log('\nALL v5.5.1 TWO-PILLAR SYSTEM INSTALL STATUS E2E CHECKS PASSED 100%!');
 })().catch((err) => {
   console.error('E2E v5.5.0 FAILED:', err);
   process.exit(1);

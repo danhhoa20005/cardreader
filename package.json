@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.5.0",
+  "version": "5.5.1",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.5.0 — Dong bo 2 Tru cot He thong Bat buoc (1. Tro nang TV Box + 2. Thay the Giao dien He thong / Man hinh chinh mac dinh vao thang App), Chan doan Do & Tu chua lanh Home OS, Ho so Nghiem thu 2D, MongoDB + GitHub Auto-OTA 24/7",
+  "description": "CMIS Web Tong Full-Stack Product v5.5.1 — Hien thi ro trang thai DA CAI / CHUA CAI 2 Tru cot He thong (1. Tro nang TV Box + 2. He dieu hanh TV / Thay the Giao dien He thong vao thang App) ngay tren Giao dien Dang nhap & Ben trong Giao dien dieu hanh, Ho so Nghiem thu 2D, MongoDB + GitHub Auto-OTA 24/7",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

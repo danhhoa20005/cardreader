@@ -17,9 +17,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=5.5.0">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=5.5.0-a4afa4d953">
-  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=5.5.0-f7946b75fe">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=5.5.1">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=5.5.1-a4afa4d953">
+  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=5.5.1-f7946b75fe">
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
@@ -75,6 +75,17 @@
           <div style="min-width:0">
             <h2 class="brand-title" style="font-size:1.38rem;margin:0 0 3px">Đăng nhập hệ thống</h2>
             <div id="loginDomainSubtitle" class="panel-sub" style="font-size:0.82rem">Dùng tài khoản do quản trị viên cấp.</div>
+          </div>
+        </div>
+
+        <div id="loginSystemInstallStrip" style="margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:0.78rem;line-height:1.45">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
+            <b id="loginInstallHeadTxt" style="color:var(--text)">Trạng thái cài đặt 2 yêu cầu hệ thống TV Box</b>
+            <span id="loginInstallOverallBadge" class="tag tag-info">Đang kiểm tra...</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <span id="loginInstallA11yBadge" class="tag">1. Trợ năng TV: Đang kiểm tra</span>
+            <span id="loginInstallHomeOsBadge" class="tag">2. Hệ điều hành TV: Đang kiểm tra</span>
           </div>
         </div>
 
@@ -1468,7 +1479,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=5.5.0-f0b1767b8e" defer></script>
-  <script src="/web/cmis-ux.js?v=5.5.0-f5dfd9eae9" defer></script>
+  <script src="/frontend/core/portal-core.js?v=5.5.1-5b41e1ad7b" defer></script>
+  <script src="/web/cmis-ux.js?v=5.5.1-4b45eadfa3" defer></script>
 </body>
 </html>

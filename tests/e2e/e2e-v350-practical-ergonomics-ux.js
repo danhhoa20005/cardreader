@@ -105,7 +105,10 @@ function httpGet(url) {
     path.join(PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/presentation/main/MainHeaderAndToolbar.kt'),
     'utf8'
   );
-  assert.ok(hdrKt.includes('if (!a11yOn)'), 'Expected MainHeaderAndToolbar to hide Accessibility badge once enabled');
+  assert.ok(
+    hdrKt.includes('SystemInstallStatusStrip') && hdrKt.includes('Hệ thống 2/2: ĐÃ CÀI'),
+    'Expected MainHeaderAndToolbar to explicitly display live 2-pillar installation status (ĐÃ CÀI / CHƯA CÀI)'
+  );
   console.log('   PASS: paluzz practical progressive disclosure verified.');
 
   console.log('[3/3] Auditing cardreader (:8686 lan_portal + Native TV) Ergonomics...');

@@ -480,6 +480,9 @@
       async function refreshLoginServerReadiness() {
         const txtEl = $('loginServerStatusTxt');
         const pillEl = $('loginServerStatusPill');
+        const ovBadge = $('loginInstallOverallBadge');
+        const a11yBadge = $('loginInstallA11yBadge');
+        const homeBadge = $('loginInstallHomeOsBadge');
         if (!txtEl) return;
         try {
           const r = await fetch('/api/health', { cache: 'no-store' });
@@ -487,8 +490,44 @@
           const h = await r.json();
           if (h && h.ok) {
             const dbTxt = h.mongodbConnected ? 'MongoDB trực tuyến' : 'Lưu trữ sẵn sàng';
-            txtEl.textContent = 'Máy chủ sẵn sàng · v' + (h.version || '4.7.0') + ' · ' + dbTxt;
+            txtEl.textContent = 'Máy chủ sẵn sàng · v' + (h.version || '5.5.1') + ' · ' + dbTxt;
             if (pillEl) pillEl.title = 'Cổng :' + (h.port || 5008) + (h.domain ? (' · ' + h.domain) : '');
+            const sum = h.systemInstallSummary || {};
+            const tot = Number(sum.totalDevices) || 0;
+            const full = Number(sum.fullyInstalledDevices) || 0;
+            const pend = Number(sum.pendingInstallDevices) || 0;
+            const a11yOk = Number(sum.installedA11yDevices) || 0;
+            const a11yMiss = Number(sum.missingA11yDevices) || 0;
+            const homeOk = Number(sum.installedHomeOsDevices) || 0;
+            const homeMiss = Number(sum.missingHomeOsDevices) || 0;
+            if (ovBadge && a11yBadge && homeBadge) {
+              if (tot === 0) {
+                ovBadge.className = 'tag tag-info';
+                ovBadge.textContent = 'Sẵn sàng kiểm tra (0 Box)';
+                a11yBadge.className = 'tag';
+                a11yBadge.textContent = '1. Trợ năng TV: Chờ ghép Box';
+                homeBadge.className = 'tag';
+                homeBadge.textContent = '2. Hệ điều hành TV: Chờ ghép Box';
+              } else if (pend === 0) {
+                ovBadge.className = 'tag tag-ok';
+                ovBadge.textContent = 'ĐÃ CÀI ĐỦ ' + full + '/' + tot + ' BOX';
+                a11yBadge.className = 'tag tag-ok';
+                a11yBadge.textContent = '1. Trợ năng TV: ĐÃ CÀI (' + a11yOk + '/' + tot + ')';
+                homeBadge.className = 'tag tag-ok';
+                homeBadge.textContent = '2. Hệ điều hành TV: ĐÃ CÀI (' + homeOk + '/' + tot + ')';
+              } else {
+                ovBadge.className = 'tag tag-err';
+                ovBadge.textContent = 'CHƯA CÀI ĐỦ (' + full + '/' + tot + ' BOX ĐÃ CÀI)';
+                a11yBadge.className = a11yMiss === 0 ? 'tag tag-ok' : 'tag tag-err';
+                a11yBadge.textContent = a11yMiss === 0
+                  ? ('1. Trợ năng TV: ĐÃ CÀI (' + a11yOk + '/' + tot + ')')
+                  : ('1. Trợ năng TV: CHƯA CÀI ' + a11yMiss + ' Box');
+                homeBadge.className = homeMiss === 0 ? 'tag tag-ok' : 'tag tag-err';
+                homeBadge.textContent = homeMiss === 0
+                  ? ('2. Hệ điều hành TV: ĐÃ CÀI (' + homeOk + '/' + tot + ')')
+                  : ('2. Hệ điều hành TV: CHƯA CÀI ' + homeMiss + ' Box');
+              }
+            }
           }
         } catch (_) {
           txtEl.textContent = 'Đang kiểm tra kết nối máy chủ...';

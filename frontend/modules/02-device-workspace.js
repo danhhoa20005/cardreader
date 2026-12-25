@@ -711,7 +711,11 @@
                       '<span class="ux-site-dot"></span>' +
                       '<b class="mono">ID ' + esc(sid) + '</b>' +
                       '<span class="ux-site-dev-name">' + esc(gateLbl) + '</span>' +
-                      (!d.accessibilityEnabled ? '<span class="ux-chip-a11y-flag">Chưa Trợ năng</span>' : '') +
+                      (!d.accessibilityEnabled
+                        ? '<span class="ux-chip-a11y-flag">Chưa cài Trợ năng</span>'
+                        : ((d.systemHomeOsKnown && !d.isDefaultHomeLauncher)
+                            ? '<span class="ux-chip-a11y-flag">Chưa cài Home OS</span>'
+                            : '')) +
                     '</button>';
                   }).join('') +
                   (st.devs.length > 10 ? ('<span class="panel-sub" style="font-size:0.72rem;align-self:center">+' + (st.devs.length - 10) + ' máy khác</span>') : '') +
@@ -1394,7 +1398,14 @@
       : (dev.schoolGroup || 'Chưa gán đơn vị 4 cấp');
     const acctTxt = dev.loggedInUser || (dev.config && dev.config.username) || 'Chưa nạp tài khoản';
     const a11yOk = Boolean(dev.accessibilityEnabled);
-    const a11yTxt = a11yOk ? 'Đã bật' : 'CHƯA BẬT (BẮT BUỘC)';
+    const homeOsKnown = Boolean(dev.systemHomeOsKnown || dev.isDefaultHomeLauncher !== undefined);
+    const homeOsOk = homeOsKnown
+      ? Boolean(dev.isDefaultHomeLauncher || dev.systemHomeOsEnabled || dev.isDeviceOwner)
+      : Boolean(a11yOk && dev.allMandatoryPermissionsGranted !== false);
+    const twoPillarsOk = Boolean(a11yOk && homeOsOk);
+    const donePillars = (a11yOk ? 1 : 0) + (homeOsOk ? 1 : 0);
+    const a11yTxt = a11yOk ? 'ĐÃ CÀI' : 'CHƯA CÀI (BẮT BUỘC)';
+    const homeOsTxt = homeOsOk ? 'ĐÃ CÀI' : 'CHƯA CÀI (BẮT BUỘC)';
     const pwrTxt = dev.rootStatusText || (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Tiêu chuẩn'));
     const boxPath = dev.boxConsolePath || ('/box/' + encodeURIComponent(dev.boxSlug || sid) + '/');
 
@@ -1409,7 +1420,7 @@
 
     const sig = JSON.stringify([
       dev.deviceId, curIdx, navPool.length, isScopedPool, locTxt, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.hasScreenshot), hwCode, lanTxt,
-      unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, pwrTxt, boxPath
+      unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, homeOsKnown, homeOsOk, pwrTxt, boxPath
     ]);
     if (strip._sig === sig) return;
     strip._sig = sig;
@@ -1423,20 +1434,24 @@
               '<button type="button" class="dev-mini-btn" id="btnUxStripNextDev" title="Chuyển sang TV Box kế tiếp trong danh sách đang lọc">Tiếp ›</button>' +
             '</span>')
           : '') +
+        '<span class="ux-qfact' + (!twoPillarsOk ? ' is-a11y-danger' : '') + '"><span>Hệ thống:</span><b style="color:' + (twoPillarsOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + (twoPillarsOk ? 'ĐÃ CÀI ĐỦ 2/2' : ('CHƯA CÀI ĐỦ (' + donePillars + '/2)')) + '</b></span>' +
+        '<span class="ux-qfact' + (!a11yOk ? ' is-a11y-danger' : '') + '"><span>1. Trợ năng:</span><b style="color:' + (a11yOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(a11yTxt) + '</b>' +
+          (!a11yOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripEnableA11y">Cài 1 bước</button>' : '') +
+        '</span>' +
+        '<span class="ux-qfact' + (!homeOsOk ? ' is-a11y-danger' : '') + '"><span>2. Hệ điều hành TV:</span><b style="color:' + (homeOsOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(homeOsTxt) + '</b>' +
+          (!homeOsOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripSetHomeOs">Đặt 1 bước</button>' : '') +
+        '</span>' +
         '<span class="ux-qfact"><span>Mã cứng:</span><b class="mono">' + esc(hwCode) + '</b></span>' +
         '<span class="ux-qfact"><span>IP LAN:</span><b class="mono">' + esc(lanTxt) + '</b></span>' +
         '<span class="ux-qfact"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +
         (locTxt ? ('<span class="ux-qfact"><span>Vị trí:</span><b>' + esc(locTxt) + '</b></span>') : '') +
         '<span class="ux-qfact"><span>Tài khoản:</span><b>' + esc(acctTxt) + '</b></span>' +
-        '<span class="ux-qfact' + (!a11yOk ? ' is-a11y-danger' : '') + '"><span>Trợ năng:</span><b style="color:' + (a11yOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(a11yTxt) + '</b>' +
-          (!a11yOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripEnableA11y">Bật 1 bước</button>' : '') +
-        '</span>' +
         '<span class="ux-qfact"><span>Quyền nguồn:</span><b>' + esc(pwrTxt) + '</b></span>' +
         (dev.maintenance ? '<span class="tag tag-warn">Đang bảo trì</span>' : '') +
       '</div>' +
       '<div class="ux-dev-qstrip-btns">' +
-        '<button type="button" class="dev-mini-btn' + (!a11yOk ? ' ux-a11y-red-btn' : '') + '" id="btnUxStripOnBoxGuide">' +
-          (!a11yOk ? 'Hướng dẫn bật trên Box' : 'Checklist trên Box') +
+        '<button type="button" class="dev-mini-btn' + (!twoPillarsOk ? ' ux-a11y-red-btn' : '') + '" id="btnUxStripOnBoxGuide">' +
+          (!twoPillarsOk ? 'Hướng dẫn cài trên Box' : 'Checklist trên Box') +
         '</button>' +
         ((dev.online || dev.hasScreenshot) ? '<button type="button" class="dev-mini-btn" id="btnUxStripViewScreen">Xem màn TV</button>' : '') +
         (canOp
@@ -1452,6 +1467,12 @@
     if (btnA11y) {
       btnA11y.onclick = function () {
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} });
+      };
+    }
+    const btnHomeOs = document.getElementById('btnUxStripSetHomeOs');
+    if (btnHomeOs) {
+      btnHomeOs.onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
       };
     }
     const btnOnBoxG = document.getElementById('btnUxStripOnBoxGuide');
