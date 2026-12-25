@@ -1,7 +1,7 @@
 {
-  "versionCode": 30304,
-  "versionName": "3.3.4",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.4/CardReader_v3.3.4_LAN_8686.apk",
-  "sha256": "2263c3b5c43264892fa06592977e7affee64ceb52edb556f5415ecb783cd209d",
-  "notes": "PM Quẹt thẻ v3.3.4: Tối ưu giao diện cổng quản trị Localhost :8686 chống rối mắt bằng menu thả xuống Tiện ích ▾ (tự đóng khi bấm ra ngoài hoặc nhấn Esc), giữ nguyên 100% chức năng & khóa cứng 5/5 quyền hệ thống; đồng bộ CMIS Web Tổng v5.6.0."
+  "versionCode": 30305,
+  "versionName": "3.3.5",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.5/CardReader_v3.3.5_LAN_8686.apk",
+  "sha256": "62b13dba341401732e872dc6356b98390e2ce17284884d5ac344d05cfae633d8",
+  "notes": "PM Quẹt thẻ v3.3.5: Chuẩn hóa cho 100% TV Box chưa Root — gỡ bỏ toàn bộ nút Mở khóa Toàn quyền 1 chạm trên màn hình TV và cổng Localhost :8686, hướng dẫn dùng Remote/Chuột bật trực tiếp từng mục bắt buộc ngay trên máy TV Box; đồng bộ CMIS Web Tổng v5.6.1."
 }

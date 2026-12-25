@@ -90,7 +90,6 @@ class MainActivity : FragmentActivity() {
     private lateinit var btnOpenAndroidSettings: Button
     private lateinit var btnEnableAccessibilityOneStep: Button
     private lateinit var btnSetSystemHomeOs: Button
-    private lateinit var btnUnlockBoxOneClick: Button
     private lateinit var btnTvToggleDetails: Button
     private lateinit var layoutTvTechDetails: View
     private lateinit var tvHwHiddenCode: TextView
@@ -100,7 +99,6 @@ class MainActivity : FragmentActivity() {
     private lateinit var tvGateChecklist: TextView
     private lateinit var tvGateStepGuide: TextView
     private lateinit var btnGateEnableAccessibility: Button
-    private lateinit var btnGateUnlockOneClick: Button
     private lateinit var btnGateRecheckAccessibility: Button
     private lateinit var tvGateDeviceIdentity: TextView
 
@@ -195,7 +193,7 @@ class MainActivity : FragmentActivity() {
         if (next != null) {
             tvGateStepGuide.text = next.guideText
             btnGateEnableAccessibility.setBackgroundResource(R.drawable.bg_tv_btn_danger_selector)
-            btnGateEnableAccessibility.text = "Bấm OK bật ngay (${done + 1}/$total): ${next.actionButtonText}"
+            btnGateEnableAccessibility.text = "Bấm OK mở cài trên máy (${done + 1}/$total): ${next.actionButtonText}"
         }
     }
 
@@ -351,7 +349,6 @@ class MainActivity : FragmentActivity() {
         btnOpenAndroidSettings = findViewById(R.id.btnOpenAndroidSettings)
         btnEnableAccessibilityOneStep = findViewById(R.id.btnEnableAccessibilityOneStep)
         btnSetSystemHomeOs = findViewById(R.id.btnSetSystemHomeOs)
-        btnUnlockBoxOneClick = findViewById(R.id.btnUnlockBoxOneClick)
         btnTvToggleDetails = findViewById(R.id.btnTvToggleDetails)
         layoutTvTechDetails = findViewById(R.id.layoutTvTechDetails)
         tvHwHiddenCode = findViewById(R.id.tvHwHiddenCode)
@@ -361,7 +358,6 @@ class MainActivity : FragmentActivity() {
         tvGateChecklist = findViewById(R.id.tvGateChecklist)
         tvGateStepGuide = findViewById(R.id.tvGateStepGuide)
         btnGateEnableAccessibility = findViewById(R.id.btnGateEnableAccessibility)
-        btnGateUnlockOneClick = findViewById(R.id.btnGateUnlockOneClick)
         btnGateRecheckAccessibility = findViewById(R.id.btnGateRecheckAccessibility)
         tvGateDeviceIdentity = findViewById(R.id.tvGateDeviceIdentity)
     }
@@ -497,7 +493,6 @@ class MainActivity : FragmentActivity() {
         }
         btnSaveAndConnect.setOnKeyListener(scannerKeyInterceptor)
         btnGithubUpdate.setOnKeyListener(scannerKeyInterceptor)
-        btnUnlockBoxOneClick.setOnKeyListener(scannerKeyInterceptor)
         btnTvToggleDetails.setOnKeyListener(scannerKeyInterceptor)
         rbDomainDontra.setOnKeyListener(scannerKeyInterceptor)
         rbDomainDiemdanh.setOnKeyListener(scannerKeyInterceptor)
@@ -582,31 +577,6 @@ class MainActivity : FragmentActivity() {
             tvWarning.visibility = View.VISIBLE
         }
         btnGateEnableAccessibility.setOnClickListener { triggerNextMandatoryPermission() }
-        btnGateUnlockOneClick.setOnClickListener {
-            btnGateUnlockOneClick.isEnabled = false
-            btnGateUnlockOneClick.text = "Đang tự mở khóa toàn quyền..."
-            tvGateStepGuide.text = "Đang tự mở khóa Toàn quyền & Trợ năng (nếu màn hình TV hiện hỏi quyền Root / USB Debugging hãy bấm Cho phép)..."
-            Thread({
-                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.unlockAllTvBoxPermissionsOneClick(
-                    context = this@MainActivity,
-                    interactiveOnTv = true,
-                    openAccessibilityOnFail = false,
-                )
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    btnGateUnlockOneClick.isEnabled = true
-                    btnGateUnlockOneClick.text = "Mở khóa Toàn quyền 1 chạm (Root / ADB)"
-                    if (!isMandatoryAccessibilityRequired()) {
-                        onMandatoryAccessibilitySatisfied()
-                    } else {
-                        syncMandatoryAccessibilityGateUi()
-                        tvGateStepGuide.text = res.message + " — Hãy bấm nút xanh bên dưới để bật quyền còn thiếu trên TV."
-                        btnGateEnableAccessibility.requestFocus()
-                        renderLanAndUpdatePanel()
-                    }
-                }
-            }, "CR-Gate-OneClick-Unlock").apply { isDaemon = true }.start()
-        }
         btnGateRecheckAccessibility.setOnClickListener {
             if (!isMandatoryAccessibilityRequired()) {
                 onMandatoryAccessibilitySatisfied()
@@ -630,32 +600,6 @@ class MainActivity : FragmentActivity() {
                 tvWarning.text = res.message
                 tvWarning.setTextColor(0xFF1D4ED8.toInt())
                 tvWarning.visibility = View.VISIBLE
-            }
-        }
-
-        btnUnlockBoxOneClick.setOnClickListener {
-            isUserInteracting = true
-            stopCountdown(paused = true)
-            showDangerUnlockConfirmPopup {
-                btnUnlockBoxOneClick.isEnabled = false
-                btnUnlockBoxOneClick.text = "Đang tự mở khóa quyền TV Box..."
-                tvWarning.text = "Đang mở khóa quyền Nguồn, Tự cập nhật & 24/7 — nếu trên TV hiện bảng hỏi quyền Root / ADB hãy bấm Cho phép!"
-                tvWarning.setTextColor(0xFF1D4ED8.toInt())
-                tvWarning.visibility = View.VISIBLE
-                Thread({
-                    val res = com.example.cardreader.lan.SystemRebootAndBootBridge.unlockAllTvBoxPermissionsOneClick(
-                        context = this@MainActivity,
-                        interactiveOnTv = true,
-                    )
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        btnUnlockBoxOneClick.isEnabled = true
-                        tvWarning.text = res.message
-                        tvWarning.setTextColor(if (res.ok) 0xFF15803D.toInt() else 0xFFB45309.toInt())
-                        tvWarning.visibility = View.VISIBLE
-                        renderLanAndUpdatePanel()
-                    }
-                }, "CR-OneClick-Unlock").apply { isDaemon = true }.start()
             }
         }
 
@@ -1007,7 +951,7 @@ class MainActivity : FragmentActivity() {
         btnEnableAccessibilityOneStep.text = if (accEnabled) {
             "1. Trợ năng đã BẬT (Bấm mở Cài đặt Trợ năng)"
         } else {
-            "1. Bật Trợ năng TV Box (1 bước)"
+            "1. Mở Cài đặt Trợ năng trên TV Box"
         }
         btnSetSystemHomeOs.visibility = if (homeOsActive && !isTvDetailsVisible) View.GONE else View.VISIBLE
         btnSetSystemHomeOs.setBackgroundResource(
@@ -1017,19 +961,6 @@ class MainActivity : FragmentActivity() {
             "2. Đang làm Giao diện Hệ thống TV (Mở lại máy vào thẳng App)"
         } else {
             "2. Đặt làm Giao diện Hệ thống TV (Vào thẳng App)"
-        }
-        val powerUnlocked = com.example.cardreader.lan.SystemRebootAndBootBridge.isFullRemotePowerAndOtaUnlocked(this)
-        if (btnUnlockBoxOneClick.isEnabled) {
-            if (isTvDetailsVisible) {
-                btnUnlockBoxOneClick.visibility = View.VISIBLE
-                btnUnlockBoxOneClick.text = if (powerUnlocked) {
-                    "Đã tự mở khóa Nguồn & Tự cập nhật (Bấm nạp lại)"
-                } else {
-                    "Mở khóa quyền hệ thống thủ công"
-                }
-            } else {
-                btnUnlockBoxOneClick.visibility = View.GONE
-            }
         }
         if (central.connected) {
             tvCentralStatus.text = "Đã nối Web Tổng"
@@ -1458,124 +1389,6 @@ class MainActivity : FragmentActivity() {
             onConfirmed()
         }
         dialog.setOnShowListener { btnCancel.requestFocus() }
-        dialog.show()
-    }
-
-    private fun showDangerUnlockConfirmPopup(onConfirmed: () -> Unit) {
-        if (isFinishing || isDestroyed) return
-        val density = resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(18), dp(22), dp(14))
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(2), Color.parseColor("#FCA5A5"))
-            }
-        }
-
-        val badge = TextView(this).apply {
-            text = "CẢNH BÁO THAO TÁC HỆ THỐNG NGUY HIỂM"
-            textSize = 12f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#B91C1C"))
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FEF2F2"))
-                cornerRadius = dp(999).toFloat()
-                setStroke(dp(1), Color.parseColor("#FCA5A5"))
-            }
-        }
-        root.addView(badge, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(10)
-        })
-
-        val titleView = TextView(this).apply {
-            text = "Xác nhận mở khóa quyền hệ thống TV Box?"
-            textSize = 17f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#991B1B"))
-        }
-        root.addView(titleView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(8)
-        })
-
-        val msgBox = TextView(this).apply {
-            text = "• Hệ thống sẽ can thiệp quyền Root / ADB nội bộ trên TV Box để mở quyền Khởi động lại nguồn cứng từ xa và Tự cập nhật APK ngầm.\n• Nếu màn hình TV hiện bảng hỏi cấp quyền Root / USB Debugging, hãy bấm Cho phép."
-            textSize = 13.5f
-            setTextColor(Color.parseColor("#0F172A"))
-            setLineSpacing(dp(3).toFloat(), 1f)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FEF2F2"))
-                cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), Color.parseColor("#FCA5A5"))
-            }
-        }
-        root.addView(msgBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(12)
-        })
-
-        val chkConfirm = CheckBox(this).apply {
-            text = "Tôi đã kiểm tra kỹ và xác nhận thực hiện mở khóa quyền hệ thống trên TV Box này"
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0F172A"))
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            isFocusable = true
-        }
-        root.addView(chkConfirm, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(14)
-        })
-
-        val btnRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        val btnCancel = Button(this).apply {
-            text = "Hủy an toàn"
-            isAllCaps = false
-            textSize = 13.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0F172A"))
-            setBackgroundResource(R.drawable.bg_tv_input_selector)
-            isFocusable = true
-        }
-        val btnGo = Button(this).apply {
-            text = "Xác nhận mở khóa"
-            isAllCaps = false
-            textSize = 13.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            setBackgroundResource(R.drawable.bg_tv_btn_danger_selector)
-            isEnabled = false
-            alpha = 0.45f
-            isFocusable = true
-        }
-        btnRow.addView(btnCancel, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(10) })
-        btnRow.addView(btnGo, LinearLayout.LayoutParams(0, dp(48), 1.15f))
-        root.addView(btnRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-
-        val dialog = AlertDialog.Builder(this)
-            .setView(root)
-            .setCancelable(true)
-            .create()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-        chkConfirm.setOnCheckedChangeListener { _, isChecked ->
-            btnGo.isEnabled = isChecked
-            btnGo.alpha = if (isChecked) 1f else 0.45f
-        }
-        btnCancel.setOnClickListener { dialog.dismiss() }
-        btnGo.setOnClickListener {
-            if (!chkConfirm.isChecked) return@setOnClickListener
-            dialog.dismiss()
-            onConfirmed()
-        }
-        dialog.setOnShowListener {
-            btnCancel.requestFocus()
-        }
         dialog.show()
     }
 

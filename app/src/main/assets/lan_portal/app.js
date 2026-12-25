@@ -675,15 +675,7 @@
         bLockHome._bound = true;
         bLockHome.addEventListener('click', async function () {
           const res = await apiPost('/api/action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
-          showToast((res && res.message) || 'Đã mở bảng chọn Hệ điều hành TV.', false);
-        });
-      }
-      const bLockUnl = $('btnSettingsLockUnlockAll');
-      if (bLockUnl && !bLockUnl._bound) {
-        bLockUnl._bound = true;
-        bLockUnl.addEventListener('click', async function () {
-          await apiPost('/api/action', { action: 'unlock_system_permissions', payload: {} });
-          showToast('Đã gửi lệnh Mở khóa Toàn quyền 1 chạm xuống TV Box.', false);
+          showToast((res && res.message) || 'Đã mở bảng chọn Hệ điều hành trên màn hình TV Box — hãy dùng Remote chọn trên máy.', false);
         });
       }
     }
@@ -765,15 +757,7 @@
         btnHomeB._bound = true;
         btnHomeB.addEventListener('click', async function () {
           const res = await apiPost('/api/action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
-          showToast((res && res.message) || 'Đã mở bảng chọn đặt App làm Giao diện Hệ thống trên TV Box.', false);
-        });
-      }
-      const btnUnlB = $('btnLanBannerUnlockAll');
-      if (btnUnlB && !btnUnlB._bound) {
-        btnUnlB._bound = true;
-        btnUnlB.addEventListener('click', async function () {
-          await apiPost('/api/action', { action: 'unlock_system_permissions', payload: {} });
-          showToast('Đã gửi lệnh Mở khóa Toàn quyền 1 chạm xuống TV Box.', false);
+          showToast((res && res.message) || 'Đã mở bảng chọn đặt App làm Giao diện Hệ thống trên TV Box — hãy dùng Remote chọn trên máy.', false);
         });
       }
     }

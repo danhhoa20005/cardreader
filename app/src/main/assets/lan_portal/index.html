@@ -148,8 +148,8 @@
           <span>Khai báo Tên Trường/Đơn vị, Tên vị trí đặt TV Box, Tài khoản &amp; Mật khẩu trường 1 lần duy nhất để máy tự động đăng nhập lại 24/7.</span>
         </div>
         <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
-          <strong style="display:block;margin-bottom:4px">3. Bảo trì, Toàn quyền &amp; Cập nhật</strong>
-          <span>Kiểm tra Toàn quyền &amp; Trợ năng bắt buộc (v3.2.1), Mở khóa nguồn 1 chạm, cập nhật APK OTA, nối Web Tổng CMIS và Khởi động lại cứng tự vào thẳng màn Đón Trả.</span>
+          <strong style="display:block;margin-bottom:4px">3. Bảo trì, Cài quyền trên máy &amp; Cập nhật</strong>
+          <span>Máy TV Box chưa Root: bật trực tiếp các quyền bắt buộc trên TV Box bằng Remote/Chuột, cập nhật APK OTA, nối Web Tổng CMIS và Khởi động lại cứng tự vào thẳng màn Đón Trả.</span>
         </div>
         <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
           <strong style="display:block;margin-bottom:4px">4. Hai yêu cầu bắt buộc trên Box (v3.3.0)</strong>
@@ -164,12 +164,11 @@
         <strong id="lanA11yRedAlertTitle" style="font-size:0.88rem;color:#b91c1c">CẢNH BÁO ĐỎ: TV BOX CHƯA ĐỦ 2 YÊU CẦU HỆ THỐNG BẮT BUỘC (TRỢ NĂNG &amp; GIAO DIỆN HỆ THỐNG)</strong>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button id="btnLanBannerOpenA11y" type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#b91c1c;font-weight:700">1. Mở trang Trợ năng trên TV</button>
-          <button id="btnLanBannerSetHomeOs" type="button" class="btn btn-sm" style="background:#b91c1c;color:#fff;border-color:#991b1b;font-weight:700">2. Đặt làm Giao diện Hệ thống TV</button>
-          <button id="btnLanBannerUnlockAll" type="button" class="btn btn-sm btn-outline" style="border-color:#ef4444;color:#b91c1c;font-weight:700">Mở khóa Toàn quyền 1 chạm</button>
+          <button id="btnLanBannerSetHomeOs" type="button" class="btn btn-sm" style="background:#b91c1c;color:#fff;border-color:#991b1b;font-weight:700">2. Mở chọn Hệ điều hành trên TV</button>
         </div>
       </div>
       <div style="font-size:0.79rem;line-height:1.5;color:#7f1d1d">
-        <div><strong>Hai yêu cầu bắt buộc để cài hoàn thành hệ thống:</strong> (1) Bật <strong>CardReader TV Box</strong> trong <strong>Trợ năng</strong> › Gạt <strong>BẬT (ON)</strong>; (2) Chọn <strong>Quẹt Thẻ Đón Trả</strong> làm <strong>Ứng dụng Màn hình chính mặc định (Giao diện Hệ thống)</strong> để khi khởi động lại máy sẽ vào thẳng App.</div>
+        <div><strong>Máy TV Box chưa Root — bắt buộc dùng Remote/Chuột cài trực tiếp trên máy:</strong> (1) Bật <strong>CardReader TV Box</strong> trong <strong>Trợ năng</strong> › Gạt <strong>BẬT (ON)</strong>; (2) Chọn <strong>Quẹt Thẻ Đón Trả</strong> làm <strong>Ứng dụng Màn hình chính mặc định (Giao diện Hệ thống)</strong> để khi khởi động lại máy sẽ vào thẳng App.</div>
         <div id="lanOnBoxChecklistSummary" style="margin-top:4px;font-weight:700"></div>
       </div>
     </div>
@@ -434,12 +433,11 @@
             ĐÃ KHÓA TRANG ĐĂNG NHẬP: BẮT BUỘC BẬT HẾT YÊU CẦU HỆ THỐNG TRÊN TV BOX TRƯỚC KHI ĐĂNG NHẬP
           </strong>
           <p id="settingsPermLockDesc" style="margin:0 0 10px;font-size:0.81rem;line-height:1.5;color:#7f1d1d">
-            Trang nhập Tài khoản &amp; Mật khẩu trường chỉ hiển thị và cho phép đăng nhập sau khi TV Box đã bật đủ 100% các quyền bắt buộc (Trợ năng TV Box, Hệ điều hành TV vào thẳng App, Bỏ giới hạn Pin 24/7, Tự cập nhật OTA &amp; Thông báo).
+            Máy TV Box chưa Root — bạn phải dùng Remote/Chuột bật trực tiếp đủ 100% quyền bắt buộc ngay trên TV Box (Trợ năng TV Box, Hệ điều hành TV vào thẳng App, Bỏ giới hạn Pin 24/7, Tự cập nhật OTA &amp; Thông báo) thì biểu mẫu Tài khoản trường mới hiển thị và mới cho phép đăng nhập.
           </p>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button id="btnSettingsLockOpenA11y" type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#b91c1c;font-weight:700">1. Bật Trợ năng trên TV</button>
-            <button id="btnSettingsLockSetHomeOs" type="button" class="btn btn-sm" style="background:#b91c1c;color:#fff;border-color:#991b1b;font-weight:700">2. Đặt làm Hệ điều hành TV</button>
-            <button id="btnSettingsLockUnlockAll" type="button" class="btn btn-sm btn-outline" style="border-color:#ef4444;color:#b91c1c;font-weight:700">Mở khóa Toàn quyền 1 chạm</button>
+            <button id="btnSettingsLockOpenA11y" type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#b91c1c;font-weight:700">1. Mở trang Trợ năng trên TV</button>
+            <button id="btnSettingsLockSetHomeOs" type="button" class="btn btn-sm" style="background:#b91c1c;color:#fff;border-color:#991b1b;font-weight:700">2. Mở chọn Hệ điều hành trên TV</button>
           </div>
         </div>
 

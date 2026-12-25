@@ -215,7 +215,7 @@
                 android:background="@drawable/bg_tv_btn_primary_selector"
                 android:backgroundTint="@null"
                 android:stateListAnimator="@null"
-                android:text="Bấm OK để Bật Trợ năng ngay (1 bước — Không cần Root)"
+                android:text="Bấm OK mở Cài đặt Trợ năng trên TV Box"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="15sp"

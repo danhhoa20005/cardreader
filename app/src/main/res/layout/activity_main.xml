@@ -425,7 +425,7 @@
                 android:layout_height="48dp"
                 android:nextFocusLeft="@+id/btnSaveAndConnect"
                 android:layout_marginBottom="6dp"
-                android:text="1. Bật Trợ năng TV Box (1 bước)"
+                android:text="1. Mở Cài đặt Trợ năng trên TV Box"
                 android:textAllCaps="false"
                 android:textSize="12.5sp"
                 android:textStyle="bold"
@@ -531,22 +531,6 @@
                         android:textColor="#475569" />
                 </LinearLayout>
             </LinearLayout>
-
-            <Button
-                android:id="@+id/btnUnlockBoxOneClick"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:visibility="gone"
-                android:nextFocusLeft="@+id/btnSaveAndConnect"
-                android:layout_marginBottom="8dp"
-                android:text="Mở khóa quyền hệ thống TV Box"
-                android:textAllCaps="false"
-                android:textSize="12.5sp"
-                android:textStyle="bold"
-                android:background="@drawable/bg_tv_btn_danger_selector"
-                android:backgroundTint="@null"
-                android:stateListAnimator="@null"
-                android:textColor="#FFFFFF" />
 
             <Button
                 android:id="@+id/btnTvToggleDetails"
@@ -760,7 +744,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="Trang Đăng nhập đang được ẩn khóa — bạn phải BẬT HẾT toàn bộ mục bên dưới (Trợ năng TV Box, Đặt làm Hệ điều hành TV vào thẳng App, Bỏ giới hạn Pin 24/7, Tự cập nhật OTA &amp; Thông báo) thì mới hiển thị trang Đăng nhập và mới cho phép đăng nhập."
+                    android:text="Máy TV Box chưa Root — bạn phải dùng Remote/Chuột bật trực tiếp toàn bộ mục bên dưới ngay trên máy TV Box (Trợ năng TV Box, Đặt làm Hệ điều hành TV vào thẳng App, Bỏ giới hạn Pin 24/7, Tự cập nhật OTA &amp; Thông báo) thì mới hiển thị trang Đăng nhập và mới cho phép đăng nhập."
                     android:textColor="#475569"
                     android:textSize="13sp"
                     android:lineSpacingExtra="2dp"
@@ -812,56 +796,31 @@
                     android:id="@+id/btnGateEnableAccessibility"
                     android:layout_width="match_parent"
                     android:layout_height="54dp"
-                    android:nextFocusDown="@+id/btnGateUnlockOneClick"
+                    android:nextFocusDown="@+id/btnGateRecheckAccessibility"
                     android:background="@drawable/bg_tv_btn_primary_selector"
                     android:backgroundTint="@null"
                     android:stateListAnimator="@null"
-                    android:text="Bấm OK để Bật Trợ năng ngay (1 bước)"
+                    android:text="Bấm OK mở cài đặt trên TV Box"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
                     android:textSize="15sp"
                     android:textStyle="bold"
                     android:layout_marginBottom="8dp" />
 
-                <LinearLayout
+                <Button
+                    android:id="@+id/btnGateRecheckAccessibility"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginBottom="10dp">
-
-                    <Button
-                        android:id="@+id/btnGateUnlockOneClick"
-                        android:layout_width="0dp"
-                        android:layout_height="48dp"
-                        android:layout_weight="1.25"
-                        android:layout_marginEnd="8dp"
-                        android:nextFocusUp="@+id/btnGateEnableAccessibility"
-                        android:nextFocusRight="@+id/btnGateRecheckAccessibility"
-                        android:background="@drawable/bg_tv_input_selector"
-                        android:backgroundTint="@null"
-                        android:stateListAnimator="@null"
-                        android:text="Mở khóa Toàn quyền 1 chạm (Root / ADB)"
-                        android:textAllCaps="false"
-                        android:textColor="#1D4ED8"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/btnGateRecheckAccessibility"
-                        android:layout_width="0dp"
-                        android:layout_height="48dp"
-                        android:layout_weight="0.95"
-                        android:nextFocusUp="@+id/btnGateEnableAccessibility"
-                        android:nextFocusLeft="@+id/btnGateUnlockOneClick"
-                        android:background="@drawable/bg_tv_input_selector"
-                        android:backgroundTint="@null"
-                        android:stateListAnimator="@null"
-                        android:text="Đã bật xong → Kiểm tra lại"
-                        android:textAllCaps="false"
-                        android:textColor="#0F172A"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                    android:layout_height="48dp"
+                    android:layout_marginBottom="10dp"
+                    android:nextFocusUp="@+id/btnGateEnableAccessibility"
+                    android:background="@drawable/bg_tv_input_selector"
+                    android:backgroundTint="@null"
+                    android:stateListAnimator="@null"
+                    android:text="Đã bật trên máy → Kiểm tra lại"
+                    android:textAllCaps="false"
+                    android:textColor="#0F172A"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tvGateDeviceIdentity"
