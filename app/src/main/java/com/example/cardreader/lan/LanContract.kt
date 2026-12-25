@@ -1113,6 +1113,57 @@ object AppStateHub {
     @Volatile
     var lastCardActivityElapsedMs: Long = 0L
 
+    @Volatile
+    var accessibilityEnabled: Boolean = false
+        private set
+
+    @Volatile
+    var allMandatoryPermissionsGranted: Boolean = true
+        private set
+
+    @Volatile
+    var grantedMandatoryPermissions: Int = 0
+        private set
+
+    @Volatile
+    var totalMandatoryPermissions: Int = 0
+        private set
+
+    @Volatile
+    var isDeviceOwner: Boolean = false
+        private set
+
+    fun setAccessibilityEnabledState(enabled: Boolean, notify: Boolean = true) {
+        val prev = accessibilityEnabled
+        accessibilityEnabled = enabled
+        if (notify && prev != enabled) {
+            notifyStateChanged()
+        }
+    }
+
+    fun setAllMandatoryPermissionsGrantedState(granted: Boolean, notify: Boolean = true) {
+        val prev = allMandatoryPermissionsGranted
+        allMandatoryPermissionsGranted = granted
+        if (notify && prev != granted) {
+            notifyStateChanged()
+        }
+    }
+
+    fun setMandatoryPermissionsCounts(granted: Int, total: Int, deviceOwner: Boolean) {
+        grantedMandatoryPermissions = granted.coerceAtLeast(0)
+        totalMandatoryPermissions = total.coerceAtLeast(0)
+        isDeviceOwner = deviceOwner
+    }
+
+    fun refreshAccessibilityState(context: Context): Boolean {
+        val enabled = com.example.cardreader.CardReaderAccessibilityService.isEnabled(context)
+        runCatching {
+            StartupMandatoryPermissions.evaluate(context)
+        }
+        setAccessibilityEnabledState(enabled, notify = true)
+        return enabled
+    }
+
     fun recordCardActivity(nowElapsedMs: Long = android.os.SystemClock.elapsedRealtime()) {
         lastCardActivityElapsedMs = nowElapsedMs
     }
@@ -1529,6 +1580,7 @@ object AppStateHub {
             put("targetUrl", selfInfo.targetUrl)
             put("versionName", selfInfo.versionName)
             put("pinRequired", selfInfo.pinRequired)
+            put("accessibilityEnabled", accessibilityEnabled)
             put("uptimeSeconds", selfInfo.uptimeSeconds)
         }
     }
@@ -1641,6 +1693,8 @@ object AppStateHub {
             put("rootChecked", rootSnap.checked)
             put("isDeviceOwner", isDevOwner)
             put("rootStatusLabel", rootSnap.shortLabel)
+            put("accessibilityEnabled", accessibilityEnabled)
+            put("allMandatoryPermissionsGranted", allMandatoryPermissionsGranted)
             put("hostname", mdnsHostname)
             put("uniqueHostname", selfPeer.uniqueHostname)
             put("uniqueLocalHost", uniqueLocalHost)
@@ -1682,6 +1736,8 @@ object AppStateHub {
                     put("rootChecked", rootSnap.checked)
                     put("isDeviceOwner", isDevOwner)
                     put("rootStatusLabel", rootSnap.shortLabel)
+                    put("accessibilityEnabled", accessibilityEnabled)
+                    put("allMandatoryPermissionsGranted", allMandatoryPermissionsGranted)
                     put("versionName", upd.currentVersion.ifEmpty { LanConstants.APP_VERSION_NAME })
                 }
             )

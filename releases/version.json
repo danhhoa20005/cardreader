@@ -1,7 +1,7 @@
 {
-  "versionCode": 30104,
-  "versionName": "3.1.4",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.1.4/CardReader_v3.1.4_LAN_8686.apk",
-  "sha256": "27a04586958c8f3d3b1a2b680b2436aa1f42622297bf48336fc9e3168f7ba6fe",
-  "notes": "PM Quẹt thẻ v3.1.4: Nâng cấp bảo mật Web Localhost (:8686) — chống dò mã PIN tự động khóa IP tạm thời (HTTP 429), loại bỏ CORS wildcard (*), chặn CSRF/CSWSH chéo miền và bổ sung HTTP Security Headers đồng bộ Web Tổng v3.2.0."
+  "versionCode": 30202,
+  "versionName": "3.2.2",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.2.2/CardReader_v3.2.2_LAN_8686.apk",
+  "sha256": "7a00dcdb29d94a686f5fee24c065dcbc6ac5a49869f46277b16138adfa1df940",
+  "notes": "PM Quẹt thẻ v3.2.2: Làm mới trực tiếp StartupMandatoryPermissions trong nền & đồng bộ tức thì telemetry Toàn quyền 24/7 (grantedMandatoryPermissions / totalMandatoryPermissions / isDeviceOwner) về Web Tổng CMIS v5.3.0, Báo ĐỎ khi chưa bật Trợ năng, kèm Sơ đồ 2D trên cổng :8686 và Khởi động lại cứng vào thẳng màn Đón Trả."
 }

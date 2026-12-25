@@ -153,6 +153,7 @@ class LanControlService : Service(), LanCommandDispatcher {
         super.onCreate()
         configStore = AppConfigStore(this)
         githubUpdater = getUpdater(this)
+        AppStateHub.refreshAccessibilityState(this)
         if (AppStateHub.getScreenType() == ScreenType.BACKGROUND && AppStateHub.backgroundEnteredAtElapsedMs <= 0L) {
             AppStateHub.backgroundEnteredAtElapsedMs = SystemClock.elapsedRealtime()
         }
@@ -409,6 +410,11 @@ class LanControlService : Service(), LanCommandDispatcher {
                 dispatcher = this,
                 rebootCapabilityProvider = {
                     com.example.cardreader.lan.SystemRebootAndBootBridge.detectRebootCapabilityMode(applicationContext)
+                },
+                accessibilityEnabledProvider = {
+                    CardReaderAccessibilityService.isEnabled(applicationContext).also {
+                        AppStateHub.setAccessibilityEnabledState(it, notify = false)
+                    }
                 }
             )
         }
@@ -764,7 +770,13 @@ class LanControlService : Service(), LanCommandDispatcher {
                 res
             }
 
-            "unlock_system_permissions", "open_accessibility" -> {
+            "open_accessibility" -> {
+                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(this)
+                AppStateHub.log("INFO", res.message)
+                res
+            }
+
+            "unlock_system_permissions" -> {
                 val res = com.example.cardreader.lan.SystemRebootAndBootBridge.unlockAllTvBoxPermissionsOneClick(
                     context = this,
                     interactiveOnTv = true,
@@ -843,15 +855,6 @@ class LanControlService : Service(), LanCommandDispatcher {
                 CommandResult(
                     ok = true,
                     message = "Đã xóa sạch tài khoản trường cũ & phiên Web trên ${resetCfg.deviceName} (vẫn giữ nguyên kết nối Web Tổng để nạp trường mới)."
-                )
-            }
-
-            "open_accessibility" -> {
-                AppStateHub.pauseKioskWatchdogForSystemFlow()
-                val ok = CardReaderAccessibilityService.openSettings(this)
-                CommandResult(
-                    ok = ok,
-                    message = if (ok) "Đã mở Cài đặt Trợ năng trên TV Box." else "Không mở được Cài đặt Trợ năng."
                 )
             }
 

@@ -110,6 +110,15 @@ object SystemRebootAndBootBridge {
     private var powerMenuClicksPerformed: Int = 0
 
     @Volatile
+    private var pendingAutoReturnAfterA11yEnableUntilMs: Long = 0L
+
+    fun consumePendingReturnOnAccessibilityConnected(): Boolean {
+        val until = pendingAutoReturnAfterA11yEnableUntilMs
+        pendingAutoReturnAfterA11yEnableUntilMs = 0L
+        return until > 0L && SystemClock.elapsedRealtime() <= until
+    }
+
+    @Volatile
     private var cachedKernelBootId: String = ""
 
     data class RootStatusSnapshot(
@@ -144,8 +153,13 @@ object SystemRebootAndBootBridge {
     }
 
     private val REBOOT_POSITIVE_LABELS = listOf(
+        "khởi động lại ngay",
+        "khoi dong lai ngay",
         "khởi động lại",
         "khoi dong lai",
+        "system reboot",
+        "restart now",
+        "reboot now",
         "restart",
         "reboot",
         "reset",
@@ -831,6 +845,54 @@ object SystemRebootAndBootBridge {
         }
     }
 
+    /**
+     * Tự gạt BẬT Trợ năng ngay lập tức (< 2ms, 0 gọi su/Root) nếu TV Box đã từng được cấp WRITE_SECURE_SETTINGS / Device Owner.
+     */
+    fun trySilentEnableAccessibilityFast(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        if (CardReaderAccessibilityService.isEnabled(appCtx)) {
+            AppStateHub.setAccessibilityEnabledState(true)
+            return true
+        }
+        if (tryEnableSelfAccessibilityViaSecureSettings(appCtx) && CardReaderAccessibilityService.isEnabled(appCtx)) {
+            AppStateHub.setAccessibilityEnabledState(true)
+            return true
+        }
+        AppStateHub.setAccessibilityEnabledState(false)
+        return false
+    }
+
+    fun canResolveAccessibilitySettings(context: Context): Boolean = runCatching {
+        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).resolveActivity(context.packageManager) != null
+    }.getOrDefault(false)
+
+    /**
+     * Bật hoặc mở thẳng mục Trợ năng trong 1 bước duy nhất (0 gọi su/Root, 0 chờ 18s):
+     * - Nếu máy đã có quyền WRITE_SECURE_SETTINGS / Device Owner -> tự gạt BẬT Trợ năng ngay lập tức.
+     * - Nếu là máy thường chưa cấp quyền -> mở thẳng màn hình Trợ năng trên TV và trỏ sẵn con trỏ vào đúng dịch vụ CardReader TV Box.
+     */
+    fun openOrEnableAccessibilityOneStep(context: Context): CommandResult {
+        val appCtx = context.applicationContext
+        if (trySilentEnableAccessibilityFast(appCtx)) {
+            return CommandResult(true, "Trợ năng TV Box đã BẬT sẵn sàng!")
+        }
+        AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
+        pendingAutoReturnAfterA11yEnableUntilMs = SystemClock.elapsedRealtime() + 300_000L
+        val opened = CardReaderAccessibilityService.openSettings(appCtx)
+        return if (opened) {
+            CommandResult(
+                true,
+                "Đã mở thẳng Trợ năng trên TV — bấm OK chọn 'CardReader TV Box (Điều khiển & Tự cập nhật)' rồi gạt BẬT (ON)!"
+            )
+        } else {
+            pendingAutoReturnAfterA11yEnableUntilMs = 0L
+            CommandResult(
+                false,
+                "ROM TV Box này ẩn trang Cài đặt Trợ năng — hãy chạy file Cai_Dat_TVBox_1_Lan_Vinh_Vien từ máy tính để nạp quyền tự động."
+            )
+        }
+    }
+
     fun applyWakeAndDismissKeyguard(activity: Activity) {
         runCatching {
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1045,17 +1107,18 @@ object SystemRebootAndBootBridge {
         val a11ySvc = CardReaderAccessibilityService.getActiveInstance()
         if (a11ySvc != null) {
             if (armAndTriggerAccessibilityPowerReboot(a11ySvc, appCtx)) {
-                runCatching { Thread.sleep(11_000L) }
+                runCatching { Thread.sleep(14_000L) }
             }
         }
 
-        // Tầng 7: Dự phòng cuối cùng nếu sau 13.5s máy chưa sập nguồn
+        // Tầng 7: Dự phòng cuối cùng nếu sau 16s máy chưa sập nguồn
         scheduleExactColdRestartNow(appCtx, waitBeforeKillMs = 300L)
     }
 
     private fun buildTargetActivityIntent(appCtx: Context): Intent {
         val cfg = AppConfigStore(appCtx).load()
-        return if (cfg.hasCredentials) {
+        val allPermsReady = StartupMandatoryPermissions.evaluate(appCtx).allMandatoryGranted
+        return if (cfg.hasCredentials && allPermsReady) {
             Intent(appCtx, WebViewActivity::class.java).apply {
                 putExtra("username", cfg.username)
                 putExtra("password", cfg.password)
@@ -1105,18 +1168,24 @@ object SystemRebootAndBootBridge {
         val appCtx = context.applicationContext
         val pkg = appCtx.packageName
         Thread {
-            val checkpointsMs = longArrayOf(0L, 2_000L, 2_500L, 3_500L, 5_000L, 7_000L, 10_000L)
+            val checkpointsMs = longArrayOf(0L, 1_500L, 2_500L, 3_500L, 5_000L, 7_000L, 10_000L, 14_000L)
             val hasRoot = hasRootSu(allowInteractiveGrant = false)
             for (waitMs in checkpointsMs) {
                 if (waitMs > 0L) runCatching { Thread.sleep(waitMs) }
                 val cfg = AppConfigStore(appCtx).load()
-                val desiredScreen = if (cfg.hasCredentials) ScreenType.WEBVIEW else ScreenType.MAIN
+                val allPermsReady = StartupMandatoryPermissions.evaluate(appCtx).allMandatoryGranted
+                val desiredScreen = if (cfg.hasCredentials && allPermsReady) ScreenType.WEBVIEW else ScreenType.MAIN
+                val targetActivityClass = if (desiredScreen == ScreenType.WEBVIEW) {
+                    "com.example.cardreader.WebViewActivity"
+                } else {
+                    "com.example.cardreader.MainActivity"
+                }
                 val currentScreen = AppStateHub.getScreenType()
                 if (currentScreen == ScreenType.BACKGROUND || currentScreen != desiredScreen) {
                     launchTargetActivityNow(appCtx)
                     if (hasRoot) {
                         runRootCommand(
-                            "setenforce 0 >/dev/null 2>&1; wm dismiss-keyguard >/dev/null 2>&1; am start -W -n $pkg/com.example.cardreader.MainActivity >/dev/null 2>&1",
+                            "setenforce 0 >/dev/null 2>&1; wm dismiss-keyguard >/dev/null 2>&1; am start -W -n $pkg/$targetActivityClass >/dev/null 2>&1",
                             timeoutSec = 4L,
                         )
                     }
@@ -1134,7 +1203,7 @@ object SystemRebootAndBootBridge {
         SystemClock.elapsedRealtime() < powerMenuRebootArmedUntilElapsedMs
 
     private fun armAndTriggerAccessibilityPowerReboot(service: AccessibilityService, appCtx: Context): Boolean {
-        powerMenuRebootArmedUntilElapsedMs = SystemClock.elapsedRealtime() + 10_500L
+        powerMenuRebootArmedUntilElapsedMs = SystemClock.elapsedRealtime() + 13_500L
         lastPowerMenuClickElapsedMs = 0L
         powerMenuClicksPerformed = 0
         mainHandler?.removeCallbacks(powerMenuPollRunnable)
@@ -1142,9 +1211,9 @@ object SystemRebootAndBootBridge {
             service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
         }.getOrDefault(false)
         if (opened) {
-            mainHandler?.postDelayed(powerMenuPollRunnable, 240L)
+            mainHandler?.postDelayed(powerMenuPollRunnable, 220L)
             Thread {
-                runCatching { Thread.sleep(10_600L) }
+                runCatching { Thread.sleep(13_600L) }
                 val clicks = powerMenuClicksPerformed
                 powerMenuRebootArmedUntilElapsedMs = 0L
                 mainHandler?.removeCallbacks(powerMenuPollRunnable)

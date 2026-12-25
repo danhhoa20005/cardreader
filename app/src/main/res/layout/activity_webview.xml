@@ -118,7 +118,7 @@
 
     </LinearLayout>
 
-    <!-- Nhãn nổi góc dưới báo địa chỉ điều khiển LAN (tự ẩn sau khi ổn định) -->
+    <!-- Nhãn nổi góc dưới báo địa chỉ điều khiển LAN & Trạng thái Trợ năng -->
     <TextView
         android:id="@+id/tvLanOverlayHint"
         android:layout_width="wrap_content"
@@ -132,5 +132,76 @@
         android:textColor="#0F172A"
         android:textStyle="bold"
         android:textSize="11sp" />
+
+    <!-- Màn chắn BẮT BUỘC bật Trợ năng nếu bị tắt giữa chừng trên màn Đón Trả -->
+    <FrameLayout
+        android:id="@+id/layoutWebMandatoryAccessibilityGate"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#EE0F172A"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="640dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_margin="24dp"
+            android:background="@drawable/bg_tv_card"
+            android:elevation="16dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="26dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="#FEE2E2"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
+                android:text="TRẠNG THÁI TRỢ NĂNG: CHƯA BẬT — BẮT BUỘC PHẢI BẬT"
+                android:textColor="#B91C1C"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="Bắt buộc bật Trợ năng TV Box để tiếp tục Đón Trả"
+                android:textColor="#0F172A"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:id="@+id/tvWebGateGuide"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="Bấm nút xanh bên dưới → Chọn &quot;CardReader TV Box (Điều khiển &amp; Tự cập nhật)&quot; → Gạt sang BẬT (ON) → Bấm OK."
+                android:textColor="#334155"
+                android:textSize="13.5sp"
+                android:textStyle="bold"
+                android:lineSpacingExtra="3dp"
+                android:layout_marginBottom="16dp" />
+
+            <Button
+                android:id="@+id/btnWebGateEnableAccessibility"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:background="@drawable/bg_tv_btn_primary_selector"
+                android:backgroundTint="@null"
+                android:stateListAnimator="@null"
+                android:text="Bấm OK để Bật Trợ năng ngay (1 bước — Không cần Root)"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+        </LinearLayout>
+    </FrameLayout>
 
 </FrameLayout>

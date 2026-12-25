@@ -40,9 +40,19 @@ class CardReaderAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        AppStateHub.setAccessibilityEnabledState(true, notify = true)
         AppStateHub.log("SUCCESS", "Trợ năng Điều khiển từ xa & Tự cài OTA không chạm đã sẵn sàng.")
         if (SystemClock.elapsedRealtime() < otaArmedUntilElapsedMs) {
             startArmedPolling()
+        }
+        // Nếu người dùng vừa bấm "Bật Trợ năng (1 bước)" từ trong App và gạt Bật xong, tự động quay thẳng về App ngay lập tức!
+        if (com.example.cardreader.lan.SystemRebootAndBootBridge.consumePendingReturnOnAccessibilityConnected()) {
+            otaPollHandler.postDelayed({
+                runCatching {
+                    com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(applicationContext)
+                }
+            }, 350L)
+            return
         }
         // Kích hoạt sớm ngay khi SystemUI vừa khởi chạy sau khi bật nguồn TV Box (vào thẳng App nhanh hơn BOOT_COMPLETED 15–25s)
         if (SystemClock.elapsedRealtime() < 180_000L ||
@@ -72,6 +82,7 @@ class CardReaderAccessibilityService : AccessibilityService() {
         if (instance === this) {
             instance = null
         }
+        AppStateHub.setAccessibilityEnabledState(false, notify = true)
         super.onDestroy()
     }
 
@@ -493,10 +504,22 @@ class CardReaderAccessibilityService : AccessibilityService() {
         }
 
         fun openSettings(context: Context): Boolean = try {
-            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val comp = ComponentName(context.packageName, CardReaderAccessibilityService::class.java.name).flattenToString()
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(":settings:fragment_args_key", comp)
+                val b = android.os.Bundle().apply { putString(":settings:fragment_args_key", comp) }
+                putExtra(":settings:show_fragment_args", b)
+            }
+            context.startActivity(intent)
             true
         } catch (_: Throwable) {
-            false
+            try {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: Throwable) {
+                false
+            }
         }
     }
 }

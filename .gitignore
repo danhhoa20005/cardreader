@@ -23,4 +23,5 @@ keystore.properties
 *.7z
 .artifacts/
 /apk_release/
+/central_server/
 js_bundle.txt

@@ -3,6 +3,6 @@
     <string name="lan_service_channel_name">Điều khiển LAN (diemdanh.local:8686)</string>
     <string name="lan_service_notification_title">Cổng điều khiển LAN đang hoạt động</string>
     <string name="lan_service_notification_text">Truy cập http://diemdanh.local:8686 trong cùng mạng LAN để điều khiển TV Box</string>
-    <string name="cardreader_a11y_label">Điều khiển từ xa &amp; Tự cập nhật OTA CardReader TV Box</string>
+    <string name="cardreader_a11y_label">CardReader TV Box (Điều khiển &amp; Tự cập nhật)</string>
     <string name="cardreader_a11y_description">Cho phép điều khiển màn hình Android TV Box từ xa qua Web Tổng, tự cấp quyền đầu đọc thẻ USB của ứng dụng và tự bấm xác nhận cập nhật OTA chính chủ không cần Remote.</string>
 </resources>

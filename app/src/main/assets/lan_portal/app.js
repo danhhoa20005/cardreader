@@ -156,6 +156,81 @@
     }, 3400);
   }
 
+  let _lanDangerResolver = null;
+  function closeLanDangerConfirm(accepted) {
+    const ov = $('lanDangerModal');
+    if (ov) ov.hidden = true;
+    const fn = _lanDangerResolver;
+    _lanDangerResolver = null;
+    if (fn) fn(!!accepted);
+  }
+
+  function openLanDangerConfirm(opts) {
+    return new Promise(function (resolve) {
+      const ov = $('lanDangerModal');
+      if (!ov) { resolve(false); return; }
+      if (_lanDangerResolver) closeLanDangerConfirm(false);
+      _lanDangerResolver = resolve;
+      const o = opts || {};
+      $('lanDangerTitle').textContent = o.title || 'Xác nhận thao tác nguy hiểm';
+      const tgtEl = $('lanDangerTarget');
+      if (o.targetLabel) {
+        tgtEl.textContent = 'Thiết bị: ' + o.targetLabel;
+        tgtEl.hidden = false;
+      } else {
+        tgtEl.hidden = true;
+      }
+      const listEl = $('lanDangerList');
+      listEl.textContent = '';
+      const conseqs = Array.isArray(o.consequences) && o.consequences.length
+        ? o.consequences
+        : ['Thao tác này ảnh hưởng trực tiếp tới phiên vận hành của TV Box.'];
+      conseqs.forEach(function (txt) {
+        const li = document.createElement('li');
+        li.textContent = txt;
+        listEl.appendChild(li);
+      });
+
+      const goBtn = $('btnLanDangerGo');
+      goBtn.textContent = o.confirmLabel || 'Xác nhận thực hiện';
+      goBtn.disabled = true;
+
+      const checksWrap = $('lanDangerChecks');
+      checksWrap.textContent = '';
+      const checks = Array.isArray(o.checks) && o.checks.length
+        ? o.checks
+        : ['Tôi đã kiểm tra kỹ và xác nhận thực hiện thao tác nguy hiểm này.'];
+      const inputs = [];
+      function syncGoState() {
+        inputs.forEach(function (inp) {
+          const row = inp.parentNode;
+          if (row && row.classList) row.classList.toggle('is-checked', inp.checked);
+        });
+        goBtn.disabled = !inputs.length || !inputs.every(function (inp) { return inp.checked; });
+      }
+      checks.forEach(function (chkText) {
+        const lbl = document.createElement('label');
+        lbl.className = 'danger-check-row';
+        const inp = document.createElement('input');
+        inp.type = 'checkbox';
+        inp.addEventListener('change', syncGoState);
+        const sp = document.createElement('span');
+        sp.textContent = chkText;
+        lbl.appendChild(inp);
+        lbl.appendChild(sp);
+        checksWrap.appendChild(lbl);
+        inputs.push(inp);
+      });
+
+      const cancelBtn = $('btnLanDangerCancel');
+      cancelBtn.onclick = function () { closeLanDangerConfirm(false); };
+      goBtn.onclick = function () { if (!goBtn.disabled) closeLanDangerConfirm(true); };
+      ov.onclick = function (ev) { if (ev.target === ov) closeLanDangerConfirm(false); };
+      ov.hidden = false;
+      setTimeout(function () { cancelBtn.focus(); }, 30);
+    });
+  }
+
   async function withButtonBusy(buttonEl, busyText, asyncTask) {
     if (!buttonEl) return asyncTask();
     const originalDisabled = buttonEl.disabled;
@@ -388,8 +463,8 @@
     const titleEl = $('routeCardTitle');
     if (titleEl) {
       titleEl.textContent = presetKey === 'custom'
-        ? ('Chọn Trang Hiển Thị — ' + (targetUrl || DEFAULT_DOMAIN))
-        : profile.cardTitle;
+        ? ('Bước 1: Chọn Trang Hiển Thị — ' + (targetUrl || DEFAULT_DOMAIN))
+        : ('Bước 1: ' + profile.cardTitle);
     }
 
     const openLabelEl = $('btnPrimaryOpenTvLabel');
@@ -569,6 +644,38 @@
       }
     }
     const rootEl = $('headerRootBadge');
+    const a11yNow = !!(data.accessibilityEnabled || app.accessibilityEnabled);
+    const allPermsNow = (data.allMandatoryPermissionsGranted !== false) && (app.allMandatoryPermissionsGranted !== false) && a11yNow;
+    const redBan = $('lanA11yRedAlertBanner');
+    if (redBan) {
+      redBan.hidden = a11yNow;
+      if (!a11yNow) {
+        const chkSum = $('lanOnBoxChecklistSummary');
+        if (chkSum) {
+          const c1 = '[CHƯA BẬT - ĐỎ] 1. Trợ năng TV Box';
+          const c2 = allPermsNow ? '[ĐÃ ĐỦ] 2. Toàn quyền 24/7' : '[CẦN BẬT TRÊN TV] 2. Toàn quyền 24/7 (Pin + Tự mở App + OTA)';
+          const c3 = rawSchoolGrp ? '[ĐÃ ĐIỀN] 3. Đơn vị & Vị trí' : '[CHƯA ĐIỀN] 3. Đơn vị & Vị trí';
+          const c4 = (cfg.username && cfg.hasPassword) ? '[ĐÃ NẠP] 4. Tài khoản trường' : '[CHƯA NẠP] 4. Tài khoản trường';
+          chkSum.textContent = 'Checklist không bỏ sót: ' + [c1, c2, c3, c4].join(' · ');
+        }
+      }
+      const btnA11yB = $('btnLanBannerOpenA11y');
+      if (btnA11yB && !btnA11yB._bound) {
+        btnA11yB._bound = true;
+        btnA11yB.addEventListener('click', async function () {
+          await apiPost('/api/action', { action: 'open_accessibility', payload: {} });
+          showToast('Đã gửi lệnh mở màn hình Cài đặt Trợ năng lên TV Box.', false);
+        });
+      }
+      const btnUnlB = $('btnLanBannerUnlockAll');
+      if (btnUnlB && !btnUnlB._bound) {
+        btnUnlB._bound = true;
+        btnUnlB.addEventListener('click', async function () {
+          await apiPost('/api/action', { action: 'unlock_system_permissions', payload: {} });
+          showToast('Đã gửi lệnh Mở khóa Toàn quyền 1 chạm xuống TV Box.', false);
+        });
+      }
+    }
     const isRootedNow = !!(data.isRooted || app.isRooted || (window.__CENTRAL_BOX_IDENTITY__ && window.__CENTRAL_BOX_IDENTITY__.isRooted));
     const isDevOwnerNow = !!(data.isDeviceOwner || app.isDeviceOwner || /device\s*owner/i.test(String(data.rootStatusLabel || app.rootStatusLabel || '')));
     const rootCheckedNow = !!(data.rootChecked || app.rootChecked || isRootedNow || isDevOwnerNow);
@@ -686,15 +793,71 @@
         syncLanTechDetailsUi();
       });
     }
+    const syncLanGuideUi = function () {
+      const box = $('lanFeatureGuideBox');
+      const btnG = $('btnLanToggleGuide');
+      if (box) box.hidden = !state.showFeatureGuide;
+      if (btnG) {
+        btnG.textContent = state.showFeatureGuide ? 'Ẩn hướng dẫn' : 'Hướng dẫn';
+        btnG.className = 'btn btn-sm ' + (state.showFeatureGuide ? 'btn-secondary' : 'btn-outline');
+      }
+    };
+    const btnLanGuide = $('btnLanToggleGuide');
+    if (btnLanGuide && !btnLanGuide._bound) {
+      btnLanGuide._bound = true;
+      btnLanGuide.addEventListener('click', function () {
+        state.showFeatureGuide = !state.showFeatureGuide;
+        syncLanGuideUi();
+      });
+    }
+    const btnLanCloseGuide = $('btnLanCloseGuide');
+    if (btnLanCloseGuide && !btnLanCloseGuide._bound) {
+      btnLanCloseGuide._bound = true;
+      btnLanCloseGuide.addEventListener('click', function () {
+        state.showFeatureGuide = false;
+        syncLanGuideUi();
+      });
+    }
     syncLanTechDetailsUi();
+    syncLanGuideUi();
 
     $('btnPinUnlock').hidden = !app.pinRequired || !!window.__CENTRAL_PROXY_BOX__;
 
-    // Nhắc nhở thân thiện khi máy mới chưa cài tài khoản
+    // Nhắc nhở thân thiện khi máy mới chưa cài tài khoản & Thanh 3 bước dẫn đường trực tiếp
     const hasCredentials = !!(cfg.username && cfg.hasPassword);
     const callout = $('firstRunCallout');
     if (callout) {
       callout.hidden = hasCredentials;
+    }
+    const isTvRunningWeb = app.currentScreen === 'WEBVIEW';
+    const lanStrip = $('lanStepGuideStrip');
+    if (lanStrip) {
+      lanStrip.hidden = hasCredentials && isTvRunningWeb;
+    }
+    if ($('lanStep1Btn')) {
+      $('lanStep1Btn').className = 'lan-step-card' + (hasCredentials ? ' is-done' : ' is-next');
+      if ($('lanStep1Num')) $('lanStep1Num').textContent = '1';
+      if ($('lanStep1Sub')) {
+        $('lanStep1Sub').textContent = hasCredentials
+          ? ('Đã cài TK: ' + cfg.username)
+          : 'Bấm vào đây để nhập tài khoản trường';
+      }
+    }
+    if ($('lanStep2Btn')) {
+      $('lanStep2Btn').className = 'lan-step-card' + (hasCredentials ? ' is-done' : '');
+      if ($('lanStep2Num')) $('lanStep2Num').textContent = '2';
+      if ($('lanStep2Sub')) {
+        $('lanStep2Sub').textContent = 'Hệ thống: ' + profile.shortName + ' (' + (cfg.autoRouteAfterLogin || '/check-in-out') + ')';
+      }
+    }
+    if ($('lanStep3Btn')) {
+      $('lanStep3Btn').className = 'lan-step-card' + (isTvRunningWeb ? ' is-done' : (hasCredentials ? ' is-next' : ''));
+      if ($('lanStep3Num')) $('lanStep3Num').textContent = '3';
+      if ($('lanStep3Sub')) {
+        $('lanStep3Sub').textContent = isTvRunningWeb
+          ? ('Đang chạy trực tiếp trên TV (' + profile.shortName + ')')
+          : (hasCredentials ? 'Bấm vào đây để mở màn hình lên TV' : 'Chờ cài xong Bước 1');
+      }
     }
 
     // Thông báo bản cập nhật mới
@@ -1101,7 +1264,7 @@
     const needIpTag = duplicateNameCount > 1 || !peer.deviceName || !peer.isSelf || isPaluzzPeer(peer);
     const ipSuffix = (needIpTag && lastOctet) ? (' (' + lastOctet + portNote + ')') : '';
     const roleSuffix = peer.isSelf ? ' • Máy này' : (peer.online === false ? ' • Tạm ngắt' : '');
-    return sw.icon + ' ' + groupPrefix + baseName + ipSuffix + roleSuffix;
+    return groupPrefix + baseName + ipSuffix + roleSuffix;
   }
 
   async function fetchPeers() {
@@ -1224,7 +1387,22 @@
     });
     const onlineHostCount = Math.max(Object.keys(onlineHostSet).length, 1);
 
+    const multiBar = $('multiBoxBar');
+    if (multiBar) {
+      multiBar.hidden = peers.length <= 1 && !state.isScanningPeers && !state.selectedPeerKey;
+    }
+    const peerPanel = $('lanPeerTreePanel');
+    const sysGrid = $('systemTabGrid');
+    const showMultiTree = peers.length > 1 || !!state.isScanningPeers || !!state.forceShowPeerTree;
+    if (peerPanel) {
+      peerPanel.hidden = !showMultiTree;
+    }
+    if (sysGrid) {
+      sysGrid.style.gridTemplateColumns = showMultiTree ? '' : 'minmax(0, 680px)';
+      sysGrid.style.justifyContent = showMultiTree ? '' : 'center';
+    }
     if (tabPeerCount) {
+      tabPeerCount.hidden = onlineSoftwareCount <= 1;
       tabPeerCount.textContent = String(onlineSoftwareCount);
     }
     if (fleetScanDot) {
@@ -1235,7 +1413,7 @@
       if (state.isScanningPeers) {
         fleetCountLabel.textContent = 'Đang dò LAN (' + treeSummary + ')...';
       } else {
-        fleetCountLabel.textContent = '🌳 Cây LAN: ' + treeSummary;
+        fleetCountLabel.textContent = 'Cây LAN: ' + treeSummary;
       }
     }
 
@@ -1597,7 +1775,7 @@
             const anyOnline = h.peers.some(function (x) { return x.online !== false; });
             branches.push({
               key: h.key,
-              title: '📺 Máy ' + (h.primaryName || h.ip) + (h.ip ? (' (' + h.ip + ')') : ''),
+              title: 'Máy ' + (h.primaryName || h.ip) + (h.ip ? (' (' + h.ip + ')') : ''),
               sub: (h.hasSelf ? 'Máy đang mở trực tiếp • ' : '') +
                 (anyOnline ? 'Đang kết nối LAN' : 'Tạm ngắt kết nối') +
                 ' • Cài ' + h.peers.length + ' phần mềm',
@@ -1717,12 +1895,12 @@
               const swBadge = document.createElement('span');
               swBadge.className = 'sw-badge ' + (isPz ? 'is-pz' : 'is-cr');
               swBadge.style.marginRight = '6px';
-              swBadge.textContent = sw.icon + ' ' + sw.badgeText;
+              swBadge.textContent = sw.badgeText;
               title.appendChild(swBadge);
 
               const mainLabel = document.createElement('span');
               mainLabel.textContent = state.lanTreeMode === 'SOFTWARE_HOST'
-                ? ('📺 ' + (peer.deviceName || 'TV Box') + (peer.isSelf ? ' (Máy đang mở)' : ''))
+                ? ((peer.deviceName || 'TV Box') + (peer.isSelf ? ' (Máy đang mở)' : ''))
                 : sw.leafTitle;
               title.appendChild(mainLabel);
 
@@ -1764,7 +1942,7 @@
                 const openPzBtn = document.createElement('button');
                 openPzBtn.type = 'button';
                 openPzBtn.className = 'btn btn-sm btn-accent';
-                openPzBtn.textContent = '↗ Mở phần mềm :' + (peer.port || 8080);
+                openPzBtn.textContent = 'Mở phần mềm :' + (peer.port || 8080);
                 openPzBtn.addEventListener('click', function () {
                   const url = peer.directIpUrl || (peer.ip ? ('http://' + peer.ip + ':' + (peer.port || 8080)) : '');
                   if (url) {
@@ -1791,9 +1969,17 @@
               if (!peer.isSelf && (peer.manualAdded || peer.manual || peer.online === false)) {
                 const delBtn = document.createElement('button');
                 delBtn.type = 'button';
-                delBtn.className = 'btn btn-sm btn-outline';
-                delBtn.textContent = 'Bỏ';
+                delBtn.className = 'btn btn-sm btn-danger';
+                delBtn.textContent = 'Xoá';
                 delBtn.addEventListener('click', async function () {
+                  const ok = await openLanDangerConfirm({
+                    title: 'Xoá thiết bị khỏi danh sách mạng LAN?',
+                    targetLabel: (peer.deviceName || peer.ip || 'TV Box') + (peer.ip ? (' (' + peer.ip + ')') : ''),
+                    consequences: ['Thiết bị này sẽ bị gỡ khỏi danh sách nhánh cây LAN đang lưu thủ công.'],
+                    checks: ['Tôi xác nhận gỡ thiết bị này khỏi danh sách mạng LAN.'],
+                    confirmLabel: 'Xoá khỏi danh sách'
+                  });
+                  if (!ok) return;
                   const res = await apiPost('/api/peers/remove', { target: key || peer.deviceId });
                   if (res) {
                     if (state.selectedPeerKey === key) state.selectedPeerKey = '';
@@ -1926,6 +2112,34 @@
       });
     }
 
+    if ($('lanStep1Btn')) {
+      $('lanStep1Btn').addEventListener('click', function () {
+        switchTab('settings');
+        setTimeout(function () {
+          if ($('cfgUsername')) $('cfgUsername').focus();
+        }, 60);
+      });
+    }
+    if ($('lanStep2Btn')) {
+      $('lanStep2Btn').addEventListener('click', function () {
+        switchTab('control');
+        const rg = $('routeGrid');
+        if (rg && rg.scrollIntoView) rg.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+      });
+    }
+    if ($('lanStep3Btn')) {
+      $('lanStep3Btn').addEventListener('click', function () {
+        const cfg = state.currentConfig || {};
+        if (!cfg.username || !cfg.hasPassword) {
+          switchTab('settings');
+          setTimeout(function () { if ($('cfgUsername')) $('cfgUsername').focus(); }, 60);
+          return;
+        }
+        switchTab('control');
+        if ($('btnPrimaryOpenTv')) $('btnPrimaryOpenTv').click();
+      });
+    }
+
     const tabBtns = document.querySelectorAll('.nav-tab');
     for (let i = 0; i < tabBtns.length; i++) {
       tabBtns[i].addEventListener('click', function () {
@@ -1961,7 +2175,7 @@
     // Các nút hành động trực tiếp [data-action]
     const actionBtns = document.querySelectorAll('[data-action]');
     for (let i = 0; i < actionBtns.length; i++) {
-      actionBtns[i].addEventListener('click', function () {
+      actionBtns[i].addEventListener('click', async function () {
         const btnEl = this;
         const act = btnEl.getAttribute('data-action');
         if (act === 'connect_now') {
@@ -1972,6 +2186,35 @@
             showToast('Hãy nhập Tên đăng nhập và Mật khẩu trước khi mở màn hình TV.', false);
             return;
           }
+        }
+        const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
+        if (act === 'relogin') {
+          const ok = await openLanDangerConfirm({
+            title: 'Đăng nhập lại (xoá phiên Web hiện tại)?',
+            targetLabel: boxTitle,
+            consequences: ['Phiên đăng nhập Web hiện tại trên TV Box sẽ bị xoá để đăng nhập lại từ đầu (gián đoạn quẹt thẻ vài giây).'],
+            checks: ['Tôi xác nhận xoá phiên hiện tại và đăng nhập lại trên ' + boxTitle + '.'],
+            confirmLabel: 'Đăng nhập lại'
+          });
+          if (!ok) return;
+        } else if (act === 'hard_reload') {
+          const ok = await openLanDangerConfirm({
+            title: 'Xoá bộ nhớ tạm & Tải lại Web trên TV Box?',
+            targetLabel: boxTitle,
+            consequences: ['Xoá toàn bộ cache trình duyệt WebView trên TV Box và tải lại trang từ máy chủ.'],
+            checks: ['Tôi xác nhận xoá bộ nhớ tạm và tải lại Web trên ' + boxTitle + '.'],
+            confirmLabel: 'Xoá cache & Tải lại'
+          });
+          if (!ok) return;
+        } else if (act === 'logout_web') {
+          const ok = await openLanDangerConfirm({
+            title: 'Đăng xuất tài khoản trường trên TV Box?',
+            targetLabel: boxTitle,
+            consequences: ['TV Box sẽ thoát khỏi tài khoản trường đang mở trên màn hình Đón Trả và dừng nhận quẹt thẻ trực tuyến cho tới khi đăng nhập lại.'],
+            checks: ['Tôi xác nhận đăng xuất tài khoản trường trên ' + boxTitle + '.'],
+            confirmLabel: 'Đăng xuất ngay'
+          });
+          if (!ok) return;
         }
         const run = function () {
           return withButtonBusy(btnEl, 'Đang xử lý...', async function () {
@@ -2179,6 +2422,22 @@
         !$('applyAllBoxesRow').hidden &&
         $('chkApplyConfigAllPeers').checked
       );
+      if (applyToAllBoxes) {
+        const ok = await openLanDangerConfirm({
+          title: 'Ghi đè Tài khoản & Hệ thống cho TẤT CẢ TV Box trong mạng LAN?',
+          targetLabel: 'Toàn bộ TV Box PM Quẹt thẻ đang trực tuyến trong mạng LAN',
+          consequences: [
+            'Áp dụng Hệ thống (' + chosenTarget + ') và Tài khoản (' + (payload.username || 'giữ nguyên') + ') sang toàn bộ các TV Box khác cùng mạng LAN.',
+            'Tên vị trí riêng của từng TV Box vẫn được giữ nguyên.'
+          ],
+          checks: [
+            'Tôi đã kiểm tra các TV Box trong mạng LAN đều thuộc cùng trường/đơn vị này.',
+            'Tôi xác nhận đồng bộ tài khoản hàng loạt qua mạng LAN.'
+          ],
+          confirmLabel: 'Áp dụng cho tất cả Box'
+        });
+        if (!ok) return;
+      }
       await withButtonBusy(triggerBtn, 'Đang lưu...', async function () {
         const res = await apiPost('/api/config', payload, function () {
           submitSettings(connectNow, triggerBtn);
@@ -2265,7 +2524,16 @@
       run();
     });
 
-    $('btnClearPin').addEventListener('click', function () {
+    $('btnClearPin').addEventListener('click', async function () {
+      const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
+      const ok = await openLanDangerConfirm({
+        title: 'Gỡ bỏ khóa Mã PIN bảo vệ trang điều khiển LAN?',
+        targetLabel: boxTitle,
+        consequences: ['Sau khi bỏ khóa PIN, mọi máy tính/điện thoại kết nối chung mạng LAN với trường đều có thể mở trang điều khiển của TV Box này mà không cần nhập PIN.'],
+        checks: ['Tôi hiểu rủi ro bảo mật nội bộ và xác nhận gỡ khóa Mã PIN.'],
+        confirmLabel: 'Bỏ khóa Mã PIN'
+      });
+      if (!ok) return;
       const run = async function () {
         const res = await apiPost('/api/config', { newPin: '', keepExistingPassword: true }, run);
         if (res) {
@@ -2479,6 +2747,17 @@
           showToast('Hãy tích chọn ít nhất 1 TV Box trong danh sách trước khi đồng bộ.', true);
           return;
         }
+        const ok = await openLanDangerConfirm({
+          title: 'Ghi đè Hệ thống & Trang hiển thị sang ' + chosen.length + ' TV Box đã chọn?',
+          targetLabel: chosen.length + ' TV Box PM Quẹt thẻ trong mạng LAN',
+          consequences: [
+            'Áp dụng Hệ thống (' + (cfg.targetUrl || DEFAULT_DOMAIN) + ') và Trang mở mặc định (' + (cfg.autoRouteAfterLogin || '/check-in-out') + ') cho ' + chosen.length + ' TV Box.',
+            'Các TV Box đã chọn sẽ chuyển sang trang mới ngay lập tức.'
+          ],
+          checks: ['Tôi đã kiểm tra danh sách ' + chosen.length + ' TV Box và xác nhận đồng bộ.'],
+          confirmLabel: 'Đồng bộ ' + chosen.length + ' máy'
+        });
+        if (!ok) return;
         const targets = chosen.map(function (p) { return getPeerBatchTargetKey(p); });
         const res = await apiPost('/api/peers/batch', {
           targets: targets,
@@ -2498,7 +2777,16 @@
       });
     }
 
-    $('btnClearLogs').addEventListener('click', function () {
+    $('btnClearLogs').addEventListener('click', async function () {
+      const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
+      const ok = await openLanDangerConfirm({
+        title: 'Xóa nhật ký hoạt động trên TV Box?',
+        targetLabel: boxTitle,
+        consequences: ['Toàn bộ nhật ký chẩn đoán đang lưu tạm trong bộ nhớ TV Box sẽ bị xóa sạch.'],
+        checks: ['Tôi xác nhận xóa danh sách nhật ký hoạt động trên ' + boxTitle + '.'],
+        confirmLabel: 'Xóa nhật ký'
+      });
+      if (!ok) return;
       const run = async function () {
         const res = await apiPost('/api/action', { action: 'clear_logs' }, run);
         if (res) fetchStatus();
@@ -2622,32 +2910,52 @@
             showToast('Tệp JSON không hợp lệ.', true);
             return;
           }
-          const run = async function () {
-            const res = await apiPost('/api/backup/import', {
-              backup: parsed,
-              restoreDeviceId: false,
-              connectNow: false
-            }, run);
-            if (res) {
-              state.isSettingsDirty = false;
-              showToast(res.message || 'Đã khôi phục cấu hình TV Box thành công!', false);
-              fetchStatus();
-              fetchPeers();
-            }
-          };
-          run();
+          const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
+          openLanDangerConfirm({
+            title: 'Khôi phục & ghi đè cấu hình TV Box từ tệp sao lưu?',
+            targetLabel: boxTitle + ' ← ' + file.name,
+            consequences: ['Toàn bộ cài đặt hệ thống, tài khoản trường và trang mặc định hiện tại trên TV Box sẽ bị ghi đè theo tệp sao lưu JSON này.'],
+            checks: [
+              'Tôi đã kiểm tra đúng tệp sao lưu của trường/đơn vị.',
+              'Tôi xác nhận ghi đè cấu hình từ tệp sao lưu lên ' + boxTitle + '.'
+            ],
+            confirmLabel: 'Khôi phục & Ghi đè'
+          }).then(function (ok) {
+            if (!ok) return;
+            const run = async function () {
+              const res = await apiPost('/api/backup/import', {
+                backup: parsed,
+                restoreDeviceId: false,
+                connectNow: false
+              }, run);
+              if (res) {
+                state.isSettingsDirty = false;
+                showToast(res.message || 'Đã khôi phục cấu hình TV Box thành công!', false);
+                fetchStatus();
+                fetchPeers();
+              }
+            };
+            run();
+          });
         };
         reader.readAsText(file, 'utf-8');
       });
     }
 
     if ($('btnColdRestartApp')) {
-      $('btnColdRestartApp').addEventListener('click', function () {
+      $('btnColdRestartApp').addEventListener('click', async function () {
         const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
-        if (!window.confirm('Reset nhanh toàn bộ tiến trình ứng dụng & mở thẳng lại màn hình Đón Trả trên ' + boxTitle + ' (mất khoảng 2–3 giây)?')) return;
+        const ok = await openLanDangerConfirm({
+          title: 'Mở lại toàn bộ tiến trình ứng dụng Đón Trả?',
+          targetLabel: boxTitle,
+          consequences: ['Ứng dụng trên TV Box sẽ đóng hoàn toàn tiến trình hiện tại và tự mở thẳng lại màn hình Đón Trả sau khoảng 2–3 giây.'],
+          checks: ['Tôi xác nhận mở lại tiến trình ứng dụng trên ' + boxTitle + '.'],
+          confirmLabel: 'Mở lại tiến trình App'
+        });
+        if (!ok) return;
         const run = async function () {
           const res = await apiPost('/api/action', { action: 'reset_app', payload: {} }, run);
-          if (res) showToast(res.message || 'Đang Reset nhanh ứng dụng...', false);
+          if (res) showToast(res.message || 'Đang mở lại tiến trình ứng dụng...', false);
         };
         run();
       });
@@ -2664,9 +2972,22 @@
     }
 
     if ($('btnFactoryResetApp')) {
-      $('btnFactoryResetApp').addEventListener('click', function () {
+      $('btnFactoryResetApp').addEventListener('click', async function () {
         const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
-        if (!window.confirm('KHÔI PHỤC GỐC CẤU HÌNH TRƯỜNG TRÊN ' + boxTitle + '?\n\n• Xóa sạch tài khoản trường cũ và phiên đăng nhập.\n• VẪN GIỮ NGUYÊN mã định danh Box và kết nối về Web Tổng để nạp trường mới.')) return;
+        const ok = await openLanDangerConfirm({
+          title: 'KHÔI PHỤC GỐC — Xóa sạch tài khoản trường trên TV Box?',
+          targetLabel: boxTitle,
+          consequences: [
+            'Xóa sạch tài khoản trường cũ và toàn bộ phiên đăng nhập Web trên TV Box.',
+            'Vẫn giữ nguyên Mã định danh cứng của Box và kết nối Web Tổng để kỹ thuật viên nạp trường mới.'
+          ],
+          checks: [
+            'Tôi hiểu thao tác này sẽ xóa tài khoản trường hiện tại trên TV Box.',
+            'Tôi xác nhận thực hiện Khôi phục gốc cấu hình trường trên ' + boxTitle + '.'
+          ],
+          confirmLabel: 'Khôi phục gốc xóa TK'
+        });
+        if (!ok) return;
         const run = async function () {
           const res = await apiPost('/api/action', { action: 'factory_reset_app', payload: {} }, run);
           if (res) {
@@ -2689,9 +3010,22 @@
     }
 
     if ($('btnRebootBoxSystem')) {
-      $('btnRebootBoxSystem').addEventListener('click', function () {
+      $('btnRebootBoxSystem').addEventListener('click', async function () {
         const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
-        if (!window.confirm('Khởi động lại nguồn TV Box (' + boxTitle + ') và tự động vào thẳng App khi máy bật lên lại?')) return;
+        const ok = await openLanDangerConfirm({
+          title: 'Khởi động lại nguồn cứng TV Box?',
+          targetLabel: boxTitle,
+          consequences: [
+            'TV Box sẽ tắt nguồn khởi động lại toàn bộ phần cứng Android (gián đoạn quẹt thẻ khoảng 45–60 giây).',
+            'Khi có điện trở lại, máy tự mở khóa và vào thẳng màn hình Đón Trả 24/7.'
+          ],
+          checks: [
+            'Tôi đã kiểm tra đúng thiết bị ' + boxTitle + ' cần khởi động lại.',
+            'Tôi xác nhận tắt/bật khởi động lại nguồn cứng TV Box.'
+          ],
+          confirmLabel: 'Khởi động lại nguồn Box'
+        });
+        if (!ok) return;
         const run = async function () {
           const res = await apiPost('/api/action', { action: 'reboot_device', payload: { lockSystemHome: true } }, run);
           if (res) showToast(res.message || 'Đang tắt nguồn & khởi động lại TV Box...', false);
@@ -2712,10 +3046,23 @@
     }
 
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && $('pinModal') && !$('pinModal').hidden) {
-        closePinModal();
+      if (ev.key === 'Escape') {
+        if (_lanDangerResolver) {
+          closeLanDangerConfirm(false);
+          return;
+        }
+        if ($('pinModal') && !$('pinModal').hidden) {
+          closePinModal();
+        }
       }
     });
+    if ($('btnShowLanPeerTree')) {
+      $('btnShowLanPeerTree').addEventListener('click', function () {
+        state.forceShowPeerTree = true;
+        renderPeersUi();
+        triggerPeerScan();
+      });
+    }
     $('btnCancelPinModal').addEventListener('click', closePinModal);
     $('pinModalForm').addEventListener('submit', function (ev) {
       ev.preventDefault();

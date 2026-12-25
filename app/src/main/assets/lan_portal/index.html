@@ -28,11 +28,6 @@
 <body>
   <!-- Cảnh báo khi mất kết nối mạng LAN tới TV Box -->
   <div id="offlineBanner" class="offline-banner" hidden role="alert">
-    <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-      <line x1="12" y1="9" x2="12" y2="13"></line>
-      <line x1="12" y1="17" x2="12.01" y2="17"></line>
-    </svg>
     <span id="offlineBannerText">Mất kết nối mạng nội bộ tới TV Box — Đang tự động kết nối lại...</span>
   </div>
 
@@ -40,13 +35,6 @@
   <header class="topbar">
     <div class="topbar-main">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" class="icon">
-            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-            <line x1="8" y1="21" x2="16" y2="21"></line>
-            <line x1="12" y1="17" x2="12" y2="21"></line>
-          </svg>
-        </div>
         <div class="brand-text">
           <div class="brand-row">
             <span id="headerShortId" class="id-pill" style="cursor:pointer" title="Mã ID gắn cố định với TV Box này (bấm để sao chép)">ID ---</span>
@@ -74,35 +62,26 @@
           <span>Xem chi tiết</span>
         </button>
 
+        <button id="btnLanToggleGuide" type="button" class="btn btn-sm btn-outline">
+          <span>Hướng dẫn</span>
+        </button>
+
         <button id="btnUpdateNotice" type="button" class="btn btn-sm btn-accent" hidden>
-          <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-            <path d="M12 3v12"></path>
-            <path d="M7 10l5 5 5-5"></path>
-            <path d="M5 21h14"></path>
-          </svg>
           <span>Có bản mới</span>
         </button>
 
         <button id="btnPinUnlock" type="button" class="btn btn-sm btn-outline" hidden>
-          <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-            <rect x="4" y="11" width="16" height="10" rx="2"></rect>
-            <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
-          </svg>
           <span>Mã PIN</span>
         </button>
 
         <button id="btnThemeToggle" type="button" class="btn btn-sm btn-outline" title="Chuyển giao diện Sáng / Tối">
-          <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
-          </svg>
           <span id="themeLabel">Nền tối</span>
         </button>
       </div>
     </div>
 
-    <!-- Thanh danh sách TV Box trong mạng LAN (Luôn hiển thị để chuyển máy / dò tìm ngay ở mọi ngăn) -->
-    <div id="multiBoxBar" class="multibox-bar" aria-label="Danh sách thiết bị TV Box trong mạng LAN">
+    <!-- Thanh danh sách TV Box trong mạng LAN (Chỉ tự hiện khi trong mạng có từ 2 máy / 2 phần mềm trở lên) -->
+    <div id="multiBoxBar" class="multibox-bar" aria-label="Danh sách thiết bị TV Box trong mạng LAN" hidden>
       <div class="multibox-left">
         <button id="btnFleetJump" type="button" class="fleet-pill" title="Mở sơ đồ nhánh cây các máy và phần mềm trong mạng LAN">
           <span id="fleetScanDot" class="fleet-dot" aria-hidden="true"></span>
@@ -112,10 +91,6 @@
       </div>
       <div class="multibox-actions">
         <button id="btnTopScanPeers" type="button" class="btn btn-sm btn-secondary" title="Quét tìm tất cả TV Box cắm chung mạng LAN / Switch">
-          <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
-            <polyline points="21 3 21 9 15 9"></polyline>
-          </svg>
           <span id="btnTopScanLabel">Dò tìm Box</span>
         </button>
         <button id="btnTopAddPeer" type="button" class="btn btn-sm btn-outline" title="Thêm TV Box bằng địa chỉ IP">
@@ -124,30 +99,16 @@
       </div>
     </div>
 
-    <!-- 3 ngăn chức năng rõ ràng theo đúng nhu cầu sử dụng -->
+    <!-- 3 ngăn chức năng đánh số theo đúng trình tự sử dụng 1 -> 2 -> 3 -->
     <nav class="nav-tabs" role="tablist" aria-label="Chức năng điều khiển">
       <button type="button" role="tab" class="nav-tab is-active" data-tab="control" aria-selected="true">
-        <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-          <rect x="2" y="4" width="20" height="13" rx="2"></rect>
-          <path d="M8 21h8M12 17v4"></path>
-        </svg>
-        <span>Màn hình TV</span>
+        <span>1. Chọn trang &amp; Điều khiển TV</span>
       </button>
       <button type="button" role="tab" class="nav-tab" data-tab="settings" aria-selected="false">
-        <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-          <circle cx="12" cy="8" r="4"></circle>
-          <path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"></path>
-        </svg>
-        <span>Tài khoản</span>
+        <span>2. Cài đặt Tài khoản</span>
       </button>
       <button type="button" role="tab" class="nav-tab" data-tab="system" aria-selected="false">
-        <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-          <rect x="2" y="3" width="20" height="6" rx="1.5"></rect>
-          <rect x="2" y="15" width="20" height="6" rx="1.5"></rect>
-          <line x1="6" y1="6" x2="6.01" y2="6"></line>
-          <line x1="6" y1="18" x2="6.01" y2="18"></line>
-        </svg>
-        <span>Mạng LAN &amp; Sao lưu</span>
+        <span>3. Bảo trì &amp; Cập nhật</span>
         <span id="tabPeerCount" class="tab-count">1</span>
         <span id="tabUpdateDot" class="dot-notify" hidden></span>
       </button>
@@ -155,6 +116,81 @@
   </header>
 
   <main class="container">
+    <!-- Bảng Giới thiệu & Hướng dẫn từng chức năng trên TV Box Quẹt Thẻ (:8686) -->
+    <div id="lanFeatureGuideBox" class="panel" style="margin-bottom:12px;padding:14px 16px" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <strong style="font-size:0.9rem;color:var(--primary)">Giới thiệu &amp; Hướng dẫn chi tiết 3 ngăn chức năng trên TV Box Quẹt thẻ (:8686)</strong>
+        <button id="btnLanCloseGuide" type="button" class="btn btn-sm btn-outline">Đóng hướng dẫn</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;font-size:0.81rem;line-height:1.5">
+        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
+          <strong style="display:block;margin-bottom:4px">1. Chọn trang &amp; Điều khiển TV</strong>
+          <span>Chuyển nhanh cổng Đón Trả / Điểm Danh / PALUZZ, xem ảnh màn hình TV, tải lại trang, dọn RAM, gửi mã thẻ thử từ xa và đẩy bù thẻ Offline tồn.</span>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
+          <strong style="display:block;margin-bottom:4px">2. Cài đặt Tài khoản trường</strong>
+          <span>Khai báo Tên Trường/Đơn vị, Tên vị trí đặt TV Box, Tài khoản &amp; Mật khẩu trường 1 lần duy nhất để máy tự động đăng nhập lại 24/7.</span>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
+          <strong style="display:block;margin-bottom:4px">3. Bảo trì, Toàn quyền &amp; Cập nhật</strong>
+          <span>Kiểm tra Toàn quyền &amp; Trợ năng bắt buộc (v3.2.1), Mở khóa nguồn 1 chạm, cập nhật APK OTA, nối Web Tổng CMIS và Khởi động lại cứng tự vào thẳng màn Đón Trả.</span>
+        </div>
+        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
+          <strong style="display:block;margin-bottom:4px">4. Bật trực tiếp trên Box (Không bỏ sót)</strong>
+          <span>Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận (Trợ năng) › BẬT CardReader; tiếp tục cấp Bỏ giới hạn Pin + Hiển thị trên ứng dụng khác + Cho phép tự cập nhật APK.</span>
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <img id="lanGuide2dImg" src="onbox-a11y-remote-2d.svg" alt="Sơ đồ 2D Cổng TV Box, Phím Remote và Bật Trợ năng 24/7" style="width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--border);background:#f8fafc">
+      </div>
+    </div>
+
+    <!-- CẢNH BÁO ĐỎ & HƯỚNG DẪN BẬT TRỰC TIẾP TRÊN TV BOX KHI CHƯA BẬT TRỢ NĂNG -->
+    <div id="lanA11yRedAlertBanner" class="panel" style="margin-bottom:12px;padding:12px 15px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+        <strong style="font-size:0.88rem;color:#b91c1c">CẢNH BÁO ĐỎ: TV BOX CHƯA BẬT TRỢ NĂNG — BẮT BUỘC BẬT ĐỂ ĐIỀU KHIỂN &amp; KHỞI ĐỘNG LẠI TỪ XA</strong>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button id="btnLanBannerOpenA11y" type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#b91c1c;font-weight:700">1. Mở trang Trợ năng trên TV</button>
+          <button id="btnLanBannerUnlockAll" type="button" class="btn btn-sm btn-outline" style="border-color:#ef4444;color:#b91c1c;font-weight:700">Mở khóa Toàn quyền 1 chạm</button>
+        </div>
+      </div>
+      <div style="font-size:0.79rem;line-height:1.5;color:#7f1d1d">
+        <div><strong>Hướng dẫn bấm trực tiếp trên TV Box:</strong> Dùng Remote trên màn hình Tivi bấm nút mở Trợ năng (hoặc vào <strong>Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › Dịch vụ đã tải xuống</strong>) › Chọn <strong>CardReader TV Box</strong> › Gạt <strong>BẬT (ON)</strong> › Bấm <strong>Cho phép / OK</strong>.</div>
+        <img id="lanOnBox2dImg" src="onbox-a11y-remote-2d.svg" alt="Sơ đồ 2D bật Trợ năng và Toàn quyền trực tiếp trên TV Box" style="width:100%;height:auto;display:block;border-radius:8px;border:1px solid #fca5a5;margin:7px 0;background:#f8fafc">
+        <div id="lanOnBoxChecklistSummary" style="margin-top:4px;font-weight:700"></div>
+      </div>
+    </div>
+
+    <!-- Thanh Trình Tự 3 Bước Vận Hành dễ hiểu, tự đánh dấu bước tiếp theo -->
+    <div id="lanStepGuideStrip" class="lan-step-strip" aria-label="Trình tự 3 bước vận hành TV Box">
+      <button id="lanStep1Btn" type="button" class="lan-step-card">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span id="lanStep1Num" class="lan-step-num">1</span>
+          <div style="min-width:0">
+            <strong style="font-size:0.84rem;display:block">Bước 1: Cài Tài khoản trường</strong>
+            <span id="lanStep1Sub" style="font-size:0.75rem;color:var(--text-muted)">Nhập tài khoản 1 lần duy nhất</span>
+          </div>
+        </div>
+      </button>
+      <button id="lanStep2Btn" type="button" class="lan-step-card">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span id="lanStep2Num" class="lan-step-num">2</span>
+          <div style="min-width:0">
+            <strong style="font-size:0.84rem;display:block">Bước 2: Chọn Trang trên TV</strong>
+            <span id="lanStep2Sub" style="font-size:0.75rem;color:var(--text-muted)">Chọn Đón Trả hoặc Điểm Danh</span>
+          </div>
+        </div>
+      </button>
+      <button id="lanStep3Btn" type="button" class="lan-step-card">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span id="lanStep3Num" class="lan-step-num">3</span>
+          <div style="min-width:0">
+            <strong style="font-size:0.84rem;display:block">Bước 3: Mở lên TV trực 24/7</strong>
+            <span id="lanStep3Sub" style="font-size:0.75rem;color:var(--text-muted)">Bấm để mở màn hình nhận thẻ</span>
+          </div>
+        </div>
+      </button>
+    </div>
     <!-- ================================================================
          NGĂN 1: ĐIỀU KHIỂN MÀN HÌNH TV (DÙNG HÀNG NGÀY)
          ================================================================ -->
@@ -172,11 +208,11 @@
       </div>
 
       <div class="grid-2">
-        <!-- Cột trái: Xem trực tiếp màn hình TV & 4 thao tác chính -->
+        <!-- Cột trái: Xem trực tiếp màn hình TV & Điều khiển vận hành -->
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2 class="panel-title">Hình Ảnh Trực Tiếp Trên TV</h2>
+              <h2 class="panel-title">Bước 2: Xem Màn Hình TV &amp; Điều Khiển Nhanh</h2>
               <p class="panel-sub">Tự động làm mới mỗi 2,5 giây từ TV Box</p>
             </div>
             <div class="head-controls">
@@ -209,52 +245,43 @@
 
           <div id="tvErrorBox" class="alert-error" hidden></div>
 
-          <!-- 4 nút điều khiển rõ nghĩa nhất -->
+          <!-- Nhóm thao tác vận hành an toàn màu Xanh dương & Trung tính -->
           <div class="btn-grid-2">
             <button id="btnPrimaryOpenTv" type="button" class="btn btn-primary" data-action="connect_now">
-              <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-                <polygon points="6 4 20 12 6 20 6 4"></polygon>
-              </svg>
               <span id="btnPrimaryOpenTvLabel">Mở màn hình Đón Trả</span>
             </button>
-            <button type="button" class="btn btn-secondary" data-action="relogin">
-              <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
-                <polyline points="10 17 15 12 10 7"></polyline>
-                <line x1="15" y1="12" x2="3" y2="12"></line>
-              </svg>
-              <span>Đăng nhập lại</span>
-            </button>
             <button type="button" class="btn btn-secondary" data-action="reload">
-              <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-                <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
-                <polyline points="21 3 21 9 15 9"></polyline>
-              </svg>
               <span>Tải lại trang Web</span>
             </button>
-            <button type="button" class="btn btn-secondary" data-action="open_settings">
-              <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-                <circle cx="12" cy="12" r="3"></circle>
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-              </svg>
+          </div>
+          <div class="mt-sm">
+            <button type="button" class="btn btn-outline" style="width:100%" data-action="open_settings">
               <span>Về màn Cài đặt trên TV</span>
+            </button>
+          </div>
+
+          <!-- Tách riêng thao tác xoá phiên đăng nhập sang vùng Đỏ cảnh báo -->
+          <div class="danger-zone-box">
+            <div class="danger-zone-title">Thao tác nguy hiểm (Yêu cầu xác nhận)</div>
+            <button type="button" class="btn btn-danger btn-sm" style="width:100%" data-action="relogin">
+              <span>Đăng nhập lại (xoá phiên Web hiện tại)</span>
             </button>
           </div>
         </div>
 
-        <!-- Cột phải: Chọn Hệ thống Web, Chọn trang hiển thị & Quẹt thẻ kiểm tra -->
+        <!-- Cột phải: Chọn Hệ thống Web & Chọn trang hiển thị -->
         <div class="stack">
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h2 id="routeCardTitle" class="panel-title">Chọn Trang Hiển Thị Trên TV</h2>
+                <h2 id="routeCardTitle" class="panel-title">Bước 1: Chọn Trang Hiển Thị Trên TV</h2>
                 <p id="routeCardSubtitle" class="panel-sub">Bấm vào trang nào, TV sẽ mở ngay trang đó và nhớ làm mặc định</p>
               </div>
             </div>
 
             <!-- Bước 1: Chọn Hệ thống Web (Mặc định là Đón Trả dontrahs.com) -->
             <div class="domain-switcher-wrap">
-              <span class="field-caption">Hệ thống đang dùng:</span>
+              <span class="field-caption">1. Chọn Hệ thống của trường:</span>
               <div id="domainPresetBar" class="segmented segmented-full" role="group" aria-label="Chọn hệ thống Web">
                 <button type="button" class="seg-btn is-active" data-domain="https://dontrahs.com">
                   <span class="seg-name">Đón Trả</span>
@@ -336,21 +363,13 @@
                 <div class="remote-wrap">
                   <div class="dpad" role="group" aria-label="Phím điều hướng TV">
                     <span></span>
-                    <button type="button" class="btn btn-secondary dpad-key" data-key="UP" aria-label="Lên">
-                      <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline></svg>
-                    </button>
+                    <button type="button" class="btn btn-secondary dpad-key" data-key="UP" aria-label="Lên">Lên</button>
                     <span></span>
-                    <button type="button" class="btn btn-secondary dpad-key" data-key="LEFT" aria-label="Trái">
-                      <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                    </button>
+                    <button type="button" class="btn btn-secondary dpad-key" data-key="LEFT" aria-label="Trái">Trái</button>
                     <button type="button" class="btn btn-primary dpad-key" data-key="ENTER">OK</button>
-                    <button type="button" class="btn btn-secondary dpad-key" data-key="RIGHT" aria-label="Phải">
-                      <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                    </button>
+                    <button type="button" class="btn btn-secondary dpad-key" data-key="RIGHT" aria-label="Phải">Phải</button>
                     <span></span>
-                    <button type="button" class="btn btn-secondary dpad-key" data-key="DOWN" aria-label="Xuống">
-                      <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    </button>
+                    <button type="button" class="btn btn-secondary dpad-key" data-key="DOWN" aria-label="Xuống">Xuống</button>
                     <span></span>
                   </div>
 
@@ -485,8 +504,8 @@
                 <label for="cfgNewPin" class="label">Khóa trang điều khiển LAN bằng Mã PIN (tùy chọn)</label>
                 <div class="row-form">
                   <input id="cfgNewPin" type="password" class="input" placeholder="Nhập mã PIN mới (VD: 1234)...">
-                  <button id="btnSetPin" type="button" class="btn btn-secondary">Đặt PIN</button>
-                  <button id="btnClearPin" type="button" class="btn btn-outline">Bỏ khóa</button>
+                  <button id="btnSetPin" type="button" class="btn btn-primary">Đặt PIN</button>
+                  <button id="btnClearPin" type="button" class="btn btn-danger">Bỏ khóa PIN</button>
                 </div>
                 <p id="pinHintText" class="hint">Hiện không đặt khóa mã PIN.</p>
               </div>
@@ -496,13 +515,16 @@
                 <span>Tự động đưa màn hình nhận thẻ nổi lên lại sau 18 giây nếu có người bấm nhầm nút Home trên điều khiển TV</span>
               </label>
 
-              <div class="btn-grid-2">
-                <button type="button" class="btn btn-secondary" data-action="hard_reload">
-                  Xóa bộ nhớ tạm &amp; Tải lại Web
-                </button>
-                <button type="button" class="btn btn-danger" data-action="logout_web">
-                  Đăng xuất tài khoản trên TV
-                </button>
+              <div class="danger-zone-box">
+                <div class="danger-zone-title">Thao tác nguy hiểm trên phiên Web (Yêu cầu xác nhận)</div>
+                <div class="btn-grid-2">
+                  <button type="button" class="btn btn-danger" data-action="hard_reload">
+                    Xóa bộ nhớ tạm &amp; Tải lại Web
+                  </button>
+                  <button type="button" class="btn btn-danger-solid" data-action="logout_web">
+                    Đăng xuất tài khoản trên TV
+                  </button>
+                </div>
               </div>
             </div>
           </details>
@@ -514,9 +536,9 @@
          NGĂN 3: QUẢN LÝ NHIỀU TV BOX & CẬP NHẬT PHẦN MỀM
          ================================================================ -->
     <section id="tab-system" class="tab-panel" hidden>
-      <div class="grid-2">
-        <!-- Cột trái: Cây phân cấp Mạng LAN -> Máy (IP) -> Phần mềm -->
-        <div id="lanPeerTreePanel" class="panel">
+      <div id="systemTabGrid" class="grid-2">
+        <!-- Cột trái: Cây Thiết Bị LAN (tự ẩn khi trường chỉ có 1 TV Box để màn hình siêu gọn) -->
+        <div id="lanPeerTreePanel" class="panel" hidden>
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Cây Thiết Bị &amp; Phần Mềm Trong Mạng LAN</h2>
@@ -558,8 +580,8 @@
             <div class="batch-selection-bar">
               <span id="lanBatchSelectedSummary" class="batch-summary-text">Đang tích chọn: 0 máy</span>
               <div class="batch-sel-btns">
-                <button id="btnLanSelectAll" type="button" class="btn btn-sm btn-outline">☑ Chọn tất cả</button>
-                <button id="btnLanClearSelect" type="button" class="btn btn-sm btn-outline">☐ Bỏ chọn</button>
+                <button id="btnLanSelectAll" type="button" class="btn btn-sm btn-outline">Chọn tất cả</button>
+                <button id="btnLanClearSelect" type="button" class="btn btn-sm btn-outline">Bỏ chọn</button>
               </div>
             </div>
             <div class="batch-row">
@@ -653,25 +675,34 @@
               <span id="maintOfflineTag" class="tag">0 thẻ chờ</span>
             </div>
 
-            <div class="btn-grid-2 mt-sm">
-              <button id="btnSyncOfflineNow" type="button" class="btn btn-primary btn-sm">Đẩy bù thẻ Offline</button>
-              <button id="btnExportOfflineCsv" type="button" class="btn btn-secondary btn-sm">Tải CSV thẻ Offline</button>
-            </div>
-
-            <div class="btn-grid-2 mt-sm">
-              <button id="btnClearRamSoft" type="button" class="btn btn-secondary btn-sm">Dọn RAM</button>
-              <button id="btnExportBoxBackup" type="button" class="btn btn-outline btn-sm">Xuất sao lưu (.json)</button>
-            </div>
-
             <div class="mt-sm">
-              <input id="boxBackupFileInput" type="file" accept=".json,application/json" hidden>
-              <button id="btnImportBoxBackup" type="button" class="btn btn-outline btn-sm" style="width:100%">Khôi phục từ sao lưu (.json)</button>
+              <button id="btnSyncOfflineNow" type="button" class="btn btn-primary" style="width:100%">Đẩy bù thẻ Offline lên hệ thống</button>
             </div>
 
-            <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-              <button id="btnRebootBoxSystem" type="button" class="btn btn-primary btn-sm" style="width:100%;background:#dc2626;border-color:#dc2626">
-                Khởi động lại TV Box
-              </button>
+            <details class="fold mt-sm">
+              <summary class="fold-title">Công cụ kỹ thuật, Tìm thêm Box LAN &amp; Sao lưu</summary>
+              <div class="fold-body">
+                <div class="btn-grid-2">
+                  <button id="btnExportOfflineCsv" type="button" class="btn btn-secondary btn-sm">Tải CSV thẻ Offline</button>
+                  <button id="btnClearRamSoft" type="button" class="btn btn-secondary btn-sm">Dọn RAM</button>
+                  <button id="btnExportBoxBackup" type="button" class="btn btn-outline btn-sm">Xuất sao lưu (.json)</button>
+                  <button id="btnShowLanPeerTree" type="button" class="btn btn-outline btn-sm">Tìm thêm Box cùng LAN</button>
+                </div>
+              </div>
+            </details>
+
+            <!-- Gom tách toàn bộ thao tác nguy hiểm ra vùng màu Đỏ có Popup cảnh báo -->
+            <div class="danger-zone-box">
+              <div class="danger-zone-title">Khu vực thao tác nguy hiểm trên TV Box (Bắt buộc xác nhận)</div>
+              <input id="boxBackupFileInput" type="file" accept=".json,application/json" hidden>
+              <div class="btn-grid-2">
+                <button id="btnImportBoxBackup" type="button" class="btn btn-danger btn-sm">Khôi phục từ sao lưu (.json)</button>
+                <button id="btnColdRestartApp" type="button" class="btn btn-danger btn-sm">Mở lại tiến trình App</button>
+              </div>
+              <div class="btn-grid-2">
+                <button id="btnFactoryResetApp" type="button" class="btn btn-danger btn-sm">Khôi phục gốc (xóa TK trường)</button>
+                <button id="btnRebootBoxSystem" type="button" class="btn btn-danger-solid btn-sm">Khởi động lại nguồn TV Box</button>
+              </div>
             </div>
           </div>
 
@@ -680,7 +711,7 @@
             <div class="fold-body">
               <div class="log-head">
                 <span class="muted-label">Cập nhật trực tiếp từ bộ nhớ TV Box</span>
-                <button id="btnClearLogs" type="button" class="btn btn-sm btn-outline">Xóa nhật ký</button>
+                <button id="btnClearLogs" type="button" class="btn btn-sm btn-danger">Xóa nhật ký</button>
               </div>
               <div id="logList" class="log-list"></div>
             </div>
@@ -703,6 +734,21 @@
           <button type="submit" class="btn btn-primary">Mở khóa</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Popup Cảnh báo Nguy hiểm bắt buộc tích chọn xác nhận đầy đủ -->
+  <div id="lanDangerModal" class="modal-backdrop" hidden>
+    <div class="danger-modal-card" role="dialog" aria-modal="true" aria-labelledby="lanDangerTitle">
+      <span class="danger-badge">CẢNH BÁO THAO TÁC NGUY HIỂM</span>
+      <h3 id="lanDangerTitle" class="panel-title" style="color:var(--err-text)">Xác nhận thao tác nguy hiểm</h3>
+      <p id="lanDangerTarget" class="hint" style="margin:0;font-weight:700;color:var(--text)" hidden></p>
+      <ul id="lanDangerList" class="danger-conseq-list"></ul>
+      <div id="lanDangerChecks" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="btn-grid-2" style="padding-top:10px;border-top:1px solid var(--border)">
+        <button id="btnLanDangerCancel" type="button" class="btn btn-outline">Hủy an toàn</button>
+        <button id="btnLanDangerGo" type="button" class="btn btn-danger-solid" disabled>Xác nhận thực hiện</button>
+      </div>
     </div>
   </div>
 

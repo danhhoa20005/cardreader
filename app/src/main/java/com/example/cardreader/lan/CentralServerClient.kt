@@ -52,13 +52,15 @@ class CentralServerClient(
     private val allowLoopbackForTest: Boolean = false,
     private val enableDefaultCloudFallback: Boolean = !allowLoopbackForTest,
     private val rebootCapabilityProvider: () -> String = { "ANDROID" },
+    private val accessibilityEnabledProvider: () -> Boolean = { AppStateHub.accessibilityEnabled },
     private val clockMs: () -> Long = System::currentTimeMillis
 ) {
 
     constructor(
         configStore: AppConfigStore,
         dispatcher: LanCommandDispatcher,
-        rebootCapabilityProvider: () -> String = { "ANDROID" }
+        rebootCapabilityProvider: () -> String = { "ANDROID" },
+        accessibilityEnabledProvider: () -> Boolean = { AppStateHub.accessibilityEnabled }
     ) : this(
         configProvider = configStore::load,
         configSaver = configStore::save,
@@ -69,7 +71,8 @@ class CentralServerClient(
         appliedRevisionProvider = configStore::getCentralAppliedRevision,
         appliedRevisionSaver = configStore::saveCentralAppliedRevision,
         dispatcher = dispatcher,
-        rebootCapabilityProvider = rebootCapabilityProvider
+        rebootCapabilityProvider = rebootCapabilityProvider,
+        accessibilityEnabledProvider = accessibilityEnabledProvider
     )
 
     companion object {
@@ -880,8 +883,13 @@ class CentralServerClient(
                     put("hwFingerprint", hwIdentity.hwFingerprint)
                     put("hwSource", hwIdentity.hwSource)
                     put("rooted", SystemRebootAndBootBridge.currentRootStatus.isRooted)
+                    put("isDeviceOwner", AppStateHub.isDeviceOwner)
                     put("rootChecked", SystemRebootAndBootBridge.currentRootStatus.checked)
                     put("rootStatusText", SystemRebootAndBootBridge.currentRootStatus.shortLabel)
+                    put("accessibilityEnabled", accessibilityEnabledProvider())
+                    put("allMandatoryPermissionsGranted", AppStateHub.allMandatoryPermissionsGranted)
+                    put("grantedMandatoryPermissions", AppStateHub.grantedMandatoryPermissions)
+                    put("totalMandatoryPermissions", AppStateHub.totalMandatoryPermissions)
                 }
             )
             put("schoolGroup", cfg.schoolGroup)
@@ -900,8 +908,13 @@ class CentralServerClient(
                     put("hwFingerprint", hwIdentity.hwFingerprint)
                     put("hwSource", hwIdentity.hwSource)
                     put("rooted", SystemRebootAndBootBridge.currentRootStatus.isRooted)
+                    put("isDeviceOwner", AppStateHub.isDeviceOwner)
                     put("rootChecked", SystemRebootAndBootBridge.currentRootStatus.checked)
                     put("rootStatusText", SystemRebootAndBootBridge.currentRootStatus.shortLabel)
+                    put("accessibilityEnabled", accessibilityEnabledProvider())
+                    put("allMandatoryPermissionsGranted", AppStateHub.allMandatoryPermissionsGranted)
+                    put("grantedMandatoryPermissions", AppStateHub.grantedMandatoryPermissions)
+                    put("totalMandatoryPermissions", AppStateHub.totalMandatoryPermissions)
                     put("deviceModel", combinedModel)
                     val primaryLanIp = net.lanIps.firstOrNull().orEmpty()
                     put("lanIp", primaryLanIp)
@@ -954,7 +967,7 @@ class CentralServerClient(
         val upd = AppStateHub.getUpdateSnapshot()
         val topLogTs = AppStateHub.getLogs().firstOrNull()?.timestampMs ?: 0L
         // Tách trạng thái điều khiển quan trọng (đẩy nhanh 240ms) khỏi biến động bộ đếm/log dồn dập giờ cao điểm (gộp 2.8s)
-        val criticalSig = "${AppStateHub.getScreenType().name}|${web.loginState.name}|${web.currentUrl}|${web.usbScannersCount}|${net.internetConnected}|${upd.status.name}|${upd.downloadProgress / 10}|${upd.latestVersion}|${cfg.deviceName}|${cfg.schoolGroup}|${cfg.username}|${cfg.targetUrl}|${cfg.autoInstallUpdate}"
+        val criticalSig = "${AppStateHub.getScreenType().name}|${web.loginState.name}|${web.currentUrl}|${web.usbScannersCount}|${net.internetConnected}|${upd.status.name}|${upd.downloadProgress / 10}|${upd.latestVersion}|${cfg.deviceName}|${cfg.schoolGroup}|${cfg.username}|${cfg.targetUrl}|${cfg.autoInstallUpdate}|${accessibilityEnabledProvider()}|${AppStateHub.allMandatoryPermissionsGranted}|${AppStateHub.grantedMandatoryPermissions}/${AppStateHub.totalMandatoryPermissions}|${AppStateHub.isDeviceOwner}"
         val highFreqSig = "${web.offlinePendingCards}|$topLogTs"
         val criticalChanged = criticalSig != lastCriticalLiveSig
         val highFreqChanged = highFreqSig != lastHighFreqLiveSig
@@ -1010,12 +1023,19 @@ class CentralServerClient(
             }
 
             "capture_screenshot_now" -> {
-                val dur = msg.optLong("watchDurationMs", 14_000L).coerceIn(3_000L, 60_000L)
-                watchScreenUntilMs = clockMs() + dur
+                val isSingleShot = msg.optBoolean("singleShot", false) || msg.optLong("watchDurationMs", 14_000L) <= 0L
+                if (!isSingleShot) {
+                    val dur = msg.optLong("watchDurationMs", 14_000L).coerceIn(3_000L, 60_000L)
+                    watchScreenUntilMs = clockMs() + dur
+                }
                 try {
                     scheduler?.execute { captureAndPushScreenshotNow() }
                 } catch (_: Throwable) {
                 }
+            }
+
+            "stop_watch_screen" -> {
+                watchScreenUntilMs = 0L
             }
 
             "web_proxy_req" -> {
@@ -1051,7 +1071,7 @@ class CentralServerClient(
                     it.copy(
                         connected = false,
                         transportMode = "AUTH_ERROR",
-                        message = "⚠️ Server Trung Tâm từ chối kết nối ($errCode): $errMsg"
+                        message = "Server Trung Tâm từ chối kết nối ($errCode): $errMsg"
                     )
                 }
                 AppStateHub.log("WARN", "Central Server ($serverUrl) từ chối xác thực [$errCode]: $errMsg")
@@ -1227,6 +1247,8 @@ class CentralServerClient(
                 scheduler?.execute { captureAndPushScreenshotNow() }
             } catch (_: Throwable) {
             }
+        } else {
+            watchScreenUntilMs = 0L
         }
 
         markCentralConnected(serverUrl, transport, approved)
@@ -1387,7 +1409,7 @@ class CentralServerClient(
                     dispatcher.onActionRequested("key", innerPayload)
                 }
 
-                "ping", "refresh_info", "restart_app", "reset_app", "reboot_device", "set_system_home", "reset_peripherals", "factory_reset_app" -> {
+                "ping", "refresh_info", "restart_app", "reset_app", "reboot_device", "set_system_home", "open_accessibility", "unlock_system_permissions", "reset_peripherals", "factory_reset_app" -> {
                     val innerPayload = payload.optJSONObject("payload") ?: payload
                     dispatcher.onActionRequested(cmdType, innerPayload)
                 }

@@ -2686,7 +2686,9 @@ class LanSystemTest {
         // 4. Kiểm thử End-to-End thật giữa CentralServerClient (CardReader) và cardreader-central-server.js (CMIS v2.1.1)
         val serverScript = listOf(
             java.io.File("../Server_TrungTam/cardreader-central-server.js"),
-            java.io.File("../../Server_TrungTam/cardreader-central-server.js")
+            java.io.File("../../Server_TrungTam/cardreader-central-server.js"),
+            java.io.File("../central_server/cardreader-central-server.js"),
+            java.io.File("central_server/cardreader-central-server.js")
         ).firstOrNull { it.exists() }?.canonicalFile
         assertNotNull("Phải tìm thấy cardreader-central-server.js để chạy E2E", serverScript)
 
@@ -3046,5 +3048,64 @@ class LanSystemTest {
         assertTrue(unrootedSnap.checked && !unrootedSnap.isRooted)
         assertEquals("Root: CHƯA ROOT", unrootedSnap.shortLabel)
         assertTrue(unrootedSnap.detailLabel.contains("test-keys"))
+    }
+
+    @Test
+    fun startupMandatoryPermissions_enforcesFullPermissionsAndAccessibilitySequentially() {
+        val blocked = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+            sdkInt = 33,
+            a11yGranted = false,
+            canResolveA11y = true,
+            canAutoBoot = false,
+            canResolveOverlay = true,
+            canResolveHome = true,
+            ignoringBattery = false,
+            canResolveBattery = true,
+            installGranted = false,
+            canResolveInstall = true,
+            notifGranted = false,
+        )
+        assertFalse(blocked.allMandatoryGranted)
+        assertEquals(5, blocked.totalMandatoryCount)
+        assertEquals(0, blocked.grantedMandatoryCount)
+        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.ACCESSIBILITY, blocked.nextPending?.kind)
+        assertFalse(blocked.isAccessibilityGranted)
+        assertTrue(blocked.buildChecklistText().contains("[CHƯA BẬT - BÁO ĐỎ BẮT BUỘC]"))
+        assertTrue(blocked.buildChecklistText().contains("[CHƯA BẬT - BẮT BUỘC]"))
+
+        val step2 = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+            sdkInt = 31,
+            a11yGranted = true,
+            canResolveA11y = true,
+            canAutoBoot = false,
+            canResolveOverlay = true,
+            canResolveHome = false,
+            ignoringBattery = true,
+            canResolveBattery = true,
+            installGranted = true,
+            canResolveInstall = true,
+            notifGranted = true,
+        )
+        assertFalse(step2.allMandatoryGranted)
+        assertEquals(4, step2.totalMandatoryCount)
+        assertEquals(3, step2.grantedMandatoryCount)
+        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT, step2.nextPending?.kind)
+
+        val ready = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+            sdkInt = 33,
+            a11yGranted = true,
+            canResolveA11y = true,
+            canAutoBoot = true,
+            canResolveOverlay = true,
+            canResolveHome = true,
+            ignoringBattery = true,
+            canResolveBattery = true,
+            installGranted = true,
+            canResolveInstall = true,
+            notifGranted = true,
+        )
+        assertTrue(ready.allMandatoryGranted)
+        assertNull(ready.nextPending)
+        assertEquals(5, ready.grantedMandatoryCount)
     }
 }

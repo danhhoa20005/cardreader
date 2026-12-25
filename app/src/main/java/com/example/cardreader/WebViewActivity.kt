@@ -35,6 +35,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -94,6 +95,9 @@ class WebViewActivity : FragmentActivity() {
     private lateinit var tvOfflineLatestScan: TextView
     private lateinit var tvOfflineQueueSummary: TextView
     private lateinit var tvOfflineRecentList: TextView
+    private lateinit var layoutWebMandatoryAccessibilityGate: View
+    private lateinit var tvWebGateGuide: TextView
+    private lateinit var btnWebGateEnableAccessibility: Button
 
     private lateinit var configStore: AppConfigStore
     private lateinit var offlineCardQueue: OfflineCardQueue
@@ -371,6 +375,22 @@ class WebViewActivity : FragmentActivity() {
         tvOfflineLatestScan = findViewById(R.id.tvOfflineLatestScan)
         tvOfflineQueueSummary = findViewById(R.id.tvOfflineQueueSummary)
         tvOfflineRecentList = findViewById(R.id.tvOfflineRecentList)
+        layoutWebMandatoryAccessibilityGate = findViewById(R.id.layoutWebMandatoryAccessibilityGate)
+        tvWebGateGuide = findViewById(R.id.tvWebGateGuide)
+        btnWebGateEnableAccessibility = findViewById(R.id.btnWebGateEnableAccessibility)
+        btnWebGateEnableAccessibility.setOnClickListener {
+            val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+            val next = snap.nextPending
+            val res = if (next != null) {
+                com.example.cardreader.lan.StartupMandatoryPermissions.requestPermission(this, next.kind)
+            } else {
+                com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(this)
+            }
+            if (!res.ok) {
+                tvWebGateGuide.text = res.message
+            }
+            syncWebMandatoryAccessibilityGate()
+        }
 
         isInternetOnline = hasRawInternetCapability()
         if (!isInternetOnline) {
@@ -405,7 +425,9 @@ class WebViewActivity : FragmentActivity() {
             lastReloadAttemptElapsedMs = SystemClock.elapsedRealtime()
             webView.loadUrl(startupUrl)
         }
-        webView.requestFocus()
+        if (!syncWebMandatoryAccessibilityGate()) {
+            webView.requestFocus()
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -697,7 +719,7 @@ class WebViewActivity : FragmentActivity() {
         freshWebView.requestFocus()
 
         mainHandler.removeCallbacks(hideBannerRunnable)
-        tvStatusBanner.text = "🔄 Đã tự động khôi phục bộ nhớ màn hình Đón Trả"
+        tvStatusBanner.text = "Đã tự động khôi phục bộ nhớ màn hình Đón Trả"
         tvStatusBanner.setBackgroundColor(0xFF1E40AF.toInt())
         tvStatusBanner.visibility = View.VISIBLE
         mainHandler.postDelayed(hideBannerRunnable, 3500L)
@@ -757,11 +779,54 @@ class WebViewActivity : FragmentActivity() {
         }
     }
 
+    private val webAccessibilityWatchRunnable = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            if (syncWebMandatoryAccessibilityGate()) {
+                mainHandler.postDelayed(this, 1000L)
+            }
+        }
+    }
+
+    private fun syncWebMandatoryAccessibilityGate(): Boolean {
+        val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+        val mustBlock = !snap.allMandatoryGranted
+        if (mustBlock) {
+            val next = snap.nextPending
+            if (next != null) {
+                val done = snap.grantedMandatoryCount
+                val total = snap.totalMandatoryCount.coerceAtLeast(1)
+                tvWebGateGuide.text = next.guideText + "\n\n" + snap.buildChecklistText()
+                btnWebGateEnableAccessibility.text = "Bấm OK bật ngay (${done + 1}/$total): ${next.actionButtonText}"
+            }
+            if (layoutWebMandatoryAccessibilityGate.visibility != View.VISIBLE) {
+                layoutWebMandatoryAccessibilityGate.visibility = View.VISIBLE
+                btnWebGateEnableAccessibility.post {
+                    if (!isFinishing && !isDestroyed && layoutWebMandatoryAccessibilityGate.visibility == View.VISIBLE) {
+                        btnWebGateEnableAccessibility.requestFocus()
+                    }
+                }
+            }
+            mainHandler.removeCallbacks(webAccessibilityWatchRunnable)
+            mainHandler.postDelayed(webAccessibilityWatchRunnable, 850L)
+            return true
+        } else {
+            mainHandler.removeCallbacks(webAccessibilityWatchRunnable)
+            if (layoutWebMandatoryAccessibilityGate.visibility == View.VISIBLE) {
+                layoutWebMandatoryAccessibilityGate.visibility = View.GONE
+                webView.requestFocus()
+            }
+            return false
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && ::webView.isInitialized) {
-            // Đảm bảo mỗi khi Tivi bật lại hoặc hệ thống hiện thông báo xong, focus luôn quay về WebView để nhận thẻ USB
-            scheduleScannerFocusRestore(60L)
+            if (!syncWebMandatoryAccessibilityGate()) {
+                // Đảm bảo mỗi khi Tivi bật lại hoặc hệ thống hiện thông báo xong, focus luôn quay về WebView để nhận thẻ USB
+                scheduleScannerFocusRestore(60L)
+            }
         }
     }
 
@@ -792,7 +857,9 @@ class WebViewActivity : FragmentActivity() {
         syncOfflinePendingCountToHub()
         renderOfflineRecorderOverlay()
         webView.onResume()
-        webView.requestFocus()
+        if (!syncWebMandatoryAccessibilityGate()) {
+            webView.requestFocus()
+        }
     }
 
     override fun onPause() {
@@ -815,8 +882,9 @@ class WebViewActivity : FragmentActivity() {
         val ip = AppStateHub.getNetworkSnapshot().lanIps.firstOrNull()
         val suffix = if (!ip.isNullOrEmpty()) " • IP: $ip:${AppStateHub.httpPort}" else ""
         val devLabel = activeConfig.deviceName.ifEmpty { "TV Box" }
+        val accText = if (AppStateHub.refreshAccessibilityState(this)) "Trợ năng: ĐÃ BẬT" else "Trợ năng: CHƯA BẬT"
         tvLanOverlayHint.visibility = View.VISIBLE
-        tvLanOverlayHint.text = "$devLabel | Hub: http://${AppStateHub.mdnsHostname}:${AppStateHub.httpPort}$suffix"
+        tvLanOverlayHint.text = "$devLabel | $accText | Hub: http://${AppStateHub.mdnsHostname}:${AppStateHub.httpPort}$suffix"
         mainHandler.removeCallbacks(fadeLanHintRunnable)
         mainHandler.postDelayed(fadeLanHintRunnable, 8000L)
     }
@@ -968,9 +1036,9 @@ class WebViewActivity : FragmentActivity() {
         val wasAdded = pendingCount > beforeCount
 
         lastOfflineRecordedSummary = if (wasAdded) {
-            "✅ ĐÃ GHI NHẬN THẺ: $masked\nLúc $timeStr • ${scan.scannerLabel}"
+            "ĐÃ GHI NHẬN THẺ: $masked\nLúc $timeStr • ${scan.scannerLabel}"
         } else {
-            "✅ THẺ $masked ĐÃ ĐƯỢC GHI NHẬN TRƯỚC ĐÓ ($timeStr)"
+            "THẺ $masked ĐÃ ĐƯỢC GHI NHẬN TRƯỚC ĐÓ ($timeStr)"
         }
         renderOfflineRecorderOverlay()
 
@@ -988,7 +1056,7 @@ class WebViewActivity : FragmentActivity() {
         }
 
         mainHandler.removeCallbacks(hideBannerRunnable)
-        tvStatusBanner.text = "✅ Đã ghi nhận ngoại tuyến thẻ $masked ($timeStr) — Tổng chờ cập nhật: $pendingCount thẻ"
+        tvStatusBanner.text = "Đã ghi nhận ngoại tuyến thẻ $masked ($timeStr) — Tổng chờ cập nhật: $pendingCount thẻ"
         tvStatusBanner.setBackgroundColor(0xFFB45309.toInt())
         tvStatusBanner.visibility = View.VISIBLE
 
@@ -1082,7 +1150,7 @@ class WebViewActivity : FragmentActivity() {
 
                 if (remaining > 0) {
                     mainHandler.removeCallbacks(hideBannerRunnable)
-                    tvStatusBanner.text = "🔄 Đang cập nhật thẻ lưu tạm lên Web: vừa gửi $masked ($cleanMsg) — còn $remaining thẻ..."
+                    tvStatusBanner.text = "Đang cập nhật thẻ lưu tạm lên Web: vừa gửi $masked ($cleanMsg) — còn $remaining thẻ..."
                     tvStatusBanner.setBackgroundColor(0xFF065F46.toInt())
                     tvStatusBanner.visibility = View.VISIBLE
                     renderOfflineRecorderOverlay()
@@ -1097,7 +1165,7 @@ class WebViewActivity : FragmentActivity() {
                     webView.evaluateJavascript("window.dispatchEvent(new Event('focus'));", null)
 
                     mainHandler.removeCallbacks(hideBannerRunnable)
-                    tvStatusBanner.text = "✅ Đã cập nhật hoàn tất $syncedTotal lượt thẻ quẹt lúc mất mạng lên hệ thống!"
+                    tvStatusBanner.text = "Đã cập nhật hoàn tất $syncedTotal lượt thẻ quẹt lúc mất mạng lên hệ thống!"
                     tvStatusBanner.setBackgroundColor(0xFF065F46.toInt())
                     tvStatusBanner.visibility = View.VISIBLE
                     mainHandler.postDelayed(hideBannerRunnable, 5000L)
@@ -1174,9 +1242,9 @@ class WebViewActivity : FragmentActivity() {
 
                     mainHandler.removeCallbacks(hideBannerRunnable)
                     tvStatusBanner.text = if (pending > 0) {
-                        "📡 Mất kết nối mạng — Vẫn nhận quẹt thẻ bình thường (đang lưu $pending thẻ chờ cập nhật)"
+                        "Mất kết nối mạng — Vẫn nhận quẹt thẻ bình thường (đang lưu $pending thẻ chờ cập nhật)"
                     } else {
-                        "📡 Mất kết nối mạng — Vẫn quẹt thẻ & ghi nhận bình thường, tự cập nhật khi có mạng"
+                        "Mất kết nối mạng — Vẫn quẹt thẻ & ghi nhận bình thường, tự cập nhật khi có mạng"
                     }
                     tvStatusBanner.setBackgroundColor(0xFFB45309.toInt())
                     tvStatusBanner.visibility = View.VISIBLE
@@ -1213,7 +1281,7 @@ class WebViewActivity : FragmentActivity() {
         } else if (wasOffline) {
             renderOfflineRecorderOverlay()
             mainHandler.removeCallbacks(hideBannerRunnable)
-            tvStatusBanner.text = "✓ Kết nối Internet đã ổn định trở lại"
+            tvStatusBanner.text = "Kết nối Internet đã ổn định trở lại"
             tvStatusBanner.setBackgroundColor(0xFF065F46.toInt())
             tvStatusBanner.visibility = View.VISIBLE
             mainHandler.postDelayed(hideBannerRunnable, 3000L)
@@ -1600,8 +1668,8 @@ class WebViewActivity : FragmentActivity() {
         )
         val masked = maskCardId(cardCode)
         mainHandler.removeCallbacks(hideBannerRunnable)
-        tvStatusBanner.text = "💳 Đã nhận mã thẻ từ LAN: $masked"
-        tvStatusBanner.setBackgroundColor(0xFF0F766E.toInt())
+        tvStatusBanner.text = "Đã nhận mã thẻ từ LAN: $masked"
+        tvStatusBanner.setBackgroundColor(0xFF1D4ED8.toInt())
         tvStatusBanner.visibility = View.VISIBLE
         mainHandler.postDelayed(hideBannerRunnable, 2500L)
         AppStateHub.log("SUCCESS", "Giả lập quẹt mã thẻ từ LAN ($masked).")
@@ -1613,7 +1681,9 @@ class WebViewActivity : FragmentActivity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT
             ) {
-                if (!hasMainFrameLoadError && webView.canGoBack()) {
+                if (layoutWebMandatoryAccessibilityGate.visibility == View.VISIBLE) {
+                    btnWebGateEnableAccessibility.requestFocus()
+                } else if (!hasMainFrameLoadError && webView.canGoBack()) {
                     webView.goBack()
                 } else {
                     finish()
@@ -1787,7 +1857,7 @@ class WebViewActivity : FragmentActivity() {
         )
 
         mainHandler.removeCallbacks(hideBannerRunnable)
-        tvStatusBanner.text = "💳 $readerBadge Nhận thẻ: $masked"
+        tvStatusBanner.text = "$readerBadge Nhận thẻ: $masked"
         tvStatusBanner.setBackgroundColor(0xFF0F766E.toInt())
         tvStatusBanner.visibility = View.VISIBLE
         mainHandler.postDelayed(hideBannerRunnable, 2200L)
@@ -1796,6 +1866,13 @@ class WebViewActivity : FragmentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (layoutWebMandatoryAccessibilityGate.visibility == View.VISIBLE) {
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                btnWebGateEnableAccessibility.requestFocus()
+                return true
+            }
+            return super.onKeyDown(keyCode, event)
+        }
         if (event != null && shouldInterceptHardwareScannerEvent(event)) {
             handleHardwareScannerKeyDown(event)
             return true

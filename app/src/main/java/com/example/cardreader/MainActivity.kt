@@ -1,6 +1,10 @@
 package com.example.cardreader
 
+import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -19,8 +23,10 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
@@ -49,6 +55,7 @@ class MainActivity : FragmentActivity() {
 
     private lateinit var tvDeviceTitle: TextView
     private lateinit var tvHwBoxBadge: TextView
+    private lateinit var tvAccessibilityHeaderBadge: TextView
     private lateinit var rgSystemDomain: RadioGroup
     private lateinit var rbDomainDontra: RadioButton
     private lateinit var rbDomainDiemdanh: RadioButton
@@ -67,18 +74,34 @@ class MainActivity : FragmentActivity() {
     private lateinit var ivLanQr: ImageView
     private lateinit var tvCentralTitle: TextView
     private lateinit var tvRootStatusBadge: TextView
+    private lateinit var tvAccessibilityStatusBadge: TextView
+    private lateinit var tvStep2InfoBadge: TextView
+    private lateinit var tvStep3UsbBadge: TextView
     private lateinit var tvCentralStatus: TextView
     private lateinit var etCentralServerUrl: EditText
     private lateinit var tvVersionLabel: TextView
     private lateinit var etGithubRepo: EditText
     private lateinit var tvUpdateStatus: TextView
     private lateinit var btnGithubUpdate: Button
+    private lateinit var btnHardRebootIntoApp: Button
+    private lateinit var btnEnableAccessibilityOneStep: Button
     private lateinit var btnUnlockBoxOneClick: Button
     private lateinit var btnTvToggleDetails: Button
     private lateinit var layoutTvTechDetails: View
     private lateinit var tvHwHiddenCode: TextView
 
+    private lateinit var layoutMandatoryAccessibilityGate: View
+    private lateinit var tvGateAccStatusPill: TextView
+    private lateinit var tvGateChecklist: TextView
+    private lateinit var tvGateStepGuide: TextView
+    private lateinit var btnGateEnableAccessibility: Button
+    private lateinit var btnGateUnlockOneClick: Button
+    private lateinit var btnGateRecheckAccessibility: Button
+    private lateinit var tvGateDeviceIdentity: TextView
+
     private var isTvDetailsVisible = false
+    private var wasBlockedByMandatoryA11y = false
+    private var notificationPermissionRequestedOnce = false
 
     private lateinit var configStore: AppConfigStore
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -131,6 +154,95 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private val mandatoryAccessibilityWatchRunnable = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            AppStateHub.refreshAccessibilityState(this@MainActivity)
+            val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this@MainActivity)
+            if (snap.allMandatoryGranted) {
+                onMandatoryAccessibilitySatisfied()
+            } else {
+                renderMandatoryGateContent(snap)
+                mainHandler.postDelayed(this, 850L)
+            }
+        }
+    }
+
+    private fun isMandatoryAccessibilityRequired(): Boolean {
+        return !com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this).allMandatoryGranted
+    }
+
+    private fun renderMandatoryGateContent(snap: com.example.cardreader.lan.MandatoryPermissionsSnapshot) {
+        val done = snap.grantedMandatoryCount
+        val total = snap.totalMandatoryCount.coerceAtLeast(1)
+        val a11yMissing = !snap.isAccessibilityGranted
+        tvGateAccStatusPill.text = if (a11yMissing) {
+            "CẢNH BÁO ĐỎ · CHƯA BẬT TRỢ NĂNG TV BOX: ĐÃ BẬT $done/$total (BẮT BUỘC)"
+        } else {
+            "BƯỚC 1 / 3 · TOÀN QUYỀN & TRỢ NĂNG: ĐÃ BẬT $done/$total (BẮT BUỘC)"
+        }
+        tvGateChecklist.text = snap.buildChecklistText()
+        tvGateChecklist.setBackgroundColor(if (a11yMissing) 0xFFFEF2F2.toInt() else 0xFFF8FAFC.toInt())
+        tvGateChecklist.setTextColor(if (a11yMissing) 0xFF991B1B.toInt() else 0xFF0F172A.toInt())
+        val next = snap.nextPending
+        if (next != null) {
+            tvGateStepGuide.text = next.guideText
+            btnGateEnableAccessibility.setBackgroundResource(
+                if (next.kind == com.example.cardreader.lan.MandatoryPermissionKind.ACCESSIBILITY) {
+                    R.drawable.bg_tv_btn_danger_selector
+                } else {
+                    R.drawable.bg_tv_btn_primary_selector
+                }
+            )
+            btnGateEnableAccessibility.text = "Bấm OK bật ngay (${done + 1}/$total): ${next.actionButtonText}"
+        }
+    }
+
+    private fun syncMandatoryAccessibilityGateUi(): Boolean {
+        val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+        val mustBlock = !snap.allMandatoryGranted
+        if (mustBlock) {
+            wasBlockedByMandatoryA11y = true
+            stopCountdown(paused = true)
+            renderMandatoryGateContent(snap)
+            if (layoutMandatoryAccessibilityGate.visibility != View.VISIBLE) {
+                layoutMandatoryAccessibilityGate.visibility = View.VISIBLE
+                btnGateEnableAccessibility.post {
+                    if (!isFinishing && !isDestroyed && layoutMandatoryAccessibilityGate.visibility == View.VISIBLE) {
+                        btnGateEnableAccessibility.requestFocus()
+                    }
+                }
+            }
+            mainHandler.removeCallbacks(mandatoryAccessibilityWatchRunnable)
+            mainHandler.postDelayed(mandatoryAccessibilityWatchRunnable, 850L)
+            return true
+        } else {
+            mainHandler.removeCallbacks(mandatoryAccessibilityWatchRunnable)
+            if (layoutMandatoryAccessibilityGate.visibility == View.VISIBLE) {
+                layoutMandatoryAccessibilityGate.visibility = View.GONE
+            }
+            return false
+        }
+    }
+
+    private fun onMandatoryAccessibilitySatisfied() {
+        mainHandler.removeCallbacks(mandatoryAccessibilityWatchRunnable)
+        val justUnblocked = wasBlockedByMandatoryA11y || layoutMandatoryAccessibilityGate.visibility == View.VISIBLE
+        wasBlockedByMandatoryA11y = false
+        layoutMandatoryAccessibilityGate.visibility = View.GONE
+        renderLanAndUpdatePanel()
+        if (justUnblocked) {
+            isUserInteracting = false
+            val cfg = configStore.load()
+            if (cfg.hasCredentials && !pauseAutoCountdown) {
+                stopCountdown(paused = false)
+                navigateToWebView(cfg.username, cfg.password)
+            } else {
+                btnSaveAndConnect.requestFocus()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Giữ màn hình sáng 24/7 & tự vượt qua màn hình chờ/khóa của Android TV Box sau khi mất điện / khởi động lại
@@ -143,8 +255,11 @@ class MainActivity : FragmentActivity() {
         configStore = AppConfigStore(this)
 
         bindViews()
-        // Đặt focus mặc định vào nút 'Lưu và Kết Nối' ngay khi mở app như bản gốc
-        btnSaveAndConnect.requestFocus()
+        com.example.cardreader.lan.SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(this)
+        // Đặt focus mặc định vào nút 'Lưu và Kết Nối' (hoặc nút Bật Trợ năng nếu chưa bật)
+        if (!syncMandatoryAccessibilityGateUi()) {
+            btnSaveAndConnect.requestFocus()
+        }
 
         isNetworkConnected = checkInitialNetworkState()
         setupNetworkMonitoring()
@@ -169,11 +284,17 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         AppStateHub.setActiveActivity(this, ScreenType.MAIN)
         LanControlService.getUpdater(this).resumePendingInstallIfPermitted()
+        com.example.cardreader.lan.SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(this)
         com.example.cardreader.lan.SystemRebootAndBootBridge.autoUnlockOnInstallOrForegroundAsync(
             context = applicationContext,
             isFirstInstallUnconfigured = !configStore.load().hasCredentials,
         )
-        renderLanAndUpdatePanel()
+        if (!isMandatoryAccessibilityRequired() && wasBlockedByMandatoryA11y) {
+            onMandatoryAccessibilitySatisfied()
+        } else {
+            syncMandatoryAccessibilityGateUi()
+            renderLanAndUpdatePanel()
+        }
     }
 
     override fun onPause() {
@@ -184,6 +305,7 @@ class MainActivity : FragmentActivity() {
     private fun bindViews() {
         tvDeviceTitle = findViewById(R.id.tvDeviceTitle)
         tvHwBoxBadge = findViewById(R.id.tvHwBoxBadge)
+        tvAccessibilityHeaderBadge = findViewById(R.id.tvAccessibilityHeaderBadge)
         rgSystemDomain = findViewById(R.id.rgSystemDomain)
         rbDomainDontra = findViewById(R.id.rbDomainDontra)
         rbDomainDiemdanh = findViewById(R.id.rbDomainDiemdanh)
@@ -202,16 +324,91 @@ class MainActivity : FragmentActivity() {
         ivLanQr = findViewById(R.id.ivLanQr)
         tvCentralTitle = findViewById(R.id.tvCentralTitle)
         tvRootStatusBadge = findViewById(R.id.tvRootStatusBadge)
+        tvAccessibilityStatusBadge = findViewById(R.id.tvAccessibilityStatusBadge)
+        tvStep2InfoBadge = findViewById(R.id.tvStep2InfoBadge)
+        tvStep3UsbBadge = findViewById(R.id.tvStep3UsbBadge)
         tvCentralStatus = findViewById(R.id.tvCentralStatus)
         etCentralServerUrl = findViewById(R.id.etCentralServerUrl)
         tvVersionLabel = findViewById(R.id.tvVersionLabel)
         etGithubRepo = findViewById(R.id.etGithubRepo)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         btnGithubUpdate = findViewById(R.id.btnGithubUpdate)
+        btnHardRebootIntoApp = findViewById(R.id.btnHardRebootIntoApp)
+        btnEnableAccessibilityOneStep = findViewById(R.id.btnEnableAccessibilityOneStep)
         btnUnlockBoxOneClick = findViewById(R.id.btnUnlockBoxOneClick)
         btnTvToggleDetails = findViewById(R.id.btnTvToggleDetails)
         layoutTvTechDetails = findViewById(R.id.layoutTvTechDetails)
         tvHwHiddenCode = findViewById(R.id.tvHwHiddenCode)
+
+        layoutMandatoryAccessibilityGate = findViewById(R.id.layoutMandatoryAccessibilityGate)
+        tvGateAccStatusPill = findViewById(R.id.tvGateAccStatusPill)
+        tvGateChecklist = findViewById(R.id.tvGateChecklist)
+        tvGateStepGuide = findViewById(R.id.tvGateStepGuide)
+        btnGateEnableAccessibility = findViewById(R.id.btnGateEnableAccessibility)
+        btnGateUnlockOneClick = findViewById(R.id.btnGateUnlockOneClick)
+        btnGateRecheckAccessibility = findViewById(R.id.btnGateRecheckAccessibility)
+        tvGateDeviceIdentity = findViewById(R.id.tvGateDeviceIdentity)
+    }
+
+    private fun isCustomBoxNameConfigured(raw: String): Boolean {
+        val clean = raw.trim()
+        return clean.isNotEmpty() && !clean.equals(LanConstants.DEFAULT_DEVICE_NAME, ignoreCase = true)
+    }
+
+    private fun collectMissingSetupFields(): List<String> {
+        val missing = mutableListOf<String>()
+        if (etSchoolGroup.text.toString().trim().isEmpty()) {
+            missing.add("Trường / Đơn vị")
+        }
+        if (!isCustomBoxNameConfigured(etDeviceName.text.toString())) {
+            missing.add("Tên vị trí TV Box")
+        }
+        if (etUsername.text.toString().trim().isEmpty()) {
+            missing.add("Tài khoản trường")
+        }
+        if (etPassword.text.toString().trim().isEmpty()) {
+            missing.add("Mật khẩu")
+        }
+        return missing
+    }
+
+    private fun renderSetupStepsChecklist(accEnabled: Boolean) {
+        val permSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+        if (accEnabled && permSnap.allMandatoryGranted) {
+            tvAccessibilityStatusBadge.text = "Bước 1: Trợ năng & Toàn quyền 24/7 ĐÃ BẬT ĐỦ (${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount})"
+            tvAccessibilityStatusBadge.setBackgroundColor(0xFFDCFCE7.toInt())
+            tvAccessibilityStatusBadge.setTextColor(0xFF166534.toInt())
+        } else if (!accEnabled) {
+            tvAccessibilityStatusBadge.text = "Bước 1 [BÁO ĐỎ]: CHƯA BẬT TRỢ NĂNG TV BOX (Bắt buộc bật 1 bước trên Box)"
+            tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
+            tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
+        } else {
+            tvAccessibilityStatusBadge.text = "Bước 1 [CẦN CẤP ĐỦ]: Toàn quyền 24/7 mới đạt ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount}"
+            tvAccessibilityStatusBadge.setBackgroundColor(0xFFFEE2E2.toInt())
+            tvAccessibilityStatusBadge.setTextColor(0xFFB91C1C.toInt())
+        }
+
+        val missing = collectMissingSetupFields()
+        if (missing.isEmpty()) {
+            tvStep2InfoBadge.text = "Bước 2: Đã điền đủ 5 thông tin bắt buộc"
+            tvStep2InfoBadge.setBackgroundColor(0xFFDCFCE7.toInt())
+            tvStep2InfoBadge.setTextColor(0xFF166534.toInt())
+        } else {
+            tvStep2InfoBadge.text = "Bước 2: Còn thiếu (${missing.joinToString(", ")})"
+            tvStep2InfoBadge.setBackgroundColor(0xFFFEF3C7.toInt())
+            tvStep2InfoBadge.setTextColor(0xFF92400E.toInt())
+        }
+
+        val readyAll = accEnabled && missing.isEmpty()
+        if (readyAll) {
+            tvStep3UsbBadge.text = "Bước 3: Cắm đầu đọc USB & bấm Hoàn tất để trực 24/7"
+            tvStep3UsbBadge.setBackgroundColor(0xFFDBEAFE.toInt())
+            tvStep3UsbBadge.setTextColor(0xFF1E40AF.toInt())
+        } else {
+            tvStep3UsbBadge.text = "3. Cắm đầu đọc thẻ USB → Bấm Hoàn tất để trực 24/7"
+            tvStep3UsbBadge.setBackgroundColor(0xFFF1F5F9.toInt())
+            tvStep3UsbBadge.setTextColor(0xFF334155.toInt())
+        }
     }
 
     private fun setupListeners() {
@@ -223,8 +420,9 @@ class MainActivity : FragmentActivity() {
                     isUserInteracting = true
                     stopCountdown(paused = true)
                     tvCountdown.visibility = View.VISIBLE
-                    tvCountdown.text = "Đã dừng đếm ngược. Nhấn 'Lưu và Kết Nối' khi thay đổi xong."
+                    tvCountdown.text = "Đã tạm dừng đếm ngược. Nhấn 'Hoàn tất cài đặt & Bắt đầu' sau khi nhập đủ thông tin."
                 }
+                renderSetupStepsChecklist(AppStateHub.refreshAccessibilityState(this@MainActivity))
             }
             override fun afterTextChanged(s: Editable?) {}
         }
@@ -280,28 +478,127 @@ class MainActivity : FragmentActivity() {
         rbDomainDiemdanh.setOnKeyListener(scannerKeyInterceptor)
         rbDomainPaluzz.setOnKeyListener(scannerKeyInterceptor)
 
-        btnUnlockBoxOneClick.setOnClickListener {
+        val triggerNextMandatoryPermission: () -> Unit = {
             isUserInteracting = true
             stopCountdown(paused = true)
-            btnUnlockBoxOneClick.isEnabled = false
-            btnUnlockBoxOneClick.text = "Đang tự mở khóa quyền TV Box..."
-            tvWarning.text = "Đang mở khóa quyền Nguồn, Tự cập nhật & 24/7 — nếu trên TV hiện bảng hỏi quyền Root / ADB hãy bấm Cho phép!"
-            tvWarning.setTextColor(0xFF1D4ED8.toInt())
+            val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this@MainActivity)
+            val next = snap.nextPending
+            if (next != null) {
+                val res = com.example.cardreader.lan.StartupMandatoryPermissions.requestPermission(
+                    activity = this@MainActivity,
+                    kind = next.kind,
+                    notificationRequestedOnce = notificationPermissionRequestedOnce,
+                )
+                if (next.kind == com.example.cardreader.lan.MandatoryPermissionKind.NOTIFICATIONS) {
+                    notificationPermissionRequestedOnce = true
+                }
+                tvWarning.text = res.message
+                tvWarning.setTextColor(if (res.ok) 0xFF15803D.toInt() else 0xFFB45309.toInt())
+                tvWarning.visibility = View.VISIBLE
+                if (!res.ok) {
+                    tvGateStepGuide.text = res.message
+                }
+            } else {
+                com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(this@MainActivity)
+            }
+            if (!isMandatoryAccessibilityRequired()) {
+                onMandatoryAccessibilitySatisfied()
+            } else {
+                syncMandatoryAccessibilityGateUi()
+                renderLanAndUpdatePanel()
+            }
+        }
+
+        btnEnableAccessibilityOneStep.setOnClickListener {
+            isUserInteracting = true
+            stopCountdown(paused = true)
+            val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(this@MainActivity)
+            tvWarning.text = res.message
+            tvWarning.setTextColor(if (res.ok) 0xFF15803D.toInt() else 0xFFB45309.toInt())
             tvWarning.visibility = View.VISIBLE
+            if (!isMandatoryAccessibilityRequired()) {
+                onMandatoryAccessibilitySatisfied()
+            } else {
+                syncMandatoryAccessibilityGateUi()
+                renderLanAndUpdatePanel()
+            }
+        }
+        btnGateEnableAccessibility.setOnClickListener { triggerNextMandatoryPermission() }
+        btnGateUnlockOneClick.setOnClickListener {
+            btnGateUnlockOneClick.isEnabled = false
+            btnGateUnlockOneClick.text = "Đang tự mở khóa toàn quyền..."
+            tvGateStepGuide.text = "Đang tự mở khóa Toàn quyền & Trợ năng (nếu màn hình TV hiện hỏi quyền Root / USB Debugging hãy bấm Cho phép)..."
             Thread({
                 val res = com.example.cardreader.lan.SystemRebootAndBootBridge.unlockAllTvBoxPermissionsOneClick(
                     context = this@MainActivity,
                     interactiveOnTv = true,
+                    openAccessibilityOnFail = false,
                 )
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    btnUnlockBoxOneClick.isEnabled = true
-                    tvWarning.text = res.message
-                    tvWarning.setTextColor(if (res.ok) 0xFF15803D.toInt() else 0xFFB45309.toInt())
-                    tvWarning.visibility = View.VISIBLE
-                    renderLanAndUpdatePanel()
+                    btnGateUnlockOneClick.isEnabled = true
+                    btnGateUnlockOneClick.text = "Mở khóa Toàn quyền 1 chạm (Root / ADB)"
+                    if (!isMandatoryAccessibilityRequired()) {
+                        onMandatoryAccessibilitySatisfied()
+                    } else {
+                        syncMandatoryAccessibilityGateUi()
+                        tvGateStepGuide.text = res.message + " — Hãy bấm nút xanh bên dưới để bật quyền còn thiếu trên TV."
+                        btnGateEnableAccessibility.requestFocus()
+                        renderLanAndUpdatePanel()
+                    }
                 }
-            }, "CR-OneClick-Unlock").apply { isDaemon = true }.start()
+            }, "CR-Gate-OneClick-Unlock").apply { isDaemon = true }.start()
+        }
+        btnGateRecheckAccessibility.setOnClickListener {
+            if (!isMandatoryAccessibilityRequired()) {
+                onMandatoryAccessibilitySatisfied()
+            } else {
+                syncMandatoryAccessibilityGateUi()
+                btnGateEnableAccessibility.requestFocus()
+                renderLanAndUpdatePanel()
+            }
+        }
+
+        btnHardRebootIntoApp.setOnClickListener {
+            isUserInteracting = true
+            stopCountdown(paused = true)
+            showDangerRebootConfirmPopup {
+                val cfg = configStore.load()
+                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.requestRemoteSystemReboot(
+                    context = this@MainActivity,
+                    deviceName = cfg.deviceName.ifBlank { "TV Box" },
+                    lockSystemHome = true,
+                )
+                tvWarning.text = res.message
+                tvWarning.setTextColor(0xFF1D4ED8.toInt())
+                tvWarning.visibility = View.VISIBLE
+            }
+        }
+
+        btnUnlockBoxOneClick.setOnClickListener {
+            isUserInteracting = true
+            stopCountdown(paused = true)
+            showDangerUnlockConfirmPopup {
+                btnUnlockBoxOneClick.isEnabled = false
+                btnUnlockBoxOneClick.text = "Đang tự mở khóa quyền TV Box..."
+                tvWarning.text = "Đang mở khóa quyền Nguồn, Tự cập nhật & 24/7 — nếu trên TV hiện bảng hỏi quyền Root / ADB hãy bấm Cho phép!"
+                tvWarning.setTextColor(0xFF1D4ED8.toInt())
+                tvWarning.visibility = View.VISIBLE
+                Thread({
+                    val res = com.example.cardreader.lan.SystemRebootAndBootBridge.unlockAllTvBoxPermissionsOneClick(
+                        context = this@MainActivity,
+                        interactiveOnTv = true,
+                    )
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        btnUnlockBoxOneClick.isEnabled = true
+                        tvWarning.text = res.message
+                        tvWarning.setTextColor(if (res.ok) 0xFF15803D.toInt() else 0xFFB45309.toInt())
+                        tvWarning.visibility = View.VISIBLE
+                        renderLanAndUpdatePanel()
+                    }
+                }, "CR-OneClick-Unlock").apply { isDaemon = true }.start()
+            }
         }
 
         btnTvToggleDetails.setOnClickListener {
@@ -312,37 +609,52 @@ class MainActivity : FragmentActivity() {
         }
 
         btnSaveAndConnect.setOnClickListener {
+            if (syncMandatoryAccessibilityGateUi()) {
+                return@setOnClickListener
+            }
+
+            val grpName = etSchoolGroup.text.toString().trim()
+            val devName = etDeviceName.text.toString().trim()
             val user = etUsername.text.toString().trim()
             val pass = etPassword.text.toString().trim()
-            val devName = etDeviceName.text.toString().trim()
-            val grpName = etSchoolGroup.text.toString().trim()
             val centralUrl = etCentralServerUrl.text.toString().trim()
             val repo = etGithubRepo.text.toString().trim()
             val current = configStore.load()
 
-            // Cho phép kỹ thuật lưu Tên TV Box + Nhóm phân loại + Link Web Tổng ngay trên TV kể cả khi chưa biết tài khoản trường (để nạp từ nhà!)
-            val identityOrServerChanged =
-                centralUrl != current.centralServerUrl || devName != current.deviceName || grpName != current.schoolGroup
-            if ((user.isEmpty() || pass.isEmpty()) && identityOrServerChanged && (centralUrl.isNotEmpty() || devName.isNotEmpty() || grpName.isNotEmpty())) {
-                val savedServerOnly = configStore.save(
-                    current.copy(
-                        deviceName = devName.ifEmpty { current.deviceName },
-                        schoolGroup = grpName,
-                        centralServerUrl = centralUrl,
-                        githubRepo = repo.ifEmpty { current.githubRepo }
-                    )
-                )
-                LanControlService.ensureStarted(this)
-                renderLanAndUpdatePanel()
-                tvWarning.text = "Đã lưu định danh TV Box (${savedServerOnly.deviceName}) & kết nối Web Tổng — có thể nạp tài khoản từ xa."
-                tvWarning.setTextColor(0xFF15803D.toInt())
-                tvWarning.visibility = View.VISIBLE
-                return@setOnClickListener
+            etSchoolGroup.error = null
+            etDeviceName.error = null
+            etUsername.error = null
+            etPassword.error = null
+
+            val missing = mutableListOf<String>()
+            var firstInvalidField: EditText? = null
+            if (grpName.isEmpty()) {
+                missing.add("Trường / Đơn vị")
+                etSchoolGroup.error = "Bắt buộc nhập Tên Trường / Đơn vị"
+                if (firstInvalidField == null) firstInvalidField = etSchoolGroup
+            }
+            if (!isCustomBoxNameConfigured(devName)) {
+                missing.add("Tên vị trí TV Box")
+                etDeviceName.error = "Bắt buộc đặt Tên vị trí lắp đặt Box (VD: Cổng Chính)"
+                if (firstInvalidField == null) firstInvalidField = etDeviceName
+            }
+            if (user.isEmpty()) {
+                missing.add("Tài khoản trường")
+                etUsername.error = "Bắt buộc nhập Tài khoản trường"
+                if (firstInvalidField == null) firstInvalidField = etUsername
+            }
+            if (pass.isEmpty()) {
+                missing.add("Mật khẩu")
+                etPassword.error = "Bắt buộc nhập Mật khẩu"
+                if (firstInvalidField == null) firstInvalidField = etPassword
             }
 
-            if (user.isEmpty() || pass.isEmpty()) {
-                if (user.isEmpty()) etUsername.error = "Vui lòng nhập tên đăng nhập"
-                if (pass.isEmpty()) etPassword.error = "Vui lòng nhập mật khẩu"
+            if (missing.isNotEmpty()) {
+                renderSetupStepsChecklist(AppStateHub.refreshAccessibilityState(this))
+                tvWarning.text = "Vui lòng nhập đầy đủ thông tin bắt buộc: ${missing.joinToString(", ")} trước khi bắt đầu."
+                tvWarning.setTextColor(0xFFB91C1C.toInt())
+                tvWarning.visibility = View.VISIBLE
+                firstInvalidField?.requestFocus()
                 return@setOnClickListener
             }
 
@@ -351,7 +663,7 @@ class MainActivity : FragmentActivity() {
                 current.copy(
                     username = user,
                     password = pass,
-                    deviceName = devName.ifEmpty { current.deviceName },
+                    deviceName = devName,
                     schoolGroup = grpName,
                     targetUrl = resolvedDomainUrl,
                     centralServerUrl = centralUrl,
@@ -360,6 +672,9 @@ class MainActivity : FragmentActivity() {
             )
             hasUserChangedDomainRadio = false
             stopCountdown(paused = false)
+            if (syncMandatoryAccessibilityGateUi()) {
+                return@setOnClickListener
+            }
             navigateToWebView(saved.username, saved.password)
         }
 
@@ -397,13 +712,17 @@ class MainActivity : FragmentActivity() {
         val config = configStore.load()
         populateFieldsSafely(config)
 
+        if (syncMandatoryAccessibilityGateUi()) {
+            return
+        }
+
         val launchedAsHome = incomingIntent?.categories?.contains(Intent.CATEGORY_HOME) == true
         val forcedDirectAfterReboot = com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(this)
         if (
             config.hasCredentials &&
             loginError.isNullOrEmpty() &&
             !pauseAutoCountdown &&
-            (forcedDirectAfterReboot || launchedAsHome || SystemClock.elapsedRealtime() < 180_000L)
+            (forcedDirectAfterReboot || launchedAsHome || SystemClock.elapsedRealtime() < 300_000L)
         ) {
             com.example.cardreader.lan.SystemRebootAndBootBridge.consumePendingBootStraightIntoApp(this)
             stopCountdown(paused = false)
@@ -439,9 +758,9 @@ class MainActivity : FragmentActivity() {
             if (!loginError.isNullOrEmpty()) {
                 tvWarning.text = loginError
             } else if (!isNetworkConnected) {
-                tvWarning.text = "Mất kết nối mạng và chưa có tài khoản. Vui lòng nhập Tên đăng nhập và Mật khẩu."
+                tvWarning.text = "Mất kết nối mạng và chưa cài đặt Box. Vui lòng nhập đủ Trường/Đơn vị, Tên vị trí Box, Tài khoản và Mật khẩu."
             } else {
-                tvWarning.text = "Chưa có thông tin đăng nhập. Vui lòng nhập Tên đăng nhập và Mật khẩu để tiếp tục."
+                tvWarning.text = "TV Box mới: Vui lòng làm theo 3 bước bên phải và điền đầy đủ 5 mục (*) để bắt đầu vận hành."
             }
             tvWarning.visibility = View.VISIBLE
             tvCountdown.visibility = View.GONE
@@ -484,9 +803,9 @@ class MainActivity : FragmentActivity() {
             if (etPassword.text.toString() != config.password) {
                 etPassword.setText(config.password)
             }
-            val cleanDevName = if (config.deviceName == LanConstants.DEFAULT_DEVICE_NAME) "" else config.deviceName
-            if (!etDeviceName.hasFocus() && etDeviceName.text.toString() != cleanDevName && !(etDeviceName.text.toString() == config.deviceName)) {
-                etDeviceName.setText(config.deviceName)
+            val cleanDevName = if (isCustomBoxNameConfigured(config.deviceName)) config.deviceName else ""
+            if (!etDeviceName.hasFocus() && etDeviceName.text.toString() != cleanDevName) {
+                etDeviceName.setText(cleanDevName)
             }
             if (!etSchoolGroup.hasFocus() && etSchoolGroup.text.toString() != config.schoolGroup) {
                 etSchoolGroup.setText(config.schoolGroup)
@@ -504,6 +823,9 @@ class MainActivity : FragmentActivity() {
 
     private fun applyRemoteConfigToUi(updatedConfig: AppConfig) {
         populateFieldsSafely(updatedConfig)
+        if (syncMandatoryAccessibilityGateUi()) {
+            return
+        }
         if (updatedConfig.hasCredentials && !isUserInteracting && !pauseAutoCountdown) {
             if (isNetworkConnected) {
                 tvWarning.visibility = View.GONE
@@ -529,10 +851,10 @@ class MainActivity : FragmentActivity() {
         val uniqueUrl = "http://${cfg.uniqueFqdn}:${AppStateHub.httpPort}"
 
         val grpBadge = if (cfg.schoolGroup.isNotBlank()) " · ${cfg.schoolGroup}" else ""
-        tvDeviceTitle.text = if (cfg.deviceName.isNotBlank() && cfg.deviceName != "TV Box Đón Trả") {
+        tvDeviceTitle.text = if (isCustomBoxNameConfigured(cfg.deviceName)) {
             "${cfg.deviceName}$grpBadge"
         } else {
-            "TV Box Đón Trả · Đầu đọc USB$grpBadge"
+            "Bước 2: Điền 5 thông tin của Trường (*)"
         }
 
         tvLanDomainUrl.text = domainUrl
@@ -540,10 +862,10 @@ class MainActivity : FragmentActivity() {
 
         if (net.httpRunning) {
             val fleetNote = if (onlineCount > 1) " · $onlineCount máy LAN" else ""
-            tvLanStatusBadge.text = "Đang bật$fleetNote"
+            tvLanStatusBadge.text = "LAN sẵn sàng$fleetNote"
             tvLanStatusBadge.setTextColor(0xFF15803D.toInt())
         } else {
-            tvLanStatusBadge.text = "Đang khởi tạo..."
+            tvLanStatusBadge.text = "Đang khởi tạo LAN..."
             tvLanStatusBadge.setTextColor(0xFFB45309.toInt())
         }
 
@@ -580,16 +902,38 @@ class MainActivity : FragmentActivity() {
                 else -> 0xFFB45309.toInt()
             }
         )
-        tvCentralTitle.text = if (isTvDetailsVisible) "$idDisplay · Ghép: $pairingCode" else idDisplay
+        tvCentralTitle.text = "$idDisplay · Mã ghép: $pairingCode"
         tvHwHiddenCode.text = "Mã: ${hwInfo.hwBoxId} · ${rootSnap.detailLabel}"
         layoutTvTechDetails.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
         btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
+        val accEnabled = AppStateHub.refreshAccessibilityState(this)
+        if (accEnabled) {
+            tvAccessibilityHeaderBadge.visibility = View.GONE
+            tvAccessibilityHeaderBadge.text = "Trợ năng: ĐÃ BẬT"
+            tvAccessibilityHeaderBadge.setBackgroundColor(0xFF15803D.toInt())
+            tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
+        } else {
+            tvAccessibilityHeaderBadge.visibility = View.VISIBLE
+            tvAccessibilityHeaderBadge.text = "Trợ năng: CHƯA BẬT (BẮT BUỘC)"
+            tvAccessibilityHeaderBadge.setBackgroundColor(0xFFDC2626.toInt())
+            tvAccessibilityHeaderBadge.setTextColor(0xFFFFFFFF.toInt())
+        }
+        renderSetupStepsChecklist(accEnabled)
+        val lanHintForGate = if (ipUrl.isNotEmpty()) " · LAN $ipUrl" else ""
+        tvGateDeviceIdentity.text = "$idDisplay · Ghép: $pairingCode$lanHintForGate"
+
+        btnEnableAccessibilityOneStep.visibility = if (accEnabled && !isTvDetailsVisible) View.GONE else View.VISIBLE
+        btnEnableAccessibilityOneStep.text = if (accEnabled) {
+            "Trợ năng đã BẬT (Bấm mở Cài đặt Trợ năng)"
+        } else {
+            "Bật Trợ năng TV Box (1 bước)"
+        }
         val powerUnlocked = com.example.cardreader.lan.SystemRebootAndBootBridge.isFullRemotePowerAndOtaUnlocked(this)
         if (btnUnlockBoxOneClick.isEnabled) {
             if (isTvDetailsVisible) {
                 btnUnlockBoxOneClick.visibility = View.VISIBLE
                 btnUnlockBoxOneClick.text = if (powerUnlocked) {
-                    "✓ Đã tự mở khóa Nguồn & Tự cập nhật (Bấm nạp lại)"
+                    "Đã tự mở khóa Nguồn & Tự cập nhật (Bấm nạp lại)"
                 } else {
                     "Mở khóa quyền hệ thống thủ công"
                 }
@@ -696,13 +1040,13 @@ class MainActivity : FragmentActivity() {
                     isNetworkConnected = false
                     val cfg = configStore.load()
                     if (cfg.hasCredentials) {
-                        tvWarning.text = "📡 Đang mất Internet — Vẫn tự mở chế độ Quẹt Thẻ Ngoại Tuyến và tự cập nhật khi có mạng."
+                        tvWarning.text = "Đang mất Internet — Vẫn tự mở chế độ Quẹt Thẻ Ngoại Tuyến và tự cập nhật khi có mạng."
                         tvWarning.visibility = View.VISIBLE
                         if (!isUserInteracting && !pauseAutoCountdown && countDownTimer == null) {
                             startCountdown(cfg.username, cfg.password, cfg.countdownSeconds)
                         }
                     } else {
-                        tvWarning.text = "⚠️ Mất kết nối mạng. Vui lòng nhập tài khoản để dùng chế độ Ngoại tuyến."
+                        tvWarning.text = "Mất kết nối mạng. Vui lòng nhập tài khoản để dùng chế độ Ngoại tuyến."
                         tvWarning.visibility = View.VISIBLE
                     }
                 }
@@ -719,6 +1063,9 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun startCountdown(user: String, pass: String, countdownSeconds: Int = 30) {
+        if (syncMandatoryAccessibilityGateUi()) {
+            return
+        }
         stopCountdown(paused = false)
         val durationMs = countdownSeconds.coerceIn(3, 300) * 1000L
         AppStateHub.countdownRemainingSeconds = countdownSeconds
@@ -731,7 +1078,7 @@ class MainActivity : FragmentActivity() {
                 tvCountdown.text = if (isNetworkConnected) {
                     "Tự động mở màn hình Đón Trả sau ${seconds}s (hoặc quẹt thẻ ngay)..."
                 } else {
-                    "📡 Mất mạng — Tự động mở Chế độ Quẹt Thẻ Ngoại Tuyến sau ${seconds}s (hoặc quẹt thẻ ngay)..."
+                    "Mất mạng — Tự động mở Chế độ Quẹt Thẻ Ngoại Tuyến sau ${seconds}s (hoặc quẹt thẻ ngay)..."
                 }
             }
 
@@ -859,6 +1206,13 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (layoutMandatoryAccessibilityGate.visibility == View.VISIBLE) {
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                btnGateEnableAccessibility.requestFocus()
+                return true
+            }
+            return super.onKeyDown(keyCode, event)
+        }
         if (event != null && shouldInterceptEarlyScannerKey(event)) {
             handleEarlyScannerKeyDown(event)
             return true
@@ -873,7 +1227,248 @@ class MainActivity : FragmentActivity() {
         return super.onKeyUp(keyCode, event)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == com.example.cardreader.lan.StartupMandatoryPermissions.REQ_CODE_POST_NOTIFICATIONS) {
+            if (!isMandatoryAccessibilityRequired()) {
+                onMandatoryAccessibilitySatisfied()
+            } else {
+                syncMandatoryAccessibilityGateUi()
+                renderLanAndUpdatePanel()
+            }
+        }
+    }
+
+    private fun showDangerRebootConfirmPopup(onConfirmed: () -> Unit) {
+        if (isFinishing || isDestroyed) return
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(18), dp(22), dp(14))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(2), Color.parseColor("#FCA5A5"))
+            }
+        }
+        val badge = TextView(this).apply {
+            text = "CẢNH BÁO THAO TÁC HỆ THỐNG NGUY HIỂM"
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#B91C1C"))
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FEF2F2"))
+                cornerRadius = dp(999).toFloat()
+                setStroke(dp(1), Color.parseColor("#FCA5A5"))
+            }
+        }
+        root.addView(badge, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(10)
+        })
+        val titleView = TextView(this).apply {
+            text = "Khởi động lại cứng TV Box & Vào thẳng App?"
+            textSize = 17f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#991B1B"))
+        }
+        root.addView(titleView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+        val msgBox = TextView(this).apply {
+            text = "• TV Box sẽ tắt nguồn phần cứng và tự bật lại (mất khoảng 45–60 giây).\n• Ngay khi lên hình, máy sẽ tự bỏ qua màn hình khóa và vào thẳng màn hình Đón Trả 24/7."
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#0F172A"))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FEF2F2"))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.parseColor("#FCA5A5"))
+            }
+        }
+        root.addView(msgBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(12)
+        })
+        val chkConfirm = CheckBox(this).apply {
+            text = "Tôi xác nhận khởi động lại nguồn phần cứng TV Box này và tự mở thẳng vào App"
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            isFocusable = true
+        }
+        root.addView(chkConfirm, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(14)
+        })
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val btnCancel = Button(this).apply {
+            text = "Hủy an toàn"
+            isAllCaps = false
+            textSize = 13.5f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+            setBackgroundResource(R.drawable.bg_tv_input_selector)
+            isFocusable = true
+        }
+        val btnGo = Button(this).apply {
+            text = "Khởi động lại & Vào thẳng App"
+            isAllCaps = false
+            textSize = 13.5f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setBackgroundResource(R.drawable.bg_tv_btn_danger_selector)
+            isEnabled = false
+            alpha = 0.45f
+            isFocusable = true
+        }
+        btnRow.addView(btnCancel, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(10) })
+        btnRow.addView(btnGo, LinearLayout.LayoutParams(0, dp(48), 1.25f))
+        root.addView(btnRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(root)
+            .setCancelable(true)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        chkConfirm.setOnCheckedChangeListener { _, isChecked ->
+            btnGo.isEnabled = isChecked
+            btnGo.alpha = if (isChecked) 1f else 0.45f
+        }
+        btnCancel.setOnClickListener { dialog.dismiss() }
+        btnGo.setOnClickListener {
+            if (!chkConfirm.isChecked) return@setOnClickListener
+            dialog.dismiss()
+            onConfirmed()
+        }
+        dialog.setOnShowListener { btnCancel.requestFocus() }
+        dialog.show()
+    }
+
+    private fun showDangerUnlockConfirmPopup(onConfirmed: () -> Unit) {
+        if (isFinishing || isDestroyed) return
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(18), dp(22), dp(14))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(2), Color.parseColor("#FCA5A5"))
+            }
+        }
+
+        val badge = TextView(this).apply {
+            text = "CẢNH BÁO THAO TÁC HỆ THỐNG NGUY HIỂM"
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#B91C1C"))
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FEF2F2"))
+                cornerRadius = dp(999).toFloat()
+                setStroke(dp(1), Color.parseColor("#FCA5A5"))
+            }
+        }
+        root.addView(badge, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(10)
+        })
+
+        val titleView = TextView(this).apply {
+            text = "Xác nhận mở khóa quyền hệ thống TV Box?"
+            textSize = 17f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#991B1B"))
+        }
+        root.addView(titleView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(8)
+        })
+
+        val msgBox = TextView(this).apply {
+            text = "• Hệ thống sẽ can thiệp quyền Root / ADB nội bộ trên TV Box để mở quyền Khởi động lại nguồn cứng từ xa và Tự cập nhật APK ngầm.\n• Nếu màn hình TV hiện bảng hỏi cấp quyền Root / USB Debugging, hãy bấm Cho phép."
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#0F172A"))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FEF2F2"))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.parseColor("#FCA5A5"))
+            }
+        }
+        root.addView(msgBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(12)
+        })
+
+        val chkConfirm = CheckBox(this).apply {
+            text = "Tôi đã kiểm tra kỹ và xác nhận thực hiện mở khóa quyền hệ thống trên TV Box này"
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            isFocusable = true
+        }
+        root.addView(chkConfirm, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(14)
+        })
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val btnCancel = Button(this).apply {
+            text = "Hủy an toàn"
+            isAllCaps = false
+            textSize = 13.5f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+            setBackgroundResource(R.drawable.bg_tv_input_selector)
+            isFocusable = true
+        }
+        val btnGo = Button(this).apply {
+            text = "Xác nhận mở khóa"
+            isAllCaps = false
+            textSize = 13.5f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setBackgroundResource(R.drawable.bg_tv_btn_danger_selector)
+            isEnabled = false
+            alpha = 0.45f
+            isFocusable = true
+        }
+        btnRow.addView(btnCancel, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(10) })
+        btnRow.addView(btnGo, LinearLayout.LayoutParams(0, dp(48), 1.15f))
+        root.addView(btnRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(root)
+            .setCancelable(true)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        chkConfirm.setOnCheckedChangeListener { _, isChecked ->
+            btnGo.isEnabled = isChecked
+            btnGo.alpha = if (isChecked) 1f else 0.45f
+        }
+        btnCancel.setOnClickListener { dialog.dismiss() }
+        btnGo.setOnClickListener {
+            if (!chkConfirm.isChecked) return@setOnClickListener
+            dialog.dismiss()
+            onConfirmed()
+        }
+        dialog.setOnShowListener {
+            btnCancel.requestFocus()
+        }
+        dialog.show()
+    }
+
     private fun navigateToWebView(user: String, pass: String) {
+        if (syncMandatoryAccessibilityGateUi()) {
+            return
+        }
         val intent = Intent(this, WebViewActivity::class.java).apply {
             putExtra("username", user)
             putExtra("password", pass)
