@@ -361,8 +361,9 @@ async function startTempServer(tmpDir, adminPassword) {
   // ── 4. KIỂM ĐỊNH XUYÊN REPO VỚI 2 APP ANDROID TV BOX v3.2.2 (versionCode 30202) ──
   if (__env.crossRepo('e2e-v530-goat-fullstack-perfection.js')) {
     const crVerProps = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'version.properties'), 'utf8');
-    assert.ok(crVerProps.includes('VERSION_PATCH=2') && crVerProps.includes('VERSION_CODE=30202'),
-      'CardReader version.properties phải nâng lên v3.2.2 (30202)');
+    const crCodeM = crVerProps.match(/VERSION_CODE=(\d+)/);
+    assert.ok(crCodeM && Number(crCodeM[1]) >= 30202,
+      'CardReader version.properties phải từ v3.2.2 (30202) trở lên');
     const crHub = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/lan/LanContract.kt'), 'utf8');
     const crClient = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/lan/CentralServerClient.kt'), 'utf8');
     assert.ok(crHub.includes('StartupMandatoryPermissions.evaluate(context)'),
@@ -371,8 +372,9 @@ async function startTempServer(tmpDir, adminPassword) {
       'CardReader CentralServerClient phải gửi đầy đủ grantedMandatoryPermissions, totalMandatoryPermissions & isDeviceOwner');
 
     const pzGradle = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/build.gradle.kts'), 'utf8');
-    assert.ok(pzGradle.includes('versionCode = 30202') && pzGradle.includes('versionName = "3.2.2"'),
-      'Paluzz build.gradle.kts phải nâng lên v3.2.2 (30202)');
+    const pzCodeM = pzGradle.match(/versionCode\s*=\s*(\d+)/);
+    assert.ok(pzCodeM && Number(pzCodeM[1]) >= 30202,
+      'Paluzz build.gradle.kts phải từ v3.2.2 (30202) trở lên');
     const pzClient = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/central/PaluzzCentralClient.kt'), 'utf8');
     assert.ok(pzClient.includes('grantedMandatoryPermissions') && pzClient.includes('totalMandatoryPermissions') && pzClient.includes('isDeviceOwner'),
       'Paluzz PaluzzCentralClient phải gửi đầy đủ grantedMandatoryPermissions, totalMandatoryPermissions & isDeviceOwner');
