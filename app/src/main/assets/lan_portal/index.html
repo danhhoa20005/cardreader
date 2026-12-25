@@ -418,7 +418,22 @@
           Đang cài đặt tài khoản cho TV Box: <b id="settingsBoxIdentityText">TV Box Đón Trả</b>
         </div>
 
-        <form id="settingsForm" class="form-stack" autocomplete="off">
+        <!-- Cổng khóa cứng: Phải BẬT HẾT toàn bộ quyền hệ thống trên TV Box mới hiển thị biểu mẫu Đăng nhập Tài khoản -->
+        <div id="settingsPermLockGate" class="panel" style="margin-bottom:12px;padding:14px 16px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b">
+          <strong id="settingsPermLockTitle" style="display:block;font-size:0.9rem;color:#b91c1c;margin-bottom:6px">
+            ĐÃ KHÓA TRANG ĐĂNG NHẬP: BẮT BUỘC BẬT HẾT YÊU CẦU HỆ THỐNG TRÊN TV BOX TRƯỚC KHI ĐĂNG NHẬP
+          </strong>
+          <p id="settingsPermLockDesc" style="margin:0 0 10px;font-size:0.81rem;line-height:1.5;color:#7f1d1d">
+            Trang nhập Tài khoản &amp; Mật khẩu trường chỉ hiển thị và cho phép đăng nhập sau khi TV Box đã bật đủ 100% các quyền bắt buộc (Trợ năng TV Box, Hệ điều hành TV vào thẳng App, Bỏ giới hạn Pin 24/7, Tự cập nhật OTA &amp; Thông báo).
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button id="btnSettingsLockOpenA11y" type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#b91c1c;font-weight:700">1. Bật Trợ năng trên TV</button>
+            <button id="btnSettingsLockSetHomeOs" type="button" class="btn btn-sm" style="background:#b91c1c;color:#fff;border-color:#991b1b;font-weight:700">2. Đặt làm Hệ điều hành TV</button>
+            <button id="btnSettingsLockUnlockAll" type="button" class="btn btn-sm btn-outline" style="border-color:#ef4444;color:#b91c1c;font-weight:700">Mở khóa Toàn quyền 1 chạm</button>
+          </div>
+        </div>
+
+        <form id="settingsForm" class="form-stack" autocomplete="off" hidden>
           <div class="field">
             <label for="cfgDomainPreset" class="label">1. Chọn hệ thống Web của trường</label>
             <select id="cfgDomainPreset" class="input">

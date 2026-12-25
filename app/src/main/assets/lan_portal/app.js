@@ -649,6 +649,44 @@
     const homeKnown = (data.isDefaultHomeLauncher !== undefined) || (app.isDefaultHomeLauncher !== undefined) || (data.systemHomeOsEnabled !== undefined);
     const homeOsNow = homeKnown ? !!(data.isDefaultHomeLauncher || app.isDefaultHomeLauncher || data.systemHomeOsEnabled || isDevOwnerEarly) : true;
     const allPermsNow = (data.allMandatoryPermissionsGranted !== false) && (app.allMandatoryPermissionsGranted !== false) && a11yNow && homeOsNow;
+    state.allMandatoryPermsGranted = allPermsNow;
+    const grantedCntNow = Number(data.grantedMandatoryPermissions != null ? data.grantedMandatoryPermissions : app.grantedMandatoryPermissions) || 0;
+    const totalCntNow = Number(data.totalMandatoryPermissions != null ? data.totalMandatoryPermissions : app.totalMandatoryPermissions) || 0;
+    const lockGateEl = $('settingsPermLockGate');
+    const settingsFormEl = $('settingsForm');
+    if (lockGateEl && settingsFormEl) {
+      lockGateEl.hidden = allPermsNow;
+      settingsFormEl.hidden = !allPermsNow;
+      const lockTitleEl = $('settingsPermLockTitle');
+      if (lockTitleEl && !allPermsNow) {
+        const progTxt = totalCntNow > 0 ? (' (' + grantedCntNow + '/' + totalCntNow + ' ĐÃ BẬT)') : '';
+        lockTitleEl.textContent = 'ĐÃ KHÓA TRANG ĐĂNG NHẬP' + progTxt + ': BẮT BUỘC BẬT HẾT TOÀN BỘ YÊU CẦU TRÊN TV BOX MỚI HIỂN THỊ & CHO ĐĂNG NHẬP';
+      }
+      const bLockA11y = $('btnSettingsLockOpenA11y');
+      if (bLockA11y && !bLockA11y._bound) {
+        bLockA11y._bound = true;
+        bLockA11y.addEventListener('click', async function () {
+          await apiPost('/api/action', { action: 'open_accessibility', payload: {} });
+          showToast('Đã gửi lệnh mở cài đặt Trợ năng trên TV Box.', false);
+        });
+      }
+      const bLockHome = $('btnSettingsLockSetHomeOs');
+      if (bLockHome && !bLockHome._bound) {
+        bLockHome._bound = true;
+        bLockHome.addEventListener('click', async function () {
+          const res = await apiPost('/api/action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
+          showToast((res && res.message) || 'Đã mở bảng chọn Hệ điều hành TV.', false);
+        });
+      }
+      const bLockUnl = $('btnSettingsLockUnlockAll');
+      if (bLockUnl && !bLockUnl._bound) {
+        bLockUnl._bound = true;
+        bLockUnl.addEventListener('click', async function () {
+          await apiPost('/api/action', { action: 'unlock_system_permissions', payload: {} });
+          showToast('Đã gửi lệnh Mở khóa Toàn quyền 1 chạm xuống TV Box.', false);
+        });
+      }
+    }
     const headerA11yEl = $('headerA11yBadge');
     if (headerA11yEl) {
       headerA11yEl.hidden = false;
@@ -2551,10 +2589,18 @@
 
     $('settingsForm').addEventListener('submit', function (ev) {
       ev.preventDefault();
+      if (state.allMandatoryPermsGranted === false) {
+        showToast('Phải bật hết toàn bộ quyền hệ thống trên TV Box mới cho phép đăng nhập!', true);
+        return;
+      }
       submitSettings(true, $('btnSaveAndConnect'));
     });
 
     $('btnSaveOnly').addEventListener('click', function () {
+      if (state.allMandatoryPermsGranted === false) {
+        showToast('Phải bật hết toàn bộ quyền hệ thống trên TV Box mới cho phép lưu tài khoản!', true);
+        return;
+      }
       submitSettings(false, $('btnSaveOnly'));
     });
 

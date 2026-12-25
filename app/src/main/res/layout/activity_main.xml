@@ -4,10 +4,13 @@
     android:layout_height="match_parent"
     android:background="#EEF3F9">
 
+    <!-- Trang Đăng nhập & Cấu hình: ẨN HOÀN TOÀN (gone) mặc định, CHỈ HIỂN THỊ sau khi đã BẬT HẾT 100% quyền hệ thống bắt buộc -->
     <ScrollView
+        android:id="@+id/scrollMainLoginContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fillViewport="true">
+        android:fillViewport="true"
+        android:visibility="gone">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -703,15 +706,15 @@
     </LinearLayout>
     </ScrollView>
 
-    <!-- Màn chắn BẮT BUỘC bật Toàn quyền & Trợ năng TV Box (không thể bỏ qua hay bấm Back thoát) -->
+    <!-- Cổng KHÓA CỨNG BẮT BUỘC BẬT HẾT TOÀN BỘ YÊU CẦU HỆ THỐNG MỚI HIỂN THỊ & CHO ĐĂNG NHẬP -->
     <FrameLayout
         android:id="@+id/layoutMandatoryAccessibilityGate"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#E60F172A"
+        android:background="#EEF3F9"
         android:clickable="true"
         android:focusable="true"
-        android:visibility="gone">
+        android:visibility="visible">
 
         <ScrollView
             android:layout_width="match_parent"
@@ -747,7 +750,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="Bước 1: Hoàn thành 2 Yêu cầu Hệ thống Bắt buộc"
+                    android:text="Bắt buộc bật hết toàn bộ yêu cầu hệ thống để mở trang Đăng nhập"
                     android:textColor="#0F172A"
                     android:textSize="20sp"
                     android:textStyle="bold"
@@ -757,7 +760,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="Bắt buộc bật đủ (1) Trợ năng TV Box và (2) Đặt App thay thế Giao diện Hệ thống để khi khởi động lại máy sẽ vào thẳng App 24/7 (các quyền Pin/OTA/Thông báo tự xin gọn kèm theo)."
+                    android:text="Trang Đăng nhập đang được ẩn khóa — bạn phải BẬT HẾT toàn bộ mục bên dưới (Trợ năng TV Box, Đặt làm Hệ điều hành TV vào thẳng App, Bỏ giới hạn Pin 24/7, Tự cập nhật OTA &amp; Thông báo) thì mới hiển thị trang Đăng nhập và mới cho phép đăng nhập."
                     android:textColor="#475569"
                     android:textSize="13sp"
                     android:lineSpacingExtra="2dp"

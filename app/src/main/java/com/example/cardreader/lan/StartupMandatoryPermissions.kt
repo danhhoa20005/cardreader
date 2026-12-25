@@ -64,11 +64,12 @@ data class MandatoryPermissionsSnapshot(
             val tag = if (item.granted) "[ĐÃ BẬT]" else "[CHƯA BẬT - BÁO ĐỎ BẮT BUỘC]"
             "${index + 1}. $tag ${item.title}"
         }
-        val companions = companionEntries
-        if (companions.isEmpty()) return mandatoryLines.joinToString("\n")
-        val doneCompanion = companions.count { it.granted }
-        val companionLine = "Quyền nền 24/7 tự xin kèm theo (Pin / OTA / Thông báo): Đã cấp $doneCompanion/${companions.size}"
-        return (mandatoryLines + companionLine).joinToString("\n")
+        val footer = if (allMandatoryGranted) {
+            "ĐÃ BẬT HẾT $grantedMandatoryCount/$totalMandatoryCount MỤC — SẴN SÀNG HIỂN THỊ & CHO PHÉP ĐĂNG NHẬP!"
+        } else {
+            "ĐANG ĐẠT $grantedMandatoryCount/$totalMandatoryCount MỤC — BẮT BUỘC BẬT HẾT 100% MỚI HIỂN THỊ & CHO PHÉP ĐĂNG NHẬP!"
+        }
+        return (mandatoryLines + footer).joinToString("\n")
     }
 }
 
@@ -77,7 +78,7 @@ data class MandatoryPermissionsSnapshot(
  * 1. **Trụ cột 1 (`ACCESSIBILITY`):** Bật Trợ năng TV Box (Điều khiển từ xa, Khởi động lại nguồn & Tự cập nhật OTA).
  * 2. **Trụ cột 2 (`AUTO_LAUNCH_ON_BOOT` / System Home OS):** Đặt App thay thế Giao diện Hệ thống (Màn hình chính mặc định)
  *    để khi mở lại máy / mất điện có lại sẽ vào thẳng App ngay lập tức (0 giây).
- * - Các quyền nền 24/7 (Bỏ giới hạn Pin, Tự cập nhật OTA, Thông báo) được đánh dấu `required = false` và tự động xin gọn kèm theo.
+ * - Toàn bộ các quyền vận hành 24/7 (Trợ năng, Hệ điều hành TV, Bỏ giới hạn Pin, Tự cập nhật OTA, Thông báo) đều bắt buộc (`required = true`) — phải bật hết mới hiển thị và cho phép Đăng nhập.
  * - Tự động kiểm tra `resolveActivity` / `RoleManager` để không bao giờ khóa máy trên các bản ROM TV Box lược bỏ Cài đặt.
  */
 object StartupMandatoryPermissions {
@@ -202,10 +203,10 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.BATTERY_UNRESTRICTED,
                 title = "Chạy nền 24/7 không tắt ngầm (Bỏ giới hạn Pin)",
-                guideText = "Quyền nền 24/7 đi kèm: Chọn \"Cho phép / Không hạn chế\" để hệ thống không tắt ngầm ứng dụng.",
+                guideText = "Bắt buộc bật: Chọn \"Cho phép / Không hạn chế\" để hệ thống chạy liên tục 24/7 không bị tắt ngầm.",
                 actionButtonText = "Bỏ giới hạn Pin 24/7",
                 granted = ignoringBattery,
-                required = false,
+                required = true,
             )
         }
 
@@ -213,10 +214,10 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.INSTALL_UPDATES,
                 title = "Tự động cập nhật phần mềm mới (OTA)",
-                guideText = "Quyền nền 24/7 đi kèm: Gạt BẬT \"Cho phép từ nguồn này\" để tự nâng cấp APK mới.",
+                guideText = "Bắt buộc bật: Gạt BẬT \"Cho phép từ nguồn này\" để ứng dụng tự nâng cấp APK mới không gián đoạn.",
                 actionButtonText = "Cho phép tự cập nhật OTA",
                 granted = installGranted,
-                required = false,
+                required = true,
             )
         }
 
@@ -224,10 +225,10 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.NOTIFICATIONS,
                 title = "Thông báo dịch vụ trực 24/7",
-                guideText = "Quyền nền 24/7 đi kèm: Chọn \"Cho phép\" thông báo dịch vụ trạm trực 24/7.",
+                guideText = "Bắt buộc bật: Chọn \"Cho phép\" thông báo để giữ dịch vụ trạm trực hoạt động 24/7.",
                 actionButtonText = "Cho phép Thông báo 24/7",
                 granted = notifGranted,
-                required = false,
+                required = true,
             )
         }
 

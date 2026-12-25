@@ -3051,7 +3051,7 @@ class LanSystemTest {
     }
 
     @Test
-    fun startupMandatoryPermissions_enforcesTwoSystemPillarsAndCompanionPermissions() {
+    fun startupMandatoryPermissions_enforcesAllSystemPermissionsBeforeShowingOrAllowingLogin() {
         val blocked = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
             sdkInt = 35,
             a11yGranted = false,
@@ -3067,15 +3067,15 @@ class LanSystemTest {
             notifGranted = false,
         )
         assertFalse(blocked.allMandatoryGranted)
-        assertEquals("Chỉ chặn đúng 2 trụ cột hệ thống bắt buộc (Trợ năng + Giao diện Hệ thống)", 2, blocked.totalMandatoryCount)
-        assertEquals(3, blocked.companionEntries.size)
+        assertEquals("Bắt buộc bật hết toàn bộ 5/5 yêu cầu hệ thống trên Android 13+", 5, blocked.totalMandatoryCount)
+        assertEquals(0, blocked.companionEntries.size)
         assertEquals(0, blocked.grantedMandatoryCount)
         assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.ACCESSIBILITY, blocked.nextPending?.kind)
         assertFalse(blocked.isAccessibilityGranted)
         assertFalse(blocked.isSystemHomeOsGranted)
         assertTrue(blocked.buildChecklistText().contains("[CHƯA BẬT - BÁO ĐỎ BẮT BUỘC]"))
         assertTrue(blocked.buildChecklistText().contains("Thay thế Giao diện Hệ thống"))
-        assertTrue(blocked.buildChecklistText().contains("Quyền nền 24/7 tự xin kèm theo"))
+        assertTrue(blocked.buildChecklistText().contains("BẮT BUỘC BẬT HẾT 100%"))
 
         // Đã bật Trợ năng nhưng chỉ mới cấp Overlay (canAutoBoot=true) mà CHƯA đặt làm Giao diện Hệ thống -> VẪN CHẶN BÁO ĐỎ!
         val pillar2Missing = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
@@ -3093,14 +3093,14 @@ class LanSystemTest {
             notifGranted = false,
         )
         assertFalse(pillar2Missing.allMandatoryGranted)
-        assertEquals(2, pillar2Missing.totalMandatoryCount)
+        assertEquals(5, pillar2Missing.totalMandatoryCount)
         assertEquals(1, pillar2Missing.grantedMandatoryCount)
         assertTrue(pillar2Missing.isAccessibilityGranted)
         assertFalse(pillar2Missing.isSystemHomeOsGranted)
         assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT, pillar2Missing.nextPending?.kind)
 
-        // Khi đủ cả 2 trụ cột (1. Trợ năng + 2. Thay thế Giao diện Hệ thống), cổng hoàn thành mở ngay kể cả khi quyền nền đang tự xin kèm theo
-        val twoPillarsReady = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+        // Mới bật 2 trụ cột nhưng CHƯA bật hết Pin / OTA / Thông báo -> VẪN KHÓA CỔNG ĐĂNG NHẬP (bật hết mới hiển thị & cho đăng nhập)!
+        val onlyTwoPillars = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
             sdkInt = 35,
             a11yGranted = true,
             canResolveA11y = true,
@@ -3114,10 +3114,29 @@ class LanSystemTest {
             canResolveInstall = true,
             notifGranted = false,
         )
-        assertTrue(twoPillarsReady.allMandatoryGranted)
-        assertNull(twoPillarsReady.nextPending)
-        assertEquals(2, twoPillarsReady.grantedMandatoryCount)
-        assertTrue(twoPillarsReady.isSystemHomeOsGranted)
+        assertFalse(onlyTwoPillars.allMandatoryGranted)
+        assertEquals(2, onlyTwoPillars.grantedMandatoryCount)
+        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.BATTERY_UNRESTRICTED, onlyTwoPillars.nextPending?.kind)
+
+        // Chỉ khi BẬT HẾT 5/5 mục thì allMandatoryGranted mới = true để hiển thị & cho phép đăng nhập
+        val allFiveReady = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+            sdkInt = 35,
+            a11yGranted = true,
+            canResolveA11y = true,
+            isHomeOsGranted = true,
+            canAutoBoot = true,
+            canResolveOverlay = true,
+            canResolveHome = true,
+            ignoringBattery = true,
+            canResolveBattery = true,
+            installGranted = true,
+            canResolveInstall = true,
+            notifGranted = true,
+        )
+        assertTrue(allFiveReady.allMandatoryGranted)
+        assertNull(allFiveReady.nextPending)
+        assertEquals(5, allFiveReady.grantedMandatoryCount)
+        assertTrue(allFiveReady.isSystemHomeOsGranted)
 
         // Dự phòng trên ROM TV Box khóa cứng đổi Launcher (canResolveHome=false): rơi về kiểm tra Overlay tự mở App
         val strippedRomStep2 = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
@@ -3135,8 +3154,8 @@ class LanSystemTest {
             notifGranted = true,
         )
         assertFalse(strippedRomStep2.allMandatoryGranted)
-        assertEquals(2, strippedRomStep2.totalMandatoryCount)
-        assertEquals(1, strippedRomStep2.grantedMandatoryCount)
+        assertEquals(4, strippedRomStep2.totalMandatoryCount)
+        assertEquals(3, strippedRomStep2.grantedMandatoryCount)
         assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT, strippedRomStep2.nextPending?.kind)
 
         // Kiểm chứng đồng bộ telemetry isDefaultHomeLauncher / systemHomeOsEnabled ra /api/status

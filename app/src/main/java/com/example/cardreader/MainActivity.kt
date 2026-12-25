@@ -53,6 +53,7 @@ class MainActivity : FragmentActivity() {
         private var hasPromptedOverlayOnceInSession = false
     }
 
+    private lateinit var scrollMainLoginContainer: View
     private lateinit var tvDeviceTitle: TextView
     private lateinit var tvHwBoxBadge: TextView
     private lateinit var tvInstallOverallHeaderBadge: TextView
@@ -183,10 +184,8 @@ class MainActivity : FragmentActivity() {
         val a11yMissing = !snap.isAccessibilityGranted
         val homeMissing = !snap.isSystemHomeOsGranted
         tvGateAccStatusPill.text = when {
-            a11yMissing && homeMissing -> "CẢNH BÁO ĐỎ · CHƯA ĐẠT 2 YÊU CẦU HỆ THỐNG BẮT BUỘC ($done/$total)"
-            a11yMissing -> "CẢNH BÁO ĐỎ · YÊU CẦU 1/2: CHƯA BẬT TRỢ NĂNG TV BOX ($done/$total)"
-            homeMissing -> "CẢNH BÁO ĐỎ · YÊU CẦU 2/2: CHƯA ĐẶT LÀM GIAO DIỆN HỆ THỐNG ($done/$total)"
-            else -> "BƯỚC 1 / 3 · HAI YÊU CẦU HỆ THỐNG BẮT BUỘC: ĐÃ ĐẠT $done/$total"
+            !snap.allMandatoryGranted -> "KHÓA ĐĂNG NHẬP · CHƯA BẬT HẾT YÊU CẦU HỆ THỐNG ($done/$total — BẬT ĐỦ MỚI MỞ TRANG ĐĂNG NHẬP)"
+            else -> "ĐÃ BẬT HẾT $done/$total YÊU CẦU HỆ THỐNG · SẴN SÀNG ĐĂNG NHẬP"
         }
         val anyPillarMissing = a11yMissing || homeMissing || !snap.allMandatoryGranted
         tvGateChecklist.text = snap.buildChecklistText()
@@ -206,13 +205,15 @@ class MainActivity : FragmentActivity() {
         if (mustBlock) {
             wasBlockedByMandatoryA11y = true
             stopCountdown(paused = true)
+            // Ẩn hoàn toàn 100% trang đăng nhập cho tới khi BẬT HẾT toàn bộ yêu cầu hệ thống
+            scrollMainLoginContainer.visibility = View.GONE
             renderMandatoryGateContent(snap)
             if (layoutMandatoryAccessibilityGate.visibility != View.VISIBLE) {
                 layoutMandatoryAccessibilityGate.visibility = View.VISIBLE
-                btnGateEnableAccessibility.post {
-                    if (!isFinishing && !isDestroyed && layoutMandatoryAccessibilityGate.visibility == View.VISIBLE) {
-                        btnGateEnableAccessibility.requestFocus()
-                    }
+            }
+            btnGateEnableAccessibility.post {
+                if (!isFinishing && !isDestroyed && layoutMandatoryAccessibilityGate.visibility == View.VISIBLE) {
+                    btnGateEnableAccessibility.requestFocus()
                 }
             }
             mainHandler.removeCallbacks(mandatoryAccessibilityWatchRunnable)
@@ -223,6 +224,9 @@ class MainActivity : FragmentActivity() {
             if (layoutMandatoryAccessibilityGate.visibility == View.VISIBLE) {
                 layoutMandatoryAccessibilityGate.visibility = View.GONE
             }
+            if (scrollMainLoginContainer.visibility != View.VISIBLE) {
+                scrollMainLoginContainer.visibility = View.VISIBLE
+            }
             return false
         }
     }
@@ -232,6 +236,7 @@ class MainActivity : FragmentActivity() {
         val justUnblocked = wasBlockedByMandatoryA11y || layoutMandatoryAccessibilityGate.visibility == View.VISIBLE
         wasBlockedByMandatoryA11y = false
         layoutMandatoryAccessibilityGate.visibility = View.GONE
+        scrollMainLoginContainer.visibility = View.VISIBLE
         com.example.cardreader.lan.StartupMandatoryPermissions.autoRequestCompanionPermissionsOnce(this)
         renderLanAndUpdatePanel()
         if (justUnblocked) {
@@ -309,6 +314,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun bindViews() {
+        scrollMainLoginContainer = findViewById(R.id.scrollMainLoginContainer)
         tvDeviceTitle = findViewById(R.id.tvDeviceTitle)
         tvHwBoxBadge = findViewById(R.id.tvHwBoxBadge)
         tvInstallOverallHeaderBadge = findViewById(R.id.tvInstallOverallHeaderBadge)
@@ -958,16 +964,18 @@ class MainActivity : FragmentActivity() {
         tvHwHiddenCode.text = "Mã: ${hwInfo.hwBoxId} · ${rootSnap.detailLabel}"
         layoutTvTechDetails.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
         btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
+        val permSnapNow = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
         val accEnabled = AppStateHub.refreshAccessibilityState(this)
         val homeOsActive = AppStateHub.isDefaultHomeLauncher
-        val donePillars = (if (accEnabled) 1 else 0) + (if (homeOsActive) 1 else 0)
+        val doneAll = permSnapNow.grantedMandatoryCount
+        val totalAll = permSnapNow.totalMandatoryCount.coerceAtLeast(1)
         tvInstallOverallHeaderBadge.visibility = View.VISIBLE
-        if (accEnabled && homeOsActive) {
-            tvInstallOverallHeaderBadge.text = "Hệ thống: ĐÃ CÀI ĐỦ 2/2"
+        if (permSnapNow.allMandatoryGranted) {
+            tvInstallOverallHeaderBadge.text = "Hệ thống: ĐÃ BẬT ĐỦ $doneAll/$totalAll"
             tvInstallOverallHeaderBadge.setBackgroundColor(0xFFDCFCE7.toInt())
             tvInstallOverallHeaderBadge.setTextColor(0xFF166534.toInt())
         } else {
-            tvInstallOverallHeaderBadge.text = "Hệ thống: CHƯA CÀI ĐỦ ($donePillars/2)"
+            tvInstallOverallHeaderBadge.text = "Hệ thống: CHƯA BẬT HẾT ($doneAll/$totalAll)"
             tvInstallOverallHeaderBadge.setBackgroundColor(0xFFFEE2E2.toInt())
             tvInstallOverallHeaderBadge.setTextColor(0xFFB91C1C.toInt())
         }
@@ -1264,6 +1272,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun recordEarlyCardScanAndEnterKiosk(scan: DemuxedCardScan) {
+        if (syncMandatoryAccessibilityGateUi()) return
         val cfg = configStore.load()
         if (!cfg.hasCredentials) return
         val nowEpoch = System.currentTimeMillis()

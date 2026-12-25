@@ -527,6 +527,18 @@ class LanControlService : Service(), LanCommandDispatcher {
     }
 
     override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult {
+        val currentCfg = configStore.load()
+        val isChangingLoginCreds = (newConfig.username.isNotBlank() && newConfig.username != currentCfg.username) ||
+            (newConfig.password.isNotBlank() && newConfig.password != currentCfg.password)
+        if (connectNow || isChangingLoginCreds) {
+            val permSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+            if (!permSnap.allMandatoryGranted) {
+                return CommandResult(
+                    ok = false,
+                    message = "Chưa bật hết ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount} yêu cầu hệ thống bắt buộc trên TV Box — phải bật hết mới cho phép đăng nhập!"
+                )
+            }
+        }
         if (connectNow && (newConfig.username.isBlank() || newConfig.password.isBlank())) {
             return CommandResult(
                 ok = false,
@@ -610,6 +622,13 @@ class LanControlService : Service(), LanCommandDispatcher {
         val normalizedAction = action.trim().lowercase(Locale.ROOT)
         return when (normalizedAction) {
             "connect_now" -> {
+                val permSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+                if (!permSnap.allMandatoryGranted) {
+                    return CommandResult(
+                        ok = false,
+                        message = "Chưa bật hết ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount} yêu cầu hệ thống bắt buộc trên TV Box — phải bật hết mới cho phép đăng nhập!"
+                    )
+                }
                 val cfg = configStore.load()
                 if (!cfg.hasCredentials) {
                     CommandResult(
