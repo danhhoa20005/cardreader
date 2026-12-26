@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.8.6",
+  "version": "5.8.7",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.8.6 — Sequential Create-School-First Then Select-Branch Workflow Across Quick Setup, Assign, Bulk Assign & Unit Tree (Zero School Name Suggestions)",
+  "description": "CMIS Web Tong Full-Stack Product v5.8.7 — Accurate GPS Location Engine & Full Google Maps Integration (Google Streets/Satellite/Embed Layers, Nationwide Multi-Pin Map, Google Maps Link/Short-URL/Address Resolver & Draggable Gate Pinning)",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

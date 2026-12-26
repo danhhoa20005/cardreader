@@ -8457,11 +8457,172 @@
       // ----------------------------------------------------------------------
       // PHÂN MỤC 2: SƠ ĐỒ KẾT NỐI 4 CẤP (BEZIER SVG) + BẢN ĐỒ LEAFLET + TOPOLOGY LAN
       // ----------------------------------------------------------------------
+      function normalizeVietnamLatLngClient(rawLat, rawLng) {
+        let lat = Number(String(rawLat === undefined || rawLat === null ? '' : rawLat).trim().replace(',', '.'));
+        let lng = Number(String(rawLng === undefined || rawLng === null ? '' : rawLng).trim().replace(',', '.'));
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        if (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) return null;
+        let swapped = false;
+        if (lat >= 101.5 && lat <= 118.5 && lng >= 7.5 && lng <= 24.5) {
+          const t = lat;
+          lat = lng;
+          lng = t;
+          swapped = true;
+        }
+        if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+        return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), swapped: swapped };
+      }
+
+      function parseGoogleMapsLocationClient(rawText) {
+        const s = String(rawText || '').trim();
+        if (!s) return null;
+        let dec = s;
+        try { dec = decodeURIComponent(s); } catch (_) {}
+
+        const placeRe = /!3d(-?\d{1,3}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/g;
+        let pm = null, lastPm = null;
+        while ((pm = placeRe.exec(dec)) !== null) lastPm = pm;
+        if (lastPm) {
+          const p = normalizeVietnamLatLngClient(lastPm[1], lastPm[2]);
+          if (p) return Object.assign({}, p, { source: 'google_place_pin' });
+        }
+
+        const qm = dec.match(/[?&](?:q|query|ll|sll|center|destination|daddr|viewpoint)=(-?\d{1,3}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/i);
+        if (qm) {
+          const p = normalizeVietnamLatLngClient(qm[1], qm[2]);
+          if (p) return Object.assign({}, p, { source: 'google_query_param' });
+        }
+
+        const pathM = dec.match(/\/(?:place|search|dir)\/(-?\d{1,3}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/i);
+        if (pathM) {
+          const p = normalizeVietnamLatLngClient(pathM[1], pathM[2]);
+          if (p) return Object.assign({}, p, { source: 'google_path_coords' });
+        }
+
+        const atM = dec.match(/@(-?\d{1,3}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
+        if (atM) {
+          const p = normalizeVietnamLatLngClient(atM[1], atM[2]);
+          if (p) return Object.assign({}, p, { source: 'google_viewport_at' });
+        }
+
+        const dmsM = dec.match(/(\d{1,3})\s*°\s*(\d{1,2})\s*['’]\s*(\d{1,2}(?:\.\d+)?)\s*["”]?\s*([NSns])[\s,;]+(\d{1,3})\s*°\s*(\d{1,2})\s*['’]\s*(\d{1,2}(?:\.\d+)?)\s*["”]?\s*([EWew])/);
+        if (dmsM) {
+          const toD = function (d, m, sc, dir) {
+            const v = Number(d) + Number(m) / 60 + Number(sc) / 3600;
+            return /[SWsw]/.test(dir) ? -v : v;
+          };
+          const p = normalizeVietnamLatLngClient(toD(dmsM[1], dmsM[2], dmsM[3], dmsM[4]), toD(dmsM[5], dmsM[6], dmsM[7], dmsM[8]));
+          if (p) return Object.assign({}, p, { source: 'dms_coords' });
+        }
+
+        const pairM = dec.match(/^\s*(-?\d{1,3}\.\d{3,})\s*[,;\s]\s*(-?\d{1,3}\.\d{3,})\s*$/);
+        if (pairM) {
+          const p = normalizeVietnamLatLngClient(pairM[1], pairM[2]);
+          if (p) return Object.assign({}, p, { source: 'decimal_pair' });
+        }
+        return null;
+      }
+
+      function getPreferredCmisMapLayer(allowEmbed) {
+        let saved = 'google_m';
+        try { saved = localStorage.getItem('cmis_map_tile_layer') || 'google_m'; } catch (_) {}
+        if (saved === 'google_embed' && !allowEmbed) return 'google_m';
+        if (['google_m', 'google_y', 'google_embed', 'osm'].includes(saved)) return saved;
+        return 'google_m';
+      }
+
+      function savePreferredCmisMapLayer(layerKey) {
+        try { localStorage.setItem('cmis_map_tile_layer', layerKey); } catch (_) {}
+      }
+
+      function applyCmisLeafletBaseLayer(mapObj, layerKey) {
+        if (!mapObj || !window.L) return null;
+        if (mapObj._cmisBaseTile) {
+          try { mapObj.removeLayer(mapObj._cmisBaseTile); } catch (_) {}
+          mapObj._cmisBaseTile = null;
+        }
+        let tile = null;
+        if (layerKey === 'google_y') {
+          tile = window.L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&hl=vi&gl=VN&x={x}&y={y}&z={z}', {
+            subdomains: ['0', '1', '2', '3'],
+            maxZoom: 20,
+            attribution: 'Ảnh vệ tinh (c) Google Maps (VN)'
+          });
+        } else if (layerKey === 'osm') {
+          tile = window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '(c) OpenStreetMap'
+          });
+        } else {
+          tile = window.L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&hl=vi&gl=VN&x={x}&y={y}&z={z}', {
+            subdomains: ['0', '1', '2', '3'],
+            maxZoom: 20,
+            attribution: 'Bản đồ (c) Google Maps (VN)'
+          });
+        }
+        tile.addTo(mapObj);
+        mapObj._cmisBaseTile = tile;
+        return tile;
+      }
+
+      function resolveBranchObjectFast(bOrId) {
+        if (!bOrId) return null;
+        if (typeof bOrId === 'object' && (bOrId.lat !== undefined || bOrId.address !== undefined || bOrId.wardName !== undefined)) {
+          if (bOrId.id && state.overview && state.overview.cmisUnits && Array.isArray(state.overview.cmisUnits.branches)) {
+            const full = state.overview.cmisUnits.branches.find(function (x) { return x.id === bOrId.id; });
+            if (full) return full;
+          }
+          return bOrId;
+        }
+        const bid = typeof bOrId === 'object' ? bOrId.id : String(bOrId);
+        const brs = (state.overview && state.overview.cmisUnits && state.overview.cmisUnits.branches) || [];
+        return brs.find(function (x) { return x.id === bid; }) || null;
+      }
+
+      function hasBranchExactGps(b) {
+        if (!b || b.lat == null || b.lng == null) return false;
+        if (b.hasExactGps === false) return false;
+        return Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng));
+      }
+
+      function buildBranchGoogleMapsQuery(bOrOpts, schoolNameOverride) {
+        const b = resolveBranchObjectFast(bOrOpts) || bOrOpts || {};
+        if (hasBranchExactGps(b)) {
+          return Number(b.lat).toFixed(6) + ',' + Number(b.lng).toFixed(6);
+        }
+        const parts = [
+          b.address || [schoolNameOverride || b.schoolName || '', b.name && b.name !== 'Cơ sở chính' ? b.name : ''].filter(Boolean).join(' '),
+          b.wardName || '',
+          b.provinceName || 'Việt Nam'
+        ].filter(Boolean);
+        return parts.join(', ') || 'Việt Nam';
+      }
+
+      function buildGoogleMapsSearchUrl(bOrOpts, schoolNameOverride) {
+        return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(buildBranchGoogleMapsQuery(bOrOpts, schoolNameOverride));
+      }
+
+      function buildGoogleMapsDirectionsUrl(bOrOpts, schoolNameOverride) {
+        return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(buildBranchGoogleMapsQuery(bOrOpts, schoolNameOverride));
+      }
+
+      function buildGoogleMapsEmbedUrl(bOrOpts, schoolNameOverride) {
+        const b = resolveBranchObjectFast(bOrOpts) || bOrOpts || {};
+        const q = buildBranchGoogleMapsQuery(b, schoolNameOverride);
+        const z = hasBranchExactGps(b) ? 17 : 14;
+        return 'https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&hl=vi&z=' + z + '&output=embed';
+      }
+
       function destroyCmisLeafletMap() {
         if (state.cmisMap.leaflet) {
           try { state.cmisMap.leaflet.remove(); } catch (_) {}
           state.cmisMap.leaflet = null;
           state.cmisMap.leafletBranchId = '';
+        }
+        if (state.cmisMap.overviewLeaflet) {
+          try { state.cmisMap.overviewLeaflet.remove(); } catch (_) {}
+          state.cmisMap.overviewLeaflet = null;
+          state.cmisMap.overviewSig = '';
         }
       }
 
@@ -10373,11 +10534,254 @@
 
         const rightPane = $('cmisMapRightPane');
         if (curBranch) {
+          if (state.cmisMap.overviewLeaflet) {
+            try { state.cmisMap.overviewLeaflet.remove(); } catch (_) {}
+            state.cmisMap.overviewLeaflet = null;
+            state.cmisMap.overviewSig = '';
+          }
           const targetBranchDevs = curBranch.isVirtualUnassigned ? unassignedDevs : assignedDevs;
           renderCmisSingleBranchDetail(rightPane, U, curProv, curWard, curSchool, curBranch, targetBranchDevs);
         } else {
-          destroyCmisLeafletMap();
-          renderCmisBezierTreeGraph(rightPane, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit);
+          if (state.cmisMap.leaflet) {
+            try { state.cmisMap.leaflet.remove(); } catch (_) {}
+            state.cmisMap.leaflet = null;
+            state.cmisMap.leafletBranchId = '';
+          }
+          renderCmisOverviewGeoMapAndTree(rightPane, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit);
+        }
+      }
+
+      function resolveScopedBranchesForGeoMap(U, curProv, curWard, curSchool, S, keepUnit) {
+        return (U.branches || []).filter(function (b) {
+          if (!b || b.isVirtualUnassigned) return false;
+          if (!keepUnit(b)) return false;
+          if (S.zoneFilter && (b.zoneId || '') !== S.zoneFilter) return false;
+          if (curSchool && b.schoolId !== curSchool.id) return false;
+          if (curWard && b.wardId !== curWard.id) return false;
+          if (curProv && b.provinceId !== curProv.id) return false;
+          return true;
+        });
+      }
+
+      function renderCmisOverviewGeoMapAndTree(rightPane, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit) {
+        const S = state.cmisMap;
+        const layoutMode = S.geoLayoutMode || 'split'; // split | map_only | tree_only
+        const curLayer = getPreferredCmisMapLayer(false);
+        const scopedBranches = resolveScopedBranchesForGeoMap(U, curProv, curWard, curSchool, S, keepUnit);
+        const exactCnt = scopedBranches.filter(hasBranchExactGps).length;
+        const approxCnt = Math.max(0, scopedBranches.length - exactCnt);
+        const scopeTitle = curSchool
+          ? ('Trường: ' + curSchool.name)
+          : (curWard
+              ? (curWard.name + (curProv ? (', ' + curProv.name) : ''))
+              : (curProv ? curProv.name : 'Toàn hệ thống Việt Nam'));
+
+        if (!rightPane.querySelector('#cmisOverviewGeoMapCard') || !rightPane.querySelector('#cmisBezierGraphHost')) {
+          if (state.cmisMap.overviewLeaflet) {
+            try { state.cmisMap.overviewLeaflet.remove(); } catch (_) {}
+            state.cmisMap.overviewLeaflet = null;
+            state.cmisMap.overviewSig = '';
+          }
+          rightPane.innerHTML =
+            '<div id="cmisOverviewGeoMapCard" class="panel"></div>' +
+            '<div id="cmisBezierGraphHost"></div>';
+        }
+
+        const mapCard = $('cmisOverviewGeoMapCard');
+        const graphHost = $('cmisBezierGraphHost');
+        const mapSig = [
+          layoutMode,
+          curLayer,
+          scopeTitle,
+          scopedBranches.map(function (b) {
+            const st = (b.stats && b.stats.status) || 'empty';
+            return [b.id, b.lat, b.lng, b.approxLat, b.approxLng, hasBranchExactGps(b) ? 1 : 0, st, (b.stats && b.stats.boxOn) || 0, (b.stats && b.stats.boxTotal) || 0].join(':');
+          }).join('|')
+        ].join('||');
+
+        if (layoutMode === 'tree_only') {
+          if (state.cmisMap.overviewLeaflet) {
+            try { state.cmisMap.overviewLeaflet.remove(); } catch (_) {}
+            state.cmisMap.overviewLeaflet = null;
+            state.cmisMap.overviewSig = '';
+          }
+          mapCard.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                '<b style="font-size:0.9rem">Bản đồ vị trí Google Maps (' + escHtml(scopeTitle) + ')</b>' +
+                '<span class="tag ' + (approxCnt === 0 && scopedBranches.length > 0 ? 'tag-ok' : 'tag-info') + '">Ghim chuẩn ' + exactCnt + '/' + scopedBranches.length + ' phân hiệu</span>' +
+              '</div>' +
+              '<div class="box-mode-switch">' +
+                '<button type="button" class="box-mode-btn" data-geo-layout="split">Bản đồ + Sơ đồ cây</button>' +
+                '<button type="button" class="box-mode-btn" data-geo-layout="map_only">Chỉ Bản đồ lớn</button>' +
+                '<button type="button" class="box-mode-btn is-active" data-geo-layout="tree_only">Chỉ Sơ đồ cây</button>' +
+              '</div>' +
+            '</div>';
+        } else if (state.cmisMap.overviewSig !== mapSig) {
+          if (state.cmisMap.overviewLeaflet) {
+            try { state.cmisMap.overviewLeaflet.remove(); } catch (_) {}
+            state.cmisMap.overviewLeaflet = null;
+          }
+          state.cmisMap.overviewSig = mapSig;
+          mapCard.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
+              '<div style="min-width:0">' +
+                '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                  '<h3 class="panel-title" style="margin:0">Bản đồ Vị trí Điểm trường &amp; Google Maps — ' + escHtml(scopeTitle) + '</h3>' +
+                  '<span class="tag ' + (approxCnt === 0 && scopedBranches.length > 0 ? 'tag-ok' : 'tag-info') + '">Ghim chuẩn ' + exactCnt + '/' + scopedBranches.length + ' điểm</span>' +
+                  (approxCnt > 0 ? ('<span class="tag tag-warn">' + approxCnt + ' điểm tạm theo địa bàn</span>') : '') +
+                '</div>' +
+                '<div class="panel-sub" style="font-size:0.74rem;margin-top:2px">Nhấp vào điểm trường trên bản đồ để mở <b>Google Maps</b>, <b>Chỉ đường</b>, <b>Ghim vị trí cổng chuẩn</b> hoặc xem Sơ đồ mạng LAN.</div>' +
+              '</div>' +
+              '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+                '<div class="box-mode-switch">' +
+                  '<button type="button" class="box-mode-btn' + (curLayer === 'google_m' ? ' is-active' : '') + '" data-ov-map-layer="google_m">Google Bản đồ</button>' +
+                  '<button type="button" class="box-mode-btn' + (curLayer === 'google_y' ? ' is-active' : '') + '" data-ov-map-layer="google_y">Google Vệ tinh</button>' +
+                  '<button type="button" class="box-mode-btn' + (curLayer === 'osm' ? ' is-active' : '') + '" data-ov-map-layer="osm">OSM</button>' +
+                '</div>' +
+                '<button type="button" class="dev-mini-btn" id="btnOvMapFitAll">Toàn cảnh</button>' +
+                '<div class="box-mode-switch">' +
+                  '<button type="button" class="box-mode-btn' + (layoutMode === 'split' ? ' is-active' : '') + '" data-geo-layout="split">Bản đồ + Cây</button>' +
+                  '<button type="button" class="box-mode-btn' + (layoutMode === 'map_only' ? ' is-active' : '') + '" data-geo-layout="map_only">Bản đồ lớn</button>' +
+                  '<button type="button" class="box-mode-btn" data-geo-layout="tree_only">Chỉ Cây</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            (scopedBranches.length === 0
+              ? '<div class="cmis-map-empty" style="height:220px"><b>Chưa có Phân hiệu nào trong bộ lọc hiện tại</b><span>Hãy tạo Trường › Phân hiệu hoặc xóa bộ lọc để xem toàn bộ điểm trường trên Google Maps.</span></div>'
+              : ('<div id="cmisOverviewLeafMap" class="' + (layoutMode === 'map_only' ? 'is-tall' : '') + '"></div>'));
+
+          if (scopedBranches.length > 0 && window.L && $('cmisOverviewLeafMap')) {
+            const ovMap = window.L.map($('cmisOverviewLeafMap'), { scrollWheelZoom: true }).setView([16.2, 106.3], 6);
+            state.cmisMap.overviewLeaflet = ovMap;
+            applyCmisLeafletBaseLayer(ovMap, curLayer);
+
+            const approxBucketIdx = {};
+            const allPts = [];
+            const canOp = canUserMinRole('operator');
+            scopedBranches.forEach(function (br) {
+              const isExact = hasBranchExactGps(br);
+              let lat = isExact ? Number(br.lat) : (Number(br.approxLat) || guessVietnamProvinceCoords(br.provinceName || '', U)[0]);
+              let lng = isExact ? Number(br.lng) : (Number(br.approxLng) || guessVietnamProvinceCoords(br.provinceName || '', U)[1]);
+              if (!isExact) {
+                const bKey = (br.provinceId || '') + ':' + lat.toFixed(3) + ':' + lng.toFixed(3);
+                const idx = approxBucketIdx[bKey] || 0;
+                approxBucketIdx[bKey] = idx + 1;
+                if (idx > 0) {
+                  const angle = idx * 1.15;
+                  const radius = 0.0032 * (1 + Math.floor(idx / 6) * 0.65);
+                  lat += Math.cos(angle) * radius;
+                  lng += Math.sin(angle) * radius;
+                }
+              }
+              allPts.push([lat, lng]);
+              const stKey = (br.stats && br.stats.status) || 'empty';
+              const pinColor = CMIS_ST_COLOR[stKey] || '#64748B';
+              const shortLbl = (br.schoolName ? (br.schoolName + (br.name && br.name !== 'Cơ sở chính' ? (' › ' + br.name) : '')) : br.name);
+              const showInlineLbl = scopedBranches.length <= 24;
+              const icon = window.L.divIcon({
+                className: '',
+                iconSize: [18, 18],
+                iconAnchor: [9, 9],
+                html: '<div style="position:relative">' +
+                  '<div style="width:16px;height:16px;border-radius:50%;background:' + pinColor + ';border:' + (isExact ? '2.5px solid #fff' : '2px dashed #fff') + ';box-shadow:0 2px 5px rgba(0,0,0,0.38)"></div>' +
+                  (showInlineLbl ? ('<div class="cmis-pin-lbl" style="position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:190px;overflow:hidden;text-overflow:ellipsis">' + escHtml(shortLbl) + (isExact ? '' : ' *') + '</div>') : '') +
+                '</div>'
+              });
+              const gSearchUrl = buildGoogleMapsSearchUrl(br);
+              const gDirUrl = buildGoogleMapsDirectionsUrl(br);
+              const boxOn = (br.stats && br.stats.boxOn) || 0;
+              const boxTot = (br.stats && br.stats.boxTotal) || 0;
+              const popupHtml =
+                '<div style="min-width:225px;max-width:280px;font-size:12.5px;line-height:1.45">' +
+                  '<div style="font-weight:800;font-size:13.5px;margin-bottom:2px">' + escHtml((br.schoolName ? br.schoolName + ' › ' : '') + br.name) + '</div>' +
+                  '<div style="color:#475569;margin-bottom:4px">' + escHtml(br.address || [br.wardName, br.provinceName].filter(Boolean).join(', ')) + '</div>' +
+                  '<div style="margin-bottom:6px">' +
+                    '<b>TV Box: ' + boxOn + '/' + boxTot + ' bật</b> · ' +
+                    (isExact
+                      ? ('<span style="color:#15803d;font-weight:700">GPS chuẩn: ' + Number(br.lat).toFixed(5) + ', ' + Number(br.lng).toFixed(5) + '</span>')
+                      : '<span style="color:#b45309;font-weight:700">Vị trí tạm theo Tỉnh (chưa ghim cổng)</span>') +
+                  '</div>' +
+                  '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
+                    '<button type="button" class="dev-mini-btn" style="background:#2563eb;color:#fff;border-color:#2563eb" data-pop-open-br="' + escHtml(br.id) + '">Chi tiết &amp; LAN</button>' +
+                    (canOp ? ('<button type="button" class="dev-mini-btn" data-pop-pin-br="' + escHtml(br.id) + '">' + (isExact ? 'Sửa GPS' : 'Ghim chuẩn GPS') + '</button>') : '') +
+                    '<a class="dev-mini-btn" style="text-decoration:none" target="_blank" rel="noopener" href="' + escHtml(gSearchUrl) + '">Google Maps</a>' +
+                    '<a class="dev-mini-btn" style="text-decoration:none" target="_blank" rel="noopener" href="' + escHtml(gDirUrl) + '">Chỉ đường</a>' +
+                  '</div>' +
+                '</div>';
+              const mk = window.L.marker([lat, lng], { icon: icon }).addTo(ovMap);
+              mk.bindPopup(popupHtml);
+            });
+
+            ovMap.on('popupopen', function (ev) {
+              const px = ev && ev.popup && ev.popup.getElement ? ev.popup.getElement() : null;
+              if (!px) return;
+              px.querySelectorAll('[data-pop-open-br]').forEach(function (bEl) {
+                bEl.onclick = function () {
+                  const bid = bEl.getAttribute('data-pop-open-br');
+                  const bf = U.branches.find(function (x) { return x.id === bid; });
+                  if (bf) {
+                    S.s = bf.schoolId;
+                    S.w = bf.wardId || S.w;
+                    const wf = U.wards.find(function (x) { return x.id === S.w; });
+                    if (wf) S.p = wf.provinceId;
+                    S.b = bf.id;
+                    renderCmisMapTab();
+                  }
+                };
+              });
+              px.querySelectorAll('[data-pop-pin-br]').forEach(function (bEl) {
+                bEl.onclick = function () {
+                  openBranchGpsModal(bEl.getAttribute('data-pop-pin-br'));
+                };
+              });
+            });
+
+            const fitAllNow = function () {
+              if (!state.cmisMap.overviewLeaflet || !allPts.length) return;
+              if (allPts.length === 1) {
+                state.cmisMap.overviewLeaflet.setView(allPts[0], scopedBranches[0] && hasBranchExactGps(scopedBranches[0]) ? 16 : 12);
+              } else {
+                state.cmisMap.overviewLeaflet.fitBounds(allPts, { padding: [38, 38], maxZoom: 15 });
+              }
+            };
+            fitAllNow();
+            if ($('btnOvMapFitAll')) $('btnOvMapFitAll').onclick = fitAllNow;
+            setTimeout(function () {
+              if (state.cmisMap.overviewLeaflet) {
+                state.cmisMap.overviewLeaflet.invalidateSize();
+                fitAllNow();
+              }
+            }, 90);
+          }
+        }
+
+        mapCard.querySelectorAll('[data-geo-layout]').forEach(function (btn) {
+          btn.onclick = function () {
+            S.geoLayoutMode = btn.getAttribute('data-geo-layout') || 'split';
+            state.cmisMap.overviewSig = '';
+            renderCmisMapTab();
+          };
+        });
+        mapCard.querySelectorAll('[data-ov-map-layer]').forEach(function (btn) {
+          btn.onclick = function () {
+            const lk = btn.getAttribute('data-ov-map-layer') || 'google_m';
+            savePreferredCmisMapLayer(lk);
+            mapCard.querySelectorAll('[data-ov-map-layer]').forEach(function (x) {
+              x.classList.toggle('is-active', x.getAttribute('data-ov-map-layer') === lk);
+            });
+            if (state.cmisMap.overviewLeaflet) {
+              applyCmisLeafletBaseLayer(state.cmisMap.overviewLeaflet, lk);
+            }
+          };
+        });
+
+        if (layoutMode === 'map_only') {
+          graphHost.hidden = true;
+          graphHost.innerHTML = '';
+        } else {
+          graphHost.hidden = false;
+          renderCmisBezierTreeGraph(graphHost, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit);
         }
       }
 
@@ -10742,7 +11146,21 @@
             (isUnassignedView
               ? ('<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><div><h3 class="panel-title">Sơ đồ dây mạng LAN · Khu vực TV Box chờ gán phân hiệu</h3><span class="panel-sub">Internet · Modem › Switch LAN › Android TV Box › Máy quét (nhấp trực tiếp vào hình TV Box để điều khiển)</span></div></div><div id="cmisBranchTopoMount"></div></div>')
               : ('<div class="cmis-grid-2" style="margin-bottom:0">' +
-                  '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">Vị trí bản đồ phân hiệu</h3><span class="panel-sub mono">' + (b.lat != null && b.lng != null ? (b.lat + ', ' + b.lng) : 'Chưa gắn tọa độ') + '</span></div><div id="cmisBranchMapMount"></div></div>' +
+                  '<div class="panel">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+                      '<div>' +
+                        '<h3 class="panel-title" style="margin:0">Vị trí bản đồ &amp; Google Maps</h3>' +
+                        '<span class="panel-sub mono" id="cmisBranchCoordsSubTxt">' + (hasBranchExactGps(b) ? ('GPS chuẩn: ' + Number(b.lat).toFixed(6) + ', ' + Number(b.lng).toFixed(6)) : (b.lat != null && b.lng != null ? ('Tọa độ tạm theo Tỉnh: ' + b.lat + ', ' + b.lng) : 'Chưa ghim tọa độ cổng trường')) + '</span>' +
+                      '</div>' +
+                      '<div class="box-mode-switch" id="cmisBranchLayerSwitch">' +
+                        '<button type="button" class="box-mode-btn" data-br-map-layer="google_m">Google Bản đồ</button>' +
+                        '<button type="button" class="box-mode-btn" data-br-map-layer="google_y">Vệ tinh</button>' +
+                        '<button type="button" class="box-mode-btn" data-br-map-layer="google_embed">Khung Google</button>' +
+                        '<button type="button" class="box-mode-btn" data-br-map-layer="osm">OSM</button>' +
+                      '</div>' +
+                    '</div>' +
+                    '<div id="cmisBranchMapMount"></div>' +
+                  '</div>' +
                   '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">Sơ đồ mạng LAN tại điểm</h3><span class="panel-sub">Modem › Switch LAN › TV Box › Máy quét</span></div><div id="cmisBranchTopoMount"></div></div>' +
                 '</div>')) +
             '<div id="cmisBranchDevTableCard" class="panel"></div>';
@@ -10767,10 +11185,11 @@
               '</div>' +
             '</div>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-              '<button type="button" class="btn btn-sm btn-outline" id="btnBranchBackGraph">Về sơ đồ cây</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnBranchBackGraph">Về bản đồ &amp; cây</button>' +
               (!isUnassignedView && curSchool && schoolBrsTotal > 1 ? ('<button type="button" class="btn btn-sm btn-accent" id="btnBranchViewWholeSchool">Xem toàn Trường (' + schoolBrsTotal + ' PH)</button>') : '') +
-              (!isUnassignedView && b.lat != null && b.lng != null ? ('<a class="btn btn-sm btn-outline" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + b.lat + ',' + b.lng + '">Google Maps</a>') : '') +
-              (!isUnassignedView && canUserMinRole('admin') ? '<button type="button" class="btn btn-sm btn-secondary" id="btnBranchEditCoords">Sửa tọa độ</button>' : '') +
+              (!isUnassignedView ? ('<a class="btn btn-sm btn-outline" target="_blank" rel="noopener" href="' + escHtml(buildGoogleMapsSearchUrl(b, curSchool && curSchool.name)) + '">Mở Google Maps</a>') : '') +
+              (!isUnassignedView ? ('<a class="btn btn-sm btn-outline" target="_blank" rel="noopener" href="' + escHtml(buildGoogleMapsDirectionsUrl(b, curSchool && curSchool.name)) + '">Chỉ đường</a>') : '') +
+              (!isUnassignedView && canUserMinRole('operator') ? ('<button type="button" class="btn btn-sm btn-secondary" id="btnBranchEditCoords">' + (hasBranchExactGps(b) ? 'Sửa tọa độ GPS' : 'Ghim vị trí Google Maps') + '</button>') : '') +
               (canUserMinRole('operator') ? '<button type="button" class="btn btn-sm btn-primary" id="btnBranchAssignMore">' + (isUnassignedView ? 'Gán các Box này vào Phân hiệu' : '+ Gán thêm Box') + '</button>' : '') +
             '</div>' +
           '</div>';
@@ -10802,9 +11221,7 @@
         }
         if ($('btnBranchEditCoords')) {
           $('btnBranchEditCoords').onclick = function () {
-            state.cmisUnits.sel = [S.p, S.w, S.s];
-            switchMainTab('units');
-            setTimeout(function () { openCmisUnitEditModal(3, b.id); }, 80);
+            openBranchGpsModal(b.id);
           };
         }
 
@@ -10894,8 +11311,17 @@
         }
       }
 
-      function guessVietnamProvinceCoords(provName) {
+      function guessVietnamProvinceCoords(provName, unitsRef) {
         const s = stripViAccents(provName || '');
+        const uSrc = unitsRef || (state.overview && getMergedUnitsWithVnCatalog(state.overview.cmisUnits)) || null;
+        if (uSrc && Array.isArray(uSrc.provinces)) {
+          const hitP = uSrc.provinces.find(function (p) {
+            if (!p || p.lat == null || p.lng == null) return false;
+            const pn = stripViAccents(p.name || p.displayLabel || '');
+            return pn && (pn === s || s.includes(pn) || pn.includes(s));
+          });
+          if (hitP) return [Number(hitP.lat), Number(hitP.lng)];
+        }
         const presets = [
           ['ha noi', [21.0285, 105.8542]],
           ['ho chi minh', [10.7769, 106.7009]],
@@ -10920,31 +11346,360 @@
           ['binh duong', [10.9804, 106.6519]]
         ];
         for (let i = 0; i < presets.length; i++) {
-          if (s.includes(presets[i][0])) return presets[i][1];
+          if (s && s.includes(presets[i][0])) return presets[i][1];
         }
         return [21.0285, 105.8542];
+      }
+
+      function openBranchGpsModal(branchOrId) {
+        if (!canUserMinRole('operator')) {
+          toast('Tài khoản Chỉ xem (Viewer) không có quyền chỉnh sửa tọa độ GPS.', true);
+          return;
+        }
+        const ov = state.overview;
+        if (!ov) return;
+        const U = getMergedUnitsWithVnCatalog(ov.cmisUnits);
+        const bid = typeof branchOrId === 'object' ? branchOrId.id : String(branchOrId || '');
+        const b = (U.branches || []).find(function (x) { return x.id === bid; });
+        if (!b) {
+          toast('Không tìm thấy Phân hiệu cần ghim vị trí.', true);
+          return;
+        }
+        const sc = (U.schools || []).find(function (x) { return x.id === b.schoolId; }) || null;
+        const provCoords = (typeof b.approxLat === 'number' && typeof b.approxLng === 'number')
+          ? [b.approxLat, b.approxLng]
+          : guessVietnamProvinceCoords(b.provinceName || '', U);
+        const initExact = hasBranchExactGps(b);
+        let curLayer = getPreferredCmisMapLayer(false);
+        let modalMap = null;
+        let modalMarker = null;
+
+        const gSearchLink = buildGoogleMapsSearchUrl({
+          address: b.address || ((sc ? sc.name + ', ' : '') + [b.wardName, b.provinceName].filter(Boolean).join(', ')),
+          wardName: b.wardName,
+          provinceName: b.provinceName
+        });
+
+        const card = openCmisModal(
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px">' +
+            '<div>' +
+              '<h2 class="panel-title" style="margin:0">Ghim Vị Trí Chuẩn &amp; Đồng Bộ Google Maps</h2>' +
+              '<div class="panel-sub" style="margin-top:2px"><b>' + escHtml((sc ? sc.name + ' › ' : '') + b.name) + '</b> · ' + escHtml([b.wardName, b.provinceName].filter(Boolean).join(', ')) + '</div>' +
+            '</div>' +
+            '<a class="btn btn-sm btn-outline" target="_blank" rel="noopener" href="' + escHtml(gSearchLink) + '">Mở Google Maps tìm cổng trường</a>' +
+          '</div>' +
+
+          '<form id="cmisBranchGpsQuickForm" novalidate>' +
+            '<div class="panel" style="padding:10px 12px;background:var(--surface-2);margin-bottom:10px">' +
+              '<label class="label" style="margin-bottom:5px">Cách 1 (Chuẩn nhất): Dán link Google Maps (kể cả link rút gọn maps.app.goo.gl), tọa độ hoặc gõ tên trường / địa chỉ</label>' +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                '<input id="gpsModalSearchInp" class="input" style="flex:1 1 260px;min-height:36px" placeholder="Dán link Google Maps hoặc gõ địa chỉ (VD: THPT Xuân Phương, Hà Nội)...">' +
+                '<button type="button" class="btn btn-sm btn-primary" id="btnGpsModalResolve">Tìm / Lấy tọa độ</button>' +
+                '<button type="button" class="btn btn-sm btn-secondary" id="btnGpsModalMyLoc">GPS hiện tại</button>' +
+              '</div>' +
+              '<div id="gpsModalCandidatesBox" class="chip-strip" style="margin-top:6px" hidden></div>' +
+              '<div id="gpsModalHintTxt" class="panel-sub" style="font-size:0.73rem;margin-top:5px">Mẹo: Trên Google Maps, nhấp chuột phải ngay tại cổng trường chọn dòng tọa độ đầu tiên (VD: <span class="mono">21.03624, 105.74812</span>) hoặc chép link thanh địa chỉ dán vào ô trên.</div>' +
+            '</div>' +
+
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
+              '<span class="label" style="margin:0">Cách 2: Bật chế độ Vệ tinh Google &amp; kéo thả / nhấp đúng cổng trường trên bản đồ</span>' +
+              '<div class="box-mode-switch" id="gpsModalLayerSwitch">' +
+                '<button type="button" class="box-mode-btn' + (curLayer === 'google_m' ? ' is-active' : '') + '" data-gpsm-layer="google_m">Google Bản đồ</button>' +
+                '<button type="button" class="box-mode-btn' + (curLayer === 'google_y' ? ' is-active' : '') + '" data-gpsm-layer="google_y">Google Vệ tinh</button>' +
+                '<button type="button" class="box-mode-btn' + (curLayer === 'osm' ? ' is-active' : '') + '" data-gpsm-layer="osm">OSM</button>' +
+              '</div>' +
+            '</div>' +
+            '<div id="cmisQuickGpsPickMap" style="height:290px;border-radius:10px;border:1px solid var(--border);margin-bottom:10px"></div>' +
+
+            '<div class="form-grid-2" style="margin-bottom:8px">' +
+              '<div class="field" style="margin-bottom:0"><label class="label">Vĩ độ (Latitude) *</label><input id="gpsModalLatInp" class="input mono" required value="' + (initExact ? Number(b.lat).toFixed(6) : '') + '" placeholder="VD: 21.028512"></div>' +
+              '<div class="field" style="margin-bottom:0"><label class="label">Kinh độ (Longitude) *</label><input id="gpsModalLngInp" class="input mono" required value="' + (initExact ? Number(b.lng).toFixed(6) : '') + '" placeholder="VD: 105.854201"></div>' +
+            '</div>' +
+            '<div class="field" style="margin-bottom:10px"><label class="label">Địa chỉ chi tiết hiển thị</label><input id="gpsModalAddrInp" class="input" value="' + escHtml(b.address || '') + '" placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố..."></div>' +
+
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+              (b.lat != null && b.lng != null ? '<button type="button" class="btn btn-sm btn-outline" id="btnGpsModalClearPin">Xóa ghim cũ</button>' : '<span></span>') +
+              '<div style="display:flex;gap:8px">' +
+                '<button type="button" class="btn btn-outline" id="btnGpsModalCancel">Đóng</button>' +
+                '<button type="submit" class="btn btn-primary" id="btnGpsModalSave">Lưu vị trí chuẩn</button>' +
+              '</div>' +
+            '</div>' +
+          '</form>',
+          660
+        );
+        if (!card) return;
+
+        state._modalCleanupFn = function () {
+          if (modalMap) { try { modalMap.remove(); } catch (_) {} modalMap = null; }
+        };
+        $('btnGpsModalCancel').onclick = closeCmisModal;
+
+        const setPinAndInputs = function (lat, lng, zoomLvl, optAddr) {
+          const norm = normalizeVietnamLatLngClient(lat, lng);
+          if (!norm) return false;
+          if ($('gpsModalLatInp')) $('gpsModalLatInp').value = norm.lat.toFixed(6);
+          if ($('gpsModalLngInp')) $('gpsModalLngInp').value = norm.lng.toFixed(6);
+          if (optAddr && $('gpsModalAddrInp') && !$('gpsModalAddrInp').value.trim()) {
+            $('gpsModalAddrInp').value = optAddr;
+          }
+          if (modalMap && window.L) {
+            modalMap.setView([norm.lat, norm.lng], zoomLvl || Math.max(modalMap.getZoom(), 17));
+            if (modalMarker) {
+              modalMarker.setLatLng([norm.lat, norm.lng]);
+            } else {
+              modalMarker = window.L.marker([norm.lat, norm.lng], { draggable: true }).addTo(modalMap);
+              modalMarker.on('dragend', function () {
+                const pos = modalMarker.getLatLng();
+                if ($('gpsModalLatInp')) $('gpsModalLatInp').value = pos.lat.toFixed(6);
+                if ($('gpsModalLngInp')) $('gpsModalLngInp').value = pos.lng.toFixed(6);
+              });
+            }
+          }
+          return true;
+        };
+
+        if (window.L && $('cmisQuickGpsPickMap')) {
+          const startLat = initExact ? Number(b.lat) : provCoords[0];
+          const startLng = initExact ? Number(b.lng) : provCoords[1];
+          modalMap = window.L.map($('cmisQuickGpsPickMap')).setView([startLat, startLng], initExact ? 17 : 12);
+          applyCmisLeafletBaseLayer(modalMap, curLayer);
+          if (initExact) {
+            modalMarker = window.L.marker([startLat, startLng], { draggable: true }).addTo(modalMap);
+            modalMarker.on('dragend', function () {
+              const pos = modalMarker.getLatLng();
+              if ($('gpsModalLatInp')) $('gpsModalLatInp').value = pos.lat.toFixed(6);
+              if ($('gpsModalLngInp')) $('gpsModalLngInp').value = pos.lng.toFixed(6);
+            });
+          }
+          modalMap.on('click', function (ev) {
+            setPinAndInputs(ev.latlng.lat, ev.latlng.lng, Math.max(modalMap.getZoom(), 16));
+          });
+          setTimeout(function () { if (modalMap) modalMap.invalidateSize(); }, 80);
+        }
+
+        card.querySelectorAll('[data-gpsm-layer]').forEach(function (btn) {
+          btn.onclick = function () {
+            curLayer = btn.getAttribute('data-gpsm-layer') || 'google_m';
+            savePreferredCmisMapLayer(curLayer);
+            card.querySelectorAll('[data-gpsm-layer]').forEach(function (x) {
+              x.classList.toggle('is-active', x.getAttribute('data-gpsm-layer') === curLayer);
+            });
+            if (modalMap) applyCmisLeafletBaseLayer(modalMap, curLayer);
+          };
+        });
+
+        const doResolveInput = async function () {
+          const raw = $('gpsModalSearchInp') ? $('gpsModalSearchInp').value.trim() : '';
+          const candBox = $('gpsModalCandidatesBox');
+          const hintEl = $('gpsModalHintTxt');
+          if (candBox) { candBox.hidden = true; candBox.innerHTML = ''; }
+          if (!raw) {
+            toast('Hãy dán link Google Maps, tọa độ hoặc gõ tên trường / địa chỉ vào ô tìm kiếm.', true);
+            if ($('gpsModalSearchInp')) $('gpsModalSearchInp').focus();
+            return;
+          }
+          const fastHit = parseGoogleMapsLocationClient(raw);
+          if (fastHit) {
+            setPinAndInputs(fastHit.lat, fastHit.lng, 18);
+            if (hintEl) hintEl.textContent = 'Đã lấy tọa độ chuẩn từ Google Maps (' + fastHit.lat + ', ' + fastHit.lng + ')' + (fastHit.swapped ? ' — đã tự sửa thứ tự Kinh độ/Vĩ độ.' : '.');
+            toast('Đã định vị chuẩn trên bản đồ — bấm Lưu vị trí chuẩn để hoàn tất!');
+            return;
+          }
+          const btnR = $('btnGpsModalResolve');
+          if (btnR) btnR.disabled = true;
+          const res = await api('POST', '/api/admin/geo/resolve', {
+            query: raw,
+            wardName: b.wardName || '',
+            provinceName: b.provinceName || ''
+          });
+          if (btnR) btnR.disabled = false;
+          if (res && res.ok) {
+            setPinAndInputs(res.lat, res.lng, res.source === 'vn_catalog_fallback' ? 13 : 17);
+            if (hintEl) hintEl.textContent = res.message || ('Đã tìm thấy tọa độ: ' + res.lat + ', ' + res.lng);
+            if (candBox && Array.isArray(res.candidates) && res.candidates.length > 1) {
+              candBox.hidden = false;
+              candBox.innerHTML = res.candidates.map(function (c, idx) {
+                return '<button type="button" class="filter-chip' + (idx === 0 ? ' is-active' : '') + '" data-gpsm-cand="' + c.lat + ',' + c.lng + '">' + escHtml(c.label) + '</button>';
+              }).join('');
+              candBox.querySelectorAll('[data-gpsm-cand]').forEach(function (ch) {
+                ch.onclick = function () {
+                  const pts = ch.getAttribute('data-gpsm-cand').split(',');
+                  setPinAndInputs(pts[0], pts[1], 17, ch.textContent);
+                  candBox.querySelectorAll('[data-gpsm-cand]').forEach(function (x) { x.classList.toggle('is-active', x === ch); });
+                };
+              });
+            }
+          }
+        };
+        if ($('btnGpsModalResolve')) $('btnGpsModalResolve').onclick = doResolveInput;
+        if ($('gpsModalSearchInp')) {
+          $('gpsModalSearchInp').onkeydown = function (ev) {
+            if (ev.key === 'Enter') { ev.preventDefault(); doResolveInput(); }
+          };
+          $('gpsModalSearchInp').onpaste = function () {
+            setTimeout(function () {
+              const v = $('gpsModalSearchInp') ? $('gpsModalSearchInp').value.trim() : '';
+              const fast = parseGoogleMapsLocationClient(v);
+              if (fast) {
+                setPinAndInputs(fast.lat, fast.lng, 18);
+                toast('Đã tự nhận tọa độ từ liên kết Google Maps vừa dán!');
+              }
+            }, 30);
+          };
+        }
+        if ($('btnGpsModalMyLoc')) {
+          $('btnGpsModalMyLoc').onclick = function () {
+            if (!navigator.geolocation) {
+              toast('Trình duyệt không hỗ trợ định vị GPS trực tiếp.', true);
+              return;
+            }
+            navigator.geolocation.getCurrentPosition(
+              function (pos) {
+                setPinAndInputs(pos.coords.latitude, pos.coords.longitude, 18);
+                toast('Đã lấy vị trí GPS hiện tại của bạn!');
+              },
+              function () {
+                toast('Không lấy được quyền vị trí trình duyệt — hãy dán link Google Maps hoặc nhấp trên bản đồ.', true);
+              },
+              { enableHighAccuracy: true, timeout: 8000 }
+            );
+          };
+        }
+        const syncManualCoordInputs = function () {
+          const rawLa = $('gpsModalLatInp') ? $('gpsModalLatInp').value.trim() : '';
+          const rawLn = $('gpsModalLngInp') ? $('gpsModalLngInp').value.trim() : '';
+          const pastedBoth = parseGoogleMapsLocationClient(rawLa);
+          if (pastedBoth) {
+            setPinAndInputs(pastedBoth.lat, pastedBoth.lng, 17);
+            return;
+          }
+          if (rawLa && rawLn) setPinAndInputs(rawLa, rawLn, 16);
+        };
+        if ($('gpsModalLatInp')) $('gpsModalLatInp').onchange = syncManualCoordInputs;
+        if ($('gpsModalLngInp')) $('gpsModalLngInp').onchange = syncManualCoordInputs;
+
+        if ($('btnGpsModalClearPin')) {
+          $('btnGpsModalClearPin').onclick = async function () {
+            const r = await api('PUT', '/api/units/branches/' + encodeURIComponent(b.id), {
+              name: b.name,
+              code: b.code || '',
+              wardId: b.wardId || '',
+              address: $('gpsModalAddrInp') ? $('gpsModalAddrInp').value.trim() : (b.address || ''),
+              contact: b.contact || '',
+              lat: null,
+              lng: null
+            });
+            if (r) {
+              toast('Đã xóa tọa độ ghim cũ của "' + b.name + '".');
+              closeCmisModal();
+              await refreshOverview();
+              if (state.mainTab === 'map') renderCmisMapTab();
+              else if (state.mainTab === 'units') renderCmisUnitsTab(true);
+            }
+          };
+        }
+
+        $('cmisBranchGpsQuickForm').onsubmit = async function (ev) {
+          ev.preventDefault();
+          const norm = normalizeVietnamLatLngClient(
+            $('gpsModalLatInp') ? $('gpsModalLatInp').value : '',
+            $('gpsModalLngInp') ? $('gpsModalLngInp').value : ''
+          );
+          if (!norm) {
+            toast('Tọa độ chưa hợp lệ — hãy nhấp lên bản đồ hoặc dán link Google Maps để lấy Vĩ độ / Kinh độ.', true);
+            return;
+          }
+          const btnS = $('btnGpsModalSave');
+          if (btnS) btnS.disabled = true;
+          const r = await api('PUT', '/api/units/branches/' + encodeURIComponent(b.id), {
+            name: b.name,
+            code: b.code || '',
+            wardId: b.wardId || '',
+            address: $('gpsModalAddrInp') ? $('gpsModalAddrInp').value.trim() : (b.address || ''),
+            contact: b.contact || '',
+            lat: norm.lat,
+            lng: norm.lng
+          });
+          if (btnS) btnS.disabled = false;
+          if (r) {
+            toast('Đã lưu vị trí Google Maps chuẩn (' + norm.lat + ', ' + norm.lng + ') cho "' + b.name + '"!');
+            closeCmisModal();
+            await refreshOverview();
+            if (state.mainTab === 'map') {
+              state.cmisMap.leafletBranchId = '';
+              renderCmisMapTab();
+            } else if (state.mainTab === 'units') {
+              renderCmisUnitsTab(true);
+            }
+          }
+        };
       }
 
       function mountCmisBranchLeafletMap(b, curSchool, U) {
         const mount = $('cmisBranchMapMount');
         if (!mount) return;
+        const activeLayer = getPreferredCmisMapLayer(true);
+        const layerSw = $('cmisBranchLayerSwitch');
+        if (layerSw) {
+          layerSw.querySelectorAll('[data-br-map-layer]').forEach(function (btn) {
+            const lk = btn.getAttribute('data-br-map-layer');
+            btn.classList.toggle('is-active', lk === activeLayer);
+            btn.onclick = function () {
+              savePreferredCmisMapLayer(lk);
+              destroyCmisLeafletMap();
+              state.cmisMap.leafletBranchId = b.id;
+              mountCmisBranchLeafletMap(b, curSchool, U);
+            };
+          });
+        }
+
+        if (activeLayer === 'google_embed') {
+          const embedUrl = buildGoogleMapsEmbedUrl(b, curSchool && curSchool.name);
+          mount.innerHTML =
+            '<iframe class="cmis-gmap-iframe" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="' + escHtml(embedUrl) + '" title="Google Maps - ' + escHtml(b.name) + '"></iframe>' +
+            (!hasBranchExactGps(b) && canUserMinRole('operator')
+              ? ('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px;font-size:0.75rem;color:var(--warn-text)">' +
+                  '<span>Đang định vị tự động theo tên Trường &amp; Địa bàn — ghim tọa độ cổng để chính xác tuyệt đối.</span>' +
+                  '<button type="button" class="dev-mini-btn" id="btnEmbedOpenPinGps">Ghim tọa độ chuẩn</button>' +
+                '</div>')
+              : '');
+          if ($('btnEmbedOpenPinGps')) {
+            $('btnEmbedOpenPinGps').onclick = function () { openBranchGpsModal(b.id); };
+          }
+          return;
+        }
+
         if (b.lat == null || b.lng == null) {
           const canOp = canUserMinRole('operator');
           const provLbl = b.provinceName || 'Tỉnh/Thành phố';
           mount.innerHTML =
             '<div class="cmis-map-empty" style="padding:14px;gap:8px">' +
               '<img src="/frontend/public/illustrations/unit-zone-province.svg" alt="Vị trí phân hiệu" class="cmis-illu is-sm">' +
-              '<b style="color:var(--text)">Phân hiệu chưa ghim tọa độ GPS trên bản đồ</b>' +
-              '<span>Ghim nhanh tọa độ trung tâm <b>' + escHtml(provLbl) + '</b> chỉ với 1 chạm để hiển thị trên bản đồ OpenStreetMap.</span>' +
-              (canOp && !b.isVirtualUnassigned
-                ? ('<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:4px">' +
-                    '<button type="button" class="btn btn-sm btn-primary" id="btnQuickPinBranchProvGps">Ghim nhanh theo ' + escHtml(provLbl) + '</button>' +
-                  '</div>')
-                : '') +
+              '<b style="color:var(--text)">Phân hiệu chưa ghim tọa độ cổng trường trên Google Maps</b>' +
+              '<span>Dán link Google Maps để ghim chính xác cổng trường hoặc xem tạm theo địa danh <b>' + escHtml([b.wardName, provLbl].filter(Boolean).join(', ')) + '</b>.</span>' +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:4px">' +
+                (canOp && !b.isVirtualUnassigned
+                  ? ('<button type="button" class="btn btn-sm btn-primary" id="btnOpenPreciseGpsModal">Ghim chuẩn bằng Google Maps</button>' +
+                     '<button type="button" class="btn btn-sm btn-secondary" id="btnQuickPinBranchProvGps">Ghim tạm theo ' + escHtml(provLbl) + '</button>')
+                  : '') +
+                '<button type="button" class="btn btn-sm btn-outline" id="btnSwitchToGoogleEmbedNow">Xem Khung Google Maps</button>' +
+                '<a class="btn btn-sm btn-outline" target="_blank" rel="noopener" href="' + escHtml(buildGoogleMapsSearchUrl(b, curSchool && curSchool.name)) + '">Mở Google Maps</a>' +
+              '</div>' +
             '</div>';
+          if ($('btnOpenPreciseGpsModal')) {
+            $('btnOpenPreciseGpsModal').onclick = function () { openBranchGpsModal(b.id); };
+          }
+          if ($('btnSwitchToGoogleEmbedNow')) {
+            $('btnSwitchToGoogleEmbedNow').onclick = function () {
+              savePreferredCmisMapLayer('google_embed');
+              mountCmisBranchLeafletMap(b, curSchool, U);
+            };
+          }
           if ($('btnQuickPinBranchProvGps')) {
             $('btnQuickPinBranchProvGps').onclick = async function () {
-              const coords = guessVietnamProvinceCoords(b.provinceName || '');
+              const coords = (typeof b.approxLat === 'number' && typeof b.approxLng === 'number')
+                ? [b.approxLat, b.approxLng]
+                : guessVietnamProvinceCoords(b.provinceName || '', U);
               const btn = $('btnQuickPinBranchProvGps');
               btn.disabled = true;
               const r = await api('PUT', '/api/units/branches/' + encodeURIComponent(b.id), {
@@ -10954,12 +11709,14 @@
                 address: b.address || '',
                 contact: b.contact || '',
                 lat: coords[0],
-                lng: coords[1]
+                lng: coords[1],
+                isProvinceQuickApprox: true
               });
               btn.disabled = false;
               if (r && r.ok !== false) {
-                toast('Đã ghim tọa độ GPS (' + coords[0] + ', ' + coords[1] + ') cho "' + b.name + '"!');
+                toast('Đã ghim tạm tọa độ ' + provLbl + ' (' + coords[0] + ', ' + coords[1] + ') — bấm "Sửa tọa độ GPS" để kéo đúng cổng trường!');
                 await refreshOverview();
+                state.cmisMap.leafletBranchId = '';
                 renderCmisMapTab();
               }
             };
@@ -10967,13 +11724,24 @@
           return;
         }
         if (!window.L) {
-          mount.innerHTML = '<div class="cmis-map-empty">Đang tải thư viện bản đồ OpenStreetMap (cần kết nối Internet)...</div>';
+          mount.innerHTML = '<div class="cmis-map-empty">Đang tải bản đồ Google Maps (cần kết nối Internet)...</div>';
           return;
         }
-        mount.innerHTML = '<div id="cmisLeafMap"></div>';
-        const mp = window.L.map($('cmisLeafMap'), { scrollWheelZoom: false }).setView([b.lat, b.lng], 15);
+        const isExactHere = hasBranchExactGps(b);
+        mount.innerHTML =
+          '<div id="cmisLeafMap"></div>' +
+          (!isExactHere && canUserMinRole('operator')
+            ? ('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px;padding:6px 10px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.75rem">' +
+                '<span><b>Lưu ý:</b> Đây đang là tọa độ trung tâm Tỉnh/Thành tạm thời — hãy ghim đúng vị trí cổng trường để bản đồ chính xác 100%.</span>' +
+                '<button type="button" class="dev-mini-btn" id="btnRefineApproxGps">Ghim đúng cổng trường</button>' +
+              '</div>')
+            : '');
+        if ($('btnRefineApproxGps')) {
+          $('btnRefineApproxGps').onclick = function () { openBranchGpsModal(b.id); };
+        }
+        const mp = window.L.map($('cmisLeafMap'), { scrollWheelZoom: false }).setView([b.lat, b.lng], isExactHere ? 17 : 13);
         state.cmisMap.leaflet = mp;
-        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mp);
+        applyCmisLeafletBaseLayer(mp, activeLayer);
         const makePin = function (color, label, isBig) {
           const sz = isBig ? 18 : 14;
           return window.L.divIcon({
@@ -10995,8 +11763,17 @@
               .on('click', function () { state.cmisMap.b = o.id; renderCmisMapTab(); });
           });
         }
-        window.L.marker([b.lat, b.lng], { icon: makePin('#DC2626', b.name, true), zIndexOffset: 1000 }).addTo(mp);
-        if (pts.length > 1) mp.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+        window.L.marker([b.lat, b.lng], { icon: makePin('#DC2626', b.name + (isExactHere ? '' : ' (Tạm)'), true), zIndexOffset: 1000 })
+          .addTo(mp)
+          .bindPopup(
+            '<div style="font-size:12.5px;line-height:1.45">' +
+              '<b>' + escHtml((curSchool ? curSchool.name + ' › ' : '') + b.name) + '</b><br>' +
+              escHtml(b.address || '') + '<br>' +
+              '<a target="_blank" rel="noopener" href="' + escHtml(buildGoogleMapsSearchUrl(b, curSchool && curSchool.name)) + '">Mở trên Google Maps</a> · ' +
+              '<a target="_blank" rel="noopener" href="' + escHtml(buildGoogleMapsDirectionsUrl(b, curSchool && curSchool.name)) + '">Chỉ đường</a>' +
+            '</div>'
+          );
+        if (pts.length > 1) mp.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
         setTimeout(function () { if (state.cmisMap.leaflet) state.cmisMap.leaflet.invalidateSize(); }, 80);
       }
 
@@ -13195,7 +13972,7 @@
             selBranch.code ? ('Mã: ' + selBranch.code) : '',
             selBranch.address || '',
             selBranch.contact ? ('LH: ' + selBranch.contact) : '',
-            (selBranch.lat != null && selBranch.lng != null) ? ('GPS: ' + selBranch.lat + ', ' + selBranch.lng) : 'Chưa ghim tọa độ GPS'
+            hasBranchExactGps(selBranch) ? ('GPS chuẩn: ' + Number(selBranch.lat).toFixed(5) + ', ' + Number(selBranch.lng).toFixed(5)) : 'Chưa ghim tọa độ GPS chuẩn'
           ].filter(Boolean).join(' · ');
           scopeDevs = devsByBranch.get(selBranch.id) || [];
           if (axis === 'GEO') {
@@ -13207,7 +13984,9 @@
           actionBtnsHtml =
             (selSchool && parentScBrsCnt > 1 ? ('<button type="button" class="btn btn-sm btn-accent" data-ut-crumb="S:' + escHtml(selSchool.id) + '">Xem toàn Trường (' + parentScBrsCnt + ' PH)</button>') : '') +
             (canOp ? ('<button type="button" class="btn btn-sm btn-primary" data-unit-setup-br="' + escHtml(selBranch.id) + '">' + (pendingDevsCount > 0 ? ('+ Gán Box chờ (' + pendingDevsCount + ')') : '+ Setup Box vào PH') + '</button>') : '') +
-            (canOp ? ('<button type="button" class="btn btn-sm btn-secondary" data-unit-edit="3:' + escHtml(selBranch.id) + '">Sửa PH / Đổi Tỉnh-Xã / GPS</button>') : '') +
+            (canOp ? ('<button type="button" class="btn btn-sm btn-secondary" data-unit-gps-br="' + escHtml(selBranch.id) + '">' + (hasBranchExactGps(selBranch) ? 'Sửa GPS Google Maps' : 'Ghim vị trí Google Maps') + '</button>') : '') +
+            '<a class="btn btn-sm btn-outline" target="_blank" rel="noopener" href="' + escHtml(buildGoogleMapsSearchUrl(selBranch, selSchool && selSchool.name)) + '">Google Maps</a>' +
+            (canOp ? ('<button type="button" class="btn btn-sm btn-outline" data-unit-edit="3:' + escHtml(selBranch.id) + '">Sửa PH</button>') : '') +
             '<button type="button" class="btn btn-sm btn-outline" data-unit-map-br="' + escHtml(selBranch.id) + '">Bản đồ &amp; Sơ đồ lớn</button>';
         } else if (selSchool) {
           unitTitle = selSchool.name;
@@ -13627,6 +14406,12 @@
             openCmisUnitEditModal(Number(parts[0]), parts[1]);
           };
         });
+        el.querySelectorAll('[data-unit-gps-br]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            openBranchGpsModal(btn.getAttribute('data-unit-gps-br'));
+          };
+        });
         el.querySelectorAll('[data-unit-setup-br]').forEach(function (btn) {
           btn.onclick = function () {
             const brId = btn.getAttribute('data-unit-setup-br');
@@ -13923,14 +14708,16 @@
                                 brAreaTagHtml +
                                 (br.code ? ('<span class="tag mono" style="font-size:0.68rem;padding:1px 6px">' + escHtml(br.code) + '</span>') : '') +
                                 '<span class="tag ' + (brDevs.length ? 'tag-info' : '') + '" style="font-size:0.68rem;padding:1px 6px">' + (st.boxOn || 0) + '/' + brDevs.length + ' TV Box</span>' +
-                                (br.lat == null ? '<span class="tag tag-warn" style="font-size:0.65rem;padding:1px 5px">Chưa ghim GPS</span>' : '') +
+                                (!hasBranchExactGps(br) ? '<span class="tag tag-warn" style="font-size:0.65rem;padding:1px 5px">Chưa ghim GPS chuẩn</span>' : '<span class="tag tag-ok" style="font-size:0.65rem;padding:1px 5px">Đã ghim GPS</span>') +
                               '</div>' +
                               (br.address ? ('<div class="panel-sub" style="font-size:0.73rem;margin-top:2px">' + escHtml(br.address) + (br.contact ? (' · LH: ' + escHtml(br.contact)) : '') + '</div>') : '') +
                             '</div>' +
                             '<div style="display:flex;gap:5px;flex-wrap:wrap;max-width:100%">' +
                               (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" style="color:var(--primary);font-weight:700" data-unit-setup-br="' + escHtml(br.id) + '">' + (pendingDevsCount > 0 ? ('+ Gán Box (' + pendingDevsCount + ' chờ)') : '+ Setup Box') + '</button>') : '') +
+                              '<a class="dev-mini-btn" style="text-decoration:none" target="_blank" rel="noopener" href="' + escHtml(buildGoogleMapsSearchUrl(br, curSchool && curSchool.name)) + '">Google Maps</a>' +
+                              (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" data-unit-gps-br="' + escHtml(br.id) + '">' + (hasBranchExactGps(br) ? 'Sửa GPS' : 'Ghim GPS') + '</button>') : '') +
                               '<button type="button" class="dev-mini-btn" data-unit-map-br="' + escHtml(br.id) + '">Sơ đồ</button>' +
-                              (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" data-unit-edit="3:' + escHtml(br.id) + '">Sửa / GPS</button>') : '') +
+                              (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" data-unit-edit="3:' + escHtml(br.id) + '">Sửa</button>') : '') +
                             '</div>' +
                           '</div>' +
                           (brDevs.length
@@ -14107,6 +14894,12 @@
             ev.stopPropagation();
             const parts = btn.getAttribute('data-unit-edit').split(':');
             openCmisUnitEditModal(Number(parts[0]), parts[1]);
+          };
+        });
+        el.querySelectorAll('[data-unit-gps-br]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            openBranchGpsModal(btn.getAttribute('data-unit-gps-br'));
           };
         });
         el.querySelectorAll('[data-unit-setup-br]').forEach(function (btn) {
@@ -14410,12 +15203,31 @@
               : '') +
             (isBranch
               ? ('<div class="field"><label class="label">Địa chỉ phân hiệu</label><input name="address" class="input" value="' + escHtml(item.address || ((initBrWard && initBrProv) ? ((selSchool ? selSchool.name + ', ' : '') + initBrWard.name + ', ' + initBrProv.name) : '')) + '" placeholder="Số nhà, đường, phường/xã, tỉnh/thành"></div>' +
-                 '<div class="form-grid-2">' +
-                   '<div class="field"><label class="label">Vĩ độ (lat)</label><input name="lat" class="input mono" value="' + (item.lat != null ? item.lat : (initBrProv && initBrProv.lat != null ? initBrProv.lat : '')) + '" placeholder="21.028500"></div>' +
-                   '<div class="field"><label class="label">Kinh độ (lng)</label><input name="lng" class="input mono" value="' + (item.lng != null ? item.lng : (initBrProv && initBrProv.lng != null ? initBrProv.lng : '')) + '" placeholder="105.854200"></div>' +
+                 '<div class="panel" style="padding:9px 11px;background:var(--surface-2);margin-bottom:10px">' +
+                   '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">' +
+                     '<label class="label" style="margin:0">Định vị Google Maps (Dán link Google Maps, tọa độ hoặc tìm địa chỉ)</label>' +
+                     '<a class="dev-mini-btn" style="text-decoration:none" target="_blank" rel="noopener" href="' + escHtml(buildGoogleMapsSearchUrl({ address: item.address || '', name: item.name || '', schoolName: selSchool ? selSchool.name : '', wardName: initBrWard ? initBrWard.name : '', provinceName: initBrProv ? initBrProv.name : '' })) + '">Mở Google Maps</a>' +
+                   '</div>' +
+                   '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                     '<input id="unitGmapSearchInp" class="input" style="flex:1 1 220px;min-height:34px;font-size:0.79rem" placeholder="Dán link Google Maps (kể cả maps.app.goo.gl) hoặc gõ tên trường / địa chỉ...">' +
+                     '<button type="button" class="btn btn-sm btn-primary" id="btnUnitGmapResolve">Tìm / Lấy tọa độ</button>' +
+                     '<button type="button" class="btn btn-sm btn-secondary" id="btnUnitGpsMyLoc">GPS hiện tại</button>' +
+                   '</div>' +
+                   '<div id="unitGmapCandidates" class="chip-strip" style="margin-top:6px" hidden></div>' +
                  '</div>' +
-                 '<div class="panel-sub" style="margin-bottom:6px">Nhấp trực tiếp lên bản đồ bên dưới để lấy tọa độ GPS chính xác:</div>' +
-                 '<div id="cmisUnitPickMap" style="height:230px;border-radius:10px;border:1px solid var(--border);margin-bottom:12px"></div>')
+                 '<div class="form-grid-2">' +
+                   '<div class="field"><label class="label">Vĩ độ (lat) — trống nếu chưa ghim</label><input name="lat" class="input mono" value="' + (hasBranchExactGps(item) ? Number(item.lat).toFixed(6) : '') + '" placeholder="Nhấp bản đồ hoặc dán link Google Maps"></div>' +
+                   '<div class="field"><label class="label">Kinh độ (lng) — trống nếu chưa ghim</label><input name="lng" class="input mono" value="' + (hasBranchExactGps(item) ? Number(item.lng).toFixed(6) : '') + '" placeholder="VD: 105.854200"></div>' +
+                 '</div>' +
+                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
+                   '<span class="panel-sub" style="margin:0">Nhấp hoặc kéo ghim trên bản đồ Google Maps bên dưới để lấy đúng cổng trường:</span>' +
+                   '<div class="box-mode-switch" id="unitPickMapLayerSwitch">' +
+                     '<button type="button" class="box-mode-btn is-active" data-upick-layer="google_m">Google Bản đồ</button>' +
+                     '<button type="button" class="box-mode-btn" data-upick-layer="google_y">Google Vệ tinh</button>' +
+                     '<button type="button" class="box-mode-btn" data-upick-layer="osm">OSM</button>' +
+                   '</div>' +
+                 '</div>' +
+                 '<div id="cmisUnitPickMap" style="height:260px;border-radius:10px;border:1px solid var(--border);margin-bottom:12px"></div>')
               : '') +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px">' +
               (itemId ? '<button type="button" class="btn btn-sm btn-danger" id="btnUnitModalDelete">Xóa ' + K.one + '</button>' : '<span></span>') +
@@ -14447,7 +15259,7 @@
 
         let pickLeaflet = null;
         let pickMarker = null;
-        let customPinnedLatLng = Boolean(itemId && item.lat != null && item.lng != null);
+        let customPinnedLatLng = Boolean(itemId && hasBranchExactGps(item));
         if (card) {
           state._modalCleanupFn = function () {
             if (pickLeaflet) { try { pickLeaflet.remove(); } catch (_) {} pickLeaflet = null; }
@@ -14485,11 +15297,8 @@
                 fm.address.value = (selSchool ? selSchool.name + ', ' : '') + wd.name + ', ' + pv.name;
               }
               if (fm && pv && pv.lat != null && pv.lng != null && !customPinnedLatLng) {
-                fm.lat.value = pv.lat;
-                fm.lng.value = pv.lng;
                 if (pickLeaflet) {
-                  pickLeaflet.setView([pv.lat, pv.lng], 11);
-                  if (pickMarker) pickMarker.setLatLng([pv.lat, pv.lng]);
+                  pickLeaflet.setView([pv.lat, pv.lng], 12);
                 }
               }
             }
@@ -14540,23 +15349,154 @@
           }
         }
 
-        if (isBranch && window.L && $('cmisUnitPickMap')) {
-          const refBr = (U.branches || []).find(function (x) { return x.lat != null && x.lng != null; });
-          const lat0 = item.lat != null ? item.lat : (initBrProv && initBrProv.lat != null ? initBrProv.lat : (refBr ? refBr.lat : 21.0285));
-          const lng0 = item.lng != null ? item.lng : (initBrProv && initBrProv.lng != null ? initBrProv.lng : (refBr ? refBr.lng : 105.8542));
-          pickLeaflet = window.L.map($('cmisUnitPickMap')).setView([lat0, lng0], item.lat != null ? 15 : 11);
-          window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(pickLeaflet);
-          pickMarker = item.lat != null ? window.L.circleMarker([item.lat, item.lng], { radius: 8, color: '#DC2626', fillOpacity: 0.9 }).addTo(pickLeaflet) : null;
-          pickLeaflet.on('click', function (ev) {
+        if (isBranch) {
+          let pickLayer = getPreferredCmisMapLayer(false);
+          const syncUnitPickLayerBtns = function () {
+            card.querySelectorAll('[data-upick-layer]').forEach(function (bEl) {
+              bEl.classList.toggle('is-active', bEl.getAttribute('data-upick-layer') === pickLayer);
+            });
+          };
+          syncUnitPickLayerBtns();
+
+          const applyPickedCoordsToUnitForm = function (lat, lng, zoomTo) {
+            const norm = normalizeVietnamLatLngClient(lat, lng);
             const fm = $('cmisUnitModalForm');
-            if (!fm) return;
+            if (!norm || !fm) return false;
             customPinnedLatLng = true;
-            fm.lat.value = ev.latlng.lat.toFixed(6);
-            fm.lng.value = ev.latlng.lng.toFixed(6);
-            if (pickMarker) pickMarker.setLatLng(ev.latlng);
-            else pickMarker = window.L.circleMarker(ev.latlng, { radius: 8, color: '#DC2626', fillOpacity: 0.9 }).addTo(pickLeaflet);
+            fm.lat.value = norm.lat.toFixed(6);
+            fm.lng.value = norm.lng.toFixed(6);
+            if (pickLeaflet && window.L) {
+              pickLeaflet.setView([norm.lat, norm.lng], zoomTo || Math.max(pickLeaflet.getZoom(), 17));
+              if (pickMarker) {
+                pickMarker.setLatLng([norm.lat, norm.lng]);
+              } else {
+                pickMarker = window.L.marker([norm.lat, norm.lng], { draggable: true }).addTo(pickLeaflet);
+                pickMarker.on('dragend', function () {
+                  const pos = pickMarker.getLatLng();
+                  fm.lat.value = pos.lat.toFixed(6);
+                  fm.lng.value = pos.lng.toFixed(6);
+                });
+              }
+            }
+            return true;
+          };
+
+          if (window.L && $('cmisUnitPickMap')) {
+            const hasEx = hasBranchExactGps(item);
+            const lat0 = hasEx ? Number(item.lat) : (initBrProv && initBrProv.lat != null ? initBrProv.lat : 21.0285);
+            const lng0 = hasEx ? Number(item.lng) : (initBrProv && initBrProv.lng != null ? initBrProv.lng : 105.8542);
+            pickLeaflet = window.L.map($('cmisUnitPickMap')).setView([lat0, lng0], hasEx ? 17 : 12);
+            applyCmisLeafletBaseLayer(pickLeaflet, pickLayer);
+            if (hasEx) {
+              pickMarker = window.L.marker([lat0, lng0], { draggable: true }).addTo(pickLeaflet);
+              pickMarker.on('dragend', function () {
+                const fm = $('cmisUnitModalForm');
+                if (!fm) return;
+                const pos = pickMarker.getLatLng();
+                customPinnedLatLng = true;
+                fm.lat.value = pos.lat.toFixed(6);
+                fm.lng.value = pos.lng.toFixed(6);
+              });
+            }
+            pickLeaflet.on('click', function (ev) {
+              applyPickedCoordsToUnitForm(ev.latlng.lat, ev.latlng.lng, Math.max(pickLeaflet.getZoom(), 16));
+            });
+            setTimeout(function () { if (pickLeaflet) pickLeaflet.invalidateSize(); }, 80);
+          }
+
+          card.querySelectorAll('[data-upick-layer]').forEach(function (bEl) {
+            bEl.onclick = function () {
+              pickLayer = bEl.getAttribute('data-upick-layer') || 'google_m';
+              savePreferredCmisMapLayer(pickLayer);
+              syncUnitPickLayerBtns();
+              if (pickLeaflet) applyCmisLeafletBaseLayer(pickLeaflet, pickLayer);
+            };
           });
-          setTimeout(function () { if (pickLeaflet) pickLeaflet.invalidateSize(); }, 80);
+
+          const doResolveUnitGmap = async function () {
+            const raw = $('unitGmapSearchInp') ? $('unitGmapSearchInp').value.trim() : '';
+            const candsEl = $('unitGmapCandidates');
+            if (candsEl) { candsEl.hidden = true; candsEl.innerHTML = ''; }
+            if (!raw) {
+              toast('Hãy dán link Google Maps, tọa độ hoặc nhập địa chỉ cần tìm.', true);
+              return;
+            }
+            const directHit = parseGoogleMapsLocationClient(raw);
+            if (directHit) {
+              applyPickedCoordsToUnitForm(directHit.lat, directHit.lng, 18);
+              toast('Đã lấy tọa độ Google Maps (' + directHit.lat + ', ' + directHit.lng + ')!');
+              return;
+            }
+            const pId = $('unitBrProvSel') ? $('unitBrProvSel').value : '';
+            const wId = $('unitBrWardSel') ? $('unitBrWardSel').value : '';
+            const pv = (U.provinces || []).find(function (x) { return x.id === pId; });
+            const wd = (U.wards || []).find(function (x) { return x.id === wId; });
+            const btnR = $('btnUnitGmapResolve');
+            if (btnR) btnR.disabled = true;
+            const res = await api('POST', '/api/admin/geo/resolve', {
+              query: raw,
+              wardName: wd ? wd.name : '',
+              provinceName: pv ? pv.name : ''
+            });
+            if (btnR) btnR.disabled = false;
+            if (res && res.ok) {
+              applyPickedCoordsToUnitForm(res.lat, res.lng, res.source === 'vn_catalog_fallback' ? 13 : 17);
+              toast(res.message || 'Đã định vị trên bản đồ Google Maps!');
+              if (candsEl && Array.isArray(res.candidates) && res.candidates.length > 1) {
+                candsEl.hidden = false;
+                candsEl.innerHTML = res.candidates.map(function (c, i) {
+                  return '<button type="button" class="filter-chip' + (i === 0 ? ' is-active' : '') + '" data-unit-gcand="' + c.lat + ',' + c.lng + '">' + escHtml(c.label) + '</button>';
+                }).join('');
+                candsEl.querySelectorAll('[data-unit-gcand]').forEach(function (ch) {
+                  ch.onclick = function () {
+                    const pts = ch.getAttribute('data-unit-gcand').split(',');
+                    applyPickedCoordsToUnitForm(pts[0], pts[1], 17);
+                  };
+                });
+              }
+            }
+          };
+          if ($('btnUnitGmapResolve')) $('btnUnitGmapResolve').onclick = doResolveUnitGmap;
+          if ($('unitGmapSearchInp')) {
+            $('unitGmapSearchInp').onkeydown = function (ev) {
+              if (ev.key === 'Enter') { ev.preventDefault(); doResolveUnitGmap(); }
+            };
+            $('unitGmapSearchInp').onpaste = function () {
+              setTimeout(function () {
+                const v = $('unitGmapSearchInp') ? $('unitGmapSearchInp').value.trim() : '';
+                const fHit = parseGoogleMapsLocationClient(v);
+                if (fHit) {
+                  applyPickedCoordsToUnitForm(fHit.lat, fHit.lng, 18);
+                  toast('Đã nhận diện tọa độ từ liên kết Google Maps vừa dán!');
+                }
+              }, 30);
+            };
+          }
+          if ($('btnUnitGpsMyLoc')) {
+            $('btnUnitGpsMyLoc').onclick = function () {
+              if (!navigator.geolocation) { toast('Trình duyệt không hỗ trợ GPS trực tiếp.', true); return; }
+              navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                  applyPickedCoordsToUnitForm(pos.coords.latitude, pos.coords.longitude, 18);
+                  toast('Đã lấy tọa độ GPS hiện tại!');
+                },
+                function () { toast('Không truy cập được GPS trình duyệt — hãy dán link Google Maps.', true); },
+                { enableHighAccuracy: true, timeout: 8000 }
+              );
+            };
+          }
+          const fmCoord = $('cmisUnitModalForm');
+          if (fmCoord && fmCoord.lat && fmCoord.lng) {
+            const onManualLatLng = function () {
+              const pBoth = parseGoogleMapsLocationClient(fmCoord.lat.value);
+              if (pBoth) { applyPickedCoordsToUnitForm(pBoth.lat, pBoth.lng, 17); return; }
+              if (fmCoord.lat.value.trim() && fmCoord.lng.value.trim()) {
+                applyPickedCoordsToUnitForm(fmCoord.lat.value, fmCoord.lng.value, 16);
+              }
+            };
+            fmCoord.lat.onchange = onManualLatLng;
+            fmCoord.lng.onchange = onManualLatLng;
+          }
         }
 
         if ($('btnUnitModalDelete')) {
@@ -18496,6 +19436,11 @@
         sendDeviceCommand: sendDeviceCommand,
         openBoxSystemResetModal: openBoxSystemResetModal,
         openCreateSchoolModal: function () { openCmisUnitEditModal(2, null); },
+        openBranchGpsModal: openBranchGpsModal,
+        parseGoogleMapsLocationClient: parseGoogleMapsLocationClient,
+        buildGoogleMapsSearchUrl: buildGoogleMapsSearchUrl,
+        buildGoogleMapsDirectionsUrl: buildGoogleMapsDirectionsUrl,
+        buildGoogleMapsEmbedUrl: buildGoogleMapsEmbedUrl,
         openCmisBulkBranchesModal: openCmisBulkBranchesModal,
         openDangerConfirmModal: openDangerConfirmModal,
         buildBatchExecReportHtml: buildBatchExecReportHtml,

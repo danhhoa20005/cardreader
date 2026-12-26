@@ -1578,11 +1578,14 @@
             '</button>' +
             (canOp
               ? ('<button type="button" class="ux-drop-item" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Đổi phân hiệu / Tài khoản' : 'Gán phân hiệu &amp; Tài khoản') + '</button>' +
+                 (dev.branchId && core.openBranchGpsModal ? '<button type="button" class="ux-drop-item" id="btnUxStripBranchGps">Ghim / Xem vị trí Google Maps</button>' : '') +
                  '<button type="button" class="ux-drop-item" id="btnUxStripToggleMaint">' + (dev.maintenance ? 'Tắt chế độ Bảo trì' : 'Bật chế độ Bảo trì') + '</button>' +
                  ((dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false)
                    ? ('<a class="ux-drop-item" href="' + esc(boxPath) + '" target="_blank" rel="noopener">Mở tab Localhost riêng</a>')
                    : ''))
-              : '') +
+              : (dev.branchId && core.buildGoogleMapsSearchUrl
+                  ? ('<a class="ux-drop-item" href="' + esc(core.buildGoogleMapsSearchUrl({ id: dev.branchId, name: dev.branchName, schoolName: dev.schoolName, wardName: dev.wardName, provinceName: dev.provinceName })) + '" target="_blank" rel="noopener">Mở vị trí trên Google Maps</a>')
+                  : '')) +
           '</div>' +
         '</details>' +
       '</div>';
@@ -1597,6 +1600,13 @@
           core.toast(r.message || 'Đã hủy toàn bộ lệnh chờ của TV Box.');
           core.refreshOverview();
         }
+      };
+    }
+
+    const btnStripGps = document.getElementById('btnUxStripBranchGps');
+    if (btnStripGps && dev.branchId && core.openBranchGpsModal) {
+      btnStripGps.onclick = function () {
+        core.openBranchGpsModal(dev.branchId);
       };
     }
 
