@@ -30,7 +30,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '5.7.4',
+    version: '5.8.0',
     activePillar: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
     deviceDetailTab: 'control',   // control | localhost | config | history
@@ -1496,7 +1496,223 @@
     if (UX.modules.guide && UX.modules.guide.onNavigate) UX.modules.guide.onNavigate();
     syncSidebarCountsAndSubNav(core);
     UX.enforceUnifiedRbac(core);
+    if (UX.motion && UX.motion.onRouteChanged) UX.motion.onRouteChanged(targetPillar);
   };
+
+  // ==================== GOOGLE M3 EXPRESSIVE MOTION ENGINE (v5.8.0) ====================
+  const motionEngine = (UX.motion = {
+    isReducedMotion: function () {
+      try {
+        if (document.documentElement && document.documentElement.getAttribute('data-motion') === 'reduced') {
+          return true;
+        }
+        return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch (_) {
+        return false;
+      }
+    },
+    ensureProgressBar: function () {
+      if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') return null;
+      let bar = document.getElementById('uxTopRouteProgress');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'uxTopRouteProgress';
+        bar.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(bar);
+      }
+      return bar;
+    },
+    triggerRouteProgress: function () {
+      if (motionEngine.isReducedMotion()) return;
+      const bar = motionEngine.ensureProgressBar();
+      if (!bar || !bar.classList) return;
+      bar.classList.remove('is-running');
+      void bar.offsetWidth;
+      bar.classList.add('is-running');
+      clearTimeout(bar._uxProgTimer);
+      bar._uxProgTimer = setTimeout(function () {
+        if (bar && bar.classList) bar.classList.remove('is-running');
+      }, 480);
+    },
+    stampStaggerAndReveal: function (scopeEl, replayPane) {
+      if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+      if (motionEngine.isReducedMotion()) return;
+      const root = scopeEl || document;
+      if (replayPane && scopeEl && scopeEl.classList) {
+        scopeEl.classList.remove('is-pane-entering');
+        void scopeEl.offsetWidth;
+        scopeEl.classList.add('is-pane-entering');
+      }
+      if (!root || typeof root.querySelectorAll !== 'function') return;
+      const cards = root.querySelectorAll(
+        '.cmis-kpi-box, .kpi-card, .ux-site-kpi-card, .ux-ov-box-card, .ux-ov-zone-card, .ux-site-card, .wall-card, .ux-feat-card, .cmis-guide-tour-btn'
+      );
+      let visibleIdx = 0;
+      for (let i = 0; i < cards.length && visibleIdx < 14; i++) {
+        const c = cards[i];
+        if (!c || c.hidden || (c.offsetParent === null && typeof window !== 'undefined')) continue;
+        if (c.style && typeof c.style.setProperty === 'function') {
+          c.style.setProperty('--stagger-idx', String(visibleIdx));
+        }
+        if (c.classList && !c.getAttribute('data-ux-staggered')) {
+          c.setAttribute('data-ux-staggered', '1');
+          c.classList.add('is-stagger-card');
+        } else if (replayPane && c.classList) {
+          c.classList.remove('is-stagger-card');
+          void c.offsetWidth;
+          c.classList.add('is-stagger-card');
+        }
+        visibleIdx++;
+      }
+    },
+    resolveActivePaneElement: function (pillar) {
+      if (typeof document === 'undefined') return null;
+      const p = pillar || UX.activePillar;
+      const candidates = p === 'overview'
+        ? ['main-tab-overview']
+        : (p === 'devices'
+          ? ['main-tab-fleet', 'main-tab-assign']
+          : (p === 'units'
+            ? ['uxZonesPane', 'main-tab-units', 'uxZoneReportPane']
+            : (p === 'monitoring'
+              ? ['main-tab-map', 'main-tab-wall']
+              : (p === 'alerts'
+                ? ['main-tab-alerts', 'main-tab-commands', 'uxSystemEventsPane']
+                : ['uxPersonalProfilePane', 'main-tab-remote', 'main-tab-users', 'main-tab-security']))));
+      for (let i = 0; i < candidates.length; i++) {
+        const el = document.getElementById(candidates[i]);
+        if (el && !el.hidden) return el;
+      }
+      return null;
+    },
+    onRouteChanged: function (pillar) {
+      motionEngine.triggerRouteProgress();
+      const pane = motionEngine.resolveActivePaneElement(pillar);
+      motionEngine.stampStaggerAndReveal(pane || document, true);
+    },
+    tweenKpiNumbers: function () {
+      if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+      const els = document.querySelectorAll('.cmis-kpi-val, .kpi-value, .ux-site-kpi-val');
+      const reduced = motionEngine.isReducedMotion() || (typeof document.hidden === 'boolean' && document.hidden);
+      const raf = (typeof window !== 'undefined' && window.requestAnimationFrame) ? window.requestAnimationFrame : null;
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i];
+        if (!el) continue;
+        const rawTxt = String(el.textContent || '').trim();
+        if (!/^\d[\d.,]*$/.test(rawTxt)) continue;
+        const nextVal = Number(rawTxt.replace(/[.,]/g, ''));
+        if (!Number.isFinite(nextVal)) continue;
+        const prevAttr = el.getAttribute ? el.getAttribute('data-ux-kpi-num') : null;
+        if (el.setAttribute) el.setAttribute('data-ux-kpi-num', String(nextVal));
+        if (prevAttr === null) continue;
+        const prevVal = Number(prevAttr);
+        if (!Number.isFinite(prevVal) || prevVal === nextVal) continue;
+        const box = el.closest ? (el.closest('.cmis-kpi-box, .kpi-card, .ux-site-kpi-card') || el) : el;
+        if (box && box.classList && !reduced) {
+          box.classList.remove('is-kpi-updated');
+          void box.offsetWidth;
+          box.classList.add('is-kpi-updated');
+        }
+        if (reduced || !raf) continue;
+        const useFmt = rawTxt.indexOf('.') >= 0 || rawTxt.indexOf(',') >= 0 || nextVal >= 1000;
+        const startTs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        const dur = 340;
+        (function animateCell(node, fromN, toN, formatted, t0) {
+          function step(nowTs) {
+            const cur = (typeof nowTs === 'number' && nowTs >= t0) ? nowTs : Date.now();
+            const p = Math.min(1, Math.max(0, (cur - t0) / dur));
+            const eased = 1 - Math.pow(1 - p, 3);
+            const val = Math.round(fromN + (toN - fromN) * eased);
+            if (p < 1 && node.getAttribute && node.getAttribute('data-ux-kpi-num') === String(toN)) {
+              node.textContent = formatted ? val.toLocaleString('vi-VN') : String(val);
+              raf(step);
+            } else if (node.getAttribute && node.getAttribute('data-ux-kpi-num') === String(toN)) {
+              node.textContent = formatted ? toN.toLocaleString('vi-VN') : String(toN);
+            }
+          }
+          raf(step);
+        })(el, prevVal, nextVal, useFmt, startTs);
+      }
+    },
+    spawnPointerRipple: function (target, clientX, clientY) {
+      if (!target || motionEngine.isReducedMotion() || typeof document.createElement !== 'function') return;
+      if (target.disabled || (target.classList && target.classList.contains('is-busy'))) return;
+      if (typeof target.getBoundingClientRect !== 'function') return;
+      const rect = target.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const wave = document.createElement('span');
+      wave.className = 'm3-ripple-wave';
+      const size = Math.max(rect.width, rect.height) * 1.15;
+      const x = (typeof clientX === 'number' && clientX > 0) ? (clientX - rect.left) : (rect.width / 2);
+      const y = (typeof clientY === 'number' && clientY > 0) ? (clientY - rect.top) : (rect.height / 2);
+      wave.style.width = Math.round(size) + 'px';
+      wave.style.height = Math.round(size) + 'px';
+      wave.style.left = Math.round(x) + 'px';
+      wave.style.top = Math.round(y) + 'px';
+      target.appendChild(wave);
+      setTimeout(function () { removeNodeSafe(wave); }, 520);
+    },
+    spawnTvTapRadar: function (frameEl, clientX, clientY) {
+      if (!frameEl || motionEngine.isReducedMotion() || typeof document.createElement !== 'function') return;
+      if (typeof frameEl.getBoundingClientRect !== 'function') return;
+      const rect = frameEl.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const ring = document.createElement('span');
+      ring.className = 'ux-tv-tap-ripple';
+      ring.style.left = Math.round(clientX - rect.left) + 'px';
+      ring.style.top = Math.round(clientY - rect.top) + 'px';
+      frameEl.appendChild(ring);
+      setTimeout(function () { removeNodeSafe(ring); }, 540);
+    },
+    previewStudioMotion: function () {
+      motionEngine.triggerRouteProgress();
+      const panel = typeof document !== 'undefined' ? document.getElementById('uxDesignSystemStudioPanel') : null;
+      motionEngine.stampStaggerAndReveal(panel || document, true);
+      if (panel && typeof panel.querySelectorAll === 'function') {
+        panel.querySelectorAll('.ux-step-legend-pill, .ux-ds-illu-card').forEach(function (el, idx) {
+          if (el.style && typeof el.style.setProperty === 'function') el.style.setProperty('--stagger-idx', String(idx));
+          if (el.classList) {
+            el.classList.remove('is-stagger-card');
+            void el.offsetWidth;
+            el.classList.add('is-stagger-card');
+          }
+        });
+      }
+    },
+    bindInteractions: function () {
+      if (typeof document === 'undefined' || document.__cmisMotionBound) return;
+      document.__cmisMotionBound = true;
+      motionEngine.ensureProgressBar();
+
+      document.addEventListener('pointerdown', function (ev) {
+        if (!ev || (typeof ev.button === 'number' && ev.button !== 0)) return;
+        const t = ev.target;
+        if (!t || typeof t.closest !== 'function') return;
+        const tvFrame = t.closest('#uxTvLightboxFrame, #liveScreenWrap, #ccLiveScreenWrap');
+        if (tvFrame && !t.closest('button, a, input, select')) {
+          motionEngine.spawnTvTapRadar(tvFrame, ev.clientX, ev.clientY);
+        }
+        const btn = t.closest(
+          '.btn, .dev-mini-btn, .cmis-nav-btn, .ux-side-sub-btn, .ux-tab-btn, .ux-dev-tab, .ux-theme-opt, details.ux-drop > summary, .cmis-kpi-box.is-link, .ux-ov-zone-card'
+        );
+        if (btn) {
+          motionEngine.spawnPointerRipple(btn, ev.clientX, ev.clientY);
+        }
+      }, { passive: true });
+
+      document.addEventListener('click', function (ev) {
+        const t = ev && ev.target;
+        if (!t || typeof t.closest !== 'function') return;
+        const subTabBtn = t.closest('.ux-tab-btn, .ux-dev-tab, .ux-ov-view-seg button, [data-guide-tab]');
+        if (subTabBtn) {
+          setTimeout(function () {
+            const pane = motionEngine.resolveActivePaneElement(UX.activePillar);
+            motionEngine.stampStaggerAndReveal(pane || document, false);
+          }, 16);
+        }
+      });
+    }
+  });
 
   function setupEnterpriseDropdowns() {
     if (document.__cmisDropBound) return;
@@ -1547,6 +1763,7 @@
     UX.ready = true;
 
     setupEnterpriseDropdowns();
+    motionEngine.bindInteractions();
     buildSixPillarNavigation(core);
     setupGlobalQuickCommands(core);
 
@@ -1579,6 +1796,8 @@
       renderOverviewCommandDeck(core, false);
       syncSidebarCountsAndSubNav(core);
       UX.enforceUnifiedRbac(core);
+      motionEngine.stampStaggerAndReveal(motionEngine.resolveActivePaneElement(UX.activePillar) || document, false);
+      motionEngine.tweenKpiNumbers();
     });
     core.hooks.onAfterSelectDevice.push(function (dev) {
       if (UX.modules.devices && UX.modules.devices.onDeviceSelected) UX.modules.devices.onDeviceSelected(dev);

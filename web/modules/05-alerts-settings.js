@@ -1344,6 +1344,7 @@
     const curThemeMode = guideMod.getThemeMode ? guideMod.getThemeMode() : 'light';
     const curDensity = guideMod.getDensityMode ? guideMod.getDensityMode() : 'comfortable';
     const curSideStyle = guideMod.getSidebarStyle ? guideMod.getSidebarStyle() : 'adaptive';
+    const curMotion = guideMod.getMotionMode ? guideMod.getMotionMode() : 'full';
     const dsIllustrations = [
       { title: 'Thương hiệu CMIS (64x64)', sub: 'favicon.svg', src: '/favicon.svg' },
       { title: 'Biểu tượng PWA / iOS (180x180)', sub: 'apple-touch-icon.svg', src: '/apple-touch-icon.svg' },
@@ -1398,6 +1399,19 @@
                   '<button type="button" class="ux-theme-opt' + (curSideStyle === 'adaptive' ? ' is-active' : '') + '" data-ux-sidebar-choice="adaptive">Đồng bộ Sáng / Tối</button>' +
                   '<button type="button" class="ux-theme-opt' + (curSideStyle === 'dark' ? ' is-active' : '') + '" data-ux-sidebar-choice="dark">Tương phản tối</button>' +
                 '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="ux-ds-pref-row" style="margin-top:8px">' +
+              '<div class="ux-ds-pref-box">' +
+                '<span class="ux-ds-pref-lbl">Hiệu ứng chuyển động (Google M3 Motion)</span>' +
+                '<div class="ux-theme-switcher" role="group" aria-label="Chọn chế độ hiệu ứng chuyển động">' +
+                  '<button type="button" class="ux-theme-opt' + (curMotion === 'full' ? ' is-active' : '') + '" data-ux-motion-choice="full">Đầy đủ (60fps)</button>' +
+                  '<button type="button" class="ux-theme-opt' + (curMotion === 'reduced' ? ' is-active' : '') + '" data-ux-motion-choice="reduced">Giảm chuyển động</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="ux-ds-pref-box" style="display:flex;flex-direction:column;justify-content:flex-end">' +
+                '<span class="ux-ds-pref-lbl">Kiểm tra tương tác trực tiếp</span>' +
+                '<button type="button" class="btn btn-sm btn-outline" id="btnUxPreviewMotionWave" style="width:100%">Xem thử hiệu ứng chuyển động</button>' +
               '</div>' +
             '</div>' +
             '<div class="ux-step-legend">' +
@@ -1468,6 +1482,30 @@
         }
       });
     });
+    mount.querySelectorAll('[data-ux-motion-choice]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const nextM = btn.getAttribute('data-ux-motion-choice');
+        if (UX.modules.guide && UX.modules.guide.setMotionMode) {
+          UX.modules.guide.setMotionMode(nextM);
+          if (nextM === 'full' && UX.motion && UX.motion.previewStudioMotion) {
+            UX.motion.previewStudioMotion();
+          }
+          core.toast('Đã áp dụng chế độ chuyển động: ' + btn.textContent + '.');
+        }
+      });
+    });
+    const prevMotionBtn = document.getElementById('btnUxPreviewMotionWave');
+    if (prevMotionBtn) {
+      prevMotionBtn.onclick = function () {
+        if (UX.modules.guide && UX.modules.guide.getMotionMode && UX.modules.guide.getMotionMode() === 'reduced') {
+          UX.modules.guide.setMotionMode('full');
+        }
+        if (UX.motion && UX.motion.previewStudioMotion) {
+          UX.motion.previewStudioMotion();
+        }
+        core.toast('Đang trình diễn chuỗi chuyển động Google M3 (60fps).');
+      };
+    }
 
     document.getElementById('uxProfilePwForm').onsubmit = async function (ev) {
       ev.preventDefault();
@@ -1622,7 +1660,7 @@
     bar.innerHTML =
       '<div class="ux-ov-srv-main">' +
         '<div class="ux-ov-srv-tags">' +
-          '<span class="tag tag-ok">Máy chủ v' + esc(ov.serverVersion || '5.7.4') + ' · ' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</span>' +
+          '<span class="tag tag-ok">Máy chủ v' + esc(ov.serverVersion || '5.8.0') + ' · ' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</span>' +
           '<span class="tag ' + (mg.connected ? 'tag-ok' : 'tag-info') + '">' + (mg.connected ? ('MongoDB: ' + esc(mg.dbName || 'cmis') + (mg.mongoVersion ? (' v' + esc(mg.mongoVersion)) : '')) : 'DB: JSON dự phòng') + '</span>' +
           '<span class="tag ' + (tun.running ? 'tag-ok' : 'tag-info') + '">' + (tun.running ? ('Internet: ' + esc(pubUrl)) : ('LAN: ' + esc(lanUrl.replace(/^https?:\/\//, '')))) + '</span>' +
         '</div>' +
@@ -1725,7 +1763,7 @@
             '<div style="min-width:0">' +
               '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
                 '<h2 class="panel-title" style="font-size:1.06rem;margin:0">Bảng trực quan Trạng thái &amp; Điều khiển Máy chủ 24/7</h2>' +
-                '<span class="tag tag-ok">Đang chạy v' + esc(ov.serverVersion || '5.7.4') + '</span>' +
+                '<span class="tag tag-ok">Đang chạy v' + esc(ov.serverVersion || '5.8.0') + '</span>' +
                 (ov.watchdogActive ? '<span class="tag tag-info">Watchdog tự phục hồi 1.5s</span>' : '<span class="tag">Chế độ trực tiếp</span>') +
               '</div>' +
               '<p class="panel-sub" style="margin:3px 0 0">Máy chủ: <b>' + esc(sh.hostname || 'CMIS-Server') + '</b> · ' + esc(sh.platform || '') + ' · Node ' + esc(sh.nodeVersion || '') + ' · Thời gian chạy liên tục: <b>' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</b></p>' +

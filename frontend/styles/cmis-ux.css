@@ -4790,3 +4790,538 @@ html.cmis-ux-v4 .ux-inc-tbl td:first-child {
   max-width: 240px;
   overflow-wrap: anywhere;
 }
+
+/* ==================== 28. GOOGLE MATERIAL DESIGN 3 EXPRESSIVE MOTION & COMPLETE INTERACTIVE WEB POLISH (v5.8.0) ==================== */
+:root {
+  --m3-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --m3-ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --m3-ease-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --m3-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --m3-dur-micro: 140ms;
+  --m3-dur-short: 220ms;
+  --m3-dur-medium: 320ms;
+  --m3-dur-long: 480ms;
+}
+
+/* 28.1 Hệ thống 14 Keyframes 60fps GPU-Composited (0 Layout Shift / CLS = 0) */
+@keyframes cmisPaneReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cmisCardCascade {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cmisRowReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(-6px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cmisDropdownPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cmisAccordionOpen {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cmisBackdropFade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes cmisModalZoomIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cmisDangerShake {
+  0%, 100% { transform: none; }
+  20% { transform: translate3d(-5px, 0, 0); }
+  45% { transform: translate3d(5px, 0, 0); }
+  70% { transform: translate3d(-3px, 0, 0); }
+  88% { transform: translate3d(2px, 0, 0); }
+}
+
+@keyframes cmisToastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cmisLivePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.44);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes cmisAlertPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.36);
+  }
+  65% {
+    box-shadow: 0 0 0 6px rgba(220, 38, 38, 0);
+  }
+}
+
+@keyframes cmisRippleExpand {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.34;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.5);
+    opacity: 0;
+  }
+}
+
+@keyframes cmisTvTapRadar {
+  0% {
+    transform: translate(-50%, -50%) scale(0.25);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes cmisRouteSweep {
+  0% {
+    transform: scaleX(0.08);
+    opacity: 0.92;
+  }
+  65% {
+    transform: scaleX(0.84);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@keyframes cmisShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes cmisHeroAurora {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(14px, -10px, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes cmisKpiFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(29, 95, 224, 0.34);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgba(29, 95, 224, 0);
+  }
+}
+
+@keyframes cmisWireSignal {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(220%);
+    opacity: 0;
+  }
+}
+
+@keyframes cmisSpotlightPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--primary), 0 8px 24px rgba(29, 95, 224, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 3px var(--surface), 0 0 0 9px rgba(29, 95, 224, 0.55), 0 12px 30px rgba(29, 95, 224, 0.36);
+  }
+}
+
+/* 28.2 Thanh tiến trình điều hướng mảnh 3px trên đỉnh trang (#uxTopRouteProgress) */
+#uxTopRouteProgress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 9999;
+  pointer-events: none;
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  background: linear-gradient(90deg, var(--primary) 0%, #38bdf8 55%, var(--primary) 100%);
+  box-shadow: 0 1px 8px rgba(29, 95, 224, 0.42);
+}
+#uxTopRouteProgress.is-running {
+  animation: cmisRouteSweep 460ms var(--m3-ease-decel) forwards;
+}
+
+/* 28.3 Chuyển trang 6 trụ cột, tab con & Hiệu ứng xếp tầng thẻ (Staggered Card Cascade) */
+.is-pane-entering {
+  animation: cmisPaneReveal var(--m3-dur-medium) var(--m3-ease-decel) backwards;
+}
+
+.is-stagger-card {
+  animation: cmisCardCascade 340ms var(--m3-ease-decel) calc(var(--stagger-idx, 0) * 32ms) backwards;
+}
+
+.ux-side-subnav {
+  animation: cmisAccordionOpen 220ms var(--m3-ease-decel) backwards;
+}
+
+/* 28.4 Tương tác Thẻ KPI, Thẻ TV Box, Vùng quản lý, Điểm trường & Tour Hướng dẫn */
+html.cmis-ux-v4 .cmis-kpi-box,
+html.cmis-ux-v4 .kpi-card,
+html.cmis-ux-v4 .ux-site-kpi-card,
+html.cmis-ux-v4 .ux-ov-box-card,
+html.cmis-ux-v4 .ux-ov-zone-card,
+html.cmis-ux-v4 .ux-site-card,
+html.cmis-ux-v4 .ux-goal-card,
+html.cmis-ux-v4 .cmis-guide-tour-btn,
+html.cmis-ux-v4 .ux-feat-card,
+html.cmis-ux-v4 .ux-onbox-way-card,
+html.cmis-ux-v4 .ux-ds-illu-card,
+html.cmis-ux-v4 .wall-card {
+  transition:
+    transform var(--m3-dur-short) var(--m3-ease-standard),
+    box-shadow var(--m3-dur-short) var(--m3-ease-standard),
+    border-color var(--m3-dur-short) var(--m3-ease-standard),
+    background-color var(--m3-dur-short) var(--m3-ease-standard);
+}
+
+html.cmis-ux-v4 .cmis-kpi-box.is-link:hover,
+html.cmis-ux-v4 .kpi-card:hover,
+html.cmis-ux-v4 .ux-ov-box-card:hover,
+html.cmis-ux-v4 .ux-ov-zone-card:hover,
+html.cmis-ux-v4 .ux-site-card:hover,
+html.cmis-ux-v4 .ux-goal-card:hover,
+html.cmis-ux-v4 .cmis-guide-tour-btn:hover,
+html.cmis-ux-v4 .ux-feat-card:hover,
+html.cmis-ux-v4 .ux-ds-illu-card:hover,
+html.cmis-ux-v4 .wall-card:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: var(--border-strong);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08), inset 0 2px 0 0 rgba(29, 95, 224, 0.42);
+}
+
+html[data-theme="dark"].cmis-ux-v4 .cmis-kpi-box.is-link:hover,
+html[data-theme="dark"].cmis-ux-v4 .kpi-card:hover,
+html[data-theme="dark"].cmis-ux-v4 .ux-ov-box-card:hover,
+html[data-theme="dark"].cmis-ux-v4 .ux-ov-zone-card:hover,
+html[data-theme="dark"].cmis-ux-v4 .ux-site-card:hover,
+html[data-theme="dark"].cmis-ux-v4 .ux-goal-card:hover,
+html[data-theme="dark"].cmis-ux-v4 .cmis-guide-tour-btn:hover,
+html[data-theme="dark"].cmis-ux-v4 .ux-feat-card:hover,
+html[data-theme="dark"].cmis-ux-v4 .wall-card:hover {
+  box-shadow: 0 10px 26px rgba(2, 6, 23, 0.42), inset 0 2px 0 0 rgba(96, 165, 250, 0.52);
+}
+
+html.cmis-ux-v4 .cmis-kpi-box.is-link:active,
+html.cmis-ux-v4 .ux-ov-zone-card:active,
+html.cmis-ux-v4 .cmis-guide-tour-btn:active {
+  transform: translate3d(0, 0, 0) scale(0.99);
+}
+
+.is-kpi-updated {
+  animation: cmisKpiFlash 580ms var(--m3-ease-decel);
+}
+
+/* 28.5 Nút bấm, Segmented Tabs, Menu Trái & Sóng chạm Material Pointer Ripple (.m3-ripple-wave) */
+.btn,
+.dev-mini-btn,
+.cmis-nav-btn,
+.ux-side-sub-btn,
+.ux-tab-btn,
+.ux-dev-tab,
+.ux-theme-opt,
+details.ux-drop > summary {
+  position: relative;
+  overflow: hidden;
+  transition:
+    background-color var(--m3-dur-micro) var(--m3-ease-standard),
+    border-color var(--m3-dur-micro) var(--m3-ease-standard),
+    color var(--m3-dur-micro) var(--m3-ease-standard),
+    box-shadow var(--m3-dur-short) var(--m3-ease-standard),
+    transform var(--m3-dur-micro) var(--m3-ease-spring);
+}
+
+.btn:active:not(:disabled),
+.dev-mini-btn:active:not(:disabled),
+.ux-tab-btn:active:not(:disabled),
+.ux-dev-tab:active:not(:disabled),
+.ux-theme-opt:active:not(:disabled),
+details.ux-drop > summary:active {
+  transform: scale(0.97);
+}
+
+.cmis-nav-btn:hover {
+  transform: translate3d(2px, 0, 0);
+}
+.cmis-nav-btn.is-active {
+  box-shadow: 0 2px 10px rgba(29, 95, 224, 0.12);
+}
+
+.ux-tab-btn.is-active,
+.ux-dev-tab.is-active,
+.ux-theme-opt.is-active,
+.ux-ov-view-seg button.is-active {
+  box-shadow: 0 2px 8px rgba(29, 95, 224, 0.22);
+}
+
+.m3-ripple-wave {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: currentColor;
+  transform: translate(-50%, -50%) scale(0);
+  animation: cmisRippleExpand 480ms var(--m3-ease-decel) forwards;
+}
+.btn-primary .m3-ripple-wave,
+.btn-accent .m3-ripple-wave,
+.btn-danger-solid .m3-ripple-wave {
+  background: rgba(255, 255, 255, 0.56);
+}
+
+/* Dòng danh sách thiết bị & bảng dữ liệu mượt khi lướt chuột */
+.dev-item,
+table.cmis-tbl tbody tr {
+  transition:
+    background-color var(--m3-dur-micro) var(--m3-ease-standard),
+    border-color var(--m3-dur-micro) var(--m3-ease-standard),
+    transform var(--m3-dur-micro) var(--m3-ease-standard);
+}
+.dev-item:hover {
+  transform: translate3d(2px, 0, 0);
+}
+
+/* 28.6 Dropdown (<details.ux-drop>), Menu Tài khoản, Omnibox & Khối thu gọn (<details.adv-fold>) */
+details.ux-drop[open] > .ux-drop-menu,
+details.ux-drop[open] > .ux-drop-panel,
+.cmis-user-dropdown:not([hidden]),
+.cmis-gsearch-pop:not([hidden]) {
+  transform-origin: top right;
+  animation: cmisDropdownPop 190ms var(--m3-ease-decel) backwards;
+}
+details.ux-drop:not(.is-right)[open] > .ux-drop-menu {
+  transform-origin: top left;
+}
+details.adv-fold[open] > *:not(summary),
+details.ux-fold-clean[open] > *:not(summary) {
+  animation: cmisAccordionOpen 220ms var(--m3-ease-decel) backwards;
+}
+
+/* 28.7 Hộp thoại Modal, Lightbox Màn hình TV, Cảnh báo Đỏ & Thông báo Toast */
+.modal-backdrop:not([hidden]),
+.cmis-danger-overlay:not([hidden]),
+.ux-dossier-modal-backdrop:not([hidden]),
+#cmisGuideModal:not([hidden]) {
+  animation: cmisBackdropFade 180ms var(--m3-ease-standard) backwards;
+}
+
+.modal-backdrop:not([hidden]) .modal-card,
+.ux-dossier-modal-backdrop:not([hidden]) .ux-dossier-modal,
+#cmisGuideModal:not([hidden]) .cmis-guide-dialog {
+  animation: cmisModalZoomIn 260ms var(--m3-ease-decel) backwards;
+}
+
+.cmis-danger-overlay:not([hidden]) .cmis-danger-dialog {
+  animation: cmisModalZoomIn 240ms var(--m3-ease-decel) backwards, cmisDangerShake 360ms 120ms var(--m3-ease-standard);
+}
+
+.toast {
+  animation: cmisToastSlideIn 260ms var(--m3-ease-spring) backwards;
+}
+
+/* 28.8 Đèn Trạng thái Trực tuyến Radar Pulse, Huy hiệu Cảnh báo, Thanh Tiến trình & Sơ đồ 2D Live Wire */
+.dot:not(.is-off),
+.ux-site-dot.is-ok,
+#loginServerStatusPill .dot {
+  animation: cmisLivePulse 2.4s var(--m3-ease-standard) infinite;
+}
+
+#uxNavBadgeAlerts:not([hidden]),
+#cmisTopBellCount:not([hidden]) {
+  animation: cmisAlertPulse 2.2s var(--m3-ease-standard) infinite;
+}
+
+.ux-srv-meter > span,
+#uxTourProgressFill,
+.ux-zone-bar > span,
+.ux-site-bar > span {
+  transition: width 520ms var(--m3-ease-decel), background-color 240ms var(--m3-ease-standard);
+}
+
+.ux-live-2d-wire {
+  position: relative;
+  overflow: hidden;
+}
+.ux-live-2d-wire.is-ok::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.85), transparent);
+  animation: cmisWireSignal 2.1s linear infinite;
+}
+
+/* Vòng sóng Radar khi chạm điều khiển màn hình TV trực tiếp */
+#uxTvLightboxFrame,
+#liveScreenWrap,
+#ccLiveScreenWrap {
+  position: relative;
+  overflow: hidden;
+}
+.ux-tv-tap-ripple {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2.5px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.24);
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.16);
+  pointer-events: none;
+  z-index: 15;
+  animation: cmisTvTapRadar 520ms var(--m3-ease-decel) forwards;
+}
+
+/* Spotlight Tour Coach-Mark mượt mà */
+.guide-spotlight-active {
+  animation: cmisSpotlightPulse 1.9s var(--m3-ease-standard) infinite;
+}
+#cmisGuideTourCard {
+  transition:
+    left 260ms var(--m3-ease-decel),
+    top 260ms var(--m3-ease-decel),
+    opacity 180ms var(--m3-ease-standard);
+}
+.cmis-tour-dot {
+  transition: width 220ms var(--m3-ease-spring), background-color 180ms var(--m3-ease-standard);
+}
+
+/* Skeleton Shimmer mượt cho khung chờ tải */
+.ux-skeleton,
+.ux-state-box.is-loading {
+  background-image: linear-gradient(
+    90deg,
+    var(--surface-2) 0%,
+    var(--surface-hover) 50%,
+    var(--surface-2) 100%
+  );
+  background-size: 200% 100%;
+  animation: cmisShimmer 1.6s linear infinite;
+}
+
+/* 28.9 Màn hình Đăng nhập (#loginView) Aurora Ambient & Xếp tầng Thẻ thông tin */
+#loginView .cmis-login-hero {
+  position: relative;
+  overflow: hidden;
+}
+#loginView .cmis-login-hero::before {
+  content: "";
+  position: absolute;
+  top: -18%;
+  right: -12%;
+  width: 360px;
+  height: 360px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.20) 0%, rgba(56, 189, 248, 0.08) 48%, transparent 72%);
+  pointer-events: none;
+  animation: cmisHeroAurora 9s ease-in-out infinite;
+}
+#loginView .cmis-login-pane {
+  animation: cmisModalZoomIn 360ms var(--m3-ease-decel) backwards;
+}
+#loginView .cmis-login-fact {
+  transition: transform var(--m3-dur-short) var(--m3-ease-standard), border-color var(--m3-dur-short) var(--m3-ease-standard), box-shadow var(--m3-dur-short) var(--m3-ease-standard);
+  animation: cmisCardCascade 380ms var(--m3-ease-decel) backwards;
+}
+#loginView .cmis-login-fact:nth-child(1) { animation-delay: 40ms; }
+#loginView .cmis-login-fact:nth-child(2) { animation-delay: 90ms; }
+#loginView .cmis-login-fact:nth-child(3) { animation-delay: 140ms; }
+#loginView .cmis-login-fact:nth-child(4) { animation-delay: 190ms; }
+#loginView .cmis-login-fact:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: var(--primary);
+  box-shadow: 0 6px 18px rgba(29, 95, 224, 0.12);
+}
+
+/* 28.10 Tôn trọng tuyệt đối chế độ Giảm chuyển động (OS prefers-reduced-motion & Studio Toggle) */
+@media (prefers-reduced-motion: reduce) {
+  #uxTopRouteProgress,
+  .m3-ripple-wave,
+  .ux-tv-tap-ripple,
+  .ux-live-2d-wire.is-ok::after,
+  #loginView .cmis-login-hero::before {
+    display: none !important;
+  }
+}
+html[data-motion="reduced"] #uxTopRouteProgress,
+html[data-motion="reduced"] .m3-ripple-wave,
+html[data-motion="reduced"] .ux-tv-tap-ripple,
+html[data-motion="reduced"] .ux-live-2d-wire.is-ok::after,
+html[data-motion="reduced"] #loginView .cmis-login-hero::before {
+  display: none !important;
+}

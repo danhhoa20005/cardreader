@@ -20,6 +20,7 @@
   const THEME_VALUE_KEY = 'cr_central_theme';
   const DENSITY_MODE_KEY = 'cmis_ds_density'; // 'comfortable' | 'compact'
   const SIDEBAR_STYLE_KEY = 'cmis_ds_sidebar_style'; // 'adaptive' | 'dark'
+  const MOTION_MODE_KEY = 'cmis_ds_motion'; // 'full' | 'reduced'
   const DEFAULT_LIGHT_MIGRATED_KEY = 'cmis_default_light_v2';
   const CHECKLIST_KEY = 'cmis_v4_deploy_checklist';
   const COMPLETED_TOURS_KEY = 'cmis_v4_completed_tours';
@@ -76,6 +77,27 @@
     try { localStorage.setItem(SIDEBAR_STYLE_KEY, clean); } catch (_) {}
     document.querySelectorAll('[data-ux-sidebar-choice]').forEach(function (el) {
       el.classList.toggle('is-active', el.getAttribute('data-ux-sidebar-choice') === clean);
+    });
+    return clean;
+  }
+
+  function getStoredMotionMode() {
+    try {
+      const m = localStorage.getItem(MOTION_MODE_KEY);
+      if (m === 'reduced' || m === 'full') return m;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return 'reduced';
+      }
+    } catch (_) {}
+    return 'full';
+  }
+
+  function applyMotionMode(mode) {
+    const clean = mode === 'reduced' ? 'reduced' : 'full';
+    document.documentElement.setAttribute('data-motion', clean);
+    try { localStorage.setItem(MOTION_MODE_KEY, clean); } catch (_) {}
+    document.querySelectorAll('[data-ux-motion-choice]').forEach(function (el) {
+      el.classList.toggle('is-active', el.getAttribute('data-ux-motion-choice') === clean);
     });
     return clean;
   }
@@ -188,6 +210,7 @@
     applyThemeMode(getStoredThemeMode());
     applyDensityMode(getStoredDensityMode());
     applySidebarStyle(getStoredSidebarStyle());
+    applyMotionMode(getStoredMotionMode());
     try {
       const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
       if (mq && typeof mq.addEventListener === 'function' && !mq.__cmisBound) {
@@ -2187,12 +2210,15 @@
     setDensityMode: applyDensityMode,
     getSidebarStyle: getStoredSidebarStyle,
     setSidebarStyle: applySidebarStyle,
+    getMotionMode: getStoredMotionMode,
+    setMotionMode: applyMotionMode,
     getDesignSystemState: function () {
       return {
         themeMode: getStoredThemeMode(),
         resolvedTheme: document.documentElement.getAttribute('data-theme') || 'light',
         density: getStoredDensityMode(),
-        sidebarStyle: getStoredSidebarStyle()
+        sidebarStyle: getStoredSidebarStyle(),
+        motion: getStoredMotionMode()
       };
     },
     getCompletedTours: loadCompletedTours,
