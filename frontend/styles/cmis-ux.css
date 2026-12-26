@@ -5826,3 +5826,218 @@ html.cmis-ux-v4 .ux-fleet-zone-body {
   min-width: 0;
   max-width: 100%;
 }
+
+/* ============================================================================
+ * 32. TACH BACH RO RANG 2 UNG DUNG KHAC THE LOAI (v5.8.8)
+ * - Ung dung 1: PM Quet the (CardReader :8686 — Dau doc the USB & Kiosk Don tra)
+ * - Ung dung 2: PM Cham cong (Paluzz :8080 — Cau noi LAN Khuon mat & Van tay 24/7)
+ * ============================================================================ */
+html.cmis-ux-v4 .ux-app-split-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+html.cmis-ux-v4 .ux-app-split-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+html.cmis-ux-v4 .ux-app-split-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--m3-ctrl-h);
+  padding: 0 12px;
+  border-radius: var(--m3-radius-ctrl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--m3-type-label-md);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+html.cmis-ux-v4 .ux-app-split-btn:hover {
+  border-color: var(--primary);
+}
+html.cmis-ux-v4 .ux-app-split-btn.is-cardreader {
+  border-left: 3.5px solid #2563eb;
+}
+html.cmis-ux-v4 .ux-app-split-btn.is-paluzz {
+  border-left: 3.5px solid #0284c7;
+}
+html.cmis-ux-v4 .ux-app-split-btn.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+html.cmis-ux-v4 .ux-app-split-btn.is-paluzz.is-active {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+html.cmis-ux-v4 .ux-app-split-cnt {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--m3-type-label-sm);
+  font-family: var(--font-mono);
+  background: var(--surface-2);
+  color: var(--text);
+}
+html.cmis-ux-v4 .ux-app-split-btn.is-active .ux-app-split-cnt {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+html.cmis-ux-v4 .ux-app-lanes-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  min-width: 0;
+}
+html.cmis-ux-v4 .ux-app-lanes-grid.is-dual {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+@media (max-width: 1220px) {
+  html.cmis-ux-v4 .ux-app-lanes-grid.is-dual {
+    grid-template-columns: 1fr;
+  }
+}
+html.cmis-ux-v4 .ux-app-lane-box {
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .ux-app-lane-box.is-cardreader {
+  border-top: 3px solid #2563eb;
+}
+html.cmis-ux-v4 .ux-app-lane-box.is-paluzz {
+  border-top: 3px solid #0284c7;
+}
+html.cmis-ux-v4 .ux-app-lane-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+html.cmis-ux-v4 .ux-app-lane-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+html.cmis-ux-v4 .ux-app-lane-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+html.cmis-ux-v4 .ux-app-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  height: var(--m3-chip-h);
+  padding: 0 8px;
+  border-radius: var(--m3-radius-chip);
+  font-size: var(--m3-type-label-sm);
+  font-weight: 800;
+  white-space: nowrap;
+}
+html.cmis-ux-v4 .ux-app-kind-pill.is-cardreader {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  border: 1px solid rgba(37, 99, 235, 0.28);
+}
+html.cmis-ux-v4 .ux-app-kind-pill.is-paluzz {
+  background: rgba(2, 132, 199, 0.13);
+  color: #0369a1;
+  border: 1px solid rgba(2, 132, 199, 0.3);
+}
+[data-theme="dark"] html.cmis-ux-v4 .ux-app-kind-pill.is-cardreader {
+  color: #93c5fd;
+}
+[data-theme="dark"] html.cmis-ux-v4 .ux-app-kind-pill.is-paluzz {
+  color: #7dd3fc;
+}
+
+/* Tach 2 ung dung trong Cot danh sach thiet bi ben trai & Tuong TV */
+html.cmis-ux-v4 .ux-fleet-app-lane {
+  margin-top: 7px;
+  padding: 6px 7px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  min-width: 0;
+}
+html.cmis-ux-v4 .ux-fleet-app-lane.is-cardreader {
+  border-left: 3px solid #2563eb;
+}
+html.cmis-ux-v4 .ux-fleet-app-lane.is-paluzz {
+  border-left: 3px solid #0284c7;
+}
+html.cmis-ux-v4 .ux-fleet-app-lane-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: var(--m3-type-label-sm);
+  font-weight: 800;
+}
+
+/* 2 The chon Ung dung ro rang trong Modal + Setup Box (#qsuAppSplitCards) */
+.ux-qsu-app-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+@media (max-width: 640px) {
+  .ux-qsu-app-cards {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-qsu-app-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.ux-qsu-app-card.is-cardreader.is-active {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.08);
+}
+.ux-qsu-app-card.is-paluzz.is-active {
+  border-color: #0284c7;
+  background: rgba(2, 132, 199, 0.09);
+}

@@ -2245,9 +2245,12 @@
         const cleanExistingGrp = (primaryDev && primaryDev.schoolGroup && primaryDev.schoolGroup !== 'Chưa đặt nhóm phân loại' && primaryDev.schoolGroup !== 'Chưa phân nhóm trường')
           ? primaryDev.schoolGroup
           : '';
+        const initAppCat = primaryDev
+          ? (isPaluzzBox(primaryDev) ? 'PALUZZ_BOX' : 'TV_BOX')
+          : (options.deviceCategory === 'PALUZZ_BOX' ? 'PALUZZ_BOX' : 'TV_BOX');
         const qState = options._qState || {
           lookup: options.prefillLookup || '',
-          deviceCategory: primaryDev ? (isPaluzzBox(primaryDev) ? 'PALUZZ_BOX' : 'TV_BOX') : 'TV_BOX',
+          deviceCategory: initAppCat,
           cloneFromKey: options.cloneFromKey || '',
           wardSearch: '',
           p: initP,
@@ -2261,7 +2264,7 @@
           location: (primaryDev && primaryDev.location) || '',
           customTag: (primaryDev && primaryDev.customTag) || '',
           contactNote: (primaryDev && primaryDev.notes) || '',
-          systemMode: primaryDev ? detectDeviceSystemCode(primaryDev) : (isMulti ? '' : 'DONTRA'),
+          systemMode: primaryDev ? detectDeviceSystemCode(primaryDev) : (isMulti ? '' : (initAppCat === 'PALUZZ_BOX' ? 'PALUZZ' : 'DONTRA')),
           autoRoute: (primaryDev && primaryDev.config && primaryDev.config.autoRouteAfterLogin) || '/check-in-out',
           username: (!isMulti && primaryDev) ? ((primaryDev.config && primaryDev.config.username) || primaryDev.loggedInUser || '') : '',
           password: '',
@@ -2270,8 +2273,11 @@
         };
         options._qState = qState;
 
+        const wantPaluzzTpl = qState.deviceCategory === 'PALUZZ_BOX';
         const configuredTemplates = allDevs.filter(function (d) {
-          return (!primaryDev || d.deviceId !== primaryDev.deviceId) && (d.branchId || hasDeviceSchoolAccount(d));
+          return (!primaryDev || d.deviceId !== primaryDev.deviceId) &&
+            isPaluzzBox(d) === wantPaluzzTpl &&
+            (d.branchId || hasDeviceSchoolAccount(d));
         }).slice(0, 60);
         const branchChips = getQuickBranchTemplates(U, allDevs);
 
@@ -2474,34 +2480,51 @@
               : '') +
             (isAddNew
               ? ('<div class="panel" style="padding:10px 12px;background:var(--surface-2);margin-bottom:10px">' +
-                  (pendingForQuickPick.length
-                    ? ('<div style="margin-bottom:8px">' +
-                        '<span class="label" style="margin-bottom:4px;display:block">Chọn nhanh TV Box đã cắm mạng đang chờ Setup (' + pendingForQuickPick.length + ' máy):</span>' +
-                        '<div class="chip-strip" style="margin:0;max-height:78px;overflow-y:auto">' +
-                          pendingForQuickPick.slice(0, 12).map(function (pd) {
-                            const hw = describeBoxHardware(pd);
-                            return '<button type="button" class="filter-chip" data-qsu-pick-dev="' + escHtml(pd.deviceId) + '" style="font-size:0.73rem;padding:3px 8px">' +
-                              '<span class="dot' + (pd.online ? '' : ' is-off') + '" style="width:6px;height:6px"></span> ' +
-                              '<b>ID ' + escHtml(getDevShortId(pd)) + '</b> · ' + escHtml(pd.name || pd.deviceName) + ' (' + escHtml(hw.swLabel) + ')' +
-                            '</button>';
-                          }).join('') +
-                        '</div>' +
-                      '</div>')
-                    : '') +
+                  '<span class="label" style="margin-bottom:6px;display:block">Chọn đúng Ứng dụng cần cài đặt (2 ứng dụng hoàn toàn khác thể loại)' + reqStar + '</span>' +
+                  '<div id="qsuAppSplitCards" class="ux-qsu-app-cards" role="radiogroup" aria-label="Chọn 1 trong 2 ứng dụng riêng biệt">' +
+                    '<button type="button" class="ux-qsu-app-card is-cardreader' + (qState.deviceCategory === 'TV_BOX' ? ' is-active' : '') + '" data-qsu-app-card="TV_BOX">' +
+                      '<span class="ux-app-kind-pill is-cardreader">Ứng dụng 1 · PM Quẹt thẻ (CardReader :8686)</span>' +
+                      '<b style="font-size:0.84rem">Đầu đọc thẻ từ / RFID USB &amp; Màn hình Kiosk Đón trả</b>' +
+                      '<span class="panel-sub" style="font-size:0.72rem">Dành cho Box cắm trực tiếp đầu đọc thẻ USB tại cổng trường.</span>' +
+                    '</button>' +
+                    '<button type="button" class="ux-qsu-app-card is-paluzz' + (qState.deviceCategory === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-qsu-app-card="PALUZZ_BOX">' +
+                      '<span class="ux-app-kind-pill is-paluzz">Ứng dụng 2 · PM Chấm công (Paluzz :8080)</span>' +
+                      '<b style="font-size:0.84rem">Cầu nối mạng LAN Máy Khuôn mặt &amp; Vân tay 24/7</b>' +
+                      '<span class="panel-sub" style="font-size:0.72rem">Dành cho Box thu dữ liệu LAN từ máy Hikvision / FKAttend.</span>' +
+                    '</button>' +
+                  '</div>' +
+                  (function () {
+                    const matchedPending = pendingForQuickPick.filter(function (pd) {
+                      return isPaluzzBox(pd) === (qState.deviceCategory === 'PALUZZ_BOX');
+                    });
+                    if (!matchedPending.length) return '';
+                    return '<div style="margin-bottom:8px">' +
+                      '<span class="label" style="margin-bottom:4px;display:block">Chọn nhanh Box đang chạy ' + (qState.deviceCategory === 'PALUZZ_BOX' ? 'Ứng dụng 2 (PM Chấm công)' : 'Ứng dụng 1 (PM Quẹt thẻ)') + ' chờ Setup (' + matchedPending.length + ' máy):</span>' +
+                      '<div class="chip-strip" style="margin:0;max-height:78px;overflow-y:auto">' +
+                        matchedPending.slice(0, 12).map(function (pd) {
+                          const hw = describeBoxHardware(pd);
+                          return '<button type="button" class="filter-chip" data-qsu-pick-dev="' + escHtml(pd.deviceId) + '" style="font-size:0.73rem;padding:3px 8px">' +
+                            '<span class="dot' + (pd.online ? '' : ' is-off') + '" style="width:6px;height:6px"></span> ' +
+                            '<b>ID ' + escHtml(getDevShortId(pd)) + '</b> · ' + escHtml(pd.name || pd.deviceName) + ' (' + escHtml(hw.swLabel) + ')' +
+                          '</button>';
+                        }).join('') +
+                      '</div>' +
+                    '</div>';
+                  })() +
                   '<div class="form-grid-2">' +
                     '<div class="field" style="margin-bottom:0">' +
                       '<label class="label">Mã 6 số trên TV, Mã ID hoặc Địa chỉ MAC 12 ký tự' + reqStar + '</label>' +
                       '<input id="qsuLookupInput" class="input mono" required value="' + escHtml(qState.lookup) + '" placeholder="VD: 482-915 hoặc A8:5E:45:10:22:33 hoặc 001">' +
                     '</div>' +
                     '<div class="field" style="margin-bottom:0">' +
-                      '<label class="label">Phần mềm cài trên Box' + reqStar + '</label>' +
+                      '<label class="label">Ứng dụng đang chọn' + reqStar + '</label>' +
                       '<select id="qsuCatSelect" class="input">' +
-                        '<option value="TV_BOX"' + (qState.deviceCategory === 'TV_BOX' ? ' selected' : '') + '>PM Quẹt thẻ (Đầu đọc USB)</option>' +
-                        '<option value="PALUZZ_BOX"' + (qState.deviceCategory === 'PALUZZ_BOX' ? ' selected' : '') + '>PM Chấm công (Khuôn mặt / Vân tay)</option>' +
+                        '<option value="TV_BOX"' + (qState.deviceCategory === 'TV_BOX' ? ' selected' : '') + '>Ứng dụng 1: PM Quẹt thẻ (CardReader)</option>' +
+                        '<option value="PALUZZ_BOX"' + (qState.deviceCategory === 'PALUZZ_BOX' ? ' selected' : '') + '>Ứng dụng 2: PM Chấm công (Paluzz)</option>' +
                       '</select>' +
                     '</div>' +
                   '</div>' +
-                  '<div class="panel-sub" style="font-size:0.72rem;margin-top:5px">Mẹo: Nếu máy chưa mở điện, nhập <b>Địa chỉ MAC</b> in dưới đáy Box để tạo sẵn cấu hình chờ — khi cắm mạng tại trường máy tự chạy 100%.</div>' +
+                  '<div class="panel-sub" style="font-size:0.72rem;margin-top:5px">Một TV Box có thể cài riêng hoặc cài đồng thời cả 2 ứng dụng — Server quản lý tách biệt hoàn toàn theo từng ứng dụng.</div>' +
                 '</div>')
               : '') +
 
@@ -2863,9 +2886,23 @@
           $('qsuCatSelect').onchange = function (e) {
             syncFormFieldsIntoQState();
             qState.deviceCategory = e.target.value;
+            qState.cloneFromKey = '';
+            if (qState.deviceCategory === 'PALUZZ_BOX' && !isMulti && !primaryDev && !qState.username) qState.systemMode = 'PALUZZ';
             rerenderQsu();
           };
         }
+        card.querySelectorAll('[data-qsu-app-card]').forEach(function (appBtn) {
+          appBtn.onclick = function () {
+            const nextCat = appBtn.getAttribute('data-qsu-app-card') || 'TV_BOX';
+            if (qState.deviceCategory === nextCat) return;
+            syncFormFieldsIntoQState();
+            qState.deviceCategory = nextCat;
+            qState.cloneFromKey = '';
+            if (nextCat === 'PALUZZ_BOX' && !isMulti && !primaryDev && !qState.username) qState.systemMode = 'PALUZZ';
+            else if (nextCat === 'TV_BOX' && !isMulti && !primaryDev && !qState.username && qState.systemMode === 'PALUZZ') qState.systemMode = 'DONTRA';
+            rerenderQsu();
+          };
+        });
         card.querySelectorAll('[data-qsu-loc]').forEach(function (chip) {
           chip.onclick = function () {
             const v = chip.getAttribute('data-qsu-loc') || '';
@@ -4213,28 +4250,40 @@
           };
         });
 
-        $('cmisDevTblMount').innerHTML = pageRows.length
-          ? ('<table class="cmis-tbl"><thead><tr>' +
-              '<th>Mã ID &amp; Tên Box</th><th>Phần mềm</th><th>MAC / IP LAN</th><th>Phân hiệu &amp; Địa bàn</th><th>Trạng thái</th><th>Máy quét</th><th>Phiên bản</th><th>Tín hiệu cuối</th><th style="text-align:right">Thao tác</th>' +
+        const buildAppTableHtml = function (rowsList, isPzApp) {
+          const specHead = isPzApp ? '<th>Trực 24/7 &amp; Máy Mặt/VT LAN</th>' : '<th>Chế độ Kiosk &amp; Đầu đọc USB</th>';
+          const tblId = isPzApp ? 'cmisDevTblPaluzz' : 'cmisDevTblCardReader';
+          const appHeaderTitle = isPzApp
+            ? 'Ứng dụng 2 · PM Chấm công (Paluzz :8080 — Máy Khuôn mặt &amp; Vân tay LAN)'
+            : 'Ứng dụng 1 · PM Quẹt thẻ (CardReader :8686 — Đầu đọc thẻ USB &amp; Kiosk Đón trả)';
+          return '<div class="ux-app-lane-box ' + (isPzApp ? 'is-paluzz' : 'is-cardreader') + '" style="margin:10px 12px" data-dtbl-app-section="' + (isPzApp ? 'PALUZZ_BOX' : 'TV_BOX') + '">' +
+            '<div class="ux-app-lane-head">' +
+              '<div class="ux-app-lane-title-row">' +
+                '<span class="ux-app-kind-pill ' + (isPzApp ? 'is-paluzz' : 'is-cardreader') + '">' + appHeaderTitle + '</span>' +
+                '<b>' + fmtNumVi(rowsList.length) + ' thiết bị trên trang</b>' +
+              '</div>' +
+            '</div>' +
+            '<div style="overflow-x:auto"><table id="' + tblId + '" class="cmis-tbl"><thead><tr>' +
+              '<th>Mã ID &amp; Tên Box</th>' + specHead + '<th>MAC / IP LAN</th><th>Phân hiệu &amp; Địa bàn</th><th>Trạng thái</th><th>Phiên bản</th><th>Tín hiệu cuối</th><th style="text-align:right">Thao tác</th>' +
             '</tr></thead><tbody>' +
-            pageRows.map(function (d) {
-              const isPz = isPaluzzBox(d);
+            rowsList.map(function (d) {
               const unitMain = d.branchId ? (d.schoolName + ' › ' + d.branchName) : (d.schoolGroup || 'Chưa gán phân hiệu');
               const unitSub = d.branchId ? ([d.wardName, d.provinceName].filter(Boolean).join(', ')) : 'Chờ gán 4 cấp';
-              const scanCell = d.online
-                ? (d.scanTotal ? ('<b style="color:' + (d.scanOk === d.scanTotal ? 'var(--ok-text)' : 'var(--warn-text)') + '">' + d.scanOk + '/' + d.scanTotal + '</b>') : '<span class="panel-sub">—</span>')
-                : '<span class="panel-sub">—</span>';
+              const specCell = isPzApp
+                ? ('<div><span class="sw-pill sw-bio">' + (d.online ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Tạm dừng trực') : 'PM Chấm công') + '</span>' +
+                   '<div class="panel-sub" style="font-size:0.72rem;margin-top:2px">Máy LAN: <b>' + (d.fkTerminalsConnected || d.scanOk || 0) + '/' + (d.fkTerminalsTotal || d.scanTotal || 0) + '</b> · Nay: ' + fmtNumVi(d.totalCheckInsToday || 0) + '</div></div>')
+                : ('<div><span class="sw-pill sw-card">PM Quẹt thẻ</span>' +
+                   '<div class="panel-sub" style="font-size:0.72rem;margin-top:2px">Đầu đọc USB: <b>' + (d.usbScannersCount || d.scanOk || 0) + '</b>' + ((d.offlinePendingCards || 0) > 0 ? (' · Chờ bù: ' + d.offlinePendingCards) : '') + '</div></div>');
               return '<tr class="is-clickable" data-dtbl-drawer="' + escHtml(d.key) + '" data-ux-row-dev-id="' + escHtml(d.deviceId) + '">' +
                 '<td><div><div style="display:flex;align-items:center;gap:6px"><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span><b>' + escHtml(d.name || d.deviceName) + '</b></div>' +
                   '<div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.location || '') + '</div></div></td>' +
-                '<td><span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span></td>' +
+                '<td>' + specCell + '</td>' +
                 '<td class="mono" style="font-size:0.76rem">' + escHtml(d.mac) + (d.duplicateMac ? ' <span class="tag tag-err" style="font-size:0.65rem">Trùng</span>' : '') +
                   '<div class="panel-sub mono" style="font-size:0.71rem">' + escHtml(d.ip || d.lanIp || '—') + '</div></td>' +
                 '<td><b>' + escHtml(unitMain) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(unitSub) + '</div></td>' +
                 '<td>' + cmisStatusTag(d.status) +
                   (!d.accessibilityEnabled ? ' <div style="margin-top:3px"><span class="tag tag-err" style="font-size:0.66rem;padding:1px 6px">Chưa bật Trợ năng</span></div>' : '') +
                 '</td>' +
-                '<td>' + scanCell + '</td>' +
                 '<td class="mono" style="font-size:0.76rem">v' + escHtml(d.appVersion || d.versionName || '—') + '</td>' +
                 '<td style="white-space:nowrap;font-size:0.76rem">' + escHtml(cmisAgo(d.lastSeenMs)) + '</td>' +
                 '<td style="text-align:right;white-space:nowrap" data-stop-row="1">' +
@@ -4244,8 +4293,19 @@
                   (d.branchId ? (' <button type="button" class="btn btn-sm btn-outline" data-dtbl-map="' + escHtml(d.branchId) + '" data-dtbl-box="' + escHtml(d.key) + '">Sơ đồ</button>') : '') +
                 '</td></tr>';
             }).join('') +
-            '</tbody></table>')
-          : '<div class="panel-sub" style="padding:32px;text-align:center"><b>Không có TV Box nào khớp điều kiện lọc.</b></div>';
+            '</tbody></table></div></div>';
+        };
+
+        const cardPageRows = pageRows.filter(function (d) { return !isPaluzzBox(d); });
+        const pzPageRows = pageRows.filter(function (d) { return isPaluzzBox(d); });
+        $('cmisDevTblMount').innerHTML = pageRows.length
+          ? ((T.cat === 'TV_BOX'
+              ? buildAppTableHtml(cardPageRows, false)
+              : (T.cat === 'PALUZZ_BOX'
+                  ? buildAppTableHtml(pzPageRows, true)
+                  : ((cardPageRows.length ? buildAppTableHtml(cardPageRows, false) : '') +
+                     (pzPageRows.length ? buildAppTableHtml(pzPageRows, true) : '')))))
+          : '<div class="panel-sub" style="padding:32px;text-align:center"><b>Không có thiết bị nào khớp điều kiện lọc.</b></div>';
 
         const pagerMount = $('cmisDevTblPager');
         pagerMount.innerHTML = buildPagerHtml('cmisDevTblPg', T.page, totalPages, filtered.length ? (startIdx + 1) : 0, startIdx + pageRows.length, filtered.length, 'TV Box');
@@ -4492,12 +4552,34 @@
           return;
         }
 
-        pageItems.forEach(function (d, idxOnPage) {
+        const orderedWallItems = state.wallCatFilter === 'ALL'
+          ? pageItems.filter(function (d) { return !isPaluzzBox(d); }).concat(pageItems.filter(function (d) { return isPaluzzBox(d); }))
+          : pageItems;
+        let lastWallAppSec = '';
+        orderedWallItems.forEach(function (d, idxOnPage) {
           const isPz = isPaluzzBox(d);
+          const curWallSec = isPz ? 'PALUZZ_BOX' : 'TV_BOX';
+          if (state.wallCatFilter === 'ALL' && curWallSec !== lastWallAppSec) {
+            lastWallAppSec = curWallSec;
+            const secCount = orderedWallItems.filter(function (x) { return isPaluzzBox(x) === isPz; }).length;
+            const secHead = document.createElement('div');
+            secHead.className = 'ux-app-lane-head';
+            secHead.style.gridColumn = '1 / -1';
+            secHead.style.margin = idxOnPage === 0 ? '0 0 2px' : '10px 0 2px';
+            secHead.setAttribute('data-wall-app-section', curWallSec);
+            secHead.innerHTML =
+              '<div class="ux-app-lane-title-row">' +
+                '<span class="ux-app-kind-pill ' + (isPz ? 'is-paluzz' : 'is-cardreader') + '">' +
+                  (isPz ? 'Màn hình Ứng dụng 2 · PM Chấm công (Paluzz :8080)' : 'Màn hình Ứng dụng 1 · PM Quẹt thẻ (CardReader :8686)') +
+                '</span>' +
+                '<b>' + fmtNumVi(secCount) + ' màn hình</b>' +
+              '</div>';
+            grid.appendChild(secHead);
+          }
           const isCardLive = Boolean(d.online && (state.wallManualLiveIds.has(d.deviceId) || (state.wallLiveStreamActive && idxOnPage < MAX_CLIENT_WALL_LIVE_STREAMS)));
           const card = document.createElement('div');
           card.className = 'wall-card' + (isCardLive ? ' is-live-watching' : '');
-          card.style.borderTop = '3px solid ' + (isPz ? '#059669' : '#2563EB');
+          card.style.borderTop = '3px solid ' + (isPz ? '#0284C7' : '#2563EB');
 
           const top = document.createElement('div');
           top.style.display = 'flex';
@@ -5343,6 +5425,37 @@
         });
         const completedZoneList = filtered.filter(function (d) { return isDeviceFullySetup(d); });
 
+        const appendSeparatedAppCardsTo = function (containerEl, itemsList) {
+          if (state.categoryFilter && state.categoryFilter !== 'ALL') {
+            itemsList.forEach(function (d) {
+              containerEl.appendChild(buildSingleDeviceCardElement(d));
+            });
+            return;
+          }
+          const crItems = itemsList.filter(function (d) { return !isPaluzzBox(d); });
+          const pzItems = itemsList.filter(function (d) { return isPaluzzBox(d); });
+          [
+            { cat: 'TV_BOX', cls: 'is-cardreader', lbl: 'Ứng dụng 1 · PM Quẹt thẻ (CardReader)', arr: crItems },
+            { cat: 'PALUZZ_BOX', cls: 'is-paluzz', lbl: 'Ứng dụng 2 · PM Chấm công (Paluzz)', arr: pzItems }
+          ].forEach(function (grp) {
+            if (!grp.arr.length) return;
+            const lane = document.createElement('div');
+            lane.className = 'ux-fleet-app-lane ' + grp.cls;
+            lane.setAttribute('data-fleet-app-lane', grp.cat);
+            const lHead = document.createElement('div');
+            lHead.className = 'ux-fleet-app-lane-head';
+            const onInGrp = grp.arr.filter(function (x) { return x.online; }).length;
+            lHead.innerHTML =
+              '<span class="ux-app-kind-pill ' + grp.cls + '">' + grp.lbl + '</span>' +
+              '<span class="mono panel-sub">' + fmtNumVi(onInGrp) + '/' + fmtNumVi(grp.arr.length) + '</span>';
+            lane.appendChild(lHead);
+            grp.arr.forEach(function (d) {
+              lane.appendChild(buildSingleDeviceCardElement(d));
+            });
+            containerEl.appendChild(lane);
+          });
+        };
+
         if (state.healthFilter !== 'SETUP_DONE') {
           const pendSec = document.createElement('section');
           pendSec.id = 'uxFleetZoneUnsetup';
@@ -5397,9 +5510,7 @@
             const pBody = document.createElement('div');
             pBody.className = 'group-items ux-fleet-zone-body';
             const showAllPend = Boolean(state.expandedLargeBuckets['__UX_ZONE_UNSETUP__']) || pendingZoneList.length <= 40;
-            (showAllPend ? pendingZoneList : pendingZoneList.slice(0, 40)).forEach(function (d) {
-              pBody.appendChild(buildSingleDeviceCardElement(d));
-            });
+            appendSeparatedAppCardsTo(pBody, showAllPend ? pendingZoneList : pendingZoneList.slice(0, 40));
             if (!showAllPend) {
               const morePend = document.createElement('button');
               morePend.type = 'button';
@@ -5472,9 +5583,7 @@
           if (state.fleetPage < 1) state.fleetPage = 1;
           const startIdx = (state.fleetPage - 1) * perPg;
           const pageSlice = sortedFlat.slice(startIdx, startIdx + perPg);
-          pageSlice.forEach(function (d) {
-            box.appendChild(buildSingleDeviceCardElement(d));
-          });
+          appendSeparatedAppCardsTo(box, pageSlice);
           renderSidebarPager(state.fleetPage, totPgs, sortedFlat.length, 'máy');
           outerBox.scrollTop = prevScroll;
           return;
@@ -8287,9 +8396,9 @@
             : '') +
 
           '<div class="cmis-kpis-4">' +
-            '<div class="cmis-kpi-box is-link" data-ov-kpi="map" title="Nhấp để mở Sơ đồ kết nối theo địa bàn"><div><div class="kpi-label">Phân hiệu đang giám sát</div><div class="cmis-kpi-val">' + fmtNumVi(uTree.total.branches || 0) + '</div><div class="panel-sub">' + fmtNumVi(uTree.total.schools || 0) + ' trường · ' + fmtNumVi(uTree.provinces.length) + ' tỉnh/thành</div></div></div>' +
-            '<div class="cmis-kpi-box is-link" data-ov-kpi="fleet" title="Nhấp để mở Danh sách TV Box &amp; Localhost 1:1"><div><div class="kpi-label">Android TV Box đang bật</div><div class="cmis-kpi-val" style="color:' + (onBoxes < totBoxes ? 'var(--err-text)' : 'var(--ok-text)') + '">' + fmtNumVi(onBoxes) + '<span style="font-size:1rem;color:var(--text-muted)">/' + fmtNumVi(totBoxes) + '</span></div><div class="panel-sub">' + pct(onBoxes, totBoxes) + '% trực tuyến · ' + fmtNumVi(totBoxes - onBoxes) + ' mất tín hiệu</div></div></div>' +
-            '<div class="cmis-kpi-box is-link" data-ov-kpi="topo" title="Nhấp để mở Sơ đồ LAN toàn bộ máy quét"><div><div class="kpi-label">Máy quét Mặt / Vân tay / USB</div><div class="cmis-kpi-val" style="color:' + (okScan < totScan ? 'var(--warn-text)' : 'var(--ok-text)') + '">' + fmtNumVi(okScan) + '<span style="font-size:1rem;color:var(--text-muted)">/' + fmtNumVi(totScan) + '</span></div><div class="panel-sub">Thẻ USB: ' + fmtNumVi(sum.totalUsbScanners || 0) + ' · Mặt/VT LAN: ' + fmtNumVi(sum.totalFkTerminalsConnected || 0) + '/' + fmtNumVi(sum.totalFkTerminals || 0) + '</div></div></div>' +
+            '<div class="cmis-kpi-box is-link" data-ov-kpi="map" title="Nhấp để mở Bản đồ vị trí &amp; Sơ đồ kết nối"><div><div class="kpi-label">Phân hiệu đang giám sát</div><div class="cmis-kpi-val">' + fmtNumVi(uTree.total.branches || 0) + '</div><div class="panel-sub">' + fmtNumVi(uTree.total.schools || 0) + ' trường · ' + fmtNumVi(uTree.provinces.length) + ' tỉnh/thành</div></div></div>' +
+            '<div class="cmis-kpi-box is-link" data-ov-kpi="app-cardreader" style="border-top:3px solid #2563EB" title="Nhấp để mở riêng Ứng dụng 1: PM Quẹt thẻ (CardReader :8686)"><div><div class="kpi-label">Ứng dụng 1 · PM Quẹt thẻ</div><div class="cmis-kpi-val" style="color:' + ((sum.tvBoxOnline || 0) < (sum.tvBoxTotal || 0) ? 'var(--err-text)' : 'var(--primary)') + '">' + fmtNumVi(sum.tvBoxOnline || 0) + '<span style="font-size:1rem;color:var(--text-muted)">/' + fmtNumVi(sum.tvBoxTotal || 0) + '</span></div><div class="panel-sub">Đầu đọc thẻ USB: ' + fmtNumVi(sum.totalUsbScanners || 0) + ' · Kiosk :8686</div></div></div>' +
+            '<div class="cmis-kpi-box is-link" data-ov-kpi="app-paluzz" style="border-top:3px solid #0284C7" title="Nhấp để mở riêng Ứng dụng 2: PM Chấm công (Paluzz :8080)"><div><div class="kpi-label">Ứng dụng 2 · PM Chấm công</div><div class="cmis-kpi-val" style="color:' + ((sum.paluzzBoxOnline || 0) < (sum.paluzzBoxTotal || 0) ? 'var(--err-text)' : '#0369A1') + '">' + fmtNumVi(sum.paluzzBoxOnline || 0) + '<span style="font-size:1rem;color:var(--text-muted)">/' + fmtNumVi(sum.paluzzBoxTotal || 0) + '</span></div><div class="panel-sub">Mặt/VT LAN: ' + fmtNumVi(sum.totalFkTerminalsConnected || 0) + '/' + fmtNumVi(sum.totalFkTerminals || 0) + ' · ' + fmtNumVi(sum.totalCheckInsToday || 0) + ' lượt nay</div></div></div>' +
             '<div class="cmis-kpi-box is-link" data-ov-kpi="alerts" title="Nhấp để mở Trung tâm Chẩn đoán lỗi"><div><div class="kpi-label">Cảnh báo chưa xác nhận</div><div class="cmis-kpi-val" style="color:' + (alCnt > 0 ? 'var(--err-text)' : 'var(--ok-text)') + '">' + fmtNumVi(alCnt) + '</div><div class="panel-sub">' + fmtNumVi(uTree.total.down || 0) + ' điểm mất kết nối · ' + fmtNumVi(sum.totalOfflinePendingCards || 0) + ' lượt chờ bù</div></div></div>' +
           '</div>' +
 
@@ -8434,9 +8543,26 @@
         el.querySelectorAll('[data-ov-kpi]').forEach(function (cardEl) {
           cardEl.onclick = function () {
             const k = cardEl.getAttribute('data-ov-kpi');
+            const ux = window.__CMIS_UX__;
             if (k === 'map') { state.cmisMap.viewMode = 'geo'; switchMainTab('map'); }
             else if (k === 'topo') { state.cmisMap.viewMode = 'full'; if ($('main-tab-map')) $('main-tab-map').innerHTML = ''; switchMainTab('map'); }
-            else if (k === 'fleet') { state.fleetSubMode = 'CONSOLE'; switchMainTab('fleet'); }
+            else if (k === 'app-cardreader') {
+              if (ux && ux.modules && ux.modules.devices && ux.modules.devices.applyQuickPreset) {
+                ux.modules.devices.applyQuickPreset({ cat: 'TV_BOX', subView: 'CONSOLE' });
+              } else {
+                state.categoryFilter = 'TV_BOX';
+                state.fleetSubMode = 'CONSOLE';
+                switchMainTab('fleet');
+              }
+            } else if (k === 'app-paluzz') {
+              if (ux && ux.modules && ux.modules.devices && ux.modules.devices.applyQuickPreset) {
+                ux.modules.devices.applyQuickPreset({ cat: 'PALUZZ_BOX', subView: 'CONSOLE' });
+              } else {
+                state.categoryFilter = 'PALUZZ_BOX';
+                state.fleetSubMode = 'CONSOLE';
+                switchMainTab('fleet');
+              }
+            } else if (k === 'fleet') { state.fleetSubMode = 'CONSOLE'; switchMainTab('fleet'); }
             else if (k === 'alerts') { switchMainTab('alerts'); }
           };
         });
@@ -12623,7 +12749,7 @@
           );
 
           const dupDev = (!isBulkAssignMode && activeDev && activeDev.duplicateMac)
-            ? assigned.find(function (x) { return x.mac === activeDev.mac && x.key !== activeDev.key; })
+            ? assigned.find(function (x) { return x.mac === activeDev.mac && x.key !== activeDev.key && isPaluzzBox(x) === isPaluzzBox(activeDev); })
             : null;
 
           const rightHeaderHtml = isBulkAssignMode
@@ -12809,7 +12935,9 @@
                        '<label class="label">Hoặc chép cấu hình từ Box mẫu</label>' +
                        '<select name="cloneFromKey" class="input">' +
                          '<option value="">— Không sao chép —</option>' +
-                         assigned.filter(function (ad) { return hasDeviceSchoolAccount(ad); }).slice(0, 50).map(function (ad) {
+                         assigned.filter(function (ad) {
+                           return hasDeviceSchoolAccount(ad) && (!activeDev || isPaluzzBox(ad) === isPaluzzBox(activeDev));
+                         }).slice(0, 50).map(function (ad) {
                            const uTxt = (ad.config && ad.config.username) || ad.loggedInUser || '';
                            return '<option value="' + escHtml(ad.key) + '"' + (f.cloneFromKey === ad.key ? ' selected' : '') + '>ID ' + escHtml(getDevShortId(ad)) + ' · ' + escHtml(ad.schoolName || ad.name) + ' (' + escHtml(uTxt) + ')</option>';
                          }).join('') +

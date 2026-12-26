@@ -30,7 +30,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '5.8.7',
+    version: '5.8.8',
     activePillar: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
     deviceDetailTab: 'control',   // control | localhost | config | history
@@ -39,6 +39,7 @@
     alertsSubTab: 'diagnostics',  // diagnostics | commands | events
     settingsSubTab: 'profile',    // profile | system | users | security
     unitsSubView: 'zones',        // zones | tree | report
+    ovAppFilter: 'ALL',           // ALL | TV_BOX | PALUZZ_BOX
     ovDeckFilter: 'ALL',          // ALL | UNSETUP | SETUP_DONE | ONLINE | OFFLINE | MAINT
     ovDeckViewMode: (function () {
       try {
@@ -252,8 +253,26 @@
       return items;
     }
     if (pillar === 'devices') {
+      const ov = core && core.state && core.state.overview;
+      const sum = (ov && ov.summary) || {};
+      const curCat = (UX.modules.devices && UX.modules.devices.getScope)
+        ? (UX.modules.devices.getScope().cat || 'ALL')
+        : ((core && core.state && core.state.categoryFilter) || 'ALL');
+      const crCntTxt = (sum.tvBoxOnline || 0) + '/' + (sum.tvBoxTotal || 0);
+      const pzCntTxt = (sum.paluzzBoxOnline || 0) + '/' + (sum.paluzzBoxTotal || 0);
       const items = [
-        { key: 'dev-console', label: 'Danh sách & Điều khiển', active: UX.devicesSubView === 'CONSOLE', run: function () { UX.navigate('devices', { devicesSubView: 'CONSOLE' }); } },
+        { key: 'dev-console', label: 'Tách cả 2 ứng dụng', active: UX.devicesSubView === 'CONSOLE' && curCat === 'ALL', run: function () {
+          if (UX.modules.devices && UX.modules.devices.applyQuickPreset) UX.modules.devices.applyQuickPreset({ cat: 'ALL', subView: 'CONSOLE', keepExisting: true });
+          else UX.navigate('devices', { devicesSubView: 'CONSOLE' });
+        } },
+        { key: 'dev-app-card', label: '1. PM Quẹt thẻ (' + crCntTxt + ')', active: UX.devicesSubView === 'CONSOLE' && curCat === 'TV_BOX', run: function () {
+          if (UX.modules.devices && UX.modules.devices.applyQuickPreset) UX.modules.devices.applyQuickPreset({ cat: 'TV_BOX', subView: 'CONSOLE', keepExisting: true });
+          else UX.navigate('devices', { devicesSubView: 'CONSOLE' });
+        } },
+        { key: 'dev-app-paluzz', label: '2. PM Chấm công (' + pzCntTxt + ')', active: UX.devicesSubView === 'CONSOLE' && curCat === 'PALUZZ_BOX', run: function () {
+          if (UX.modules.devices && UX.modules.devices.applyQuickPreset) UX.modules.devices.applyQuickPreset({ cat: 'PALUZZ_BOX', subView: 'CONSOLE', keepExisting: true });
+          else UX.navigate('devices', { devicesSubView: 'CONSOLE' });
+        } },
         { key: 'dev-sites', label: 'Theo Điểm / Phân hiệu', active: UX.devicesSubView === 'SITES', run: function () { UX.navigate('devices', { devicesSubView: 'SITES' }); } },
         { key: 'dev-table', label: 'Bảng 5.000+ máy', active: UX.devicesSubView === 'TABLE', run: function () { UX.navigate('devices', { devicesSubView: 'TABLE' }); } }
       ];
@@ -462,6 +481,10 @@
     let doneCnt = 0;
     let blankCnt = 0;
     let maintCnt = 0;
+    let cardTot = 0;
+    let cardOn = 0;
+    let pzTot = 0;
+    let pzOn = 0;
     let missingA11yOn = 0;
     let missingHomeOsOn = 0;
     let stoppedPzOn = 0;
@@ -510,6 +533,14 @@
 
     for (let i = 0; i < devs.length; i++) {
       const di = devs[i];
+      const diIsPz = core.isPaluzzBox(di);
+      if (diIsPz) {
+        pzTot++;
+        if (di.online) pzOn++;
+      } else {
+        cardTot++;
+        if (di.online) cardOn++;
+      }
       if (di.online) onCnt++;
       else offCnt++;
       if (di.maintenance) maintCnt++;
@@ -533,6 +564,8 @@
 
     const qNorm = stripAccentsLocal(UX.ovDeckQuery.trim());
     const filtered = devs.filter(function (d) {
+      const dAppCat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';
+      if (UX.ovAppFilter && UX.ovAppFilter !== 'ALL' && dAppCat !== UX.ovAppFilter) return false;
       const zInf = classifySetupZone(d);
       if (UX.ovDeckFilter === 'ONLINE' && !d.online) return false;
       if (UX.ovDeckFilter === 'OFFLINE' && d.online) return false;
@@ -561,10 +594,10 @@
     const completedSorted = sorted.filter(function (d) { return classifySetupZone(d).isFullySetup; });
 
     const sig = JSON.stringify([
-      canOp, canAdm, UX.ovDeckFilter, UX.ovDeckViewMode, UX.ovDeckQuery,
-      devs.length, onCnt, offCnt, unsetupCnt, doneCnt, blankCnt, maintCnt, healableTotal, diagCount,
+      canOp, canAdm, UX.ovAppFilter, UX.ovDeckFilter, UX.ovDeckViewMode, UX.ovDeckQuery,
+      devs.length, onCnt, offCnt, cardTot, cardOn, pzTot, pzOn, unsetupCnt, doneCnt, blankCnt, maintCnt, healableTotal, diagCount,
       sorted.slice(0, 16).map(function (d) {
-        return [d.deviceId, d.online, d.wsConnected, d.maintenance, d.hasScreenshot, d.name, d.deviceName, d.branchId, d.location, d.schoolGroup, d.lanIp, d.loggedInUser, d.attendanceRunning, d.accessibilityEnabled, d.isDefaultHomeLauncher, d.scanOk, d.scanTotal];
+        return [d.deviceId, d.deviceCategory, d.online, d.wsConnected, d.maintenance, d.hasScreenshot, d.name, d.deviceName, d.branchId, d.location, d.schoolGroup, d.lanIp, d.loggedInUser, d.attendanceRunning, d.accessibilityEnabled, d.isDefaultHomeLauncher, d.scanOk, d.scanTotal];
       })
     ]);
 
@@ -744,13 +777,53 @@
       }).join('');
     };
 
+    const buildSingleAppLaneHtml = function (appCat, appItems) {
+      const isPzLane = appCat === 'PALUZZ_BOX';
+      const appOnCnt = appItems.filter(function (d) { return Boolean(d.online); }).length;
+      const appKindClass = isPzLane ? 'is-paluzz' : 'is-cardreader';
+      const appBadgeTxt = isPzLane ? 'Ứng dụng 2 · PM Chấm công (Paluzz)' : 'Ứng dụng 1 · PM Quẹt thẻ (CardReader)';
+      const appRoleSub = isPzLane
+        ? 'Cầu nối LAN Máy Khuôn mặt &amp; Vân tay 24/7 (cổng :8080)'
+        : 'Màn hình Kiosk Đón trả &amp; Đầu đọc thẻ từ/RFID USB (cổng :8686)';
+      const tblColTitle = isPzLane ? 'Box PM Chấm công &amp; Máy LAN' : 'Box PM Quẹt thẻ &amp; Đầu đọc USB';
+      const bodyInnerHtml = appItems.length === 0
+        ? '<div class="panel-sub" style="padding:14px 8px;text-align:center">Chưa có thiết bị thuộc <b>' + (isPzLane ? 'Ứng dụng 2 (PM Chấm công)' : 'Ứng dụng 1 (PM Quẹt thẻ)') + '</b> trong khu vực này.</div>'
+        : (UX.ovDeckViewMode !== 'table'
+            ? ('<div class="ux-ov-cards-grid">' + buildOvCardsHtml(appItems) + '</div>')
+            : ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Mã định danh</th><th>' + tblColTitle + '</th><th>Trường › Phân hiệu</th><th>Tài khoản &amp; Quyền TV</th><th>Trạng thái</th><th style="text-align:right">Thao tác nhanh</th></tr></thead><tbody>' +
+                buildOvRowsHtml(appItems) +
+              '</tbody></table></div>'));
+      return '<div class="ux-app-lane-box ' + appKindClass + '" data-ux-app-lane="' + appCat + '">' +
+        '<div class="ux-app-lane-head">' +
+          '<div class="ux-app-lane-title">' +
+            '<div class="ux-app-lane-title-row">' +
+              '<span class="ux-app-kind-pill ' + appKindClass + '">' + appBadgeTxt + '</span>' +
+              '<b>' + num(appOnCnt) + '/' + num(appItems.length) + ' đang bật</b>' +
+            '</div>' +
+            '<span class="panel-sub">' + appRoleSub + '</span>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+            (canOp ? ('<button type="button" class="dev-mini-btn" data-ov-setup-app="' + appCat + '">+ Setup ' + (isPzLane ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</button>') : '') +
+            '<button type="button" class="dev-mini-btn" data-ov-jump-app="' + appCat + '">Mở riêng ứng dụng</button>' +
+          '</div>' +
+        '</div>' +
+        bodyInnerHtml +
+      '</div>';
+    };
+
     const renderZoneBodyHtml = function (list) {
-      if (UX.ovDeckViewMode !== 'table') {
-        return '<div class="ux-ov-cards-grid">' + buildOvCardsHtml(list) + '</div>';
+      const cardItems = list.filter(function (d) { return !core.isPaluzzBox(d); });
+      const pzItems = list.filter(function (d) { return core.isPaluzzBox(d); });
+      if (UX.ovAppFilter === 'TV_BOX') {
+        return '<div class="ux-app-lanes-grid">' + buildSingleAppLaneHtml('TV_BOX', cardItems) + '</div>';
       }
-      return '<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Mã định danh</th><th>TV Box &amp; Phần mềm</th><th>Trường › Phân hiệu</th><th>Tài khoản &amp; Quyền TV</th><th>Trạng thái</th><th style="text-align:right">Thao tác nhanh</th></tr></thead><tbody>' +
-        buildOvRowsHtml(list) +
-      '</tbody></table></div>';
+      if (UX.ovAppFilter === 'PALUZZ_BOX') {
+        return '<div class="ux-app-lanes-grid">' + buildSingleAppLaneHtml('PALUZZ_BOX', pzItems) + '</div>';
+      }
+      const lanes = [];
+      if (cardItems.length > 0 || pzItems.length === 0) lanes.push(buildSingleAppLaneHtml('TV_BOX', cardItems));
+      if (pzItems.length > 0) lanes.push(buildSingleAppLaneHtml('PALUZZ_BOX', pzItems));
+      return '<div class="ux-app-lanes-grid' + (lanes.length === 2 ? ' is-dual' : '') + '">' + lanes.join('') + '</div>';
     };
 
     const hasHealthTodos = healableTotal > 0 || unsetupCnt > 0 || diagCount > 0;
@@ -795,13 +868,28 @@
     };
 
     const blankInPending = pendingSorted.filter(function (d) { return classifySetupZone(d).isBlankNew; }).length;
+    const appSplitBarHtml =
+      '<div id="uxOvAppSplitBar" class="ux-app-split-bar" role="tablist" aria-label="Phân tách rõ 2 ứng dụng độc lập: PM Quẹt thẻ và PM Chấm công">' +
+        '<div class="ux-app-split-tabs">' +
+          '<button type="button" role="tab" class="ux-app-split-btn' + (UX.ovAppFilter === 'ALL' ? ' is-active' : '') + '" data-ov-app="ALL">Tách riêng 2 ứng dụng <span class="ux-app-split-cnt">' + num(onCnt) + '/' + num(devs.length) + '</span></button>' +
+          '<button type="button" role="tab" class="ux-app-split-btn is-cardreader' + (UX.ovAppFilter === 'TV_BOX' ? ' is-active' : '') + '" data-ov-app="TV_BOX">Ứng dụng 1 · PM Quẹt thẻ (CardReader) <span class="ux-app-split-cnt">' + num(cardOn) + '/' + num(cardTot) + '</span></button>' +
+          '<button type="button" role="tab" class="ux-app-split-btn is-paluzz' + (UX.ovAppFilter === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ov-app="PALUZZ_BOX">Ứng dụng 2 · PM Chấm công (Paluzz) <span class="ux-app-split-cnt">' + num(pzOn) + '/' + num(pzTot) + '</span></button>' +
+        '</div>' +
+        (canOp
+          ? ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-sm btn-outline" data-ov-setup-app="TV_BOX">+ Setup PM Quẹt thẻ</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" data-ov-setup-app="PALUZZ_BOX">+ Setup PM Chấm công</button>' +
+            '</div>')
+          : '') +
+      '</div>';
     const zoneSwitchHtml = devs.length > 0
-      ? ('<div id="uxOvSetupZoneBar" class="ux-setup-zone-switch" role="group" aria-label="Phân tách khu vực Box chưa cài và Box đã cài đặt xong hết">' +
+      ? (appSplitBarHtml +
+        '<div id="uxOvSetupZoneBar" class="ux-setup-zone-switch" role="group" aria-label="Phân tách khu vực Box chưa cài và Box đã cài đặt xong hết">' +
           '<button type="button" class="ux-zone-pill-btn' + (UX.ovDeckFilter === 'ALL' ? ' is-active' : '') + '" data-ov-flt="ALL">Tất cả · 2 khu vực (' + num(devs.length) + ')</button>' +
           '<button type="button" class="ux-zone-pill-btn is-pending' + (unsetupCnt > 0 ? ' has-items' : '') + (UX.ovDeckFilter === 'UNSETUP' ? ' is-active' : '') + '" data-ov-flt="UNSETUP">Khu vực 1: Chưa cài thông tin (' + num(unsetupCnt) + ')</button>' +
           '<button type="button" class="ux-zone-pill-btn is-completed' + (UX.ovDeckFilter === 'SETUP_DONE' ? ' is-active' : '') + '" data-ov-flt="SETUP_DONE">Khu vực 2: Đã cài đặt xong hết (' + num(doneCnt) + ')</button>' +
         '</div>')
-      : '';
+      : appSplitBarHtml;
 
     const pendingZoneHtml = (UX.ovDeckFilter === 'SETUP_DONE')
       ? ''
@@ -961,6 +1049,28 @@
       btn.onclick = function () {
         UX.ovDeckFilter = btn.getAttribute('data-ov-flt') || 'ALL';
         renderOverviewCommandDeck(core, true);
+      };
+    });
+    deck.querySelectorAll('[data-ov-app]').forEach(function (btn) {
+      btn.onclick = function () {
+        UX.ovAppFilter = btn.getAttribute('data-ov-app') || 'ALL';
+        renderOverviewCommandDeck(core, true);
+      };
+    });
+    deck.querySelectorAll('[data-ov-setup-app]').forEach(function (btn) {
+      btn.onclick = function () {
+        const appCat = btn.getAttribute('data-ov-setup-app') || 'TV_BOX';
+        core.openQuickSetupModal({ addNew: true, deviceCategory: appCat });
+      };
+    });
+    deck.querySelectorAll('[data-ov-jump-app]').forEach(function (btn) {
+      btn.onclick = function () {
+        const appCat = btn.getAttribute('data-ov-jump-app') || 'ALL';
+        if (UX.modules.devices && UX.modules.devices.applyQuickPreset) {
+          UX.modules.devices.applyQuickPreset({ cat: appCat, subView: 'CONSOLE' });
+        } else {
+          UX.navigate('devices', { devicesSubView: 'CONSOLE' });
+        }
       };
     });
     deck.querySelectorAll('[data-ov-viewmode]').forEach(function (btn) {

@@ -940,7 +940,7 @@
     const curHealth = st.health;
     const curCat = st.cat;
 
-    let onCnt = 0, offCnt = 0, unsetupCnt = 0, doneCnt = 0, maintCnt = 0, cardCnt = 0, pzCnt = 0;
+    let onCnt = 0, offCnt = 0, unsetupCnt = 0, doneCnt = 0, maintCnt = 0, cardCnt = 0, cardOnCnt = 0, pzCnt = 0, pzOnCnt = 0;
     for (let i = 0; i < devs.length; i++) {
       const d = devs[i];
       if (d.online) onCnt++;
@@ -948,8 +948,13 @@
       if (d.maintenance) maintCnt++;
       if (classifyDeviceSetupZoneLocal(d).isFullySetup) doneCnt++;
       else unsetupCnt++;
-      if (core.isPaluzzBox(d)) pzCnt++;
-      else cardCnt++;
+      if (core.isPaluzzBox(d)) {
+        pzCnt++;
+        if (d.online) pzOnCnt++;
+      } else {
+        cardCnt++;
+        if (d.online) cardOnCnt++;
+      }
     }
 
     // Đếm trực tiếp từng tiêu chí kỹ thuật chuyên sâu trong phạm vi Địa bàn & Trạng thái hiện tại
@@ -1055,6 +1060,19 @@
 
     bar.innerHTML =
       '<div id="uxDevicesDeepScopeBar" class="ux-deep-scope-bar">' +
+        '<div id="uxDevicesAppSplitBar" class="ux-app-split-bar" role="tablist" aria-label="Tách rõ 2 ứng dụng: PM Quẹt thẻ và PM Chấm công">' +
+          '<div class="ux-app-split-tabs">' +
+            '<button type="button" role="tab" class="ux-app-split-btn' + (curCat === 'ALL' ? ' is-active' : '') + '" data-ux-dcat-tab="ALL">Tách riêng 2 ứng dụng <span class="ux-app-split-cnt">' + num(onCnt) + '/' + num(devs.length) + '</span></button>' +
+            '<button type="button" role="tab" class="ux-app-split-btn is-cardreader' + (curCat === 'TV_BOX' ? ' is-active' : '') + '" data-ux-dcat-tab="TV_BOX">Ứng dụng 1 · PM Quẹt thẻ (CardReader :8686) <span class="ux-app-split-cnt">' + num(cardOnCnt) + '/' + num(cardCnt) + '</span></button>' +
+            '<button type="button" role="tab" class="ux-app-split-btn is-paluzz' + (curCat === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ux-dcat-tab="PALUZZ_BOX">Ứng dụng 2 · PM Chấm công (Paluzz :8080) <span class="ux-app-split-cnt">' + num(pzOnCnt) + '/' + num(pzCnt) + '</span></button>' +
+          '</div>' +
+          (canOp
+            ? ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                '<button type="button" class="btn btn-sm btn-outline" data-ux-setup-cat="TV_BOX">+ Setup PM Quẹt thẻ</button>' +
+                '<button type="button" class="btn btn-sm btn-outline" data-ux-setup-cat="PALUZZ_BOX">+ Setup PM Chấm công</button>' +
+              '</div>')
+            : '') +
+        '</div>' +
         '<div class="ux-dev-qbar-top">' +
           '<div class="ux-dev-qbar-filters" style="flex:1 1 480px;min-width:0">' +
             '<div class="ux-deep-search-wrap" style="flex:1 1 230px;max-width:340px">' +
@@ -1115,14 +1133,19 @@
               '<div class="ux-drop-panel">' +
                 '<div class="ux-drop-sec">Tiêu chí kiểm soát kỹ thuật</div>' +
                 '<div id="uxDevTechFacetRow" class="ux-tech-facet-row" style="margin-bottom:10px">' +
-                  TECH_FACET_DEFS.map(function (f) {
+                  TECH_FACET_DEFS.filter(function (f) {
+                    return !(curCat === 'TV_BOX' && f.key === 'STOPPED');
+                  }).map(function (f) {
                     const cnt = facetCounts[f.key] || 0;
                     const isAct = st.facet === f.key;
                     const warnTone = f.key === 'NO_PERM' && cnt > 0
                       ? ' has-red-hits'
                       : (f.key !== 'ALL' && cnt > 0 ? ' has-hits' : '');
+                    const effLabel = (f.key === 'SCAN_ERR')
+                      ? (curCat === 'TV_BOX' ? 'Chưa cắm Đầu đọc thẻ USB' : (curCat === 'PALUZZ_BOX' ? 'Rớt máy Mặt / Vân tay LAN' : f.label))
+                      : f.label;
                     return '<button type="button" class="filter-chip ux-facet-chip' + (isAct ? ' is-active' : '') + warnTone + '" data-ux-dfacet="' + f.key + '">' +
-                      esc(f.label) + ' <span class="mono">(' + num(cnt) + ')</span></button>';
+                      esc(effLabel) + ' <span class="mono">(' + num(cnt) + ')</span></button>';
                   }).join('') +
                 '</div>' +
                 '<div class="ux-drop-sec">Thứ tự sắp xếp &amp; Cú pháp tìm chuyên sâu</div>' +
@@ -1231,6 +1254,26 @@
       btn.onclick = function () {
         const c = btn.getAttribute('data-ux-dcat');
         writeUnifiedFilterState({ cat: curCat === c ? 'ALL' : c });
+      };
+    });
+
+    bar.querySelectorAll('[data-ux-dcat-tab]').forEach(function (btn) {
+      btn.onclick = function () {
+        const nextCat = btn.getAttribute('data-ux-dcat-tab') || 'ALL';
+        const nextPatch = { cat: nextCat };
+        if (nextCat === 'TV_BOX' && st.facet === 'STOPPED') nextPatch.facet = 'ALL';
+        writeUnifiedFilterState(nextPatch);
+        if (UX && window.__CMIS_CORE__) {
+          const sideSub = document.getElementById('uxSideSubNav');
+          if (sideSub) UX.navigate('devices', { devicesSubView: UX.devicesSubView });
+        }
+      };
+    });
+
+    bar.querySelectorAll('[data-ux-setup-cat]').forEach(function (btn) {
+      btn.onclick = function () {
+        const appCat = btn.getAttribute('data-ux-setup-cat') || 'TV_BOX';
+        core.openQuickSetupModal({ addNew: true, deviceCategory: appCat });
       };
     });
 
@@ -1373,7 +1416,9 @@
     });
 
     const btnSetup = document.getElementById('btnUxDevBarQuickSetup');
-    if (btnSetup) btnSetup.onclick = function () { core.openQuickSetupModal({ addNew: true }); };
+    if (btnSetup) btnSetup.onclick = function () {
+      core.openQuickSetupModal({ addNew: true, deviceCategory: curCat !== 'ALL' ? curCat : 'TV_BOX' });
+    };
     const btnPair = document.getElementById('btnUxDevBarPair');
     if (btnPair) btnPair.onclick = function () { if (UX.openPairBoxModal) UX.openPairBoxModal(); };
     const btnExcel = document.getElementById('btnUxDevBarExcel');

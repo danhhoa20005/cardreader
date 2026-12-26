@@ -39,6 +39,13 @@
       '</div>' +
 
       '<div id="cmisMonFilterBar" class="ux-mon-bar" aria-label="Bộ lọc chung toàn khu vực Giám sát">' +
+        '<div id="uxMonAppSplitBar" class="ux-app-split-bar" style="margin-bottom:8px" role="tablist" aria-label="Tách riêng 2 ứng dụng trong Giám sát">' +
+          '<div class="ux-app-split-tabs">' +
+            '<button type="button" role="tab" class="ux-app-split-btn is-active" data-mon-app="ALL">Tách riêng 2 ứng dụng <span class="ux-app-split-cnt" id="uxMonAppCntAll">0</span></button>' +
+            '<button type="button" role="tab" class="ux-app-split-btn is-cardreader" data-mon-app="TV_BOX">Ứng dụng 1 · PM Quẹt thẻ (CardReader) <span class="ux-app-split-cnt" id="uxMonAppCntCard">0</span></button>' +
+            '<button type="button" role="tab" class="ux-app-split-btn is-paluzz" data-mon-app="PALUZZ_BOX">Ứng dụng 2 · PM Chấm công (Paluzz) <span class="ux-app-split-cnt" id="uxMonAppCntPz">0</span></button>' +
+          '</div>' +
+        '</div>' +
         '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:space-between">' +
           '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:1 1 480px;min-width:0">' +
             '<input id="uxMonQuery" class="input" type="search" style="min-height:34px;flex:1 1 190px;max-width:280px;font-size:0.79rem;padding:4px 9px" placeholder="Tìm ID (001..), tên Box, IP...">' +
@@ -99,6 +106,12 @@
       btn.addEventListener('click', function () {
         UX.monitoringLanSub = btn.getAttribute('data-mon-lansub');
         activateView('lan');
+      });
+    });
+    wrap.querySelectorAll('[data-mon-app]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        UX.monFilter.cat = btn.getAttribute('data-mon-app') || 'ALL';
+        applySharedFiltersAndRender();
       });
     });
 
@@ -270,6 +283,18 @@
     }
 
     const allDevs = core.state.overview.devices || [];
+    let monCardTot = 0, monCardOn = 0, monPzTot = 0, monPzOn = 0;
+    for (let ai = 0; ai < allDevs.length; ai++) {
+      const ad = allDevs[ai];
+      if (core.isPaluzzBox(ad)) { monPzTot++; if (ad.online) monPzOn++; }
+      else { monCardTot++; if (ad.online) monCardOn++; }
+    }
+    if (document.getElementById('uxMonAppCntAll')) document.getElementById('uxMonAppCntAll').textContent = (monCardOn + monPzOn) + '/' + allDevs.length;
+    if (document.getElementById('uxMonAppCntCard')) document.getElementById('uxMonAppCntCard').textContent = monCardOn + '/' + monCardTot;
+    if (document.getElementById('uxMonAppCntPz')) document.getElementById('uxMonAppCntPz').textContent = monPzOn + '/' + monPzTot;
+    document.querySelectorAll('[data-mon-app]').forEach(function (btn) {
+      btn.classList.toggle('is-active', (btn.getAttribute('data-mon-app') || 'ALL') === (f.cat || 'ALL'));
+    });
     const matched = allDevs.filter(function (d) {
       if (f.zone && (f.zone === '__none__' ? Boolean(d.zoneId) : d.zoneId !== f.zone)) return false;
       if (f.prov && d.provinceId !== f.prov) return false;

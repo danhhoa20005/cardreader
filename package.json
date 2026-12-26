@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.8.7",
+  "version": "5.8.8",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.8.7 — Accurate GPS Location Engine & Full Google Maps Integration (Google Streets/Satellite/Embed Layers, Nationwide Multi-Pin Map, Google Maps Link/Short-URL/Address Resolver & Draggable Gate Pinning)",
+  "description": "CMIS Web Tong Full-Stack Product v5.8.8 — Clear Two-Application Architecture Separation (App 1: CardReader USB Card Kiosk vs App 2: Paluzz Face/Fingerprint LAN Bridge) + Accurate Google Maps GPS",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

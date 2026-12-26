@@ -692,6 +692,18 @@
     const unackedFilteredIds = filtered.filter(function (x) { return !isDiagItemAcked(x); }).map(function (x) { return x.id; });
     const ackedFilteredIds = filtered.filter(function (x) { return isDiagItemAcked(x); }).map(function (x) { return x.id; });
     const hasScopeFilter = Boolean(alTriage.source || alTriage.category || alTriage.provinceId);
+    let alCardCnt = 0, alPzCnt = 0, alSrvCnt = 0;
+    allItems.forEach(function (it) {
+      const acked = isDiagItemAcked(it);
+      if (alTriage.levelFilter === 'ACKED' ? !acked : acked) return;
+      if (alTriage.levelFilter === 'ACTIONABLE' && it.level !== 'critical' && it.level !== 'warning') return;
+      if (alTriage.levelFilter === 'critical' && it.level !== 'critical') return;
+      if (alTriage.levelFilter === 'warning' && it.level !== 'warning') return;
+      if (alTriage.levelFilter === 'info' && it.level !== 'info') return;
+      if (it.deviceCategory === 'PALUZZ_BOX') alPzCnt++;
+      else if (it.deviceCategory === 'SERVER') alSrvCnt++;
+      else alCardCnt++;
+    });
 
     const lvlRank = { critical: 0, warning: 1, info: 2 };
     const lvlBadge = function (lv) {
@@ -921,6 +933,14 @@
 
     mount.innerHTML =
       '<div id="uxAlertsTriageBar" class="panel ux-triage-bar">' +
+        '<div id="uxAlAppSplitRow" class="ux-app-split-bar" style="width:100%;margin-bottom:8px" role="tablist" aria-label="Tách riêng cảnh báo theo từng ứng dụng">' +
+          '<div class="ux-app-split-tabs">' +
+            '<button type="button" role="tab" class="ux-app-split-btn' + (!alTriage.category ? ' is-active' : '') + '" data-ux-al-app="">Tất cả nguồn <span class="ux-app-split-cnt">' + num(alCardCnt + alPzCnt + alSrvCnt) + '</span></button>' +
+            '<button type="button" role="tab" class="ux-app-split-btn is-cardreader' + (alTriage.category === 'TV_BOX' ? ' is-active' : '') + '" data-ux-al-app="TV_BOX">Ứng dụng 1 · PM Quẹt thẻ <span class="ux-app-split-cnt">' + num(alCardCnt) + '</span></button>' +
+            '<button type="button" role="tab" class="ux-app-split-btn is-paluzz' + (alTriage.category === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ux-al-app="PALUZZ_BOX">Ứng dụng 2 · PM Chấm công <span class="ux-app-split-cnt">' + num(alPzCnt) + '</span></button>' +
+            '<button type="button" role="tab" class="ux-app-split-btn' + (alTriage.category === 'SERVER' ? ' is-active' : '') + '" data-ux-al-app="SERVER">Máy chủ CMIS <span class="ux-app-split-cnt">' + num(alSrvCnt) + '</span></button>' +
+          '</div>' +
+        '</div>' +
         '<div class="ux-triage-left">' +
           '<input id="uxAlSearchInp" type="search" class="input" style="min-height:33px;width:210px;padding:4px 10px;font-size:0.79rem" placeholder="Tìm Box, trường, IP, mã lỗi..." value="' + esc(alTriage.query) + '">' +
           '<div class="ux-triage-chips" role="group" aria-label="Lọc mức độ ưu tiên cảnh báo">' +
@@ -1023,6 +1043,12 @@
     mount.querySelectorAll('[data-ux-al-mode]').forEach(function (btn) {
       btn.onclick = function () {
         alTriage.groupMode = btn.getAttribute('data-ux-al-mode') || 'CODE';
+        renderSmartAlertsTriage(true);
+      };
+    });
+    mount.querySelectorAll('[data-ux-al-app]').forEach(function (btn) {
+      btn.onclick = function () {
+        alTriage.category = btn.getAttribute('data-ux-al-app') || '';
         renderSmartAlertsTriage(true);
       };
     });
@@ -1660,7 +1686,7 @@
     bar.innerHTML =
       '<div class="ux-ov-srv-main">' +
         '<div class="ux-ov-srv-tags">' +
-          '<span class="tag tag-ok">Máy chủ v' + esc(ov.serverVersion || '5.8.7') + ' · ' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</span>' +
+          '<span class="tag tag-ok">Máy chủ v' + esc(ov.serverVersion || '5.8.8') + ' · ' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</span>' +
           '<span class="tag ' + (mg.connected ? 'tag-ok' : 'tag-info') + '">' + (mg.connected ? ('MongoDB: ' + esc(mg.dbName || 'cmis') + (mg.mongoVersion ? (' v' + esc(mg.mongoVersion)) : '')) : 'DB: JSON dự phòng') + '</span>' +
           '<span class="tag ' + (tun.running ? 'tag-ok' : 'tag-info') + '">' + (tun.running ? ('Internet: ' + esc(pubUrl)) : ('LAN: ' + esc(lanUrl.replace(/^https?:\/\//, '')))) + '</span>' +
         '</div>' +
@@ -1763,7 +1789,7 @@
             '<div style="min-width:0">' +
               '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
                 '<h2 class="panel-title" style="font-size:1.06rem;margin:0">Bảng trực quan Trạng thái &amp; Điều khiển Máy chủ 24/7</h2>' +
-                '<span class="tag tag-ok">Đang chạy v' + esc(ov.serverVersion || '5.8.7') + '</span>' +
+                '<span class="tag tag-ok">Đang chạy v' + esc(ov.serverVersion || '5.8.8') + '</span>' +
                 (ov.watchdogActive ? '<span class="tag tag-info">Watchdog tự phục hồi 1.5s</span>' : '<span class="tag">Chế độ trực tiếp</span>') +
               '</div>' +
               '<p class="panel-sub" style="margin:3px 0 0">Máy chủ: <b>' + esc(sh.hostname || 'CMIS-Server') + '</b> · ' + esc(sh.platform || '') + ' · Node ' + esc(sh.nodeVersion || '') + ' · Thời gian chạy liên tục: <b>' + esc(fmtUptimeVi(sh.uptimeSeconds || ov.uptimeSeconds || 0)) + '</b></p>' +

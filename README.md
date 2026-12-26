@@ -1,4 +1,4 @@
-# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v5.8.7`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v5.8.8`)
 
 Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 12 Collections` + `CMIS Enterprise Design System` + `Giao diện Sáng/Tối đồng bộ & Bộ 10 Biểu tượng Vector Chuẩn` + `Tự động cập nhật GitHub OTA 24/7`), thiết kế chuyên dụng để vận hành **5.000 – 50.000+ Android TV Box** (Phần mềm Quẹt thẻ `CardReader` & Chấm công `Paluzz`) theo mô hình **Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu**.
 
@@ -6,11 +6,11 @@ Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 1
 
 ---
 
-## 1. Cấu Trúc Sản Phẩm Phát Hành (`v5.8.7`)
+## 1. Cấu Trúc Sản Phẩm Phát Hành (`v5.8.8`)
 
 ```text
 Server_TrungTam/
-├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v5.8.7
+├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & CMIS Enterprise Design System v5.8.8
 ├── backend/                              # Tầng Backend, MongoDB Storage, GitHub Auto-OTA & Release Gates
 │   ├── server.js                         # Điểm khởi chạy chính (`npm start` / `node backend/server.js`)
 │   ├── mongodb-store.js                  # Lưu trữ chính thức MongoDB (12 Collections + Index + Auto-mongod)
