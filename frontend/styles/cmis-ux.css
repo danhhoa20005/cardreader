@@ -4626,13 +4626,18 @@ html.cmis-ux-v4 .ux-ov-box-meta {
 html.cmis-ux-v4 .ux-ov-box-badges {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
+  gap: 5px;
+  flex: 0 0 auto;
   flex-wrap: nowrap;
-  overflow: hidden;
 }
-html.cmis-ux-v4 .ux-ov-box-meta > .tag {
-  max-width: 140px;
+html.cmis-ux-v4 .ux-ov-box-meta > .tag,
+html.cmis-ux-v4 .ux-ov-box-meta > .status-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 html.cmis-ux-v4 .ux-ov-box-top {
   display: flex;

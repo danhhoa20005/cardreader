@@ -30,7 +30,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '5.8.4',
+    version: '5.8.5',
     activePillar: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
     deviceDetailTab: 'control',   // control | localhost | config | history
@@ -596,7 +596,7 @@
         const stHtml = d.maintenance
           ? core.cmisStatusTag('warn', 'Đang bảo trì')
           : (d.online
-              ? core.cmisStatusTag('ok', isPz ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Đang bật (Dừng quét)') : 'Đang bật')
+              ? core.cmisStatusTag('ok', isPz ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Tạm dừng trực') : 'Đang bật')
               : core.cmisStatusTag('down', 'Mất tín hiệu ' + core.cmisAgo(d.lastSeenMs)));
         return '<tr data-ov-dev-row="' + esc(d.deviceId) + '">' +
           '<td style="white-space:nowrap">' +
@@ -678,7 +678,7 @@
         const stHtml = d.maintenance
           ? core.cmisStatusTag('warn', 'Đang bảo trì')
           : (d.online
-              ? core.cmisStatusTag('ok', isPz ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Đang bật (Dừng quét)') : 'Đang bật')
+              ? core.cmisStatusTag('ok', isPz ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Tạm dừng trực') : 'Đang bật')
               : core.cmisStatusTag('down', 'Mất tín hiệu ' + core.cmisAgo(d.lastSeenMs)));
         const illuSrc = d.hasScreenshot
           ? ('/api/devices/' + encodeURIComponent(d.key || d.deviceId) + '/screenshot')

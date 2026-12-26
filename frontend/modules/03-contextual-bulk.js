@@ -279,22 +279,27 @@
     const tvIds = devs.filter(function (d) { return !core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });
     const pzIds = devs.filter(function (d) { return core.isPaluzzBox(d); }).map(function (d) { return d.deviceId; });
 
-    if (ucmd === 'reboot_device' || ucmd === 'reset_app') {
+    if (ucmd === 'reboot_device' || ucmd === 'reset_app' || ucmd === 'stop_attendance') {
       const isHard = ucmd === 'reboot_device';
+      const isStop = ucmd === 'stop_attendance';
+      const anyOnline = devs.some(function (d) { return Boolean(d.online); });
       const ok = await core.openDangerConfirmModal({
-        title: (isHard ? 'Khởi động lại cứng đồng loạt ' : 'Mở lại phần mềm đồng loạt ') + devs.length + ' TV Box',
+        rushHourGuard: anyOnline,
+        title: (isHard ? 'Khởi động lại cứng đồng loạt ' : (isStop ? 'Tạm dừng trực chấm công đồng loạt ' : 'Mở lại phần mềm đồng loạt ')) + devs.length + ' TV Box',
         targetLabel: devs.length + ' TV Box đang chọn (' + tvIds.length + ' PM Quẹt thẻ · ' + pzIds.length + ' PM Chấm công)',
         consequences: isHard
           ? [
               'Tắt và bật lại nguồn điện trên toàn bộ ' + devs.length + ' TV Box đã chọn (~30-60 giây).',
-              'Các máy đang ngoại tuyến sẽ nhận lệnh ngay khi có mạng trở lại.'
+              'Các máy đang mất mạng chỉ giữ lệnh chờ tối đa 15 phút (tự hủy an toàn nếu tắt nguồn qua đêm).'
             ]
-          : ['Khởi động lại tiến trình phần mềm trên ' + devs.length + ' TV Box, tạm gián đoạn vài giây.'],
+          : (isStop
+              ? ['Tạm ngưng thu nhận dữ liệu chấm công trên các TV Box đã chọn cho tới khi bật trực lại.']
+              : ['Khởi động lại tiến trình phần mềm trên ' + devs.length + ' TV Box, tạm gián đoạn vài giây.']),
         checks: [
           'Tôi đã kiểm tra đúng ' + devs.length + ' TV Box trong phạm vi chọn.',
           'Tôi xác nhận thực hiện lệnh đồng loạt này.'
         ],
-        confirmLabel: isHard ? ('Khởi động lại ' + devs.length + ' Box') : ('Mở lại App trên ' + devs.length + ' Box')
+        confirmLabel: isHard ? ('Khởi động lại ' + devs.length + ' Box') : (isStop ? ('Tạm dừng ' + devs.length + ' Box') : ('Mở lại App trên ' + devs.length + ' Box'))
       });
       if (!ok) return;
     }

@@ -1522,10 +1522,15 @@
     const curIdx = navPool.findIndex(function (x) { return x.deviceId === dev.deviceId; });
     const hasNeighbors = navPool.length > 1 && curIdx >= 0;
     const locTxt = dev.location || dev.customTag || '';
+    const queuedCnt = Number(dev.queuedCmdCount) || 0;
+    const driftSec = typeof dev.clockDriftSeconds === 'number' ? dev.clockDriftSeconds : null;
+    const hasClockDrift = Boolean(dev.online && driftSec !== null && Math.abs(driftSec) > 300);
+    const freeMb = typeof dev.freeStorageMb === 'number' ? dev.freeStorageMb : null;
+    const hasLowStorage = Boolean(dev.online && freeMb !== null && freeMb >= 0 && freeMb < 180);
 
     const sig = JSON.stringify([
       dev.deviceId, curIdx, navPool.length, isScopedPool, locTxt, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.hasScreenshot), hwCode, lanTxt,
-      unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, homeOsKnown, homeOsOk, pwrTxt, boxPath
+      unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, homeOsKnown, homeOsOk, Boolean(dev.homeOsProvidedBySibling), pwrTxt, boxPath, queuedCnt, hasClockDrift ? Math.round(driftSec / 60) : 0, hasLowStorage ? freeMb : -1
     ]);
     if (strip._sig === sig) return;
     strip._sig = sig;
@@ -1543,9 +1548,16 @@
         '<span class="ux-qfact' + (!a11yOk ? ' is-a11y-danger' : '') + '"><span>1. Trợ năng:</span><b style="color:' + (a11yOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(a11yTxt) + '</b>' +
           (!a11yOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripEnableA11y">Mở trên TV</button>' : '') +
         '</span>' +
-        '<span class="ux-qfact' + (!homeOsOk ? ' is-a11y-danger' : '') + '"><span>2. Hệ điều hành TV:</span><b style="color:' + (homeOsOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(homeOsTxt) + '</b>' +
+        '<span class="ux-qfact' + (!homeOsOk ? ' is-a11y-danger' : '') + '"><span>2. Hệ điều hành TV:</span><b style="color:' + (homeOsOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(dev.homeOsProvidedBySibling ? 'ĐÃ CÀI (APP CÙNG BOX)' : homeOsTxt) + '</b>' +
           (!homeOsOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripSetHomeOs">Mở trên TV</button>' : '') +
         '</span>' +
+        (queuedCnt > 0
+          ? ('<span class="ux-qfact is-a11y-danger"><span>Lệnh chờ mạng:</span><b>' + queuedCnt + ' lệnh</b>' +
+              (canOp ? ' <button type="button" class="dev-mini-btn" id="btnUxStripClearPendingCmds">Hủy lệnh chờ</button>' : '') +
+            '</span>')
+          : '') +
+        (hasClockDrift ? ('<span class="tag tag-warn">Lệch giờ ' + Math.round(Math.abs(driftSec) / 60) + 'p</span>') : '') +
+        (hasLowStorage ? ('<span class="tag tag-warn">Bộ nhớ còn ' + freeMb + ' MB</span>') : '') +
         '<span class="ux-qfact"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +
         (dev.maintenance ? '<span class="tag tag-warn">Đang bảo trì</span>' : '') +
       '</div>' +
@@ -1574,6 +1586,19 @@
           '</div>' +
         '</details>' +
       '</div>';
+
+    const btnClearPend = document.getElementById('btnUxStripClearPendingCmds');
+    if (btnClearPend) {
+      btnClearPend.onclick = async function () {
+        btnClearPend.disabled = true;
+        const r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/clear-pending-commands', {});
+        btnClearPend.disabled = false;
+        if (r) {
+          core.toast(r.message || 'Đã hủy toàn bộ lệnh chờ của TV Box.');
+          core.refreshOverview();
+        }
+      };
+    }
 
     const btnA11y = document.getElementById('btnUxStripEnableA11y');
     if (btnA11y) {
@@ -2186,6 +2211,7 @@
                       '<input id="uxCfgInlineContact" class="input" type="text" required value="' + core.escHtml(dev.notes || '') + '" placeholder="VD: Thầy Hùng CNTT 0912... / Bảo vệ cổng">' +
                     '</div>')
                   : '') +
+                '<div id="uxCfgCrossSchoolAccWarn" hidden style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;font-weight:700;margin-bottom:8px;overflow-wrap:anywhere"></div>' +
                 '<div id="uxCfgInlineValidationBox" hidden style="padding:8px 11px;border-radius:8px;background:var(--err-bg);border:1px solid var(--err-border);color:var(--err-text);font-size:0.78rem;font-weight:700;margin-bottom:8px"></div>' +
                 '<button type="submit" class="btn btn-primary btn-sm" style="width:100%">Lưu đầy đủ &amp; Đồng bộ xuống TV Box</button>' +
               '</form>')
@@ -2262,6 +2288,26 @@
       };
     }
     if (document.getElementById('uxDevInlineConfigForm')) {
+      const refreshInlineConflictWarn = function () {
+        const warnBox = document.getElementById('uxCfgCrossSchoolAccWarn');
+        if (!warnBox || !core.findCrossSchoolAccountConflict) return;
+        const sysEl = document.getElementById('uxCfgSysDomain');
+        const usrEl = document.getElementById('uxCfgUsername');
+        const sVal = (sysEl && sysEl.value) ? sysEl.value : (isPz ? (dev.appMode || dev.mode || 'PALUZZ') : ((dev.config && dev.config.targetUrl) || 'DONTRA'));
+        const uVal = (usrEl && usrEl.value !== '') ? usrEl.value.trim() : String(dev.loggedInUser || (dev.config && dev.config.username) || '').trim();
+        const hit = core.findCrossSchoolAccountConflict(uVal, sVal, dev.unitSchoolId || '', dev.schoolName || '', dev.deviceId);
+        if (!hit) {
+          warnBox.hidden = true;
+          warnBox.textContent = '';
+        } else {
+          warnBox.hidden = false;
+          warnBox.textContent = 'CẢNH BÁO TRÙNG TÀI KHOẢN TRƯỜNG KHÁC: Tài khoản "' + hit.username + '" (' + hit.systemCode + ') đang được dùng tại: ' + hit.otherSchools.join(', ') + '. Hãy kiểm tra kỹ để tránh đổ nhầm dữ liệu!';
+        }
+      };
+      refreshInlineConflictWarn();
+      if (document.getElementById('uxCfgUsername')) document.getElementById('uxCfgUsername').addEventListener('input', refreshInlineConflictWarn);
+      if (document.getElementById('uxCfgSysDomain')) document.getElementById('uxCfgSysDomain').addEventListener('change', refreshInlineConflictWarn);
+
       document.getElementById('uxDevInlineConfigForm').onsubmit = async function (ev) {
         ev.preventDefault();
         if (!allPermsReady) {
@@ -2302,6 +2348,25 @@
           }
           core.toast(msg, true);
           return;
+        }
+
+        if (core.findCrossSchoolAccountConflict) {
+          const dupHit = core.findCrossSchoolAccountConflict(userVal, sysVal, dev.unitSchoolId || '', dev.schoolName || '', dev.deviceId);
+          if (dupHit && core.openDangerConfirmModal) {
+            const okDup = await core.openDangerConfirmModal({
+              title: 'Cảnh báo trùng Tài khoản đăng nhập với trường khác',
+              targetLabel: dName + ' · Tài khoản: ' + dupHit.username + ' (' + dupHit.systemCode + ')',
+              consequences: [
+                'Tài khoản "' + dupHit.username + '" hiện đang được gán cho trường khác: ' + dupHit.otherSchools.join(', ') + '.',
+                'Nếu 2 trường khác nhau dùng chung 1 tài khoản, dữ liệu điểm danh / đón trả sẽ đổ lẫn sang nhau!'
+              ],
+              checks: [
+                'Tôi đã kiểm tra kỹ và xác nhận vẫn lưu tài khoản này cho TV Box.'
+              ],
+              confirmLabel: 'Vẫn lưu tài khoản này'
+            });
+            if (!okDup) return;
+          }
         }
 
         const qRes = await core.api('POST', '/api/admin/quick-setup', {

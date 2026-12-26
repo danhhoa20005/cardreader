@@ -1251,6 +1251,64 @@
         }
       }
 
+      function isPeakSchoolGateHour(nowDate) {
+        const dt = (nowDate instanceof Date && !Number.isNaN(nowDate.getTime())) ? nowDate : new Date();
+        const day = dt.getDay();
+        if (day === 0) return { isPeak: false, windowLabel: '' };
+        const mins = dt.getHours() * 60 + dt.getMinutes();
+        if (mins >= 390 && mins <= 495) {
+          return { isPeak: true, windowLabel: '06:30 – 08:15 (Giờ cao điểm đón học sinh / chấm công buổi sáng)' };
+        }
+        if (mins >= 960 && mins <= 1065) {
+          return { isPeak: true, windowLabel: '16:00 – 17:45 (Giờ cao điểm trả học sinh / tan ca buổi chiều)' };
+        }
+        return { isPeak: false, windowLabel: '' };
+      }
+
+      function normalizeSystemKeyForConflict(sysOrUrl) {
+        const s = String(sysOrUrl || '').trim().toUpperCase();
+        if (s.includes('DIEMDANH')) return 'DIEMDANH';
+        if (s.includes('DONTRA')) return 'DONTRA';
+        return 'PALUZZ';
+      }
+
+      function findCrossSchoolAccountConflict(username, sysOrUrl, currentSchoolId, currentSchoolName, currentDeviceId) {
+        const normUser = String(username || '').trim().toLowerCase();
+        if (!normUser) return null;
+        const targetSys = normalizeSystemKeyForConflict(sysOrUrl);
+        const curSchId = String(currentSchoolId || '').trim();
+        const curSchNorm = stripViAccents(String(currentSchoolName || '').trim());
+        const allDevs = (state.overview && Array.isArray(state.overview.devices)) ? state.overview.devices : [];
+        const matchedSchools = [];
+        const matchedBoxes = [];
+        for (let i = 0; i < allDevs.length; i++) {
+          const d = allDevs[i];
+          if (!d || d.maintenance || !d.branchId || !d.unitSchoolId) continue;
+          if (currentDeviceId && (d.deviceId === currentDeviceId || d.key === currentDeviceId)) continue;
+          const dUser = String((d.config && d.config.username) || d.loggedInUser || '').trim().toLowerCase();
+          if (dUser !== normUser) continue;
+          const dSys = normalizeSystemKeyForConflict((d.config && (d.config.appMode || d.config.targetUrl)) || d.mode || '');
+          if (dSys !== targetSys) continue;
+          if (curSchId && curSchId !== '__NEW__') {
+            if (d.unitSchoolId === curSchId) continue;
+          } else if (curSchNorm && stripViAccents(d.schoolName || '') === curSchNorm) {
+            continue;
+          } else if (!curSchId && !curSchNorm) {
+            continue;
+          }
+          const schTitle = d.schoolName || d.unitSchoolId;
+          if (!matchedSchools.includes(schTitle)) matchedSchools.push(schTitle);
+          matchedBoxes.push(d.name || d.deviceName || d.shortId || d.deviceId);
+        }
+        if (!matchedSchools.length) return null;
+        return {
+          username: String(username || '').trim(),
+          systemCode: targetSys,
+          otherSchools: matchedSchools,
+          otherBoxes: matchedBoxes.slice(0, 4)
+        };
+      }
+
       function openDangerConfirmModal(opts) {
         const o = opts || {};
         return new Promise(function (resolve) {
@@ -1258,9 +1316,14 @@
           const prevOverlay = $('cmisDangerConfirmOverlay');
           if (prevOverlay) prevOverlay.remove();
 
-          const checks = Array.isArray(o.checks) && o.checks.length
-            ? o.checks
+          const rushCheck = o.rushHourGuard ? isPeakSchoolGateHour(o.nowDate) : { isPeak: false, windowLabel: '' };
+          const baseChecks = Array.isArray(o.checks) && o.checks.length
+            ? o.checks.slice()
             : ['Tôi đã kiểm tra đúng thiết bị / đơn vị và xác nhận thực hiện thao tác nguy hiểm này.'];
+          if (rushCheck.isPeak) {
+            baseChecks.push('Đang trong giờ cao điểm cổng trường (' + rushCheck.windowLabel + ') — tôi xác nhận vẫn thực hiện thao tác gây gián đoạn này.');
+          }
+          const checks = baseChecks;
           const consequences = Array.isArray(o.consequences) ? o.consequences.filter(Boolean) : [];
 
           const overlay = document.createElement('div');
@@ -1275,6 +1338,11 @@
                 'CẢNH BÁO THAO TÁC NGUY HIỂM — YÊU CẦU XÁC NHẬN ĐẦY ĐỦ' +
               '</div>' +
               '<h3 class="panel-title" style="font-size:1.08rem;color:var(--text);margin:0 0 8px">' + escHtml(o.title || 'Xác nhận thao tác nguy hiểm') + '</h3>' +
+              (rushCheck.isPeak
+                ? ('<div style="padding:9px 12px;border-radius:9px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.81rem;font-weight:700;margin-bottom:10px">' +
+                    'CẢNH BÁO GIỜ CAO ĐIỂM CỔNG TRƯỜNG: Hiện đang trong khung giờ ' + escHtml(rushCheck.windowLabel) + '. Thực hiện thao tác này trên TV Box đang trực tuyến sẽ làm gián đoạn quẹt thẻ / điểm danh học sinh ngay trước cổng!' +
+                  '</div>')
+                : '') +
               (o.targetLabel
                 ? ('<div style="padding:8px 11px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);font-size:0.82rem;margin-bottom:10px"><b>Phạm vi áp dụng:</b> ' + escHtml(o.targetLabel) + '</div>')
                 : '') +
@@ -1357,6 +1425,7 @@
           : (d.schoolName || 'Chưa gán trường');
 
         const hasHwPerm = hasDeviceHardwareRebootPrivilege(d);
+        const resetRush = d.online ? isPeakSchoolGateHour() : { isPeak: false, windowLabel: '' };
         openCmisModal(
           '<div style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--err-bg);border:1px solid var(--err-border);color:var(--err-text);font-size:0.72rem;font-weight:800;margin-bottom:8px">' +
             'CẢNH BÁO NGUY HIỂM — KHỞI ĐỘNG LẠI PHẦN CỨNG' +
@@ -1369,6 +1438,11 @@
             '</div>' +
             '<span id="modalResetOnlineTag" class="tag ' + (d.online ? 'tag-ok' : 'tag-warn') + '">' + (d.online ? 'Đang trực tuyến' : 'Đang tắt / Chờ lệnh') + '</span>' +
           '</div>' +
+          (resetRush.isPeak
+            ? ('<div style="padding:9px 12px;border-radius:9px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.8rem;font-weight:700;margin-bottom:10px;overflow-wrap:anywhere">' +
+                'CẢNH BÁO GIỜ CAO ĐIỂM CỔNG TRƯỜNG: Hiện đang trong khung giờ ' + escHtml(resetRush.windowLabel) + '. Khởi động lại lúc này sẽ ngắt quẹt thẻ / chấm công trực tiếp khoảng 45–60 giây!' +
+              '</div>')
+            : '') +
           '<div style="padding:10px 12px;border-radius:9px;background:var(--err-bg);border:1px solid var(--err-border);color:var(--err-text);font-size:0.82rem;margin-bottom:10px;overflow-wrap:anywhere">' +
             '<b>' + escHtml(d.deviceName || d.name || 'TV Box') + '</b> · ' + escHtml(cleanGrp) +
             '<div style="font-size:0.78rem;margin-top:4px">Tắt nguồn và bật lại toàn bộ TV Box (như rút điện cắm lại, gián đoạn quẹt thẻ/chấm công khoảng 45–60 giây). Khi máy lên nguồn sẽ tự vào thẳng phần mềm.</div>' +
@@ -1384,7 +1458,7 @@
             : '') +
           '<div id="modalLiveResetTrackerMount">' + buildResetTrackerBannerHtml(d) + '</div>' +
           (!d.online
-            ? '<div style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;margin-bottom:10px">TV Box đang mất tín hiệu: Lệnh khởi động lại sẽ được giữ trong hàng đợi và tự chạy ngay khi Box có mạng lại.</div>'
+            ? '<div style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;margin-bottom:10px">TV Box đang mất tín hiệu: Lệnh khởi động lại chỉ giữ trong hàng đợi tối đa 15 phút (tự hủy an toàn nếu Box tắt nguồn qua đêm để không nổ lệnh vào giờ đón học sinh sáng hôm sau).</div>'
             : '') +
           '<label class="cmis-danger-check" style="margin-bottom:10px">' +
             '<input type="checkbox" id="chkResetModalConfirm">' +
@@ -2296,6 +2370,15 @@
         const schoolSugs = wardCore ? ['Trường Mầm non ' + wardCore, 'Trường Tiểu học ' + wardCore, 'Trường THCS ' + wardCore, 'Trường THPT ' + wardCore] : [];
         const effSchoolNameForHint = isNewSchool ? qState.newSchoolName : (curSchool ? curSchool.name : '');
         const siblingAcc = findSiblingSchoolAccountHint(allDevs, curBranch ? curBranch.id : '', effSchoolNameForHint, curSchool ? curSchool.id : '');
+        const qsuConflictHit = !isMulti
+          ? findCrossSchoolAccountConflict(
+              qState.username,
+              qState.systemMode,
+              isNewSchool ? '__NEW__' : (curSchool ? curSchool.id : qState.s),
+              effSchoolNameForHint,
+              primaryDev ? primaryDev.deviceId : ''
+            )
+          : null;
         const siblingContactDev = allDevs.find(function (d) {
           if (!d || !d.notes || (primaryDev && d.deviceId === primaryDev.deviceId)) return false;
           if (curBranch && d.branchId === curBranch.id) return true;
@@ -2656,6 +2739,12 @@
                 '</div>' +
               '</div>' +
 
+              '<div id="qsuCrossSchoolAccWarn"' + (qsuConflictHit ? '' : ' hidden') + ' style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;font-weight:700;margin-bottom:9px;overflow-wrap:anywhere">' +
+                (qsuConflictHit
+                  ? ('CẢNH BÁO TRÙNG TÀI KHOẢN TRƯỜNG KHÁC: Tài khoản "' + escHtml(qsuConflictHit.username) + '" (' + escHtml(qsuConflictHit.systemCode) + ') đang dùng cho trường khác: ' + escHtml(qsuConflictHit.otherSchools.join(', ')) + '. Hãy đổi đúng tài khoản riêng của trường này để không đổ nhầm dữ liệu điểm danh!')
+                  : '') +
+              '</div>' +
+
               (showCardRouteField
                 ? ('<div class="field" style="margin-bottom:9px">' +
                     '<label class="label">Trang mở mặc định trên TV sau khi đăng nhập' + (!isMulti ? reqStar : '') + '</label>' +
@@ -2799,6 +2888,29 @@
             $('btnQsuTogglePass').textContent = show ? 'Ẩn' : 'Hiện';
           };
         }
+
+        const refreshQsuAccountConflictWarn = function () {
+          const warnEl = $('qsuCrossSchoolAccWarn');
+          if (!warnEl || isMulti) return;
+          const uVal = $('qsuUserInp') ? $('qsuUserInp').value.trim() : qState.username;
+          const schNameNow = isNewSchool ? ($('qsuNewSchoolInp') ? $('qsuNewSchoolInp').value.trim() : qState.newSchoolName) : (curSchool ? curSchool.name : '');
+          const hit = findCrossSchoolAccountConflict(
+            uVal,
+            qState.systemMode,
+            isNewSchool ? '__NEW__' : (curSchool ? curSchool.id : qState.s),
+            schNameNow,
+            primaryDev ? primaryDev.deviceId : ''
+          );
+          if (!hit) {
+            warnEl.hidden = true;
+            warnEl.textContent = '';
+          } else {
+            warnEl.hidden = false;
+            warnEl.textContent = 'CẢNH BÁO TRÙNG TÀI KHOẢN TRƯỜNG KHÁC: Tài khoản "' + hit.username + '" (' + hit.systemCode + ') đang dùng cho trường khác: ' + hit.otherSchools.join(', ') + '. Hãy đổi đúng tài khoản riêng của trường này để không đổ nhầm dữ liệu điểm danh!';
+          }
+        };
+        if ($('qsuUserInp')) $('qsuUserInp').addEventListener('input', refreshQsuAccountConflictWarn);
+        if ($('qsuNewSchoolInp')) $('qsuNewSchoolInp').addEventListener('input', refreshQsuAccountConflictWarn);
 
         if ($('qsuCloneFromSelect')) {
           $('qsuCloneFromSelect').onchange = function (e) {
@@ -3071,6 +3183,35 @@
           if (isMulti && hasUnitChoice && isNewSchool && !(qState.newSchoolName || '').trim()) {
             showQsuValidationError('Vui lòng nhập Tên Trường / Đơn vị ở Bước 1.', 'qsuNewSchoolInp');
             return;
+          }
+
+          if (!isMulti && qState.username) {
+            const submitSchName = isNewSchool ? (qState.newSchoolName || '').trim() : (curSchool ? curSchool.name : '');
+            const conflictOnSubmit = findCrossSchoolAccountConflict(
+              qState.username,
+              qState.systemMode,
+              isNewSchool ? '__NEW__' : (curSchool ? curSchool.id : qState.s),
+              submitSchName,
+              primaryDev ? primaryDev.deviceId : ''
+            );
+            if (conflictOnSubmit) {
+              const confirmDup = await openDangerConfirmModal({
+                title: 'Cảnh báo dùng trùng Tài khoản đăng nhập với trường khác',
+                targetLabel: (qState.name || 'TV Box') + ' · Tài khoản: ' + conflictOnSubmit.username + ' (' + conflictOnSubmit.systemCode + ')',
+                consequences: [
+                  'Tài khoản "' + conflictOnSubmit.username + '" hiện đang được gán cho trường khác: ' + conflictOnSubmit.otherSchools.join(', ') + '.',
+                  'Nếu 2 trường khác nhau dùng chung 1 tài khoản, toàn bộ lượt quẹt thẻ / chấm công của trường này sẽ đổ nhầm sang dữ liệu của trường kia!'
+                ],
+                checks: [
+                  'Tôi đã kiểm tra kỹ và xác nhận 2 đơn vị này thực sự được phép dùng chung cùng một tài khoản hệ thống.'
+                ],
+                confirmLabel: 'Vẫn lưu tài khoản này'
+              });
+              if (!confirmDup) {
+                if ($('qsuUserInp')) $('qsuUserInp').focus();
+                return;
+              }
+            }
           }
 
           const payload = {
@@ -18176,6 +18317,8 @@
         isDeviceNeedsSetup: isDeviceNeedsSetup,
         isDeviceFullySetup: isDeviceFullySetup,
         describeDeviceSetupZone: describeDeviceSetupZone,
+        isPeakSchoolGateHour: isPeakSchoolGateHour,
+        findCrossSchoolAccountConflict: findCrossSchoolAccountConflict,
         matchesShortIdOrText: matchesShortIdOrText,
         getDevShortId: getDevShortId,
         escHtml: escHtml,
