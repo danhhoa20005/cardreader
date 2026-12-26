@@ -107,8 +107,6 @@ html[data-theme="dark"] .id-pill {
 *::before,
 *::after {
   box-sizing: border-box;
-  animation: none !important;
-  transition: none !important;
 }
 
 [hidden] {
@@ -710,7 +708,16 @@ html[data-theme="light"] .brand-icon {
 }
 
 .tap-ripple {
-  display: none;
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2.5px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.24);
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.16);
+  transform: translate(-50%, -50%) scale(0.25);
+  pointer-events: none;
+  animation: lanTapRadar 500ms cubic-bezier(0.05, 0.7, 0.1, 1) forwards;
 }
 
 /* Dải thẻ trạng thái */
@@ -2338,5 +2345,254 @@ select.input,
   .route-grid,
   .btn-grid-2 {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* =========================================================================
+   GOOGLE MATERIAL DESIGN 3 EXPRESSIVE MOTION & INTERACTIVE POLISH (v3.3.9)
+   ========================================================================= */
+:root {
+  --m3-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --m3-ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --m3-ease-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --m3-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --m3-dur-micro: 140ms;
+  --m3-dur-short: 220ms;
+  --m3-dur-medium: 300ms;
+}
+
+@keyframes lanPaneReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lanCardCascade {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lanDropdownPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lanModalZoomIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lanBackdropFade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes lanDangerShake {
+  0%, 100% { transform: none; }
+  22% { transform: translate3d(-5px, 0, 0); }
+  48% { transform: translate3d(5px, 0, 0); }
+  74% { transform: translate3d(-3px, 0, 0); }
+}
+
+@keyframes lanToastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lanLivePulse {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.44); }
+  70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+@keyframes lanRippleExpand {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.34;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.5);
+    opacity: 0;
+  }
+}
+
+@keyframes lanTapRadar {
+  0% {
+    transform: translate(-50%, -50%) scale(0.25);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes lanRouteSweep {
+  0% {
+    transform: scaleX(0.08);
+    opacity: 0.92;
+  }
+  65% {
+    transform: scaleX(0.84);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+#lanTopProgressBar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 9999;
+  pointer-events: none;
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  background: linear-gradient(90deg, var(--primary) 0%, #38bdf8 55%, var(--primary) 100%);
+  box-shadow: 0 1px 8px rgba(37, 99, 235, 0.42);
+}
+#lanTopProgressBar.is-running {
+  animation: lanRouteSweep 450ms var(--m3-ease-decel) forwards;
+}
+
+.tab-panel:not([hidden]) {
+  animation: lanPaneReveal var(--m3-dur-medium) var(--m3-ease-decel) backwards;
+}
+
+.is-stagger-card {
+  animation: lanCardCascade 320ms var(--m3-ease-decel) calc(var(--stagger-idx, 0) * 32ms) backwards;
+}
+
+.btn,
+.nav-tab,
+.lan-step-card,
+.route-btn,
+.seg-btn,
+.fleet-pill,
+details.lan-drop > summary {
+  position: relative;
+  overflow: hidden;
+  transition:
+    background-color var(--m3-dur-micro) var(--m3-ease-standard),
+    border-color var(--m3-dur-micro) var(--m3-ease-standard),
+    color var(--m3-dur-micro) var(--m3-ease-standard),
+    box-shadow var(--m3-dur-short) var(--m3-ease-standard),
+    transform var(--m3-dur-micro) var(--m3-ease-spring);
+}
+
+.lan-step-card:hover,
+.route-btn:hover:not(:disabled) {
+  transform: translate3d(0, -2px, 0);
+  border-color: var(--border-strong);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+}
+
+.btn:active:not(:disabled),
+.nav-tab:active:not(:disabled),
+.lan-step-card:active:not(:disabled),
+.route-btn:active:not(:disabled),
+.seg-btn:active:not(:disabled),
+details.lan-drop > summary:active {
+  transform: scale(0.97);
+}
+
+.m3-ripple-wave {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: currentColor;
+  transform: translate(-50%, -50%) scale(0);
+  animation: lanRippleExpand 460ms var(--m3-ease-decel) forwards;
+}
+.btn-primary .m3-ripple-wave,
+.btn-accent .m3-ripple-wave,
+.nav-tab.is-active .m3-ripple-wave {
+  background: rgba(255, 255, 255, 0.56);
+}
+
+details.lan-drop[open] > .lan-drop-menu {
+  transform-origin: top right;
+  animation: lanDropdownPop 190ms var(--m3-ease-decel) backwards;
+}
+
+details[open] > .panel-sub,
+details[open] > div:not(summary) {
+  animation: lanPaneReveal 210ms var(--m3-ease-decel) backwards;
+}
+
+.modal-backdrop:not([hidden]) {
+  animation: lanBackdropFade 180ms var(--m3-ease-standard) backwards;
+}
+.modal-backdrop:not([hidden]) .modal-card {
+  animation: lanModalZoomIn 250ms var(--m3-ease-decel) backwards;
+}
+#lanDangerModal:not([hidden]) .danger-modal-card {
+  animation: lanModalZoomIn 240ms var(--m3-ease-decel) backwards, lanDangerShake 360ms 120ms var(--m3-ease-standard);
+}
+
+.toast {
+  animation: lanToastSlideIn 250ms var(--m3-ease-spring) backwards;
+}
+
+.status-pill.is-online .dot,
+.fleet-dot {
+  animation: lanLivePulse 2.4s var(--m3-ease-standard) infinite;
+}
+
+.progress-fill {
+  transition: width 380ms var(--m3-ease-decel);
+}
+
+.toggle-slider,
+.toggle-slider::before {
+  transition: background-color 180ms var(--m3-ease-standard), transform 200ms var(--m3-ease-spring), border-color 180ms var(--m3-ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  #lanTopProgressBar,
+  .m3-ripple-wave,
+  .tap-ripple {
+    display: none !important;
   }
 }

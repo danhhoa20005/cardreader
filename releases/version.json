@@ -1,7 +1,7 @@
 {
-  "versionCode": 30308,
-  "versionName": "3.3.8",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.8/CardReader_v3.3.8_LAN_8686.apk",
-  "sha256": "36c0ff07848ae25bb8173214b7767b6987a96ce918e1d5e37b952a927db96e0d",
-  "notes": "PM Quẹt thẻ v3.3.8: Chuẩn hóa thang chữ Google Material Design 3 từ nhỏ tới to (11 -> 12 -> 14 -> 16 -> 22 -> 28px/sp), cố định kích thước thẻ & nút (không co theo chữ, giới hạn 1 dòng chống xuống dòng) — 3 Tab rộng bằng nhau, 3 thẻ bước cao cố định 64px và lưới 2x3 = 6 thẻ chọn trang TV đồng kích thước 68px; đồng bộ CMIS Web Tổng v5.7.4."
+  "versionCode": 30309,
+  "versionName": "3.3.9",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.3.9/CardReader_v3.3.9_LAN_8686.apk",
+  "sha256": "6ce1fcb1071fc8d05f77cfc017d25a08220e89d8584c136adeb714e7329b818f",
+  "notes": "PM Quẹt thẻ v3.3.9: Nâng cấp hệ thống Google Material Design 3 Expressive Motion & Tương tác đầy đủ trên Web LAN :8686 (chuyển cảnh 3 tab mượt mà, thanh tiến trình trên đỉnh, xếp tầng thẻ cascade, sóng chạm Material Ripple, popup menu/modal đàn hồi, vòng sóng radar chạm trực tiếp trên màn hình TV và hỗ trợ prefers-reduced-motion) — bảo toàn 100% kích thước thẻ/nút cố định & thang chữ M3; đồng bộ CMIS Web Tổng v5.8.0."
 }

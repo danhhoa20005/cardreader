@@ -263,6 +263,48 @@
     } catch (_) {}
   }
 
+  function isLanReducedMotion() {
+    try {
+      return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function triggerLanProgressSweep() {
+    if (isLanReducedMotion() || !document.body) return;
+    let bar = $('lanTopProgressBar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'lanTopProgressBar';
+      bar.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(bar);
+    }
+    bar.classList.remove('is-running');
+    void bar.offsetWidth;
+    bar.classList.add('is-running');
+    clearTimeout(bar._lanProgTimer);
+    bar._lanProgTimer = setTimeout(function () {
+      if (bar && bar.classList) bar.classList.remove('is-running');
+    }, 470);
+  }
+
+  function stampLanCardsCascade(scopeEl) {
+    if (isLanReducedMotion()) return;
+    const root = scopeEl || document;
+    const cards = root.querySelectorAll('.lan-step-card, .route-btn, .seg-btn, .version-compare, .panel');
+    let idx = 0;
+    for (let i = 0; i < cards.length && idx < 12; i++) {
+      const c = cards[i];
+      if (!c || c.hidden || c.offsetParent === null) continue;
+      c.style.setProperty('--stagger-idx', String(idx));
+      c.classList.remove('is-stagger-card');
+      void c.offsetWidth;
+      c.classList.add('is-stagger-card');
+      idx++;
+    }
+  }
+
   function switchTab(tabName) {
     state.activeTab = tabName;
     const buttons = document.querySelectorAll('.nav-tab');
@@ -280,6 +322,9 @@
     Object.keys(map).forEach(function (key) {
       if (map[key]) map[key].hidden = key !== tabName;
     });
+
+    triggerLanProgressSweep();
+    if (map[tabName]) stampLanCardsCascade(map[tabName]);
 
     if (tabName === 'control') {
       fetchScreenshot();
@@ -2253,6 +2298,19 @@
       const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
       const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
 
+      const rippleHost = $('previewRippleLayer') || previewBox;
+      if (rippleHost && !isLanReducedMotion()) {
+        const boxRect = rippleHost.getBoundingClientRect();
+        const dot = document.createElement('span');
+        dot.className = 'tap-ripple';
+        dot.style.left = Math.round(ev.clientX - boxRect.left) + 'px';
+        dot.style.top = Math.round(ev.clientY - boxRect.top) + 'px';
+        rippleHost.appendChild(dot);
+        setTimeout(function () {
+          if (dot.parentNode) dot.parentNode.removeChild(dot);
+        }, 520);
+      }
+
       await apiPost('/api/action', { action: 'tap', payload: { nx: nx, ny: ny } });
       setTimeout(fetchScreenshot, 480);
     });
@@ -3209,6 +3267,28 @@
     } catch (_) {}
     applyTheme(savedTheme);
     bindEvents();
+    stampLanCardsCascade(document);
+
+    document.addEventListener('pointerdown', function (ev) {
+      if (!ev || (typeof ev.button === 'number' && ev.button !== 0) || isLanReducedMotion()) return;
+      const t = ev.target;
+      if (!t || typeof t.closest !== 'function') return;
+      const btn = t.closest('.btn, .nav-tab, .lan-step-card, .route-btn, .seg-btn, .fleet-pill, details.lan-drop > summary');
+      if (!btn || btn.disabled) return;
+      const rect = btn.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const wave = document.createElement('span');
+      wave.className = 'm3-ripple-wave';
+      const size = Math.max(rect.width, rect.height) * 1.15;
+      wave.style.width = Math.round(size) + 'px';
+      wave.style.height = Math.round(size) + 'px';
+      wave.style.left = Math.round(ev.clientX - rect.left) + 'px';
+      wave.style.top = Math.round(ev.clientY - rect.top) + 'px';
+      btn.appendChild(wave);
+      setTimeout(function () {
+        if (wave.parentNode) wave.parentNode.removeChild(wave);
+      }, 480);
+    }, { passive: true });
 
     connectLocalWebSocket();
     fetchStatus();
