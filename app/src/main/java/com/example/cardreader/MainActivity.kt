@@ -54,6 +54,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private lateinit var scrollMainLoginContainer: View
+    private lateinit var layoutTwoPillarHeaderRow: View
     private lateinit var tvDeviceTitle: TextView
     private lateinit var tvHwBoxBadge: TextView
     private lateinit var tvInstallOverallHeaderBadge: TextView
@@ -200,8 +201,8 @@ class MainActivity : FragmentActivity() {
         val a11yMissing = !snap.isAccessibilityGranted
         val homeMissing = !snap.isSystemHomeOsGranted
         tvGateAccStatusPill.text = when {
-            !snap.allMandatoryGranted -> "KHÓA ĐĂNG NHẬP · CHƯA BẬT HẾT YÊU CẦU HỆ THỐNG ($done/$total — BẬT ĐỦ MỚI MỞ TRANG ĐĂNG NHẬP)"
-            else -> "ĐÃ BẬT HẾT $done/$total YÊU CẦU HỆ THỐNG · SẴN SÀNG ĐĂNG NHẬP"
+            !snap.allMandatoryGranted -> "CÀI ĐẶT HỆ THỐNG BẮT BUỘC ($done/$total)"
+            else -> "ĐÃ BẬT ĐỦ $done/$total · SẴN SÀNG"
         }
         val anyPillarMissing = a11yMissing || homeMissing || !snap.allMandatoryGranted
         if (anyPillarMissing) {
@@ -219,7 +220,7 @@ class MainActivity : FragmentActivity() {
         if (next != null) {
             tvGateStepGuide.text = next.guideText
             btnGateEnableAccessibility.setBackgroundResource(R.drawable.bg_tv_btn_danger_selector)
-            btnGateEnableAccessibility.text = "Bấm OK mở cài trên máy (${done + 1}/$total): ${next.actionButtonText}"
+            btnGateEnableAccessibility.text = "Bấm OK (${done + 1}/$total): ${next.actionButtonText}"
         }
     }
 
@@ -316,11 +317,8 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         AppStateHub.setActiveActivity(this, ScreenType.MAIN)
         LanControlService.getUpdater(this).resumePendingInstallIfPermitted()
+        com.example.cardreader.lan.SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(this)
         com.example.cardreader.lan.SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(this)
-        com.example.cardreader.lan.SystemRebootAndBootBridge.autoUnlockOnInstallOrForegroundAsync(
-            context = applicationContext,
-            isFirstInstallUnconfigured = !configStore.load().hasCredentials,
-        )
         if (!isMandatoryAccessibilityRequired() && wasBlockedByMandatoryA11y) {
             onMandatoryAccessibilitySatisfied()
         } else {
@@ -339,6 +337,7 @@ class MainActivity : FragmentActivity() {
 
     private fun bindViews() {
         scrollMainLoginContainer = findViewById(R.id.scrollMainLoginContainer)
+        layoutTwoPillarHeaderRow = findViewById(R.id.layoutTwoPillarHeaderRow)
         tvDeviceTitle = findViewById(R.id.tvDeviceTitle)
         tvHwBoxBadge = findViewById(R.id.tvHwBoxBadge)
         tvInstallOverallHeaderBadge = findViewById(R.id.tvInstallOverallHeaderBadge)
@@ -414,38 +413,38 @@ class MainActivity : FragmentActivity() {
         val permSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
         val homeOsEnabled = permSnap.isSystemHomeOsGranted
         if (accEnabled && permSnap.allMandatoryGranted) {
-            tvAccessibilityStatusBadge.text = "Bước 1: ĐÃ CÀI ĐỦ 2/2 (Trợ năng: Đã cài · Hệ điều hành TV: Đã cài)"
-            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 9f)
+            tvAccessibilityStatusBadge.text = "Bước 1: Hệ thống 2/2 — Đã xong"
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 8f)
         } else if (!accEnabled && !homeOsEnabled) {
-            tvAccessibilityStatusBadge.text = "Bước 1 [CHƯA CÀI 0/2]: Trợ năng CHƯA CÀI · Hệ điều hành TV CHƯA CÀI"
-            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 9f)
+            tvAccessibilityStatusBadge.text = "Bước 1: Thiếu Trợ năng & Hệ điều hành TV"
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 8f)
         } else if (!accEnabled) {
-            tvAccessibilityStatusBadge.text = "Bước 1 [CHƯA CÀI ĐỦ 1/2]: Trợ năng CHƯA CÀI · Hệ điều hành TV ĐÃ CÀI"
-            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 9f)
+            tvAccessibilityStatusBadge.text = "Bước 1: Chưa bật Trợ năng TV Box"
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 8f)
         } else if (!homeOsEnabled) {
-            tvAccessibilityStatusBadge.text = "Bước 1 [CHƯA CÀI ĐỦ 1/2]: Trợ năng ĐÃ CÀI · Hệ điều hành TV CHƯA CÀI"
-            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 9f)
+            tvAccessibilityStatusBadge.text = "Bước 1: Chưa đặt Hệ điều hành TV"
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 8f)
         } else {
-            tvAccessibilityStatusBadge.text = "Bước 1 [CẦN CẤP ĐỦ]: Yêu cầu hệ thống mới đạt ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount}"
-            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 9f)
+            tvAccessibilityStatusBadge.text = "Bước 1: Quyền hệ thống ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount}"
+            applyRoundedSurface(tvAccessibilityStatusBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 8f)
         }
 
         val missing = collectMissingSetupFields()
         if (missing.isEmpty()) {
-            tvStep2InfoBadge.text = "Bước 2: Đã điền đủ 5 thông tin bắt buộc"
-            applyRoundedSurface(tvStep2InfoBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 9f)
+            tvStep2InfoBadge.text = "Bước 2: Thông tin trường — Đã đủ"
+            applyRoundedSurface(tvStep2InfoBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 8f)
         } else {
-            tvStep2InfoBadge.text = "Bước 2: Còn thiếu (${missing.joinToString(", ")})"
-            applyRoundedSurface(tvStep2InfoBadge, 0xFFFEF3C7.toInt(), 0xFF92400E.toInt(), 0xFFFCD34D.toInt(), 9f)
+            tvStep2InfoBadge.text = "Bước 2: Thiếu ${missing.joinToString(", ")}"
+            applyRoundedSurface(tvStep2InfoBadge, 0xFFFEF3C7.toInt(), 0xFF92400E.toInt(), 0xFFFCD34D.toInt(), 8f)
         }
 
         val readyAll = accEnabled && permSnap.allMandatoryGranted && missing.isEmpty()
         if (readyAll) {
-            tvStep3UsbBadge.text = "Bước 3: Cắm đầu đọc USB & bấm Hoàn tất để trực 24/7"
-            applyRoundedSurface(tvStep3UsbBadge, 0xFFDBEAFE.toInt(), 0xFF1E40AF.toInt(), 0xFF93C5FD.toInt(), 9f)
+            tvStep3UsbBadge.text = "Bước 3: Cắm USB & bấm Hoàn tất"
+            applyRoundedSurface(tvStep3UsbBadge, 0xFFDBEAFE.toInt(), 0xFF1E40AF.toInt(), 0xFF93C5FD.toInt(), 8f)
         } else {
-            tvStep3UsbBadge.text = "3. Cắm đầu đọc thẻ USB → Bấm Hoàn tất để trực 24/7"
-            applyRoundedSurface(tvStep3UsbBadge, 0xFFF1F5F9.toInt(), 0xFF334155.toInt(), 0xFFCBD5E1.toInt(), 9f)
+            tvStep3UsbBadge.text = "Bước 3: Cắm đầu đọc USB → Hoàn tất"
+            applyRoundedSurface(tvStep3UsbBadge, 0xFFF1F5F9.toInt(), 0xFF334155.toInt(), 0xFFCBD5E1.toInt(), 8f)
         }
     }
 
@@ -736,12 +735,14 @@ class MainActivity : FragmentActivity() {
         }
 
         val launchedAsHome = incomingIntent?.categories?.contains(Intent.CATEGORY_HOME) == true
-        val forcedDirectAfterReboot = com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(this)
+        val fromBootOrReset = incomingIntent?.getBooleanExtra("from_boot_or_reset", false) == true
+        val forcedDirectAfterReboot = com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(this) ||
+            com.example.cardreader.lan.SystemRebootAndBootBridge.isInPostResetGuardWindow()
         if (
             config.hasCredentials &&
             loginError.isNullOrEmpty() &&
             !pauseAutoCountdown &&
-            (forcedDirectAfterReboot || launchedAsHome || SystemClock.elapsedRealtime() < 300_000L)
+            (forcedDirectAfterReboot || launchedAsHome || fromBootOrReset || SystemClock.elapsedRealtime() < 300_000L)
         ) {
             com.example.cardreader.lan.SystemRebootAndBootBridge.consumePendingBootStraightIntoApp(this)
             stopCountdown(paused = false)
@@ -758,8 +759,8 @@ class MainActivity : FragmentActivity() {
                 tvWarning.text = loginError
                 tvWarning.visibility = View.VISIBLE
             } else if (!isNetworkConnected) {
-                val pendingNote = if (pendingOffline > 0) " (đang lưu $pendingOffline thẻ chờ gửi)" else ""
-                tvWarning.text = "Đang mất Internet$pendingNote — Vẫn tự mở chế độ Quẹt Thẻ Ngoại Tuyến và tự cập nhật khi có mạng."
+                val pendingNote = if (pendingOffline > 0) " (đang lưu $pendingOffline thẻ)" else ""
+                tvWarning.text = "Mất Internet$pendingNote — vẫn tự mở Quẹt Thẻ Ngoại Tuyến."
                 tvWarning.visibility = View.VISIBLE
             } else {
                 tvWarning.visibility = View.GONE
@@ -767,21 +768,21 @@ class MainActivity : FragmentActivity() {
 
             if (pauseAutoCountdown) {
                 stopCountdown(paused = true)
-                tvCountdown.text = "Đang tạm dừng tự động chuyển màn hình theo lệnh từ LAN."
+                tvCountdown.text = "Đang mở màn Cài đặt theo yêu cầu từ xa."
             } else {
-                // Vẫn đếm ngược vào màn hình nhận thẻ kể cả khi đang mất mạng!
                 startCountdown(config.username, config.password, config.countdownSeconds)
             }
         } else {
             stopCountdown(paused = false)
             if (!loginError.isNullOrEmpty()) {
                 tvWarning.text = loginError
+                tvWarning.visibility = View.VISIBLE
             } else if (!isNetworkConnected) {
-                tvWarning.text = "Mất kết nối mạng và chưa cài đặt Box. Vui lòng nhập đủ Trường/Đơn vị, Tên vị trí Box, Tài khoản và Mật khẩu."
+                tvWarning.text = "Chưa có mạng Internet — điền thông tin bên dưới để lưu sẵn."
+                tvWarning.visibility = View.VISIBLE
             } else {
-                tvWarning.text = "TV Box mới: Vui lòng làm theo 3 bước bên phải và điền đầy đủ 5 mục (*) để bắt đầu vận hành."
+                tvWarning.visibility = View.GONE
             }
-            tvWarning.visibility = View.VISIBLE
             tvCountdown.visibility = View.GONE
         }
     }
@@ -880,8 +881,7 @@ class MainActivity : FragmentActivity() {
         tvLanIpUrl.text = if (ipUrl.isNotEmpty()) ipUrl else "Đang chờ mạng..."
 
         if (net.httpRunning) {
-            val fleetNote = if (onlineCount > 1) " · $onlineCount máy LAN" else ""
-            tvLanStatusBadge.text = "LAN sẵn sàng$fleetNote"
+            tvLanStatusBadge.text = if (ipUrl.isNotEmpty()) ipUrl.removePrefix("http://") else domainUrl.removePrefix("http://")
             tvLanStatusBadge.setTextColor(0xFF15803D.toInt())
         } else {
             tvLanStatusBadge.text = "Đang khởi tạo LAN..."
@@ -933,26 +933,28 @@ class MainActivity : FragmentActivity() {
         val totalAll = permSnapNow.totalMandatoryCount.coerceAtLeast(1)
         tvInstallOverallHeaderBadge.visibility = View.VISIBLE
         if (permSnapNow.allMandatoryGranted) {
-            tvInstallOverallHeaderBadge.text = "Hệ thống: ĐÃ BẬT ĐỦ $doneAll/$totalAll"
+            tvInstallOverallHeaderBadge.text = "Hệ thống: ĐÃ CÀI ĐỦ"
             applyRoundedSurface(tvInstallOverallHeaderBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 6f)
         } else {
-            tvInstallOverallHeaderBadge.text = "Hệ thống: CHƯA BẬT HẾT ($doneAll/$totalAll)"
+            tvInstallOverallHeaderBadge.text = "Hệ thống: Thiếu (${doneAll}/${totalAll})"
             applyRoundedSurface(tvInstallOverallHeaderBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 6f)
         }
+        // Khi cả 2 trụ cột đều đã xanh và không bật Xem chi tiết -> ẩn bớt hàng huy hiệu phụ để màn hình thật thoáng gọn
+        layoutTwoPillarHeaderRow.visibility = if (accEnabled && homeOsActive && !isTvDetailsVisible) View.GONE else View.VISIBLE
         tvAccessibilityHeaderBadge.visibility = View.VISIBLE
         if (accEnabled) {
-            tvAccessibilityHeaderBadge.text = "1. Trợ năng: ĐÃ CÀI"
+            tvAccessibilityHeaderBadge.text = "Trợ năng: ĐÃ CÀI"
             applyRoundedSurface(tvAccessibilityHeaderBadge, 0xFF15803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF166534.toInt(), 6f)
         } else {
-            tvAccessibilityHeaderBadge.text = "1. Trợ năng: CHƯA CÀI"
+            tvAccessibilityHeaderBadge.text = "Trợ năng: CHƯA CÀI"
             applyRoundedSurface(tvAccessibilityHeaderBadge, 0xFFDC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFB91C1C.toInt(), 6f)
         }
         tvHomeOsHeaderBadge.visibility = View.VISIBLE
         if (homeOsActive) {
-            tvHomeOsHeaderBadge.text = "2. Hệ điều hành TV: ĐÃ CÀI"
+            tvHomeOsHeaderBadge.text = "Hệ điều hành TV: ĐÃ CÀI"
             applyRoundedSurface(tvHomeOsHeaderBadge, 0xFF15803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF166534.toInt(), 6f)
         } else {
-            tvHomeOsHeaderBadge.text = "2. Hệ điều hành TV: CHƯA CÀI"
+            tvHomeOsHeaderBadge.text = "Hệ điều hành TV: CHƯA CÀI"
             applyRoundedSurface(tvHomeOsHeaderBadge, 0xFFDC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFB91C1C.toInt(), 6f)
         }
         renderSetupStepsChecklist(accEnabled)

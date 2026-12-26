@@ -725,28 +725,12 @@ class LanControlService : Service(), LanCommandDispatcher {
 
             "restart_app" -> {
                 val cfg = configStore.load()
-                AppStateHub.log("INFO", "Nhận lệnh khởi động lại ứng dụng từ xa trên ${cfg.deviceName}.")
-                mainHandler.postDelayed({
-                    try {
-                        (AppStateHub.getActiveActivity() as? WebViewActivity)?.finish()
-                        if (cfg.hasCredentials) {
-                            val webIntent = Intent(this, WebViewActivity::class.java).apply {
-                                putExtra("username", cfg.username)
-                                putExtra("password", cfg.password)
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                            }
-                            startActivity(webIntent)
-                        } else {
-                            val mainIntent = Intent(this, MainActivity::class.java).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                            }
-                            startActivity(mainIntent)
-                        }
-                        schedulePeerAnnounceSoon()
-                    } catch (_: Throwable) {
-                    }
-                }, 450L)
-                CommandResult(ok = true, message = "Đang khởi động làm mới ứng dụng trên ${cfg.deviceName}...")
+                AppStateHub.log("INFO", "Nhận lệnh làm mới & mở thẳng lại màn hình ứng dụng trên ${cfg.deviceName}.")
+                com.example.cardreader.lan.SystemRebootAndBootBridge.requestColdAppRestart(
+                    context = this,
+                    deviceName = cfg.deviceName,
+                    delayMs = 250L
+                )
             }
 
             "reset_app" -> {
@@ -1190,12 +1174,12 @@ class LanControlService : Service(), LanCommandDispatcher {
         )
         if (!shouldRestore) return
 
-        // Chỉ Android 10+ (khi chưa là Device Owner) mới yêu cầu SYSTEM_ALERT_WINDOW để bật Activity từ nền;
-        // các dòng Android TV Box 6.0–9.0 phổ biến tại trường học đều cho phép mở lại màn hình Đón Trả trực tiếp!
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            !Settings.canDrawOverlays(this) &&
-            !githubUpdater.isDeviceOwner()
-        ) return
+        val canBypassBalOnAndroid10Plus = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            CardReaderAccessibilityService.getActiveInstance() != null ||
+            Settings.canDrawOverlays(this) ||
+            com.example.cardreader.lan.SystemRebootAndBootBridge.isDefaultHomeApp(this) ||
+            githubUpdater.isDeviceOwner()
+        if (!canBypassBalOnAndroid10Plus) return
 
         // Nếu hộp thoại cài đặt / xin quyền trên TV bị bỏ quên > 2 phút không ai bấm, trả trạng thái OTA về READY_TO_INSTALL trước khi đưa màn hình Đón Trả lên lại
         if (updateSnap.status == com.example.cardreader.lan.UpdateStatus.INSTALLING ||
@@ -1216,30 +1200,12 @@ class LanControlService : Service(), LanCommandDispatcher {
         // Đặt lại mốc chờ để tránh gọi lặp liên tiếp trong lúc Activity đang khởi tạo
         AppStateHub.backgroundEnteredAtElapsedMs = nowElapsed
 
-        // Luôn ưu tiên đưa thẳng về màn hình nhận thẻ Đón Trả (kể cả khi đang mất mạng chạy chế độ Ngoại tuyến)
-        val preferWebView = cfg.hasCredentials
-
-        val restoreIntent = if (preferWebView) {
-            Intent(this, WebViewActivity::class.java).apply {
-                putExtra("username", cfg.username)
-                putExtra("password", cfg.password)
-                putExtra("kiosk_watchdog_restore", true)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            }
-        } else {
-            Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            }
-        }
-
-        try {
-            startActivity(restoreIntent)
-            AppStateHub.log(
-                "INFO",
-                "Kiosk Watchdog: Ứng dụng bị ẩn ra nền >18s (bấm nhầm Home) — đã tự động mở lại toàn màn hình."
-            )
-        } catch (_: Exception) {
-        }
+        // Mở thẳng về màn hình ứng dụng qua cửa sổ ưu tiên của Trợ năng (hoạt động 100% trên Android 10–15 không cần Root)
+        com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(this)
+        AppStateHub.log(
+            "INFO",
+            "Kiosk Watchdog: Ứng dụng bị ẩn ra nền — đã tự động đưa màn hình ứng dụng nổi trở lại toàn màn hình."
+        )
     }
 
     override fun onDestroy() {

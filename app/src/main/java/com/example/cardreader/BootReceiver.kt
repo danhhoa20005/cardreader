@@ -40,44 +40,16 @@ class BootReceiver : BroadcastReceiver() {
         if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             CardReaderAccessibilityService.disarmSelfOtaAutoConfirm()
         }
-        val cfg = AppConfigStore(context).load()
-        AppStateHub.log("INFO", "Sự kiện phần cứng ($action) -> khởi chạy dịch vụ Kiosk 24/7.")
+        com.example.cardreader.lan.SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(context)
+        com.example.cardreader.lan.SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(context)
+        com.example.cardreader.lan.SystemRebootAndBootBridge.armPostResetForegroundGuard(90_000L)
+
+        AppStateHub.log("INFO", "Sự kiện phần cứng ($action) -> khởi chạy dịch vụ Kiosk 24/7 và mở thẳng vào App.")
         LanControlService.ensureStarted(context)
         LanControlService.getUpdater(context).autoProvisionZeroTouchPermissions()
 
-        // Khi thiết bị đã cấu hình sẵn tài khoản: trên Android 6–9, Device Owner, sau khi tự cập nhật gói hoặc đã có quyền Overlay -> vào thẳng màn hình Đón Trả (0 giây chờ!)
-        val forcedAfterReboot = com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(context)
-        val allMandatoryGranted = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(context).allMandatoryGranted
-        val canOpenDirectlyOnBoot = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
-            Settings.canDrawOverlays(context) ||
-            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
-            action == CardReaderApp.ACTION_SELF_HEAL_RESTART ||
-            forcedAfterReboot ||
-            com.example.cardreader.lan.SystemRebootAndBootBridge.isTvHomeAliasEnabled(context) ||
-            LanControlService.getUpdater(context).isDeviceOwner()
-        val openKioskDirectly = cfg.hasCredentials && allMandatoryGranted && canOpenDirectlyOnBoot
-        val launchIntent = if (openKioskDirectly) {
-            Intent(context, WebViewActivity::class.java).apply {
-                putExtra("username", cfg.username)
-                putExtra("password", cfg.password)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-        } else {
-            Intent(context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-        }
-
-        try {
-            context.startActivity(launchIntent)
-        } catch (e: Exception) {
-            // Nếu Android TV Launcher chưa sẵn sàng ở giây đầu tiên sau khi bật nguồn,
-            // Kiosk Watchdog & PostBootForegroundBurst sẽ tự động đưa màn hình Đón Trả nổi lên sau vài giây.
-            AppStateHub.log(
-                "WARN",
-                "Đang chờ hệ thống khởi tạo xong màn hình (${e.javaClass.simpleName}) — sẽ tự mở thẳng màn hình Đón Trả."
-            )
-        }
+        // Mở thẳng vào màn hình ứng dụng qua cầu nối ưu tiên Trợ năng (vượt chặn BAL trên Android 10–15) + chuỗi kiểm chứng đa sóng
+        com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(context)
         com.example.cardreader.lan.SystemRebootAndBootBridge.runPostBootForegroundBurst(context)
     }
 }

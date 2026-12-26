@@ -89,13 +89,14 @@
                     android:paddingHorizontal="8dp" />
             </LinearLayout>
 
-            <!-- Hàng 2: Hai trụ cột hệ thống cao đều 24dp cố định 2 cột bằng nhau, không xuống dòng -->
+            <!-- Hàng 2: Hai trụ cột hệ thống cao đều 24dp (tự thu gọn khi cả 2 đều đã cài xong) -->
             <LinearLayout
+                android:id="@+id/layoutTwoPillarHeaderRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:layout_marginBottom="12dp">
+                android:layout_marginBottom="10dp">
 
                 <TextView
                     android:id="@+id/tvAccessibilityHeaderBadge"
@@ -143,7 +144,7 @@
                 android:textSize="22sp"
                 android:textStyle="bold"
                 android:textColor="#0F172A"
-                android:layout_marginBottom="2dp" />
+                android:layout_marginBottom="8dp" />
 
             <TextView
                 android:id="@+id/tvMandatoryHint"
@@ -151,10 +152,11 @@
                 android:layout_height="wrap_content"
                 android:singleLine="true"
                 android:ellipsize="end"
-                android:text="Chỉ cài 1 lần duy nhất — TV Box tự nhớ vĩnh viễn kể cả khi mất điện"
+                android:text="Chỉ cài 1 lần — tự nhớ vĩnh viễn"
                 android:textSize="12sp"
                 android:textColor="#64748B"
-                android:layout_marginBottom="10dp" />
+                android:layout_marginBottom="8dp"
+                android:visibility="gone" />
 
             <!-- Banner cảnh báo / thông báo -->
             <TextView
@@ -538,7 +540,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Cài đặt từ xa (Web / QR)"
+                        android:text="Cài từ điện thoại / máy tính"
                         android:textSize="12sp"
                         android:textStyle="bold"
                         android:textColor="#0F172A"
@@ -548,6 +550,8 @@
                         android:id="@+id/tvLanStatusBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:singleLine="true"
+                        android:ellipsize="end"
                         android:text="LAN đang bật"
                         android:textSize="12sp"
                         android:textStyle="bold"
@@ -558,6 +562,8 @@
                         android:id="@+id/tvCentralStatus"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:singleLine="true"
+                        android:ellipsize="end"
                         android:text="Tự động nối Web Tổng"
                         android:textSize="11sp"
                         android:textColor="#475569" />
@@ -774,11 +780,11 @@
                         android:background="#FEE2E2"
                         android:paddingHorizontal="14dp"
                         android:paddingVertical="5dp"
-                        android:text="BƯỚC 1 / 3 · HAI YÊU CẦU BẮT BUỘC ĐỂ CÀI HOÀN THÀNH HỆ THỐNG: 0/2"
+                        android:text="BƯỚC 1 · BẬT QUYỀN HỆ THỐNG BẮT BUỘC"
                         android:textColor="#B91C1C"
                         android:textSize="12sp"
                         android:textStyle="bold"
-                        android:layout_marginBottom="8dp" />
+                        android:layout_marginBottom="6dp" />
 
                     <TextView
                         android:id="@+id/tvGateMainTitle"
@@ -787,7 +793,7 @@
                         android:gravity="center"
                         android:singleLine="true"
                         android:ellipsize="end"
-                        android:text="Bắt buộc bật hết toàn bộ yêu cầu hệ thống để mở trang Đăng nhập"
+                        android:text="Bật đủ quyền hệ thống để mở ứng dụng"
                         android:textColor="#0F172A"
                         android:textSize="22sp"
                         android:textStyle="bold"
@@ -797,7 +803,9 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center"
-                        android:text="Máy TV Box chưa Root — dùng Remote/Chuột bật trực tiếp đủ các mục bắt buộc ngay trên TV Box (Trợ năng, Đặt làm Hệ điều hành TV vào thẳng App, Pin 24/7, Tự cập nhật OTA &amp; Thông báo) để mở khóa trang Đăng nhập."
+                        android:singleLine="true"
+                        android:ellipsize="end"
+                        android:text="Máy chưa Root — dùng Remote bấm OK bật lần lượt mục đang cần bật bên dưới."
                         android:textColor="#475569"
                         android:textSize="12sp"
                         android:lineSpacingExtra="2dp" />
@@ -821,7 +829,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Danh sách yêu cầu bắt buộc trên máy TV Box:"
+                            android:text="Tiến độ cài đặt:"
                             android:textColor="#334155"
                             android:textSize="12sp"
                             android:textStyle="bold"
@@ -872,7 +880,7 @@
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Thao tác bắt buộc tiếp theo trên Remote TV:"
+                                android:text="Thao tác tiếp theo:"
                                 android:textColor="#1D4ED8"
                                 android:textSize="14sp"
                                 android:textStyle="bold"

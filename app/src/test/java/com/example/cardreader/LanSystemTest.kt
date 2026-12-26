@@ -3073,9 +3073,9 @@ class LanSystemTest {
         assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.ACCESSIBILITY, blocked.nextPending?.kind)
         assertFalse(blocked.isAccessibilityGranted)
         assertFalse(blocked.isSystemHomeOsGranted)
-        assertTrue(blocked.buildChecklistText().contains("[CHƯA BẬT - BÁO ĐỎ BẮT BUỘC]"))
-        assertTrue(blocked.buildChecklistText().contains("Thay thế Giao diện Hệ thống"))
-        assertTrue(blocked.buildChecklistText().contains("BẮT BUỘC BẬT HẾT 100%"))
+        assertTrue(blocked.buildChecklistText().contains("[CẦN BẬT]"))
+        assertTrue(blocked.buildChecklistText().contains("Trợ năng TV Box"))
+        assertTrue(blocked.buildChecklistText().contains("Hệ điều hành TV (Vào thẳng App)"))
 
         // Đã bật Trợ năng nhưng chỉ mới cấp Overlay (canAutoBoot=true) mà CHƯA đặt làm Giao diện Hệ thống -> VẪN CHẶN BÁO ĐỎ!
         val pillar2Missing = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
@@ -3165,5 +3165,62 @@ class LanSystemTest {
         assertTrue(statusJson.getBoolean("systemHomeOsEnabled"))
         assertTrue(statusJson.getBoolean("tvHomeAliasEnabled"))
         assertTrue(statusJson.getJSONObject("app").getBoolean("isDefaultHomeLauncher"))
+    }
+
+    @Test
+    fun accessibilityPersistenceAndOemLauncherIntercept_neverFalseDropsAndProtectsSettingsFlows() {
+        val pkg = "com.example.cardreader"
+        val svc = "com.example.cardreader.CardReaderAccessibilityService"
+        assertTrue(
+            CardReaderAccessibilityService.matchesAccessibilityComponentList(
+                packageName = pkg,
+                serviceClassName = svc,
+                enabledServicesRaw = "com.other/com.other.A11y:$pkg/.CardReaderAccessibilityService",
+                accessibilityEnabledInt = 1,
+            )
+        )
+        assertTrue(
+            CardReaderAccessibilityService.matchesAccessibilityComponentList(
+                packageName = pkg,
+                serviceClassName = svc,
+                enabledServicesRaw = "$pkg/$svc",
+                accessibilityEnabledInt = 1,
+            )
+        )
+        assertFalse(
+            CardReaderAccessibilityService.matchesAccessibilityComponentList(
+                packageName = pkg,
+                serviceClassName = svc,
+                enabledServicesRaw = "$pkg/$svc",
+                accessibilityEnabledInt = 0,
+            )
+        )
+
+        assertTrue(CardReaderAccessibilityService.isLikelyExternalHomeLauncherPackage("com.google.android.tvlauncher"))
+        assertTrue(CardReaderAccessibilityService.isLikelyExternalHomeLauncherPackage("com.google.android.apps.tv.launcherx"))
+        assertTrue(CardReaderAccessibilityService.isLikelyExternalHomeLauncherPackage("com.droidlogic.mboxlauncher"))
+        assertTrue(CardReaderAccessibilityService.isLikelyExternalHomeLauncherPackage("com.softwinner.TvdLauncher"))
+        assertFalse(CardReaderAccessibilityService.isLikelyExternalHomeLauncherPackage("com.android.tv.settings"))
+        assertFalse(CardReaderAccessibilityService.isLikelyExternalHomeLauncherPackage("com.google.android.permissioncontroller"))
+        assertFalse(CardReaderAccessibilityService.isLikelyExternalHomeLauncherPackage("com.android.packageinstaller"))
+        assertFalse(CardReaderAccessibilityService.isLikelyExternalHomeLauncherPackage("com.edusing.chamcongtvbox"))
+
+        val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+            sdkInt = 35,
+            a11yGranted = true,
+            canResolveA11y = true,
+            isHomeOsGranted = false,
+            canAutoBoot = true,
+            canResolveOverlay = true,
+            canResolveHome = true,
+            ignoringBattery = true,
+            canResolveBattery = true,
+            installGranted = true,
+            canResolveInstall = true,
+            notifGranted = true,
+        )
+        val checklist = snap.buildChecklistText()
+        assertTrue(checklist.contains("1. [XONG]"))
+        assertTrue(checklist.contains("2. [CẦN BẬT]"))
     }
 }

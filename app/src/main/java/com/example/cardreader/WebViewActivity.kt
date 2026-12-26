@@ -845,16 +845,16 @@ class WebViewActivity : FragmentActivity() {
         val done = (if (accOk) 1 else 0) + (if (homeOk) 1 else 0)
         tvSystemInstallStatusPill.visibility = View.VISIBLE
         if (accOk && homeOk) {
-            tvSystemInstallStatusPill.text = "Hệ thống 2/2: ĐÃ CÀI (Trợ năng · Hệ điều hành TV)"
-            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xE615803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF86EFAC.toInt())
+            tvSystemInstallStatusPill.text = "Hệ thống 2/2: ĐÃ CÀI"
+            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xCC15803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF86EFAC.toInt())
         } else if (!accOk && !homeOk) {
-            tvSystemInstallStatusPill.text = "CHƯA CÀI (0/2): Trợ năng CHƯA CÀI · Hệ điều hành TV CHƯA CÀI"
+            tvSystemInstallStatusPill.text = "CHƯA CÀI (0/2): Trợ năng · Hệ điều hành TV"
             applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xF2DC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFFCA5A5.toInt())
         } else if (!accOk) {
-            tvSystemInstallStatusPill.text = "CHƯA CÀI ĐỦ ($done/2): Trợ năng CHƯA CÀI · Hệ điều hành TV ĐÃ CÀI"
+            tvSystemInstallStatusPill.text = "Thiếu Trợ năng ($done/2)"
             applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xF2DC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFFCA5A5.toInt())
         } else {
-            tvSystemInstallStatusPill.text = "CHƯA CÀI ĐỦ ($done/2): Trợ năng ĐÃ CÀI · Hệ điều hành TV CHƯA CÀI"
+            tvSystemInstallStatusPill.text = "Thiếu Hệ điều hành TV ($done/2)"
             applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xF2DC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFFCA5A5.toInt())
         }
     }
@@ -866,22 +866,17 @@ class WebViewActivity : FragmentActivity() {
         if (mustBlock) {
             val done = snap.grantedMandatoryCount
             val total = snap.totalMandatoryCount.coerceAtLeast(1)
-            val a11yTxt = if (snap.isAccessibilityGranted) "ĐÃ CÀI" else "CHƯA CÀI"
-            val homeTxt = if (snap.isSystemHomeOsGranted) "ĐÃ CÀI" else "CHƯA CÀI"
-            tvWebGateStatusPill.text = "TRẠNG THÁI CÀI ĐẶT ($done/$total): Trợ năng [$a11yTxt] · Hệ điều hành TV [$homeTxt]"
+            tvWebGateStatusPill.text = "CẦN BẬT ĐỦ QUYỀN HỆ THỐNG ($done/$total)"
             applyRoundedOverlayPill(tvWebGateStatusPill, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt())
             tvWebGateTitle.text = when {
-                !snap.isAccessibilityGranted && !snap.isSystemHomeOsGranted ->
-                    "Chưa cài cả 2 yêu cầu hệ thống bắt buộc (Trợ năng & Hệ điều hành TV)"
-                !snap.isAccessibilityGranted ->
-                    "Yêu cầu 1/2: Bắt buộc cài Trợ năng TV Box để tiếp tục Đón Trả"
-                else ->
-                    "Yêu cầu 2/2: Bắt buộc đặt App làm Hệ điều hành TV (Vào thẳng App)"
+                !snap.isAccessibilityGranted -> "Cần bật lại Trợ năng TV Box"
+                !snap.isSystemHomeOsGranted -> "Cần đặt lại Hệ điều hành TV (Vào thẳng App)"
+                else -> "Cần bật đủ quyền hệ thống ($done/$total)"
             }
             val next = snap.nextPending
             if (next != null) {
                 tvWebGateGuide.text = next.guideText + "\n\n" + snap.buildChecklistText()
-                btnWebGateEnableAccessibility.text = "Bấm OK cài ngay (${done + 1}/$total): ${next.actionButtonText}"
+                btnWebGateEnableAccessibility.text = "Bấm OK (${done + 1}/$total): ${next.actionButtonText}"
             }
             if (layoutWebMandatoryAccessibilityGate.visibility != View.VISIBLE) {
                 layoutWebMandatoryAccessibilityGate.visibility = View.VISIBLE

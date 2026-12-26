@@ -2,9 +2,12 @@ package com.example.cardreader
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.PixelFormat
 import android.graphics.Path
 import android.os.Build
 import android.os.Handler
@@ -12,77 +15,290 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.example.cardreader.lan.AppConfigStore
 import com.example.cardreader.lan.AppStateHub
+import com.example.cardreader.lan.ScreenType
 import java.util.Locale
 
 /**
  * Dịch vụ Trợ năng (`AccessibilityService`) vận hành 24/7 không chạm cho Android TV Box Đón Trả:
  * 1. Tự động bấm xác nhận "Cài đặt / Cập nhật" cho gói OTA chính chủ trong cửa sổ 90 giây sau khi đã kiểm tra SHA-256.
  * 2. Tự động bấm "OK" khi hệ thống Android hỏi quyền truy cập đầu đọc thẻ USB RFID của chính ứng dụng CardReader.
- * 3. Cho phép Web Tổng (:9090) điều khiển phím D-Pad / Back / Home và chạm tọa độ ngay cả khi màn hình đang ở ngoài ứng dụng.
+ * 3. Cho phép Web Tổng điều khiển phím D-Pad / Back / Home và chạm tọa độ ngay cả khi màn hình đang ở ngoài ứng dụng.
+ * 4. Đưa thẳng ứng dụng lên tiền cảnh qua cửa sổ `TYPE_ACCESSIBILITY_OVERLAY` hợp chuẩn Android 10–15 (vượt chặn BAL
+ *    sau khi Reset / Khởi động lại / OEM TV Launcher chiếm quyền mà không cần Root).
  */
 class CardReaderAccessibilityService : AccessibilityService() {
 
     private val otaPollHandler = Handler(Looper.getMainLooper())
+    private var unlockReceiverRegistered = false
+    private var lastLauncherInterceptElapsedMs = 0L
+
     private val otaPollRunnable = object : Runnable {
         override fun run() {
-            if (SystemClock.elapsedRealtime() >= otaArmedUntilElapsedMs) return
-            tryAutoConfirmVerifiedSelfOta("")
-            if (SystemClock.elapsedRealtime() < otaArmedUntilElapsedMs) {
-                otaPollHandler.postDelayed(this, 240L)
+            runCatching {
+                if (SystemClock.elapsedRealtime() >= otaArmedUntilElapsedMs) return
+                tryAutoConfirmVerifiedSelfOta("")
+                if (SystemClock.elapsedRealtime() < otaArmedUntilElapsedMs) {
+                    otaPollHandler.postDelayed(this, 240L)
+                }
+            }
+        }
+    }
+
+    private val postBootWaveOffsetsMs = longArrayOf(0L, 800L, 2_200L, 4_500L, 8_000L, 14_000L, 22_000L, 35_000L, 50_000L)
+
+    private val userUnlockWaitRunnable = object : Runnable {
+        override fun run() {
+            runCatching {
+                if (KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
+                    unregisterUnlockReceiverSafely()
+                    triggerPostUnlockBootSequence()
+                } else {
+                    otaPollHandler.postDelayed(this, 900L)
+                }
+            }
+        }
+    }
+
+    private val accessibilityKeepAliveRunnable = object : Runnable {
+        override fun run() {
+            try {
+                AppStateHub.setAccessibilityEnabledState(true, notify = false)
+                if (KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
+                    com.example.cardreader.lan.SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(applicationContext)
+                    com.example.cardreader.lan.SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(applicationContext)
+                    LanControlService.ensureStarted(applicationContext)
+                }
+            } catch (_: Throwable) {
+            } finally {
+                otaPollHandler.postDelayed(this, 25_000L)
+            }
+        }
+    }
+
+    private val userUnlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            runCatching {
+                if (KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
+                    otaPollHandler.removeCallbacks(userUnlockWaitRunnable)
+                    unregisterUnlockReceiverSafely()
+                    triggerPostUnlockBootSequence()
+                }
             }
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        instance = this
-        AppStateHub.setAccessibilityEnabledState(true, notify = true)
-        AppStateHub.log("SUCCESS", "Trợ năng Điều khiển từ xa & Tự cài OTA không chạm đã sẵn sàng.")
-        if (SystemClock.elapsedRealtime() < otaArmedUntilElapsedMs) {
-            startArmedPolling()
-        }
-        // Nếu người dùng vừa bấm "Bật Trợ năng (1 bước)" từ trong App và gạt Bật xong, tự động quay thẳng về App ngay lập tức!
-        if (com.example.cardreader.lan.SystemRebootAndBootBridge.consumePendingReturnOnAccessibilityConnected()) {
-            otaPollHandler.postDelayed({
-                runCatching {
-                    com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(applicationContext)
-                }
-            }, 350L)
-            return
-        }
-        // Kích hoạt sớm ngay khi SystemUI vừa khởi chạy sau khi bật nguồn TV Box (vào thẳng App nhanh hơn BOOT_COMPLETED 15–25s)
-        if (SystemClock.elapsedRealtime() < 180_000L ||
-            com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(applicationContext)
-        ) {
-            runCatching {
-                if (KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
-                    LanControlService.ensureStarted(applicationContext)
-                    com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(applicationContext)
-                    com.example.cardreader.lan.SystemRebootAndBootBridge.runPostBootForegroundBurst(applicationContext)
-                }
+        runCatching {
+            instance = this
+            AppStateHub.setAccessibilityEnabledState(true, notify = true)
+            AppStateHub.log("SUCCESS", "Trợ năng Điều khiển từ xa & Tự vào thẳng App 24/7 đã sẵn sàng.")
+            otaPollHandler.removeCallbacks(accessibilityKeepAliveRunnable)
+            otaPollHandler.postDelayed(accessibilityKeepAliveRunnable, 25_000L)
+
+            if (SystemClock.elapsedRealtime() < otaArmedUntilElapsedMs) {
+                startArmedPolling()
+            }
+            // Nếu người dùng vừa bấm "Bật Trợ năng (1 bước)" từ trong App và gạt Bật xong, tự động quay thẳng về App ngay lập tức!
+            if (com.example.cardreader.lan.SystemRebootAndBootBridge.consumePendingReturnOnAccessibilityConnected()) {
+                otaPollHandler.postDelayed({
+                    runCatching {
+                        com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(this@CardReaderAccessibilityService)
+                    }
+                }, 300L)
+                return
+            }
+
+            val earlyBootOrPending = SystemClock.elapsedRealtime() < 240_000L ||
+                com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(applicationContext) ||
+                com.example.cardreader.lan.SystemRebootAndBootBridge.isInPostResetGuardWindow()
+
+            if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
+                registerUnlockReceiverSafely()
+                otaPollHandler.removeCallbacks(userUnlockWaitRunnable)
+                otaPollHandler.postDelayed(userUnlockWaitRunnable, 600L)
+                return
+            }
+
+            LanControlService.ensureStarted(applicationContext)
+            com.example.cardreader.lan.SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(applicationContext)
+            if (earlyBootOrPending) {
+                triggerPostUnlockBootSequence()
             }
         }
     }
 
+    private fun registerUnlockReceiverSafely() {
+        if (unlockReceiverRegistered) return
+        runCatching {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_USER_UNLOCKED)
+                addAction(Intent.ACTION_BOOT_COMPLETED)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(userUnlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(userUnlockReceiver, filter)
+            }
+            unlockReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterUnlockReceiverSafely() {
+        if (!unlockReceiverRegistered) return
+        unlockReceiverRegistered = false
+        runCatching { unregisterReceiver(userUnlockReceiver) }
+    }
+
+    private fun triggerPostUnlockBootSequence() {
+        runCatching {
+            if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) return
+            com.example.cardreader.lan.SystemRebootAndBootBridge.armPostResetForegroundGuard(75_000L)
+            com.example.cardreader.lan.SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(applicationContext)
+            LanControlService.ensureStarted(applicationContext)
+            scheduleForegroundLaunchWaves()
+            com.example.cardreader.lan.SystemRebootAndBootBridge.runPostBootForegroundBurst(applicationContext)
+        }
+    }
+
+    internal fun scheduleForegroundLaunchWaves(customOffsetsMs: LongArray = postBootWaveOffsetsMs) {
+        for (offsetMs in customOffsetsMs) {
+            otaPollHandler.postDelayed({
+                runCatching {
+                    if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) return@runCatching
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    if (nowElapsed < AppStateHub.systemFlowPauseUntilElapsedMs) return@runCatching
+                    val cfg = AppConfigStore(applicationContext).load()
+                    val allPerms = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(applicationContext).allMandatoryGranted
+                    val desired = if (cfg.hasCredentials && allPerms) ScreenType.WEBVIEW else ScreenType.MAIN
+                    val cur = AppStateHub.getScreenType()
+                    if (cur == ScreenType.BACKGROUND || cur != desired) {
+                        com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(this@CardReaderAccessibilityService)
+                    }
+                }
+            }, offsetMs)
+        }
+    }
+
+    /**
+     * Mở Activity lên tiền cảnh từ ngữ cảnh `AccessibilityService` kèm cửa sổ trong suốt 1x1 `TYPE_ACCESSIBILITY_OVERLAY` (220ms).
+     * Giúp Android 10–15 (`API 29–35`) cấp quyền hiển thị tiền cảnh chính thống 100% sau khi Reset / Khởi động lại mà không bị chặn BAL.
+     */
+    fun launchActivityFromAccessibility(targetIntent: Intent): Boolean {
+        val safeIntent = Intent(targetIntent).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val launchTask: () -> Boolean = {
+            var wm: WindowManager? = null
+            var anchorView: View? = null
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                    if (wm != null) {
+                        val lp = WindowManager.LayoutParams(
+                            1,
+                            1,
+                            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                            PixelFormat.TRANSLUCENT,
+                        ).apply {
+                            gravity = Gravity.TOP or Gravity.START
+                        }
+                        val v = View(this)
+                        runCatching {
+                            wm.addView(v, lp)
+                            anchorView = v
+                        }
+                    }
+                }
+                startActivity(safeIntent)
+                true
+            } catch (_: Throwable) {
+                runCatching {
+                    applicationContext.startActivity(safeIntent)
+                    true
+                }.getOrDefault(false)
+            } finally {
+                val added = anchorView
+                val manager = wm
+                if (added != null && manager != null) {
+                    otaPollHandler.postDelayed({
+                        runCatching { manager.removeViewImmediate(added) }
+                    }, 220L)
+                }
+            }
+        }
+
+        return if (Looper.myLooper() == Looper.getMainLooper()) {
+            launchTask()
+        } else {
+            otaPollHandler.post { launchTask() }
+            true
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val pkg = event?.packageName?.toString().orEmpty()
-        tryAutoConfirmVerifiedSelfOta(pkg)
-        tryAutoConfirmOwnUsbReaderDialog(pkg)
-        com.example.cardreader.lan.SystemRebootAndBootBridge.tryAutoClickPowerMenuRebootIfArmed(this)
+        runCatching {
+            val pkg = event?.packageName?.toString().orEmpty()
+            tryAutoConfirmVerifiedSelfOta(pkg)
+            tryAutoConfirmOwnUsbReaderDialog(pkg)
+            com.example.cardreader.lan.SystemRebootAndBootBridge.tryAutoClickPowerMenuRebootIfArmed(this)
+            if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg.isNotBlank()) {
+                tryInterceptExternalHomeLauncherIfNeeded(pkg)
+            }
+        }
+    }
+
+    private fun tryInterceptExternalHomeLauncherIfNeeded(activePkgRaw: String) {
+        val pkg = activePkgRaw.trim().lowercase(Locale.ROOT)
+        if (pkg.isEmpty() || pkg == packageName.lowercase(Locale.ROOT)) return
+        if (!isLikelyExternalHomeLauncherPackage(pkg)) return
+        if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) return
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (nowElapsed < AppStateHub.systemFlowPauseUntilElapsedMs) return
+        if (nowElapsed - lastLauncherInterceptElapsedMs < 900L) return
+
+        val inBootOrResetGuard = nowElapsed < 150_000L ||
+            com.example.cardreader.lan.SystemRebootAndBootBridge.hasPendingBootStraightIntoApp(applicationContext) ||
+            com.example.cardreader.lan.SystemRebootAndBootBridge.isInPostResetGuardWindow()
+        val cfg = AppConfigStore(applicationContext).load()
+        val watchdogActive = cfg.kioskWatchdogEnabled && (com.example.cardreader.lan.SystemRebootAndBootBridge.isDefaultHomeApp(applicationContext) || cfg.hasCredentials)
+
+        if (inBootOrResetGuard || watchdogActive) {
+            lastLauncherInterceptElapsedMs = nowElapsed
+            otaPollHandler.postDelayed({
+                runCatching {
+                    if (SystemClock.elapsedRealtime() >= AppStateHub.systemFlowPauseUntilElapsedMs) {
+                        com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(this@CardReaderAccessibilityService)
+                    }
+                }
+            }, 120L)
+        }
     }
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        otaPollHandler.removeCallbacksAndMessages(null)
-        if (instance === this) {
-            instance = null
+        runCatching {
+            unregisterUnlockReceiverSafely()
+            otaPollHandler.removeCallbacksAndMessages(null)
+            if (instance === this) {
+                instance = null
+            }
+            // Chỉ báo tắt nếu người dùng thực sự gạt TẮT trong Settings.Secure (chống báo mất Trợ năng giả khi Android bind lại dịch vụ)
+            val stillEnabledInOs = isEnabledInSecureSettings(applicationContext)
+            AppStateHub.setAccessibilityEnabledState(stillEnabledInOs, notify = true)
         }
-        AppStateHub.setAccessibilityEnabledState(false, notify = true)
         super.onDestroy()
     }
 
@@ -491,16 +707,92 @@ class CardReaderAccessibilityService : AccessibilityService() {
 
         fun getActiveInstance(): CardReaderAccessibilityService? = instance
 
+        private val SYSTEM_SAFE_NON_LAUNCHER_HINTS = listOf(
+            "settings",
+            "permissioncontroller",
+            "packageinstaller",
+            "apkinstaller",
+            "appinstaller",
+            "systemui",
+            "inputmethod",
+            "keyboard",
+            "latinime",
+            "gboard",
+            "webview",
+            "com.edusing.chamcongtvbox",
+        )
+
+        private val EXTERNAL_HOME_LAUNCHER_HINTS = listOf(
+            "tvlauncher",
+            "leanbacklauncher",
+            "launcherx",
+            "mboxlauncher",
+            "tvdlauncher",
+            "atvlauncher",
+            "homelauncher",
+            "launcher2",
+            "launcher3",
+            "trebuchet",
+            "quickstep",
+            "miui.home",
+            "oppo.launcher",
+            "coloros.launcher",
+            "rockchips.mediacenter",
+            "droidlogic",
+            ".launcher",
+            "launcher.",
+        )
+
+        internal fun isLikelyExternalHomeLauncherPackage(rawPkg: String): Boolean {
+            val clean = rawPkg.trim().lowercase(Locale.ROOT)
+            if (clean.isEmpty()) return false
+            if (SYSTEM_SAFE_NON_LAUNCHER_HINTS.any { clean.contains(it) }) return false
+            return EXTERNAL_HOME_LAUNCHER_HINTS.any { clean.contains(it) } || clean.endsWith("launcher")
+        }
+
+        internal fun matchesAccessibilityComponentList(
+            packageName: String,
+            serviceClassName: String,
+            enabledServicesRaw: String,
+            accessibilityEnabledInt: Int = 1,
+        ): Boolean {
+            if (accessibilityEnabledInt == 0) return false
+            if (enabledServicesRaw.isBlank()) return false
+            val full = "$packageName/$serviceClassName"
+            val shortRel = if (serviceClassName.startsWith("$packageName.")) {
+                "$packageName/${serviceClassName.removePrefix(packageName)}"
+            } else {
+                full
+            }
+            return enabledServicesRaw.split(':')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .any { token ->
+                    token.equals(full, ignoreCase = true) ||
+                        token.equals(shortRel, ignoreCase = true) ||
+                        (token.startsWith("$packageName/", ignoreCase = true) &&
+                            token.endsWith(serviceClassName.substringAfterLast('.'), ignoreCase = true))
+                }
+        }
+
+        fun isEnabledInSecureSettings(context: Context): Boolean = try {
+            val raw = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            val masterOn = runCatching {
+                Settings.Secure.getInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            }.getOrDefault(1)
+            matchesAccessibilityComponentList(
+                packageName = context.packageName,
+                serviceClassName = CardReaderAccessibilityService::class.java.name,
+                enabledServicesRaw = raw,
+                accessibilityEnabledInt = masterOn,
+            )
+        } catch (_: Throwable) {
+            false
+        }
+
         fun isEnabled(context: Context): Boolean {
             if (instance != null) return true
-            return try {
-                val expected = ComponentName(context.packageName, CardReaderAccessibilityService::class.java.name).flattenToString()
-                val shortExpected = "${context.packageName}/${CardReaderAccessibilityService::class.java.name}"
-                val raw = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-                raw.split(':').any { it.equals(expected, ignoreCase = true) || it.equals(shortExpected, ignoreCase = true) }
-            } catch (_: Throwable) {
-                false
-            }
+            return isEnabledInSecureSettings(context)
         }
 
         fun openSettings(context: Context): Boolean = try {

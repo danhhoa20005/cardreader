@@ -60,16 +60,10 @@ data class MandatoryPermissionsSnapshot(
         get() = entries.firstOrNull { it.kind == MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT }?.granted != false
 
     fun buildChecklistText(): String {
-        val mandatoryLines = mandatoryEntries.mapIndexed { index, item ->
-            val tag = if (item.granted) "[ĐÃ BẬT]" else "[CHƯA BẬT - BÁO ĐỎ BẮT BUỘC]"
+        return mandatoryEntries.mapIndexed { index, item ->
+            val tag = if (item.granted) "[XONG]" else "[CẦN BẬT]"
             "${index + 1}. $tag ${item.title}"
-        }
-        val footer = if (allMandatoryGranted) {
-            "ĐÃ BẬT HẾT $grantedMandatoryCount/$totalMandatoryCount MỤC — SẴN SÀNG HIỂN THỊ & CHO PHÉP ĐĂNG NHẬP!"
-        } else {
-            "ĐANG ĐẠT $grantedMandatoryCount/$totalMandatoryCount MỤC — BẮT BUỘC BẬT HẾT 100% MỚI HIỂN THỊ & CHO PHÉP ĐĂNG NHẬP!"
-        }
-        return (mandatoryLines + footer).joinToString("\n")
+        }.joinToString("\n")
     }
 }
 
@@ -171,9 +165,9 @@ object StartupMandatoryPermissions {
         if (canResolveA11y) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.ACCESSIBILITY,
-                title = "Trợ năng TV Box (Điều khiển, Nguồn & Tự cập nhật)",
-                guideText = "Yêu cầu 1/2: Bấm nút ĐỎ bên dưới → Chọn mục \"CardReader TV Box (Điều khiển & Tự cập nhật)\" → Gạt sang BẬT (ON) → Bấm OK. (Nếu ROM ẩn trang nhanh: Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng › BẬT App).",
-                actionButtonText = "Bật Trợ năng TV Box (1 bước)",
+                title = "Trợ năng TV Box",
+                guideText = "Bấm OK bên dưới → Chọn \"CardReader TV Box\" → Gạt sang BẬT (ON).",
+                actionButtonText = "Bật Trợ năng TV Box",
                 granted = a11yGranted,
                 required = true,
             )
@@ -182,18 +176,18 @@ object StartupMandatoryPermissions {
         if (canResolveHome) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT,
-                title = "Thay thế Giao diện Hệ thống (Mở lại máy vào thẳng App)",
-                guideText = "Yêu cầu 2/2: Bấm nút ĐỎ bên dưới → Chọn \"Quẹt Thẻ Đón Trả\" làm Ứng dụng Màn hình chính mặc định (Đặt làm mặc định / Luôn chọn) để khi bật lại nguồn hoặc bấm Home trên điều khiển, TV Box vào thẳng App như Hệ điều hành.",
-                actionButtonText = "Đặt làm Giao diện Hệ thống TV (1 bước)",
+                title = "Hệ điều hành TV (Vào thẳng App)",
+                guideText = "Bấm OK bên dưới → Chọn \"Quẹt Thẻ Đón Trả\" → Luôn chọn (Đặt làm mặc định).",
+                actionButtonText = "Đặt làm Hệ điều hành TV",
                 granted = isHomeOsGranted,
                 required = true,
             )
         } else if (sdkInt >= Build.VERSION_CODES.Q && canResolveOverlay) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT,
-                title = "Tự mở thẳng vào App khi bật nguồn / khởi động lại",
-                guideText = "ROM này khóa đổi Launcher: Bấm nút ĐỎ bên dưới → Chọn Quẹt Thẻ Đón Trả → Gạt BẬT \"Hiển thị trên ứng dụng khác\" rồi bấm Back quay lại.",
-                actionButtonText = "Cấp quyền tự mở thẳng App",
+                title = "Tự mở thẳng vào App khi bật máy",
+                guideText = "Bấm OK bên dưới → Chọn Quẹt Thẻ Đón Trả → Gạt BẬT \"Hiển thị trên ứng dụng khác\".",
+                actionButtonText = "Bật tự mở vào App",
                 granted = canAutoBoot,
                 required = true,
             )
@@ -202,9 +196,9 @@ object StartupMandatoryPermissions {
         if (sdkInt >= Build.VERSION_CODES.M && canResolveBattery) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.BATTERY_UNRESTRICTED,
-                title = "Chạy nền 24/7 không tắt ngầm (Bỏ giới hạn Pin)",
-                guideText = "Bắt buộc bật: Chọn \"Cho phép / Không hạn chế\" để hệ thống chạy liên tục 24/7 không bị tắt ngầm.",
-                actionButtonText = "Bỏ giới hạn Pin 24/7",
+                title = "Chạy nền 24/7 (Bỏ giới hạn Pin)",
+                guideText = "Bấm OK bên dưới → Chọn \"Cho phép / Không hạn chế\" để chạy liên tục 24/7.",
+                actionButtonText = "Bỏ giới hạn Pin",
                 granted = ignoringBattery,
                 required = true,
             )
@@ -213,9 +207,9 @@ object StartupMandatoryPermissions {
         if (sdkInt >= Build.VERSION_CODES.O && canResolveInstall) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.INSTALL_UPDATES,
-                title = "Tự động cập nhật phần mềm mới (OTA)",
-                guideText = "Bắt buộc bật: Gạt BẬT \"Cho phép từ nguồn này\" để ứng dụng tự nâng cấp APK mới không gián đoạn.",
-                actionButtonText = "Cho phép tự cập nhật OTA",
+                title = "Tự cập nhật phần mềm (OTA)",
+                guideText = "Bấm OK bên dưới → Gạt BẬT \"Cho phép từ nguồn này\" rồi bấm Back quay lại.",
+                actionButtonText = "Cho phép cập nhật OTA",
                 granted = installGranted,
                 required = true,
             )
@@ -224,9 +218,9 @@ object StartupMandatoryPermissions {
         if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.NOTIFICATIONS,
-                title = "Thông báo dịch vụ trực 24/7",
-                guideText = "Bắt buộc bật: Chọn \"Cho phép\" thông báo để giữ dịch vụ trạm trực hoạt động 24/7.",
-                actionButtonText = "Cho phép Thông báo 24/7",
+                title = "Thông báo trạng thái 24/7",
+                guideText = "Bấm OK bên dưới → Chọn \"Cho phép\" thông báo.",
+                actionButtonText = "Cho phép Thông báo",
                 granted = notifGranted,
                 required = true,
             )

@@ -33,7 +33,6 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.system.exitProcess
 
 /**
  * Cầu nối can thiệp hệ thống Android TV Box toàn diện cho ứng dụng Quẹt Thẻ (`CardReader`):
@@ -114,6 +113,19 @@ object SystemRebootAndBootBridge {
 
     @Volatile
     private var pendingAutoReturnAfterA11yEnableUntilMs: Long = 0L
+
+    @Volatile
+    private var postResetGuardUntilElapsedMs: Long = 0L
+
+    fun armPostResetForegroundGuard(durationMs: Long = 60_000L) {
+        val nextUntil = SystemClock.elapsedRealtime() + durationMs.coerceIn(5_000L, 180_000L)
+        if (nextUntil > postResetGuardUntilElapsedMs) {
+            postResetGuardUntilElapsedMs = nextUntil
+        }
+    }
+
+    fun isInPostResetGuardWindow(): Boolean =
+        SystemClock.elapsedRealtime() < postResetGuardUntilElapsedMs
 
     fun consumePendingReturnOnAccessibilityConnected(): Boolean {
         val until = pendingAutoReturnAfterA11yEnableUntilMs
@@ -278,8 +290,10 @@ object SystemRebootAndBootBridge {
 
     fun isTvHomeAliasEnabled(context: Context): Boolean = runCatching {
         val comp = ComponentName(context.packageName, TV_HOME_ALIAS_CLASS)
-        context.packageManager.getComponentEnabledSetting(comp) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-    }.getOrDefault(false)
+        val state = context.packageManager.getComponentEnabledSetting(comp)
+        state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+            state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+    }.getOrDefault(true)
 
     fun isAdminExplicitlyDisabledHomeOs(context: Context): Boolean = runCatching {
         protectedContext(context)
@@ -1220,20 +1234,23 @@ object SystemRebootAndBootBridge {
         }
     }
 
-    fun requestColdAppRestart(context: Context, deviceName: String, delayMs: Long = 650L): CommandResult {
+    fun requestColdAppRestart(context: Context, deviceName: String, delayMs: Long = 350L): CommandResult {
         val appCtx = context.applicationContext
-        markPendingBootStraightIntoApp(appCtx, lockSystemHome = false)
+        markPendingBootStraightIntoApp(appCtx, lockSystemHome = true)
+        armPostResetForegroundGuard(60_000L)
+        ensureHomeAliasEnabledForRoleIfAllowed(appCtx)
+        trySilentEnableAccessibilityFast(appCtx)
         Thread {
-            runCatching { Thread.sleep(delayMs.coerceIn(200L, 3_000L)) }
-            scheduleExactColdRestartNow(appCtx, waitBeforeKillMs = 250L)
+            runCatching { Thread.sleep(delayMs.coerceIn(120L, 2_000L)) }
+            performCleanResetStraightToForegroundNow(appCtx)
         }.apply {
-            name = "CardReader-Cold-Restart"
+            name = "CardReader-Clean-Reset"
             isDaemon = true
             start()
         }
         return CommandResult(
             ok = true,
-            message = "Đang tắt và mở lại nhanh phần mềm trên $deviceName (sau 2 giây)...",
+            message = "Đang làm mới & mở thẳng lại màn hình ứng dụng trên $deviceName (giữ nguyên Trợ năng & Hệ điều hành TV)...",
         )
     }
 
@@ -1318,8 +1335,8 @@ object SystemRebootAndBootBridge {
             }
         }
 
-        // Tầng 7: Dự phòng cuối cùng nếu sau 16s máy chưa sập nguồn
-        scheduleExactColdRestartNow(appCtx, waitBeforeKillMs = 300L)
+        // Tầng 7: Dự phòng cuối cùng nếu sau 16s máy chưa sập nguồn — làm mới sạch và mở thẳng vào màn hình App (tuyệt đối không exitProcess làm văng về Home hay rớt Trợ năng)
+        performCleanResetStraightToForegroundNow(appCtx)
     }
 
     private fun buildTargetActivityIntent(appCtx: Context): Intent {
@@ -1329,56 +1346,91 @@ object SystemRebootAndBootBridge {
             Intent(appCtx, WebViewActivity::class.java).apply {
                 putExtra("username", cfg.username)
                 putExtra("password", cfg.password)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("from_boot_or_reset", true)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
             }
         } else {
             Intent(appCtx, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("from_boot_or_reset", true)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
             }
         }
     }
 
-    private fun scheduleExactColdRestartNow(appCtx: Context, waitBeforeKillMs: Long) {
-        runCatching {
-            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    /**
+     * Làm mới sạch trạng thái ứng dụng và đưa thẳng màn hình App lên tiền cảnh mà không giết tiến trình nền:
+     * - Bảo toàn 100% kết nối Binder của `CardReaderAccessibilityService` (không bao giờ bị hệ thống unbind hoặc rơi về Android Home).
+     * - Dùng cửa sổ ưu tiên `TYPE_ACCESSIBILITY_OVERLAY` của Trợ năng kèm 5 đợt kiểm chứng liên tiếp để chắc chắn ở trong App.
+     */
+    internal fun performCleanResetStraightToForegroundNow(appCtx: Context) {
+        armPostResetForegroundGuard(60_000L)
+        ensureHomeAliasEnabledForRoleIfAllowed(appCtx)
+        trySilentEnableAccessibilityFast(appCtx)
+        com.example.cardreader.LanControlService.ensureStarted(appCtx)
 
-            val wakeIntent = Intent(appCtx, BootReceiver::class.java).apply {
-                setPackage(appCtx.packageName)
-                action = CardReaderApp.ACTION_SELF_HEAL_RESTART
-            }
-            val broadcastPi = PendingIntent.getBroadcast(appCtx, 30902, wakeIntent, flags)
-            val triggerBroadcastAt = SystemClock.elapsedRealtime() + 850L
-
-            val activityPi = PendingIntent.getActivity(appCtx, 30903, buildTargetActivityIntent(appCtx), flags)
-            val triggerActivityAt = SystemClock.elapsedRealtime() + 1_150L
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am?.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerBroadcastAt, broadcastPi)
-                am?.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerActivityAt, activityPi)
-            } else {
-                am?.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerBroadcastAt, broadcastPi)
-                am?.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerActivityAt, activityPi)
+        mainHandler?.post {
+            runCatching {
+                val active = AppStateHub.getActiveActivity()
+                if (active is WebViewActivity && !active.isFinishing) {
+                    active.executeLanWebAction("clear_ram_soft", org.json.JSONObject())
+                }
+                launchTargetActivityNow(appCtx)
+                if (active != null && !active.isFinishing) {
+                    val cfg = AppConfigStore(appCtx).load()
+                    val allPermsReady = StartupMandatoryPermissions.evaluate(appCtx).allMandatoryGranted
+                    val wantWeb = cfg.hasCredentials && allPermsReady
+                    if ((wantWeb && active is MainActivity) || (!wantWeb && active is WebViewActivity)) {
+                        active.finish()
+                    } else if (active is WebViewActivity && wantWeb) {
+                        active.applyNewConfigAndRelogin(cfg)
+                    }
+                }
             }
         }
-        launchTargetActivityNow(appCtx)
-        runCatching { Thread.sleep(waitBeforeKillMs) }
-        exitProcess(0)
+
+        CardReaderAccessibilityService.getActiveInstance()
+            ?.scheduleForegroundLaunchWaves(longArrayOf(350L, 1_100L, 2_400L, 4_500L, 7_500L))
+            ?: runPostBootForegroundBurst(appCtx)
     }
 
     fun launchTargetActivityNow(context: Context) {
         val appCtx = context.applicationContext
-        runCatching { appCtx.startActivity(buildTargetActivityIntent(appCtx)) }
+        val targetIntent = buildTargetActivityIntent(appCtx)
+        val a11y = (context as? CardReaderAccessibilityService) ?: CardReaderAccessibilityService.getActiveInstance()
+        if (a11y != null && a11y.launchActivityFromAccessibility(targetIntent)) {
+            return
+        }
+        val activeAct = (context as? Activity)?.takeIf { !it.isFinishing } ?: AppStateHub.getActiveActivity()?.takeIf { !it.isFinishing }
+        if (activeAct != null && runCatching { activeAct.startActivity(targetIntent); true }.getOrDefault(false)) {
+            return
+        }
+        runCatching { appCtx.startActivity(targetIntent) }
     }
 
     fun runPostBootForegroundBurst(context: Context) {
         val appCtx = context.applicationContext
         val pkg = appCtx.packageName
+        armPostResetForegroundGuard(75_000L)
         Thread {
-            val checkpointsMs = longArrayOf(0L, 1_500L, 2_500L, 3_500L, 5_000L, 7_000L, 10_000L, 14_000L)
+            val checkpointsMs = longArrayOf(0L, 900L, 1_800L, 3_000L, 4_500L, 6_500L, 9_500L, 14_000L, 20_000L, 30_000L)
             val hasRoot = hasRootSu(allowInteractiveGrant = false)
             for (waitMs in checkpointsMs) {
                 if (waitMs > 0L) runCatching { Thread.sleep(waitMs) }
+                if (SystemClock.elapsedRealtime() < AppStateHub.systemFlowPauseUntilElapsedMs) continue
+                ensureHomeAliasEnabledForRoleIfAllowed(appCtx)
+                trySilentEnableAccessibilityFast(appCtx)
                 val cfg = AppConfigStore(appCtx).load()
                 val allPermsReady = StartupMandatoryPermissions.evaluate(appCtx).allMandatoryGranted
                 val desiredScreen = if (cfg.hasCredentials && allPermsReady) ScreenType.WEBVIEW else ScreenType.MAIN
