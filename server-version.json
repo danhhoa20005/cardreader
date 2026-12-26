@@ -1,42 +1,42 @@
 {
-  "version": "5.8.1",
+  "version": "5.8.2",
   "primaryDomain": "cmis.io.vn",
   "branch": "server-stable",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server-stable/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server-stable/cardreader-central-server.js",
-  "sha256": "e1e84d60a0a28472e46c98b4f05b4a845c0f66d5738f190a336555f2ea5c6ae7",
+  "sha256": "20570b19d7cf95c2bfef93dd8de571525b720d89dab32b5c8d3be9b2a4a0c692",
   "notes": "v5.5.2: Khoa cung cong BAT HET 100% yeu cau he thong (Tro nang TV Box + Thay the Giao dien He thong / He dieu hanh TV + Pin 24/7 + OTA + Thong bao) thi moi hien thi trang Dang nhap va moi cho phep Dang nhap tren CardReader v3.3.2, Paluzz v3.3.2, cong :8686/:8080 va Web Tong CMIS v5.5.2.",
-  "releasedAt": "2026-12-26T08:48:46.264Z",
+  "releasedAt": "2026-12-26T09:12:54.975Z",
   "productFileCount": 51,
-  "productSha256": "8f00da2e582f4ee3c69c17e23a8b9a1c5fc2eebbdce93a500e3b77bcfa73ef86",
+  "productSha256": "b140a56f1199606dc5cbf5e58972a5d19a4796a66e8a3c4d299fb5d01912837f",
   "productFiles": [
     {
       "path": "cardreader-central-server.js",
-      "sha256": "e1e84d60a0a28472e46c98b4f05b4a845c0f66d5738f190a336555f2ea5c6ae7",
-      "gitBlobSha": "0345708041d2b9df1545aa05fd42f45e4c2c8bd1",
-      "size": 2775893,
+      "sha256": "20570b19d7cf95c2bfef93dd8de571525b720d89dab32b5c8d3be9b2a4a0c692",
+      "gitBlobSha": "dcb4df792298ed572639f698b9ff2dd55622c1d8",
+      "size": 2775937,
       "executable": true
     },
     {
       "path": "package.json",
-      "sha256": "54718a2171f617cb3df579368b3adc095ce4c04d0a281b7f3ca33d00d1dd1c28",
-      "gitBlobSha": "b4272b2bc2bb3fdc3199bba2dd8f0fb41eb5c085",
-      "size": 1716,
+      "sha256": "0e3b1b35404b5c205983f0340e7c2ea2c065b2b06ef9f2b83f227e56b5c7fa7d",
+      "gitBlobSha": "f2b5af00e8c06d758fed02a87f8c60de4c82603a",
+      "size": 1720,
       "executable": false
     },
     {
       "path": "README.md",
-      "sha256": "2badfe1158f2c05e5e1bc66d6148675de0a81cc123c8107ca2769c1f14d5f713",
-      "gitBlobSha": "ab4766e1674169ca1b49dbb0dc256fcc7fd0e92e",
+      "sha256": "c1851a9ae34d6767db83d21a76f844d98a30a147bd6d023cda1553454befa40d",
+      "gitBlobSha": "fe25c330322c5297b2be2856786f81014f91b010",
       "size": 9276,
       "executable": false
     },
     {
       "path": "ARCHITECTURE.md",
-      "sha256": "785ee8d674f3d0940aa01cca515ee309b3816053d008cdd4cfd510352722f558",
-      "gitBlobSha": "eb1679ab46a6b5842b5da2669cc1734d590231cf",
+      "sha256": "cda3ae00ca01ec890cb3328b7af43ee15e3af42d3a6a350008efe716d1077585",
+      "gitBlobSha": "b55904483b1248a761f7b680ec93ff8a3e3dd2e3",
       "size": 9431,
       "executable": false
     },
@@ -105,15 +105,15 @@
     },
     {
       "path": "frontend/index.html",
-      "sha256": "2d79fbb286881c4a544050365a4e8c53cef7f757d2a0ef274357c30b858a9d84",
-      "gitBlobSha": "d5a877221879a31c9c4d84fb8b296654800956a7",
+      "sha256": "23f728cb684e4948a3459b2640d0f02628d03f3b050054c1f15efd245e24ca0c",
+      "gitBlobSha": "5801f8e3e5a0c585e73039d1aeeb90f7fc7408bc",
       "size": 104372,
       "executable": false
     },
     {
       "path": "frontend/design-system/tokens.json",
-      "sha256": "861c34e100f32bf356154dcbbf1f503edda6098c77e1107e682cb278dc83073d",
-      "gitBlobSha": "d7f632d7d198e105af40105ea58a60df4d67efc8",
+      "sha256": "7c57c33bda382d1192e4628f2d429ba125c6ee80849bf07d01579cba9c328925",
+      "gitBlobSha": "60ce45d034a51ccea6ae06b868af8c2a086d36cf",
       "size": 5931,
       "executable": false
     },
@@ -147,8 +147,8 @@
     },
     {
       "path": "frontend/modules/01-ia-router.js",
-      "sha256": "bb5a7c0cc0b8090a14664e86094acbb3d6c5aa477f0f252baecab7f00e1d578a",
-      "gitBlobSha": "b7f8efc3a8c4c18b6aa8881a31e4046c9331b8e0",
+      "sha256": "ddf741643c45e43944ed9ea640202034e00d4e96a4d721af14a1dcfbb8b1fea8",
+      "gitBlobSha": "205ec5d24bc3e091d81093e53a3016e8abab2d0c",
       "size": 102882,
       "executable": false
     },
@@ -175,8 +175,8 @@
     },
     {
       "path": "frontend/modules/05-alerts-settings.js",
-      "sha256": "0a711f9ca216f58a85e1beee606813232844dff29ec59b581ffc63dc9e34476d",
-      "gitBlobSha": "7ca378c79a2d1b7e7855857652e5cb16a2719373",
+      "sha256": "23a3633d98ee1f4f9401be3518693fca7b84c2af4befdac393e21ff66bec5aaa",
+      "gitBlobSha": "f50b2816d48d9f1a9ffaa608ffdbfae9ac09f31d",
       "size": 135765,
       "executable": false
     },
@@ -287,8 +287,8 @@
     },
     {
       "path": "web/modules/01-ia-router.js",
-      "sha256": "bb5a7c0cc0b8090a14664e86094acbb3d6c5aa477f0f252baecab7f00e1d578a",
-      "gitBlobSha": "b7f8efc3a8c4c18b6aa8881a31e4046c9331b8e0",
+      "sha256": "ddf741643c45e43944ed9ea640202034e00d4e96a4d721af14a1dcfbb8b1fea8",
+      "gitBlobSha": "205ec5d24bc3e091d81093e53a3016e8abab2d0c",
       "size": 102882,
       "executable": false
     },
@@ -315,8 +315,8 @@
     },
     {
       "path": "web/modules/05-alerts-settings.js",
-      "sha256": "0a711f9ca216f58a85e1beee606813232844dff29ec59b581ffc63dc9e34476d",
-      "gitBlobSha": "7ca378c79a2d1b7e7855857652e5cb16a2719373",
+      "sha256": "23a3633d98ee1f4f9401be3518693fca7b84c2af4befdac393e21ff66bec5aaa",
+      "gitBlobSha": "f50b2816d48d9f1a9ffaa608ffdbfae9ac09f31d",
       "size": 135765,
       "executable": false
     },

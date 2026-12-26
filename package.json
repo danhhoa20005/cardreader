@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.8.1",
+  "version": "5.8.2",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.8.1 — 100% Complete Mandatory Box Setup (0 Missing Fields) & Ultra-Concise Auto-Green Collapsible Guides across all 3 Apps, Google M3 Expressive Motion & Fixed-Size Type Scale",
+  "description": "CMIS Web Tong Full-Stack Product v5.8.2 — Guaranteed Reset/Reboot Straight Into App (BAL-Exempt Accessibility Window), Permanent Accessibility & Home OS Persistence, Ultra-Simple Native Android TV UI across all Apps",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"
