@@ -1,4 +1,4 @@
-# Kiến Trúc Hệ Thống & Design System CMIS Web Tổng (`v5.8.3`)
+# Kiến Trúc Hệ Thống & Design System CMIS Web Tổng (`v5.8.4`)
 
 Tài liệu đặc tả cấu trúc Full-Stack, Design System, quy trình tự cập nhật GitHub OTA và cơ chế vận hành quy mô **5.000+ Android TV Box** cho hệ thống **CMIS Web Tổng**.
 
@@ -8,7 +8,7 @@ Tài liệu đặc tả cấu trúc Full-Stack, Design System, quy trình tự c
 
 ```text
 Server_TrungTam/
-├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & Design System v5.8.3
+├── ARCHITECTURE.md                       # Đặc tả kiến trúc hệ thống & Design System v5.8.4
 ├── README.md                             # Hướng dẫn cài đặt, vận hành & phát hành nhanh
 ├── package.json                          # Cấu hình Product, scripts kiểm định & driver MongoDB
 ├── server-version.json                   # Manifest SHA-256 + Git-Blob-SHA1 cho toàn bộ tệp Product

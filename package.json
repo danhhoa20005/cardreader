@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.8.3",
+  "version": "5.8.4",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.8.3 — Ecosystem-Wide Responsive Anti-Crush, Anti-Overlap & Container-Aware Grid Layout Shield (0 Vertical 1-Word Columns, 0 Button Overlaps, 0 Horizontal Overflow)",
+  "description": "CMIS Web Tong Full-Stack Product v5.8.4 — Clear 2-Zone Separation of Fully Configured TV Boxes vs Unconfigured / Missing-Info TV Boxes Across Overview, Devices, Sites & Unit Tree",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

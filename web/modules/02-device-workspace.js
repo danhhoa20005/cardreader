@@ -128,10 +128,37 @@
     window.__CMIS_UX_DEVICE_SORTER__ = devScope.sortOrder === 'default' ? null : compareDevicesByScopeSort;
   }
 
+  function classifyDeviceSetupZoneLocal(d) {
+    if (core && typeof core.describeDeviceSetupZone === 'function') {
+      return core.describeDeviceSetupZone(d);
+    }
+    const hasBranch = Boolean(d && d.branchId);
+    const rawLoc = String((d && (d.location || d.customTag)) || '').trim();
+    const hasLoc = d && d.location === undefined ? hasBranch : Boolean(rawLoc);
+    const hasAcc = Boolean(d && (d.loginState === 'LOGGED_IN' || (d.loggedInUser && String(d.loggedInUser).trim()) || (d.config && d.config.username && String(d.config.username).trim())));
+    const a11yKnown = Boolean(d && (d.accessibilityKnown || d.accessibilityEnabled !== undefined));
+    const a11yOk = a11yKnown ? Boolean(d.accessibilityEnabled) : true;
+    const homeKnown = Boolean(d && (d.systemHomeOsKnown || d.isDefaultHomeLauncher !== undefined));
+    const homeOk = homeKnown
+      ? Boolean(d.isDefaultHomeLauncher || d.systemHomeOsEnabled || d.isDeviceOwner)
+      : Boolean(a11yOk && (!d || d.allMandatoryPermissionsGranted !== false));
+    const isBlankNew = Boolean(d && !hasBranch && !hasAcc && !rawLoc);
+    const isMissingInfo = Boolean(!d || d.approved === false || !hasBranch || !hasLoc || !hasAcc);
+    const isFullySetup = Boolean(d && !isMissingInfo && a11yOk && homeOk);
+    return {
+      zone: isFullySetup ? 'SETUP_DONE' : 'UNSETUP',
+      isFullySetup: isFullySetup,
+      isBlankNew: isBlankNew,
+      isMissingInfo: isMissingInfo,
+      shortBadge: isFullySetup ? 'Đã cài xong hết' : (isBlankNew ? 'Chưa cài thông tin gì' : (!hasBranch ? 'Chưa gán đơn vị' : (!hasAcc ? 'Chưa cài Tài khoản' : (isMissingInfo ? 'Thiếu thông tin' : 'Chờ bật quyền TV'))))
+    };
+  }
+
   function mapHealthToTableStatus(h) {
     if (h === 'ONLINE') return 'ok';
     if (h === 'OFFLINE') return 'down';
     if (h === 'UNSETUP') return 'pending';
+    if (h === 'SETUP_DONE') return 'setup_done';
     if (h === 'MAINT') return 'maint';
     if (h === 'WARN') return 'warn';
     return '';
@@ -141,6 +168,7 @@
     if (st === 'ok') return 'ONLINE';
     if (st === 'down') return 'OFFLINE';
     if (st === 'pending') return 'UNSETUP';
+    if (st === 'setup_done') return 'SETUP_DONE';
     if (st === 'maint') return 'MAINT';
     if (st === 'warn') return 'WARN';
     return 'ALL';
@@ -229,7 +257,8 @@
     if (st.cat && st.cat !== 'ALL' && cat !== st.cat) return false;
     if (st.health === 'ONLINE' && !d.online) return false;
     if (st.health === 'OFFLINE' && d.online) return false;
-    if (st.health === 'UNSETUP' && !(core.isDeviceNeedsSetup && core.isDeviceNeedsSetup(d))) return false;
+    if (st.health === 'UNSETUP' && classifyDeviceSetupZoneLocal(d).isFullySetup) return false;
+    if (st.health === 'SETUP_DONE' && !classifyDeviceSetupZoneLocal(d).isFullySetup) return false;
     if (st.health === 'MAINT' && !d.maintenance) return false;
     if (st.health === 'WARN' && d.status !== 'warn') return false;
     if (!ignoreFacet && !matchesTechFacet(d, st.facet)) return false;
@@ -319,7 +348,7 @@
         assignBtn.type = 'button';
         assignBtn.className = 'box-mode-btn';
         assignBtn.setAttribute('data-min-role', 'operator');
-        assignBtn.innerHTML = 'Chờ gán phân hiệu <span id="uxAssignSubCount" class="ux-tab-pill" hidden>0</span>';
+        assignBtn.innerHTML = 'Box chưa cài thông tin <span id="uxAssignSubCount" class="ux-tab-pill" hidden>0</span>';
         assignBtn.addEventListener('click', function () {
           UX.navigate('devices', { devicesSubView: 'ASSIGN' });
         });
@@ -619,6 +648,39 @@
     const esc = core.escHtml;
     const num = core.fmtNumVi;
 
+    const curFltSt = getUnifiedFilterState();
+    const unsetupInSites = filteredDevs.filter(function (d) { return !classifyDeviceSetupZoneLocal(d).isFullySetup; });
+    const blankInSites = unsetupInSites.filter(function (d) { return classifyDeviceSetupZoneLocal(d).isBlankNew; }).length;
+    const sitesUnsetupZoneHtml = (curFltSt && curFltSt.health === 'SETUP_DONE')
+      ? ''
+      : (unsetupInSites.length === 0
+          ? ('<div id="uxSitesZonePending" class="ux-ov-zone-panel is-pending is-empty-clean" style="margin-bottom:12px">' +
+              '<div class="ux-ov-zone-head">' +
+                '<div class="ux-ov-zone-lead"><span class="tag tag-ok">Khu vực 1 · Chưa cài thông tin</span><b>0 Box chưa cài thông tin trong phạm vi này</b></div>' +
+              '</div>' +
+            '</div>')
+          : ('<div id="uxSitesZonePending" class="ux-ov-zone-panel is-pending" style="margin-bottom:12px">' +
+              '<div class="ux-ov-zone-head">' +
+                '<div class="ux-ov-zone-lead">' +
+                  '<span class="tag tag-warn">Khu vực 1 · Chưa cài thông tin</span>' +
+                  '<b>Box chưa cài thông tin / chưa hoàn tất (' + num(unsetupInSites.length) + ' máy' + (blankInSites > 0 ? (' · ' + num(blankInSites) + ' máy mới tinh') : '') + ')</b>' +
+                  '<span class="panel-sub">Bấm trực tiếp vào từng Box bên dưới để mở bảng cài đặt đầy đủ thông tin.</span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="ux-site-dev-chips">' +
+                unsetupInSites.slice(0, 24).map(function (d) {
+                  const sid = core.getDevShortId(d);
+                  const zInf = classifyDeviceSetupZoneLocal(d);
+                  return '<button type="button" class="ux-site-dev-chip ' + (zInf.isBlankNew ? 'is-a11y-err' : 'is-warn') + '" data-site-setup-dev="' + esc(d.deviceId) + '">' +
+                    '<span class="ux-site-dot"></span>' +
+                    '<b class="mono">ID ' + esc(sid) + '</b>' +
+                    '<span class="ux-site-dev-name">' + esc(d.name || d.deviceName || ('Box ' + sid)) + '</span>' +
+                    '<span class="ux-chip-a11y-flag">' + esc(zInf.shortBadge) + '</span>' +
+                  '</button>';
+                }).join('') +
+              '</div>' +
+            '</div>'));
+
     wrap.innerHTML =
       '<div class="panel ux-sites-2d-bar">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
@@ -641,6 +703,7 @@
             '</div>')
           : '') +
       '</div>' +
+      sitesUnsetupZoneHtml +
       '<div id="uxSitesKpiRow" class="ux-sites-kpi-grid">' +
         '<button type="button" class="ux-site-kpi-card' + (curSH === 'ALL' ? ' is-active' : '') + '" data-ux-site-hflt="ALL">' +
           '<span class="ux-site-kpi-lbl">Tổng số Điểm đang kiểm soát</span>' +
@@ -770,6 +833,17 @@
         }
       };
     });
+    wrap.querySelectorAll('[data-site-setup-dev]').forEach(function (btn) {
+      btn.onclick = function () {
+        const did = btn.getAttribute('data-site-setup-dev');
+        const dObj = core.findDeviceFast ? core.findDeviceFast(did) : null;
+        if (dObj && canOp && core.openQuickSetupModal) {
+          core.openQuickSetupModal({ dev: dObj });
+        } else if (did && core.jumpToFleetDevice) {
+          core.jumpToFleetDevice(did);
+        }
+      };
+    });
 
     wrap.querySelectorAll('[data-site-act]').forEach(function (btn) {
       btn.onclick = function () {
@@ -866,13 +940,14 @@
     const curHealth = st.health;
     const curCat = st.cat;
 
-    let onCnt = 0, offCnt = 0, unsetupCnt = 0, maintCnt = 0, cardCnt = 0, pzCnt = 0;
+    let onCnt = 0, offCnt = 0, unsetupCnt = 0, doneCnt = 0, maintCnt = 0, cardCnt = 0, pzCnt = 0;
     for (let i = 0; i < devs.length; i++) {
       const d = devs[i];
       if (d.online) onCnt++;
       else offCnt++;
       if (d.maintenance) maintCnt++;
-      if (core.isDeviceNeedsSetup && core.isDeviceNeedsSetup(d)) unsetupCnt++;
+      if (classifyDeviceSetupZoneLocal(d).isFullySetup) doneCnt++;
+      else unsetupCnt++;
       if (core.isPaluzzBox(d)) pzCnt++;
       else cardCnt++;
     }
@@ -919,7 +994,7 @@
 
     const sig = JSON.stringify([
       canOp, UX.devicesSubView, st, devScope.showSyntaxHelp, devScope.showSavePresetForm,
-      devs.length, onCnt, offCnt, unsetupCnt, maintCnt, cardCnt, pzCnt,
+      devs.length, onCnt, offCnt, unsetupCnt, doneCnt, maintCnt, cardCnt, pzCnt,
       finalFiltered.length, siteSet.size, facetCounts,
       optsData.zones.length, optsData.provList.length, optsData.wardList.length, optsData.schoolList.length, optsData.branchList.length,
       savedPresets.map(function (p) { return p.id + ':' + p.name; })
@@ -954,7 +1029,7 @@
       activePills.push({ key: 'branch', label: 'Phân hiệu: ' + ((brObj && brObj.shortName) || st.branch) });
     }
     if (st.health && st.health !== 'ALL') {
-      const hNames = { ONLINE: 'Đang bật', OFFLINE: 'Mất tín hiệu', UNSETUP: 'Chưa cài xong', MAINT: 'Bảo trì', WARN: 'Cảnh báo' };
+      const hNames = { ONLINE: 'Đang bật', OFFLINE: 'Mất tín hiệu', UNSETUP: 'Khu vực 1: Chưa cài thông tin', SETUP_DONE: 'Khu vực 2: Đã cài xong hết', MAINT: 'Bảo trì', WARN: 'Cảnh báo' };
       activePills.push({ key: 'health', label: 'Trạng thái: ' + (hNames[st.health] || st.health) });
     }
     if (st.cat && st.cat !== 'ALL') {
@@ -988,6 +1063,8 @@
               (st.q ? '<button type="button" class="dev-mini-btn ux-deep-clear-q" id="btnUxDevClearSearch" title="Xóa từ khóa">Xóa</button>' : '') +
             '</div>' +
             '<button type="button" class="filter-chip' + (isAllActive ? ' is-active' : '') + '" data-ux-dflt="ALL">Tất cả (' + num(devs.length) + ')</button>' +
+            '<button type="button" class="filter-chip ux-qchip-unsetup' + (unsetupCnt > 0 ? ' has-items' : '') + (curHealth === 'UNSETUP' ? ' is-active' : '') + '" data-ux-dflt="UNSETUP">Chưa cài thông tin (' + num(unsetupCnt) + ')</button>' +
+            '<button type="button" class="filter-chip ux-qchip-done' + (curHealth === 'SETUP_DONE' ? ' is-active' : '') + '" data-ux-dflt="SETUP_DONE">Đã cài xong hết (' + num(doneCnt) + ')</button>' +
             '<button type="button" class="filter-chip' + (curHealth === 'ONLINE' ? ' is-active' : '') + '" data-ux-dflt="ONLINE">Đang bật (' + num(onCnt) + ')</button>' +
             '<button type="button" class="filter-chip' + (curHealth === 'OFFLINE' ? ' is-active' : '') + '" data-ux-dflt="OFFLINE">Mất tín hiệu (' + num(offCnt) + ')</button>' +
 
@@ -998,7 +1075,8 @@
                 '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
                   '<button type="button" class="filter-chip' + (curCat === 'TV_BOX' ? ' is-active' : '') + '" data-ux-dcat="TV_BOX">PM Quẹt thẻ (' + num(cardCnt) + ')</button>' +
                   '<button type="button" class="filter-chip' + (curCat === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ux-dcat="PALUZZ_BOX">PM Chấm công (' + num(pzCnt) + ')</button>' +
-                  '<button type="button" class="filter-chip' + (curHealth === 'UNSETUP' ? ' is-active' : '') + '" data-ux-dflt="UNSETUP">Chưa cài xong (' + num(unsetupCnt) + ')</button>' +
+                  '<button type="button" class="filter-chip' + (curHealth === 'UNSETUP' ? ' is-active' : '') + '" data-ux-dflt="UNSETUP">Chưa cài thông tin (' + num(unsetupCnt) + ')</button>' +
+                  '<button type="button" class="filter-chip' + (curHealth === 'SETUP_DONE' ? ' is-active' : '') + '" data-ux-dflt="SETUP_DONE">Đã cài xong hết (' + num(doneCnt) + ')</button>' +
                   '<button type="button" class="filter-chip' + (curHealth === 'MAINT' ? ' is-active' : '') + '" data-ux-dflt="MAINT">Bảo trì (' + num(maintCnt) + ')</button>' +
                 '</div>' +
                 '<div class="ux-drop-sec">Lọc địa bàn 5 cấp liên hoàn</div>' +

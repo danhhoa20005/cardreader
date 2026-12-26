@@ -5652,3 +5652,172 @@ html.cmis-ux-v4 .ux-inline-fguide-title {
     min-width: 0 !important;
   }
 }
+
+/* ==================== 31. TWO-ZONE SEPARATION: COMPLETED SETUP VS UNCONFIGURED TV BOXES (v5.8.4) ==================== */
+html.cmis-ux-v4 .ux-setup-zone-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--m3-radius-ctrl);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+html.cmis-ux-v4 .ux-zone-pill-btn {
+  appearance: none;
+  height: var(--m3-ctrl-h);
+  min-height: var(--m3-ctrl-h);
+  padding: 0 14px;
+  border-radius: var(--m3-radius-ctrl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--m3-type-label-lg);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.cmis-ux-v4 .ux-zone-pill-btn:hover {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+}
+html.cmis-ux-v4 .ux-zone-pill-btn.is-pending.has-items {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-weight: 700;
+}
+html.cmis-ux-v4 .ux-zone-pill-btn.is-completed {
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+html.cmis-ux-v4 .ux-zone-pill-btn.is-active {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+html.cmis-ux-v4 .ux-qchip-unsetup.has-items:not(.is-active) {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-weight: 700;
+}
+html.cmis-ux-v4 .ux-qchip-done:not(.is-active) {
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+}
+
+html.cmis-ux-v4 .ux-ov-two-zones-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+}
+html.cmis-ux-v4 .ux-ov-zone-panel {
+  padding: 12px 14px;
+  border-radius: var(--m3-radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .ux-ov-zone-panel.is-pending {
+  border: 1.5px solid var(--warn-border);
+  border-left: 4px solid #d97706;
+  background: var(--surface-2);
+}
+html.cmis-ux-v4 .ux-ov-zone-panel.is-pending.is-empty-clean {
+  padding: 8px 14px;
+  border: 1px solid var(--ok-border);
+  border-left: 4px solid #16a34a;
+  background: var(--ok-bg);
+}
+html.cmis-ux-v4 .ux-ov-zone-panel.is-completed {
+  border: 1px solid var(--ok-border);
+  border-left: 4px solid #16a34a;
+  background: var(--surface);
+}
+html.cmis-ux-v4 .ux-ov-zone-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+html.cmis-ux-v4 .ux-ov-zone-panel.is-empty-clean .ux-ov-zone-head {
+  margin-bottom: 0;
+}
+html.cmis-ux-v4 .ux-ov-zone-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 260px;
+  min-width: min(100%, 230px);
+  max-width: 100%;
+}
+html.cmis-ux-v4 .ux-ov-box-card.is-unconfigured {
+  border-color: var(--warn-border);
+}
+
+/* 31.2 Phan tach 2 Khu vuc ngay trong Cot danh sach thiet bi ben trai (#deviceListContainer) */
+html.cmis-ux-v4 .ux-fleet-zone-sec {
+  margin-bottom: 10px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .ux-fleet-zone-sec.is-pending {
+  border-color: var(--warn-border);
+  border-left: 3.5px solid #d97706;
+  background: var(--warn-bg);
+}
+html.cmis-ux-v4 .ux-fleet-zone-sec.is-pending.is-empty-clean {
+  padding: 6px 9px;
+  border-color: var(--ok-border);
+  border-left: 3.5px solid #16a34a;
+  background: var(--ok-bg);
+}
+html.cmis-ux-v4 .ux-fleet-zone-sec.is-completed {
+  border-color: var(--ok-border);
+  border-left: 3.5px solid #16a34a;
+  background: var(--surface);
+}
+html.cmis-ux-v4 .ux-fleet-zone-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+html.cmis-ux-v4 .ux-fleet-zone-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: var(--m3-type-label-md);
+}
+html.cmis-ux-v4 .ux-fleet-zone-body {
+  margin-top: 7px;
+  min-width: 0;
+  max-width: 100%;
+}

@@ -56,7 +56,8 @@
       if (s.categoryFilter && s.categoryFilter !== 'ALL' && cat !== s.categoryFilter) return false;
       if (s.healthFilter === 'ONLINE' && !d.online) return false;
       if (s.healthFilter === 'OFFLINE' && d.online) return false;
-      if (s.healthFilter === 'UNSETUP' && !core.isDeviceNeedsSetup(d)) return false;
+      if (s.healthFilter === 'UNSETUP' && (core.isDeviceFullySetup ? core.isDeviceFullySetup(d) : !core.isDeviceNeedsSetup(d))) return false;
+      if (s.healthFilter === 'SETUP_DONE' && !(core.isDeviceFullySetup ? core.isDeviceFullySetup(d) : !core.isDeviceNeedsSetup(d))) return false;
       if (s.healthFilter === 'MAINT' && !d.maintenance) return false;
       if (s.fleetProvinceFilter && d.provinceId !== s.fleetProvinceFilter) return false;
       if (s.fleetWardFilter && d.wardId !== s.fleetWardFilter) return false;
