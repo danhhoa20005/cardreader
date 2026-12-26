@@ -772,21 +772,24 @@
       const alertTitle = $('lanA11yRedAlertTitle');
       if (alertTitle) {
         if (!a11yNow && !homeOsNow) {
-          alertTitle.textContent = 'CẢNH BÁO ĐỎ: TV BOX THIẾU CẢ 2 YÊU CẦU BẮT BUỘC — (1) CHƯA BẬT TRỢ NĂNG & (2) CHƯA ĐẶT LÀM GIAO DIỆN HỆ THỐNG';
+          alertTitle.textContent = 'CẢNH BÁO ĐỎ: THIẾU 2 YÊU CẦU TRÊN TV BOX (MÁY CHƯA ROOT) — BẬT TRỰC TIẾP TRÊN TIVI';
         } else if (!a11yNow) {
-          alertTitle.textContent = 'CẢNH BÁO ĐỎ (1/2): TV BOX CHƯA BẬT TRỢ NĂNG — BẮT BUỘC BẬT ĐỂ ĐIỀU KHIỂN & KHỞI ĐỘNG LẠI TỪ XA';
+          alertTitle.textContent = 'CẢNH BÁO ĐỎ (1/2): CHƯA BẬT TRỢ NĂNG TV BOX — DÙNG REMOTE BẬT TRÊN TIVI';
         } else if (!homeOsNow) {
-          alertTitle.textContent = 'CẢNH BÁO ĐỎ (2/2): TV BOX CHƯA ĐẶT APP LÀM GIAO DIỆN HỆ THỐNG — BẮT BUỘC ĐẶT ĐỂ MỞ LẠI MÁY VÀO THẲNG APP';
+          alertTitle.textContent = 'CẢNH BÁO ĐỎ (2/2): CHƯA ĐẶT APP LÀM MÀN HÌNH CHÍNH TV BOX';
         }
       }
+      if ($('btnLanBannerOpenA11y')) $('btnLanBannerOpenA11y').hidden = a11yNow;
+      if ($('lanBannerA11yDonePill')) $('lanBannerA11yDonePill').hidden = !a11yNow;
+      if ($('btnLanBannerSetHomeOs')) $('btnLanBannerSetHomeOs').hidden = homeOsNow;
+      if ($('lanBannerHomeDonePill')) $('lanBannerHomeDonePill').hidden = !homeOsNow;
       if (missingTwoPillars) {
         const chkSum = $('lanOnBoxChecklistSummary');
         if (chkSum) {
-          const c1 = a11yNow ? '[ĐÃ BẬT] 1. Trợ năng TV Box' : '[CHƯA BẬT - ĐỎ] 1. Trợ năng TV Box';
-          const c2 = homeOsNow ? '[ĐÃ ĐẶT] 2. Giao diện Hệ thống (Vào thẳng App)' : '[CHƯA ĐẶT - ĐỎ] 2. Giao diện Hệ thống (Vào thẳng App)';
-          const c3 = rawSchoolGrp ? '[ĐÃ ĐIỀN] 3. Đơn vị & Vị trí' : '[CHƯA ĐIỀN] 3. Đơn vị & Vị trí';
-          const c4 = (cfg.username && cfg.hasPassword) ? '[ĐÃ NẠP] 4. Tài khoản trường' : '[CHƯA NẠP] 4. Tài khoản trường';
-          chkSum.textContent = 'Checklist hoàn thành hệ thống: ' + [c1, c2, c3, c4].join(' · ');
+          const pending = [];
+          if (!a11yNow) pending.push('1. Bật Trợ năng TV');
+          if (!homeOsNow) pending.push('2. Đặt Màn hình chính mặc định');
+          chkSum.textContent = 'Cần bật trên máy: ' + pending.join(' · ');
         }
       }
       const btnA11yB = $('btnLanBannerOpenA11y');
@@ -953,40 +956,84 @@
 
     $('btnPinUnlock').hidden = !app.pinRequired || !!window.__CENTRAL_PROXY_BOX__;
 
-    // Nhắc nhở thân thiện khi máy mới chưa cài tài khoản & Thanh 3 bước dẫn đường trực tiếp
+    // Kiểm tra đủ 6/6 thông tin Setup bắt buộc + tự thu gọn sang dải Xanh khi hoàn tất 100%
+    const isGenericBoxTitle = function (s) {
+      const n = String(s || '').trim().toLowerCase();
+      return !n || n === 'tv box' || n === 'tv box đón trả' || n === 'tv box don tra' || n === 'tv box điểm danh';
+    };
     const hasCredentials = !!(cfg.username && cfg.hasPassword);
+    const hasSchoolGroup = !!rawSchoolGrp;
+    const hasCustomBoxName = !isGenericBoxTitle(cfg.deviceName);
+    const hasAutoRoute = !!(cfg.autoRouteAfterLogin || '/check-in-out');
+    const isFullSetupDone = hasCredentials && hasSchoolGroup && hasCustomBoxName && hasAutoRoute;
     const callout = $('firstRunCallout');
     if (callout) {
-      callout.hidden = hasCredentials;
+      // Tránh hiện trùng 2 bảng nhắc nhở gây rối mắt (đã có thanh 3 bước bên trên)
+      callout.hidden = true;
     }
-    const isTvRunningWeb = app.currentScreen === 'WEBVIEW';
+    if ($('cfgPassReqStar')) $('cfgPassReqStar').hidden = !!cfg.hasPassword;
+    const compStrip = $('lanSetupCompletenessStrip');
+    if (compStrip) {
+      const items6 = [
+        ['1. Hệ thống', !!cfg.targetUrl],
+        ['2. Trường/Đơn vị', hasSchoolGroup],
+        ['3. Vị trí Box', hasCustomBoxName],
+        ['4. Tài khoản', !!cfg.username],
+        ['5. Mật khẩu', !!cfg.hasPassword],
+        ['6. Trang mở', hasAutoRoute]
+      ];
+      const cnt6 = items6.filter(function (x) { return x[1]; }).length;
+      compStrip.innerHTML =
+        '<span class="tag ' + (cnt6 === 6 ? 'tag-ok' : 'tag-warn') + '">' + (cnt6 === 6 ? 'Đã đủ 6/6 thông tin' : ('Đã điền ' + cnt6 + '/6 mục bắt buộc')) + '</span>' +
+        items6.map(function (it) {
+          return '<span class="tag ' + (it[1] ? 'tag-ok' : '') + '">' + it[0] + ': ' + (it[1] ? 'Đã xong' : 'Thiếu') + '</span>';
+        }).join('');
+    }
+    const isTvRunningWeb = (app.currentScreen === 'WEBVIEW') || (app.activeScreen === 'WEBVIEW');
+    const allThreeStepsGreen = a11yNow && homeOsNow && isFullSetupDone && isTvRunningWeb;
     const lanStrip = $('lanStepGuideStrip');
     if (lanStrip) {
       lanStrip.hidden = hasCredentials && isTvRunningWeb;
+      if (!allThreeStepsGreen) lanStrip.hidden = false;
+    }
+    const greenBar = $('lanAllGreenReadyBar');
+    if (greenBar) {
+      greenBar.hidden = !allThreeStepsGreen;
+      const gTxt = $('lanAllGreenReadyText');
+      if (gTxt && allThreeStepsGreen) {
+        gTxt.textContent = fullBoxTitle + ' · ' + rawSchoolGrp + ' · TK ' + cfg.username + ' đang trực 24/7.';
+      }
+      const gBtn = $('btnLanEditSetupQuick');
+      if (gBtn && !gBtn._bound) {
+        gBtn._bound = true;
+        gBtn.addEventListener('click', function () { switchTab('settings'); });
+      }
     }
     if ($('lanStep1Btn')) {
-      $('lanStep1Btn').className = 'lan-step-card' + (hasCredentials ? ' is-done' : ' is-next');
+      $('lanStep1Btn').className = 'lan-step-card' + (isFullSetupDone ? ' is-done' : ' is-next');
       if ($('lanStep1Num')) $('lanStep1Num').textContent = '1';
       if ($('lanStep1Sub')) {
-        $('lanStep1Sub').textContent = hasCredentials
-          ? ('Đã cài TK: ' + cfg.username)
-          : 'Bấm vào đây để nhập tài khoản trường';
+        $('lanStep1Sub').textContent = isFullSetupDone
+          ? 'Đã xong (6/6 mục)'
+          : (!hasSchoolGroup || !hasCustomBoxName ? 'Thiếu Trường / Vị trí Box' : 'Điền đủ 6 thông tin trường');
       }
     }
     if ($('lanStep2Btn')) {
-      $('lanStep2Btn').className = 'lan-step-card' + (hasCredentials ? ' is-done' : '');
+      $('lanStep2Btn').className = 'lan-step-card' + (isFullSetupDone ? ' is-done' : '');
       if ($('lanStep2Num')) $('lanStep2Num').textContent = '2';
       if ($('lanStep2Sub')) {
-        $('lanStep2Sub').textContent = 'Hệ thống: ' + profile.shortName + ' (' + (cfg.autoRouteAfterLogin || '/check-in-out') + ')';
+        $('lanStep2Sub').textContent = isFullSetupDone
+          ? ('Đã xong · ' + profile.shortName)
+          : (profile.shortName + ' (' + (cfg.autoRouteAfterLogin || '/check-in-out') + ')');
       }
     }
     if ($('lanStep3Btn')) {
-      $('lanStep3Btn').className = 'lan-step-card' + (isTvRunningWeb ? ' is-done' : (hasCredentials ? ' is-next' : ''));
+      $('lanStep3Btn').className = 'lan-step-card' + (isTvRunningWeb && isFullSetupDone ? ' is-done' : (isFullSetupDone ? ' is-next' : ''));
       if ($('lanStep3Num')) $('lanStep3Num').textContent = '3';
       if ($('lanStep3Sub')) {
-        $('lanStep3Sub').textContent = isTvRunningWeb
-          ? ('Đang chạy trực tiếp trên TV (' + profile.shortName + ')')
-          : (hasCredentials ? 'Bấm vào đây để mở màn hình lên TV' : 'Chờ cài xong Bước 1');
+        $('lanStep3Sub').textContent = (isTvRunningWeb && isFullSetupDone)
+          ? 'Đã xong · Đang trực 24/7'
+          : (isFullSetupDone ? 'Bấm để mở lên TV' : 'Chờ xong Bước 1');
       }
     }
 
@@ -2546,18 +2593,63 @@
       const rawTarget = $('cfgTargetUrl').value.trim();
       const chosenTarget = (presetVal && presetVal !== 'custom')
         ? presetVal
-        : (rawTarget || DEFAULT_DOMAIN);
+        : (rawTarget || '');
+      const cleanSchool = $('cfgSchoolGroup') ? $('cfgSchoolGroup').value.trim() : '';
+      const cleanDevName = $('cfgDeviceName').value.trim();
+      const cleanUser = $('cfgUsername').value.trim();
+      const rawPass = $('cfgPassword').value;
+      const cleanRoute = ($('cfgAutoRoute').value || '').trim();
+      const hasSavedPass = !!(state.currentConfig && state.currentConfig.hasPassword);
+      const valBox = $('lanSettingsValidationBox');
+      if (valBox) valBox.hidden = true;
+
+      const missing = [];
+      let focusEl = null;
+      const pushMiss = function (lbl, el) {
+        missing.push(lbl);
+        if (!focusEl && el) focusEl = el;
+      };
+      if (!/^https?:\/\/.+/i.test(chosenTarget)) {
+        pushMiss('1. Hệ thống Web của trường', $('cfgDomainPreset'));
+      }
+      if (!cleanSchool) {
+        pushMiss('2. Trường / Đơn vị & Phân hiệu', $('cfgSchoolGroup'));
+      }
+      const normDev = cleanDevName.toLowerCase();
+      if (!cleanDevName || normDev === 'tv box' || normDev === 'tv box đón trả' || normDev === 'tv box don tra') {
+        pushMiss('3. Tên riêng & Vị trí cổng TV Box', $('cfgDeviceName'));
+      }
+      if (!cleanUser) {
+        pushMiss('4. Tài khoản đăng nhập trường', $('cfgUsername'));
+      }
+      if (!rawPass.trim() && !hasSavedPass) {
+        pushMiss('5. Mật khẩu trường', $('cfgPassword'));
+      }
+      if (!cleanRoute) {
+        pushMiss('6. Màn hình tự mở trên TV', $('cfgAutoRoute'));
+      }
+      if (missing.length > 0) {
+        const msg = 'Vui lòng nhập đầy đủ thông tin bắt buộc còn thiếu: ' + missing.join(', ') + '.';
+        if (valBox) {
+          valBox.textContent = msg;
+          valBox.hidden = false;
+        }
+        showToast(msg, true);
+        if (focusEl && typeof focusEl.focus === 'function') focusEl.focus();
+        return;
+      }
+
       const payload = {
-        username: $('cfgUsername').value.trim(),
-        password: $('cfgPassword').value,
+        username: cleanUser,
+        password: rawPass,
         keepExistingPassword: true,
-        deviceName: $('cfgDeviceName').value.trim(),
+        deviceName: cleanDevName,
         countdownSeconds: Number($('cfgCountdown').value) || 30,
         targetUrl: chosenTarget,
-        autoRouteAfterLogin: $('cfgAutoRoute').value,
+        autoRouteAfterLogin: cleanRoute,
         kioskWatchdogEnabled: $('chkKioskWatchdog').checked,
         centralServerUrl: $('cfgCentralServerUrl') ? $('cfgCentralServerUrl').value.trim() : '',
-        schoolGroup: $('cfgSchoolGroup') ? $('cfgSchoolGroup').value.trim() : '',
+        schoolGroup: cleanSchool,
         connectNow: connectNow
       };
       const applyToAllBoxes = !!(

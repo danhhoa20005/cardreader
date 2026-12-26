@@ -54,7 +54,7 @@
             <span id="headerShortId" class="id-pill" style="cursor:pointer" title="Mã ID gắn cố định với TV Box này (bấm để sao chép)">ID ---</span>
             <span class="sw-pill sw-card">PM Quẹt thẻ</span>
             <h1 id="headerDeviceName" class="brand-title">TV Box Đón Trả</h1>
-            <span id="headerVersion" class="badge-ver" hidden>v3.3.9</span>
+            <span id="headerVersion" class="badge-ver" hidden>v3.4.0</span>
           </div>
           <div class="brand-meta-row">
             <span id="headerLocalhostChip" class="lh-chip" title="Địa chỉ Localhost riêng của TV Box này (bấm để sao chép)">http://dontra.local:8686</span>
@@ -136,45 +136,51 @@
   </header>
 
   <main class="container">
-    <!-- Bảng Giới thiệu & Hướng dẫn từng chức năng trên TV Box Quẹt Thẻ (:8686) -->
-    <div id="lanFeatureGuideBox" class="panel" style="margin-bottom:12px;padding:14px 16px" hidden>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-        <strong style="font-size:0.9rem;color:var(--primary)">Giới thiệu &amp; Hướng dẫn chi tiết 3 ngăn chức năng trên TV Box Quẹt thẻ (:8686)</strong>
-        <button id="btnLanCloseGuide" type="button" class="btn btn-sm btn-outline">Đóng hướng dẫn</button>
+    <!-- Bảng Giới thiệu tóm tắt ngắn gọn (chỉ hiện khi bấm Hướng dẫn) -->
+    <div id="lanFeatureGuideBox" class="panel" style="margin-bottom:12px;padding:12px 14px" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <strong style="font-size:0.86rem;color:var(--primary)">Tóm tắt 3 bước vận hành TV Box Quẹt thẻ (:8686)</strong>
+        <button id="btnLanCloseGuide" type="button" class="btn btn-sm btn-outline">Đóng</button>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;font-size:0.81rem;line-height:1.5">
-        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
-          <strong style="display:block;margin-bottom:4px">1. Chọn trang &amp; Điều khiển TV</strong>
-          <span>Chuyển nhanh cổng Đón Trả / Điểm Danh / PALUZZ, xem ảnh màn hình TV, tải lại trang, dọn RAM, gửi mã thẻ thử từ xa và đẩy bù thẻ Offline tồn.</span>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;font-size:0.79rem;line-height:1.45">
+        <div style="padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border)">
+          <strong>1. Quyền trên TV Box (2/2)</strong>
+          <div>Dùng Remote bật Trợ năng &amp; đặt App làm Màn hình chính mặc định.</div>
         </div>
-        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
-          <strong style="display:block;margin-bottom:4px">2. Cài đặt Tài khoản trường</strong>
-          <span>Khai báo Tên Trường/Đơn vị, Tên vị trí đặt TV Box, Tài khoản &amp; Mật khẩu trường 1 lần duy nhất để máy tự động đăng nhập lại 24/7.</span>
+        <div style="padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border)">
+          <strong>2. Điền đủ 6 thông tin Setup</strong>
+          <div>Hệ thống, Trường/Đơn vị, Vị trí Box, Tài khoản, Mật khẩu &amp; Trang tự mở.</div>
         </div>
-        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
-          <strong style="display:block;margin-bottom:4px">3. Bảo trì, Cài quyền trên máy &amp; Cập nhật</strong>
-          <span>Máy TV Box chưa Root: bật trực tiếp các quyền bắt buộc trên TV Box bằng Remote/Chuột, cập nhật APK OTA, nối Web Tổng CMIS và Khởi động lại cứng tự vào thẳng màn Đón Trả.</span>
-        </div>
-        <div style="padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
-          <strong style="display:block;margin-bottom:4px">4. Hai yêu cầu bắt buộc trên Box (v3.3.0)</strong>
-          <span>(1) Bật Trợ năng TV Box + (2) Đặt App thay thế Giao diện Hệ thống (Màn hình chính mặc định) để khi mở lại máy sẽ vào thẳng App ngay lập tức.</span>
+        <div style="padding:8px 10px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border)">
+          <strong>3. Trực nhận thẻ 24/7</strong>
+          <div>Cắm đầu đọc RFID USB, xem màn hình TV và đẩy bù thẻ Offline khi cần.</div>
         </div>
       </div>
     </div>
 
-    <!-- CẢNH BÁO ĐỎ KHI THIẾU 1 TRONG 2 YÊU CẦU BẮT BUỘC: (1) TRỢ NĂNG TV BOX + (2) THAY THẾ GIAO DIỆN HỆ THỐNG -->
-    <div id="lanA11yRedAlertBanner" class="panel" style="margin-bottom:12px;padding:12px 15px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b" hidden>
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-        <strong id="lanA11yRedAlertTitle" style="font-size:0.88rem;color:#b91c1c">CẢNH BÁO ĐỎ: TV BOX CHƯA ĐỦ 2 YÊU CẦU HỆ THỐNG BẮT BUỘC (TRỢ NĂNG &amp; GIAO DIỆN HỆ THỐNG)</strong>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <!-- CẢNH BÁO ĐỎ TỐI GIẢN KHI THIẾU 1 TRONG 2 TRỤ CỘT (MỤC NÀO ĐÃ BẬT HIỆN XANH, MỤC THIẾU HIỆN NÚT ĐỎ) -->
+    <div id="lanA11yRedAlertBanner" class="panel" style="margin-bottom:10px;padding:10px 14px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div style="min-width:0;flex:1">
+          <strong id="lanA11yRedAlertTitle" style="font-size:0.84rem;color:#b91c1c;display:block">CẢNH BÁO ĐỎ: CHƯA BẬT ĐỦ 2 YÊU CẦU TRÊN TV BOX (MÁY CHƯA ROOT)</strong>
+          <div id="lanOnBoxChecklistSummary" style="margin-top:2px;font-size:0.76rem;font-weight:700;color:#7f1d1d"></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <span id="lanBannerA11yDonePill" class="tag tag-ok" hidden>1. Trợ năng: Đã bật</span>
           <button id="btnLanBannerOpenA11y" type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#b91c1c;font-weight:700">1. Mở trang Trợ năng trên TV</button>
+          <span id="lanBannerHomeDonePill" class="tag tag-ok" hidden>2. Hệ điều hành TV: Đã đặt</span>
           <button id="btnLanBannerSetHomeOs" type="button" class="btn btn-sm" style="background:#b91c1c;color:#fff;border-color:#991b1b;font-weight:700">2. Mở chọn Hệ điều hành trên TV</button>
         </div>
       </div>
-      <div style="font-size:0.79rem;line-height:1.5;color:#7f1d1d">
-        <div><strong>Máy TV Box chưa Root — bắt buộc dùng Remote/Chuột cài trực tiếp trên máy:</strong> (1) Bật <strong>CardReader TV Box</strong> trong <strong>Trợ năng</strong> › Gạt <strong>BẬT (ON)</strong>; (2) Chọn <strong>Quẹt Thẻ Đón Trả</strong> làm <strong>Ứng dụng Màn hình chính mặc định (Giao diện Hệ thống)</strong> để khi khởi động lại máy sẽ vào thẳng App.</div>
-        <div id="lanOnBoxChecklistSummary" style="margin-top:4px;font-weight:700"></div>
+    </div>
+
+    <!-- Dải Xanh lá 1 dòng gọn gàng khi TV Box đã cài đủ 100% quyền + 6/6 thông tin + đang mở trực 24/7 -->
+    <div id="lanAllGreenReadyBar" class="panel" style="margin-bottom:10px;padding:8px 14px;background:var(--ok-bg);border:1px solid var(--ok-border);color:var(--ok-text);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap" hidden>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="tag tag-ok">ĐÃ CÀI ĐỦ 100%</span>
+        <strong id="lanAllGreenReadyText" style="font-size:0.82rem">Đã đủ 2/2 quyền hệ thống &amp; 6/6 thông tin trường — TV Box đang trực 24/7.</strong>
       </div>
+      <button id="btnLanEditSetupQuick" type="button" class="btn btn-sm btn-outline">Xem / Sửa cài đặt</button>
     </div>
 
     <!-- Thanh Trình Tự 3 Bước Vận Hành dễ hiểu, tự đánh dấu bước tiếp theo -->
@@ -445,9 +451,11 @@
           </div>
         </div>
 
-        <form id="settingsForm" class="form-stack" autocomplete="off" hidden>
+        <div id="lanSetupCompletenessStrip" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px"></div>
+
+        <form id="settingsForm" class="form-stack" autocomplete="off" hidden novalidate>
           <div class="field">
-            <label for="cfgDomainPreset" class="label">1. Chọn hệ thống Web của trường</label>
+            <label for="cfgDomainPreset" class="label">1. Chọn hệ thống Web của trường <span style="color:var(--danger)">*</span></label>
             <select id="cfgDomainPreset" class="input">
               <option value="https://dontrahs.com">Đón Trả Học Sinh — dontrahs.com (Mặc định)</option>
               <option value="https://diemdanhhs.com">Điểm Danh Học Sinh — diemdanhhs.com</option>
@@ -458,36 +466,35 @@
 
           <div class="form-grid-2">
             <div class="field">
-              <label for="cfgUsername" class="label">2. Tên đăng nhập</label>
-              <input id="cfgUsername" type="text" class="input" placeholder="Nhập tài khoản trường...">
+              <label for="cfgSchoolGroup" class="label">2. Trường / Đơn vị &amp; Phân hiệu <span style="color:var(--danger)">*</span></label>
+              <input id="cfgSchoolGroup" type="text" class="input" required placeholder="VD: Trường MN Thần Khê - Cơ sở 1">
             </div>
 
             <div class="field">
-              <label for="cfgPassword" class="label">3. Mật khẩu</label>
-              <div class="input-action-wrap">
-                <input id="cfgPassword" type="password" class="input" placeholder="Nhập mật khẩu...">
-                <button id="btnTogglePass" type="button" class="btn-eye">Hiện</button>
-              </div>
+              <label for="cfgDeviceName" class="label">3. Tên riêng &amp; Vị trí cổng TV Box <span style="color:var(--danger)">*</span></label>
+              <input id="cfgDeviceName" type="text" class="input" required placeholder="VD: Cổng Chính - Máy 1">
             </div>
           </div>
 
           <div class="form-grid-2">
             <div class="field">
-              <label for="cfgDeviceName" class="label">4. Đặt tên riêng cho TV Box (để chọn theo tên)</label>
-              <input id="cfgDeviceName" type="text" class="input" placeholder="VD: Cổng Chính - Máy 1">
+              <label for="cfgUsername" class="label">4. Tài khoản đăng nhập trường <span style="color:var(--danger)">*</span></label>
+              <input id="cfgUsername" type="text" class="input" required placeholder="Nhập tài khoản trường...">
             </div>
 
             <div class="field">
-              <label for="cfgSchoolGroup" class="label">5. Nhóm phân loại / Trường / Khu vực</label>
-              <input id="cfgSchoolGroup" type="text" class="input" placeholder="VD: Trường MN Thần Khê - Cổng Trước">
+              <label for="cfgPassword" class="label">5. Mật khẩu trường <span id="cfgPassReqStar" style="color:var(--danger)">*</span></label>
+              <div class="input-action-wrap">
+                <input id="cfgPassword" type="password" class="input" placeholder="Bắt buộc nhập mật khẩu...">
+                <button id="btnTogglePass" type="button" class="btn-eye">Hiện</button>
+              </div>
             </div>
           </div>
 
           <div class="field">
-            <label for="cfgAutoRoute" class="label">6. Màn hình tự mở sau khi đăng nhập</label>
+            <label for="cfgAutoRoute" class="label">6. Màn hình tự mở trên TV sau khi đăng nhập <span style="color:var(--danger)">*</span></label>
             <select id="cfgAutoRoute" class="input">
-              <option value="">Trang mặc định của hệ thống</option>
-              <option value="/check-in-out">Quẹt thẻ Đón / Trả (/check-in-out)</option>
+              <option value="/check-in-out" selected>Quẹt thẻ Đón / Trả (/check-in-out)</option>
               <option value="/tin-hieu-toan-truong">Tín hiệu toàn trường (/tin-hieu-toan-truong)</option>
               <option value="/tin-hieu-don-tra">Tín hiệu đón trả (/tin-hieu-don-tra)</option>
               <option value="/danh-sach-don-tra">Danh sách đón trả (/danh-sach-don-tra)</option>
@@ -495,6 +502,8 @@
               <option value="/">Trang chủ (/)</option>
             </select>
           </div>
+
+          <div id="lanSettingsValidationBox" class="alert-error" hidden></div>
 
           <label id="applyAllBoxesRow" class="checkbox-row apply-all-box" for="chkApplyConfigAllPeers" hidden>
             <input id="chkApplyConfigAllPeers" type="checkbox">
