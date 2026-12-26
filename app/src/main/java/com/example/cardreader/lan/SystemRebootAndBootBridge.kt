@@ -316,7 +316,20 @@ object SystemRebootAndBootBridge {
         }
     }
 
-    fun isDefaultHomeApp(context: Context): Boolean {
+    private const val SIBLING_CMIS_HOME_PACKAGE = "com.edusing.chamcongtvbox"
+
+    internal fun isTrustedCmisHomePackage(ownPackage: String, resolvedHomePackage: String?): Boolean {
+        val pkg = resolvedHomePackage?.trim().orEmpty()
+        return pkg.isNotEmpty() && (pkg == ownPackage || pkg == SIBLING_CMIS_HOME_PACKAGE)
+    }
+
+    fun readInternalFreeStorageMb(): Long = runCatching {
+        val dataPath = android.os.Environment.getDataDirectory()?.path
+        if (dataPath.isNullOrBlank()) -1L
+        else (android.os.StatFs(dataPath).availableBytes / (1024L * 1024L)).coerceAtLeast(0L)
+    }.getOrDefault(-1L)
+
+    fun isOwnPackageDefaultHomeApp(context: Context): Boolean {
         val appCtx = context.applicationContext
         if (isDeviceOwner(appCtx)) return true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -330,6 +343,16 @@ object SystemRebootAndBootBridge {
             val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             val resolved = appCtx.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
             resolved?.activityInfo?.packageName == appCtx.packageName
+        }.getOrDefault(false)
+    }
+
+    fun isDefaultHomeApp(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        if (isOwnPackageDefaultHomeApp(appCtx)) return true
+        return runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolved = appCtx.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            isTrustedCmisHomePackage(appCtx.packageName, resolved?.activityInfo?.packageName)
         }.getOrDefault(false)
     }
 

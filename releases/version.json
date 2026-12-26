@@ -1,7 +1,7 @@
 {
-  "versionCode": 30402,
-  "versionName": "3.4.2",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.4.2/CardReader_v3.4.2_LAN_8686.apk",
-  "sha256": "b4b3574c0e4cd0b692cd71e7a79a51953e56e0c0f8d15b75b40f56d66772bfdc",
-  "notes": "PM Quẹt thẻ v3.4.2: Lớp khiên bố cục co giãn thông minh chống ép cột chữ dọc 1 từ/dòng, chống nút đè huy hiệu và chống tràn khung ngang trên cổng quản trị LAN :8686 ở mọi kích cỡ màn hình; đồng bộ CMIS Web Tổng v5.8.3."
+  "versionCode": 30403,
+  "versionName": "3.4.3",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.4.3/CardReader_v3.4.3_LAN_8686.apk",
+  "sha256": "19ffb45c1ee712be40ea6149822f478c15ec6ef96670396698ac56b12790e609",
+  "notes": "PM Quẹt thẻ v3.4.3: Lớp bảo vệ vận hành 24/7 — đồng tồn tại an toàn với PM Chấm công trên cùng 1 TV Box (không xung đột tranh giành ROLE_HOME), bổ sung báo cáo độ lệch đồng hồ hệ thống & dung lượng ROM trống về CMIS Web Tổng v5.8.5."
 }

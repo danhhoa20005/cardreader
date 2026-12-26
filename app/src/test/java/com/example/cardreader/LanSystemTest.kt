@@ -3223,4 +3223,15 @@ class LanSystemTest {
         assertTrue(checklist.contains("1. [XONG]"))
         assertTrue(checklist.contains("2. [CẦN BẬT]"))
     }
+
+    @Test
+    fun siblingCmisHomePackage_preventsDualAppRoleHomeDeadlockAndBlocksStockLaunchers() {
+        val ownPkg = "com.example.cardreader"
+        assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isTrustedCmisHomePackage(ownPkg, "com.example.cardreader"))
+        assertTrue(com.example.cardreader.lan.SystemRebootAndBootBridge.isTrustedCmisHomePackage(ownPkg, "com.edusing.chamcongtvbox"))
+        assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isTrustedCmisHomePackage(ownPkg, "com.google.android.tvlauncher"))
+        assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isTrustedCmisHomePackage(ownPkg, "com.droidlogic.mboxlauncher"))
+        assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isTrustedCmisHomePackage(ownPkg, null))
+        assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isTrustedCmisHomePackage(ownPkg, ""))
+    }
 }
