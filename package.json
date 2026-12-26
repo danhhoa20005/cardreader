@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.8.8",
+  "version": "5.8.9",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.8.8 — Clear Two-Application Architecture Separation (App 1: CardReader USB Card Kiosk vs App 2: Paluzz Face/Fingerprint LAN Bridge) + Accurate Google Maps GPS",
+  "description": "CMIS Web Tong Full-Stack Product v5.8.9 — Minimal On-Box 1-Step Accessibility & 100% Remote Setup/Control Architecture + Two Distinct Applications Separation + Google Maps GPS",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

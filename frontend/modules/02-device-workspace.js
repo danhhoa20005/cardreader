@@ -1553,6 +1553,7 @@
       ? Boolean(dev.isDefaultHomeLauncher || dev.systemHomeOsEnabled || dev.isDeviceOwner)
       : Boolean(a11yOk && dev.allMandatoryPermissionsGranted !== false);
     const twoPillarsOk = Boolean(a11yOk && homeOsOk);
+    const fullPermsOk = twoPillarsOk && dev.allMandatoryPermissionsGranted !== false;
     const donePillars = (a11yOk ? 1 : 0) + (homeOsOk ? 1 : 0);
     const a11yTxt = a11yOk ? 'ĐÃ CÀI' : 'CHƯA CÀI (BẮT BUỘC)';
     const homeOsTxt = homeOsOk ? 'ĐÃ CÀI' : 'CHƯA CÀI (BẮT BUỘC)';
@@ -1623,6 +1624,8 @@
             '</button>' +
             (canOp
               ? ('<button type="button" class="ux-drop-item" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Đổi phân hiệu / Tài khoản' : 'Gán phân hiệu &amp; Tài khoản') + '</button>' +
+                 (dev.online && a11yOk && !fullPermsOk ? '<button type="button" class="ux-drop-item" id="btnUxStripOpenNextPerm">Mở bước quyền tiếp theo trên TV (làm từ xa)</button>' : '') +
+                 (isPz && dev.online ? '<button type="button" class="ux-drop-item" id="btnUxStripEnterKiosk">Bật màn Trực Kiosk 24/7 tối giản trên TV</button>' : '') +
                  (dev.branchId && core.openBranchGpsModal ? '<button type="button" class="ux-drop-item" id="btnUxStripBranchGps">Ghim / Xem vị trí Google Maps</button>' : '') +
                  '<button type="button" class="ux-drop-item" id="btnUxStripToggleMaint">' + (dev.maintenance ? 'Tắt chế độ Bảo trì' : 'Bật chế độ Bảo trì') + '</button>' +
                  ((dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false)
@@ -1665,6 +1668,21 @@
     if (btnHomeOs) {
       btnHomeOs.onclick = function () {
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
+      };
+    }
+    const btnStripNextPerm = document.getElementById('btnUxStripOpenNextPerm');
+    if (btnStripNextPerm) {
+      btnStripNextPerm.onclick = function () {
+        setDeviceDetailTab('control');
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_next_permission', payload: {} });
+        const liveBtn = document.getElementById('btnToggleLiveScreen');
+        if (liveBtn && core.state && !core.state.liveScreenEnabled) liveBtn.click();
+      };
+    }
+    const btnStripKiosk = document.getElementById('btnUxStripEnterKiosk');
+    if (btnStripKiosk) {
+      btnStripKiosk.onclick = function () {
+        core.sendDeviceCommand('chamcong', { action: 'enter_kiosk', payload: {} });
       };
     }
     const btnOnBoxG = document.getElementById('btnUxStripOnBoxGuide');
@@ -1877,14 +1895,19 @@
             '<span class="tag mono">Hoàn tất ' + doneCount + '/6 bước</span>' +
           '</div>' +
           '<b class="ux-onbox-title">' +
-            (!twoPillarsOk
-              ? 'TV Box chưa Root — dùng Remote bật trực tiếp trên Tivi: (1) Trợ năng + (2) Đặt làm Màn hình chính mặc định'
-              : 'Tiến độ cài đặt (' + doneCount + '/6 mục đã báo xanh)') +
+            (!a11yOk
+              ? 'Trên TV Box chỉ cần bấm OK bật Trợ năng (1 việc duy nhất) — toàn bộ bước còn lại &amp; cài Trường/Tài khoản đều làm từ xa trên cmis.io.vn'
+              : (!fullPermsOk
+                  ? 'Trợ năng đã BẬT — bấm "Hoàn tất nốt quyền từ xa" bên phải rồi nhấn OK trên Điều khiển từ xa của Web Tổng (0 cần chạm vào Tivi)'
+                  : 'Trên TV Box đã xong — mọi cấu hình Trường, Tài khoản, Máy quét &amp; Cập nhật APK đều điều khiển từ xa 100%')) +
           '</b>' +
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
           (canOp && !a11yOk && dev.online
             ? '<button type="button" class="btn btn-sm btn-danger" id="btnUxOnBoxOpenA11y">1. Mở trang Trợ năng trên TV</button>'
+            : '') +
+          (canOp && a11yOk && !fullPermsOk && dev.online
+            ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxRemoteOpenNextPerm">Hoàn tất nốt quyền từ xa</button>'
             : '') +
           (canOp && !homeOsOk && dev.online
             ? '<button type="button" class="btn btn-sm btn-danger" id="btnUxOnBoxSetHomeOs">2. Mở chọn Hệ điều hành trên TV</button>'
@@ -1982,6 +2005,15 @@
     if (btnSetHomeOs) {
       btnSetHomeOs.onclick = function () {
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
+      };
+    }
+    const btnRemNextPerm = document.getElementById('btnUxRemoteOpenNextPerm');
+    if (btnRemNextPerm) {
+      btnRemNextPerm.onclick = function () {
+        setDeviceDetailTab('control');
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_next_permission', payload: {} });
+        const liveBtn = document.getElementById('btnToggleLiveScreen');
+        if (liveBtn && core.state && !core.state.liveScreenEnabled) liveBtn.click();
       };
     }
     const btnSetup = document.getElementById('btnUxOnBoxQuickSetup');
