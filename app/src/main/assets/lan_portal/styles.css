@@ -2596,3 +2596,50 @@ details[open] > div:not(summary) {
     display: none !important;
   }
 }
+
+/* ==================== RESPONSIVE ANTI-CRUSH & ANTI-OVERLAP SHIELD (v3.4.2) ==================== */
+.panel,
+.stack,
+.stack > *,
+.grid-2 > *,
+.lan-step-strip > *,
+.route-grid > *,
+.btn-grid-2 > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.panel-head {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.panel-head > div:first-child {
+  flex: 1 1 240px;
+  min-width: min(100%, 220px);
+  overflow: hidden;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.nav-tabs,
+.segmented {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nav-tabs::-webkit-scrollbar,
+.segmented::-webkit-scrollbar {
+  display: none;
+}
+.btn,
+.tag,
+.status-pill,
+.lh-chip {
+  max-width: 100%;
+}
+@media (max-width: 560px) {
+  .grid-2,
+  .route-grid,
+  .btn-grid-2 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}

@@ -161,11 +161,11 @@
     <!-- CẢNH BÁO ĐỎ TỐI GIẢN KHI THIẾU 1 TRONG 2 TRỤ CỘT (MỤC NÀO ĐÃ BẬT HIỆN XANH, MỤC THIẾU HIỆN NÚT ĐỎ) -->
     <div id="lanA11yRedAlertBanner" class="panel" style="margin-bottom:10px;padding:10px 14px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b" hidden>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <div style="min-width:0;flex:1">
+        <div style="flex:1 1 260px;min-width:min(100%,240px);overflow:hidden">
           <strong id="lanA11yRedAlertTitle" style="font-size:0.84rem;color:#b91c1c;display:block">CẢNH BÁO ĐỎ: CHƯA BẬT ĐỦ 2 YÊU CẦU TRÊN TV BOX (MÁY CHƯA ROOT)</strong>
           <div id="lanOnBoxChecklistSummary" style="margin-top:2px;font-size:0.76rem;font-weight:700;color:#7f1d1d"></div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;max-width:100%">
           <span id="lanBannerA11yDonePill" class="tag tag-ok" hidden>1. Trợ năng: Đã bật</span>
           <button id="btnLanBannerOpenA11y" type="button" class="btn btn-sm" style="background:#dc2626;color:#fff;border-color:#b91c1c;font-weight:700">1. Mở trang Trợ năng trên TV</button>
           <span id="lanBannerHomeDonePill" class="tag tag-ok" hidden>2. Hệ điều hành TV: Đã đặt</span>
@@ -176,7 +176,7 @@
 
     <!-- Dải Xanh lá 1 dòng gọn gàng khi TV Box đã cài đủ 100% quyền + 6/6 thông tin + đang mở trực 24/7 -->
     <div id="lanAllGreenReadyBar" class="panel" style="margin-bottom:10px;padding:8px 14px;background:var(--ok-bg);border:1px solid var(--ok-border);color:var(--ok-text);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap" hidden>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1 1 240px;min-width:min(100%,220px)">
         <span class="tag tag-ok">ĐÃ CÀI ĐỦ 100%</span>
         <strong id="lanAllGreenReadyText" style="font-size:0.82rem">Đã đủ 2/2 quyền hệ thống &amp; 6/6 thông tin trường — TV Box đang trực 24/7.</strong>
       </div>

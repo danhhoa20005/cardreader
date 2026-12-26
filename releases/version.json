@@ -1,7 +1,7 @@
 {
-  "versionCode": 30401,
-  "versionName": "3.4.1",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.4.1/CardReader_v3.4.1_LAN_8686.apk",
-  "sha256": "57be5623105fc194ebead40af7c83ac32ad4c41dbed4f055fa8d72cdfe91cd7c",
-  "notes": "PM Quẹt thẻ v3.4.1: Khắc phục triệt để lỗi Reset/Reboot rơi về Android Home (mở thẳng vào màn hình ứng dụng qua cửa sổ ưu tiên TYPE_ACCESSIBILITY_OVERLAY vượt chặn BAL Android 10–15, bỏ exitProcess(0) giữ kết nối Trợ năng 24/7, tự chặn OEM TV Launcher chiếm quyền), khóa giữ vĩnh viễn Trợ năng & Hệ điều hành TV qua OTA/Direct Boot (TvHomeLauncherAlias enabled=true), và tối giản giao diện Android TV gọn sạch chỉ giữ thông tin thiết yếu; đồng bộ CMIS Web Tổng v5.8.2."
+  "versionCode": 30402,
+  "versionName": "3.4.2",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.4.2/CardReader_v3.4.2_LAN_8686.apk",
+  "sha256": "b4b3574c0e4cd0b692cd71e7a79a51953e56e0c0f8d15b75b40f56d66772bfdc",
+  "notes": "PM Quẹt thẻ v3.4.2: Lớp khiên bố cục co giãn thông minh chống ép cột chữ dọc 1 từ/dòng, chống nút đè huy hiệu và chống tràn khung ngang trên cổng quản trị LAN :8686 ở mọi kích cỡ màn hình; đồng bộ CMIS Web Tổng v5.8.3."
 }
