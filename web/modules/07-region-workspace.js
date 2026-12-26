@@ -102,7 +102,7 @@
           '<details class="ux-drop is-right">' +
             '<summary class="btn btn-sm btn-secondary">Tác vụ &amp; Báo cáo ▾</summary>' +
             '<div class="ux-drop-menu">' +
-              '<button type="button" class="ux-drop-item" id="btnUxUnitsNewSchool" hidden>+ Tạo Trường &amp; Phân hiệu</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxUnitsNewSchool" hidden>+ Tạo Trường mới</button>' +
               '<button type="button" class="ux-drop-item" id="btnUxUnitsManageTree">Mở Cây đơn vị 4 cấp</button>' +
               '<button type="button" class="ux-drop-item" id="btnUxUnitsAutoImport" hidden>Đồng bộ từ Nhóm Trường</button>' +
               '<div class="ux-drop-sep"></div>' +
@@ -133,7 +133,7 @@
     const btnNs = document.getElementById('btnUxUnitsNewSchool');
     if (btnNs) {
       btnNs.onclick = function () {
-        if (core && core.openCmisBulkBranchesModal) core.openCmisBulkBranchesModal({ id: '__NEW__' });
+        if (core && core.openCreateSchoolModal) core.openCreateSchoolModal();
         else activate('tree');
       };
     }

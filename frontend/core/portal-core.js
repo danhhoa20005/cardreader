@@ -2289,22 +2289,21 @@
           return !schoolsOfW.some(function (sw) { return sw.id === x.id; });
         }) : [];
         const hasAnySelectableSchool = allSystemSchools.length > 0;
-        if (qState.w && !qState.s) {
-          if (schoolsOfW.length === 1) qState.s = schoolsOfW[0].id;
-          else if (!schoolsOfW.length) qState.s = '__NEW__';
-        }
-        if (qState.w && !hasAnySelectableSchool) qState.s = '__NEW__';
-        const isNewSchool = Boolean((qState.w && !hasAnySelectableSchool) || qState.s === '__NEW__');
+        if (!hasAnySelectableSchool) qState.s = '__NEW__';
+        const isNewSchool = Boolean(!hasAnySelectableSchool || qState.s === '__NEW__');
         const curSchool = (!isNewSchool && qState.s) ? allSystemSchools.find(function (x) { return x.id === qState.s; }) : null;
         const isCrossAreaSchoolSelected = Boolean(curSchool && qState.w && curSchool.wardId && curSchool.wardId !== qState.w);
         const branchesOfS = curSchool ? (U.branches || []).filter(function (x) { return x.schoolId === curSchool.id; }) : [];
         const branchesInCurWard = (curSchool && qState.w) ? branchesOfS.filter(function (x) { return (x.wardId || curSchool.wardId) === qState.w; }) : [];
-        if (curSchool && !qState.b) {
-          if (branchesInCurWard.length > 0) {
-            qState.b = branchesInCurWard[0].id;
-          } else if (!qState.w && branchesOfS.length > 0) {
-            // Chọn Trường trước khi chọn Tỉnh/Xã: tự động nhảy tới Phân hiệu đầu tiên và đồng bộ đúng Tỉnh + Xã của Phân hiệu đó!
-            qState.b = branchesOfS[0].id;
+        if (!curSchool) {
+          qState.b = '';
+        } else {
+          if (qState.b && qState.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === qState.b; })) {
+            qState.b = '';
+          }
+          if (!branchesOfS.length) {
+            qState.b = '__NEW__';
+          } else if (!qState.b && !qState.w && branchesOfS.length === 1) {
             const autoBr = branchesOfS[0];
             const autoWId = autoBr.wardId || curSchool.wardId || '';
             const autoWd = autoWId ? (U.wards || []).find(function (x) { return x.id === autoWId; }) : null;
@@ -2312,15 +2311,9 @@
               qState.w = autoWd.id;
               qState.p = autoWd.provinceId;
             }
-          } else {
-            qState.b = '__NEW__';
           }
         }
-        if (curSchool && qState.b && qState.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === qState.b; })) {
-          qState.b = branchesInCurWard[0] ? branchesInCurWard[0].id : '__NEW__';
-        }
-        const isNewBranch = Boolean(isNewSchool || (curSchool && (!branchesOfS.length || qState.b === '__NEW__')));
-        if (curSchool && !branchesOfS.length) qState.b = '__NEW__';
+        const isNewBranch = Boolean(curSchool && (!branchesOfS.length || qState.b === '__NEW__'));
         if (isNewBranch && curSchool && branchesOfS.length > 0) {
           const curNbNorm = stripViAccents(qState.newBranchName || '');
           if (!curNbNorm || (curNbNorm === 'co so chinh' && isCrossAreaSchoolSelected) || branchesOfS.some(function (x) { return stripViAccents(x.name) === curNbNorm && (x.wardId || curSchool.wardId) === qState.w; })) {
@@ -2330,7 +2323,7 @@
               : suggestNextBranchTitle(branchesOfS);
           }
         }
-        const curBranch = (!isNewBranch && qState.b) ? branchesOfS.find(function (x) { return x.id === qState.b; }) : null;
+        const curBranch = (curSchool && !isNewBranch && qState.b) ? branchesOfS.find(function (x) { return x.id === qState.b; }) : null;
 
         if (qState.w && (!qState.name || qState.autoName)) {
           const pCode = (curProv && curProv.code) ? curProv.code : 'VN';
@@ -2367,7 +2360,6 @@
           }
         }
 
-        const schoolSugs = wardCore ? ['Trường Mầm non ' + wardCore, 'Trường Tiểu học ' + wardCore, 'Trường THCS ' + wardCore, 'Trường THPT ' + wardCore] : [];
         const effSchoolNameForHint = isNewSchool ? qState.newSchoolName : (curSchool ? curSchool.name : '');
         const siblingAcc = findSiblingSchoolAccountHint(allDevs, curBranch ? curBranch.id : '', effSchoolNameForHint, curSchool ? curSchool.id : '');
         const qsuConflictHit = !isMulti
@@ -2417,8 +2409,8 @@
         const stepUnitDone = Boolean(
           qState.p &&
           qState.w &&
-          (isNewSchool ? (qState.newSchoolName && qState.newSchoolName.trim()) : qState.s) &&
-          (isNewBranch ? (qState.newBranchName && qState.newBranchName.trim()) : qState.b)
+          curSchool &&
+          (isNewBranch ? (qState.newBranchName && qState.newBranchName.trim()) : curBranch)
         );
         const stepIdentityDone = Boolean(
           isMulti ||
@@ -2581,10 +2573,15 @@
 
               '<div class="form-grid-2" style="margin-bottom:0">' +
                 '<div class="field" style="margin-bottom:0">' +
-                  '<label class="label">Trường / Đơn vị' + (!isMulti ? reqStar : '') + '</label>' +
-                  (hasAnySelectableSchool
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">' +
+                    '<label class="label" style="margin:0">1. Trường / Đơn vị (Tạo hoặc chọn trước)' + (!isMulti ? reqStar : '') + '</label>' +
+                    (hasAnySelectableSchool
+                      ? ('<button type="button" class="dev-mini-btn" id="btnQsuToggleCreateSchool" style="color:var(--primary);font-weight:700">' + (isNewSchool ? 'Chọn Trường đã tạo' : '+ Tạo Trường mới') + '</button>')
+                      : '') +
+                  '</div>' +
+                  (!isNewSchool && hasAnySelectableSchool
                     ? ('<select id="qsuSchoolSel" class="input">' +
-                        '<option value="">Chọn trường (hoặc chọn Tỉnh/Xã ở dưới)...</option>' +
+                        '<option value="">-- Chọn Trường đã tạo --</option>' +
                         (schoolsOfW.length
                           ? ('<optgroup label="' + escHtml(qState.w ? ('Trường có mặt tại ' + (curWard ? curWard.name : 'xã này')) : (qState.p ? ('Trường có mặt tại ' + (curProv ? curProv.name : 'tỉnh này')) : 'Toàn bộ Trường trong hệ thống')) + '">' +
                               schoolsOfW.map(function (x) {
@@ -2605,7 +2602,7 @@
                               }).join('') +
                             '</optgroup>')
                           : '') +
-                        '<option value="__NEW__"' + (qState.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường mới...</option>' +
+                        '<option value="__NEW__">+ Tạo Trường mới...</option>' +
                       '</select>' +
                       (schoolsOfW.length
                         ? ('<div class="chip-strip" style="margin-top:5px">' +
@@ -2613,54 +2610,55 @@
                               const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === x.id; }).length;
                               return '<button type="button" class="filter-chip' + (qState.s === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-picksch="' + escHtml(x.id) + '">' + escHtml(x.name) + ' <span class="mono">(' + phCnt + ' PH)</span></button>';
                             }).join('') +
-                            '<button type="button" class="filter-chip' + (qState.s === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-picksch="__NEW__">+ Trường mới</button>' +
                           '</div>')
                         : ''))
-                    : '') +
+                    : ('<div style="display:flex;gap:6px;align-items:center">' +
+                        '<input id="qsuNewSchoolInp" class="input" style="flex:1;min-width:0" value="' + escHtml(qState.newSchoolName) + '" placeholder="Nhập tên Trường / Đơn vị cần tạo...">' +
+                        '<button type="button" class="btn btn-sm btn-primary" id="btnQsuCreateSchoolNow" style="flex-shrink:0">Tạo Trường</button>' +
+                      '</div>' +
+                      '<div class="panel-sub" style="font-size:0.72rem;margin-top:4px">Nhập tên Trường rồi bấm <b>Tạo Trường</b> trước — sau khi có Trường mới chọn Phân hiệu ở bên phải.</div>')) +
                   (isCrossAreaSchoolSelected && curSchool
                     ? ('<div class="panel-sub" style="font-size:0.72rem;margin-top:5px;color:var(--primary);font-weight:600">Trường đa địa bàn: đang mở/gán Phân hiệu tại <b>' + escHtml([curWard && curWard.name, curProv && curProv.name].filter(Boolean).join(', ')) + '</b>.</div>')
                     : '') +
-                  (isNewSchool
-                    ? ('<input id="qsuNewSchoolInp" class="input" style="' + (hasAnySelectableSchool ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newSchoolName) + '" placeholder="Nhập tên Trường mới...">' +
-                        (schoolSugs.length
-                          ? ('<div class="chip-strip" style="margin-top:5px">' +
-                              schoolSugs.map(function (sg) {
-                                return '<button type="button" class="filter-chip" style="padding:2px 8px;font-size:0.71rem" data-qsu-sugsch="' + escHtml(sg) + '">+ ' + escHtml(sg) + '</button>';
-                              }).join('') +
-                            '</div>')
-                          : ''))
-                    : (!hasAnySelectableSchool && !qState.w ? '<input class="input" disabled placeholder="Chọn Tỉnh &amp; Xã/Phường để tạo Trường đầu tiên...">' : '')) +
                 '</div>' +
                 '<div class="field" style="margin-bottom:0">' +
-                  '<label class="label">Phân hiệu của Trường' + (branchesOfS.length ? (' (' + branchesOfS.length + ' phân hiệu)') : '') + (!isMulti ? reqStar : '') + '</label>' +
-                  (!isNewSchool && branchesOfS.length
-                    ? ('<select id="qsuBranchSel" class="input">' +
-                        branchesOfS.map(function (x) {
-                          const bCnt = (x.stats && x.stats.boxTotal) || 0;
-                          const locFull = [x.wardName, x.provinceName].filter(Boolean).join(', ');
-                          const locSuffix = locFull ? (' [' + locFull + ']') : '';
-                          return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.b ? ' selected' : '') + '>' + escHtml(x.name + locSuffix + ' (' + bCnt + ' Box)') + '</option>';
-                        }).join('') +
-                        '<option value="__NEW__"' + (qState.b === '__NEW__' ? ' selected' : '') + '>+ Mở Phân hiệu mới (có thể chọn Tỉnh/Xã bất kỳ)...</option>' +
-                      '</select>' +
-                      '<div class="chip-strip" style="margin-top:5px">' +
-                        branchesOfS.map(function (x) {
-                          const bCnt = (x.stats && x.stats.boxTotal) || 0;
-                          const diffTag = x.provinceName ? (' · ' + (x.isCrossProvince ? x.provinceName : (x.wardName || x.provinceName))) : '';
-                          return '<button type="button" class="filter-chip' + (qState.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name + diffTag) + ' <span class="mono">(' + bCnt + ')</span></button>';
-                        }).join('') +
-                        '<button type="button" class="filter-chip' + (qState.b === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-qsu-pickbr="__NEW__">+ Thêm PH mới</button>' +
-                      '</div>')
-                    : '') +
-                  (isNewBranch && (isNewSchool || curSchool)
-                    ? ('<input id="qsuNewBranchInp" class="input" style="' + (!isNewSchool && branchesOfS.length ? 'margin-top:6px' : '') + '" value="' + escHtml(qState.newBranchName) + '" placeholder="Nhập tên Phân hiệu' + (curWard ? (' tại ' + escHtml(curWard.name)) : ' (và chọn Tỉnh/Xã lắp đặt)') + '...">' +
-                        (!qState.w ? '<div class="panel-sub" style="font-size:0.72rem;margin-top:4px;color:var(--warn-text)">Hãy chọn <b>Tỉnh/Thành + Phường/Xã</b> nơi đặt Phân hiệu mới này.</div>' : '') +
-                        '<div class="chip-strip" style="margin-top:5px">' +
-                          (wardCore && isCrossAreaSchoolSelected ? ['Phân hiệu ' + wardCore] : []).concat(BRANCH_QUICK_SUGGESTIONS).slice(0, 8).map(function (bn) {
-                            return '<button type="button" class="filter-chip" style="padding:2px 8px;font-size:0.71rem" data-qsu-sugbr="' + escHtml(bn) + '">' + escHtml(bn) + '</button>';
-                          }).join('') +
-                        '</div>')
-                    : ((!isNewSchool && !curSchool) ? '<input class="input" disabled placeholder="Chọn Trường bên trái trước...">' : '')) +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">' +
+                    '<label class="label" style="margin:0">2. Phân hiệu của Trường' + (curSchool && branchesOfS.length ? (' (' + branchesOfS.length + ' phân hiệu)') : '') + (!isMulti ? reqStar : '') + '</label>' +
+                    (curSchool && branchesOfS.length
+                      ? ('<button type="button" class="dev-mini-btn" id="btnQsuToggleCreateBranch" style="color:var(--primary);font-weight:700">' + (isNewBranch ? 'Chọn PH đã có' : '+ Tạo Phân hiệu mới') + '</button>')
+                      : '') +
+                  '</div>' +
+                  (!curSchool
+                    ? '<select id="qsuBranchSel" class="input" disabled><option value="">Tạo hoặc chọn Trường ở bên trái trước...</option></select>'
+                    : (branchesOfS.length && !isNewBranch
+                        ? ('<select id="qsuBranchSel" class="input">' +
+                            '<option value="">-- Chọn Phân hiệu lắp đặt --</option>' +
+                            branchesOfS.map(function (x) {
+                              const bCnt = (x.stats && x.stats.boxTotal) || 0;
+                              const locFull = [x.wardName, x.provinceName].filter(Boolean).join(', ');
+                              const locSuffix = locFull ? (' [' + locFull + ']') : '';
+                              return '<option value="' + escHtml(x.id) + '"' + (x.id === qState.b ? ' selected' : '') + '>' + escHtml(x.name + locSuffix + ' (' + bCnt + ' Box)') + '</option>';
+                            }).join('') +
+                            '<option value="__NEW__">+ Tạo Phân hiệu mới cho trường này...</option>' +
+                          '</select>' +
+                          '<div class="chip-strip" style="margin-top:5px">' +
+                            branchesOfS.map(function (x) {
+                              const bCnt = (x.stats && x.stats.boxTotal) || 0;
+                              const diffTag = x.provinceName ? (' · ' + (x.isCrossProvince ? x.provinceName : (x.wardName || x.provinceName))) : '';
+                              return '<button type="button" class="filter-chip' + (qState.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name + diffTag) + ' <span class="mono">(' + bCnt + ')</span></button>';
+                            }).join('') +
+                            '<button type="button" class="filter-chip" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-qsu-pickbr="__NEW__">+ Tạo PH mới</button>' +
+                          '</div>')
+                        : ('<div style="display:flex;gap:6px;align-items:center">' +
+                            '<input id="qsuNewBranchInp" class="input" style="flex:1;min-width:0" value="' + escHtml(qState.newBranchName) + '" placeholder="Nhập tên Phân hiệu' + (curWard ? (' tại ' + escHtml(curWard.name)) : ' (và chọn Tỉnh/Xã lắp đặt)') + '...">' +
+                            '<button type="button" class="btn btn-sm btn-primary" id="btnQsuCreateBranchNow" style="flex-shrink:0">Tạo &amp; Chọn PH</button>' +
+                          '</div>' +
+                          (!qState.w ? '<div class="panel-sub" style="font-size:0.72rem;margin-top:4px;color:var(--warn-text)">Hãy chọn <b>Tỉnh/Thành + Phường/Xã</b> nơi đặt Phân hiệu mới này.</div>' : ('<div class="panel-sub" style="font-size:0.72rem;margin-top:4px">Đang tạo Phân hiệu cho <b>' + escHtml(curSchool.name) + '</b>. Bấm <b>Tạo &amp; Chọn PH</b> để chọn vào danh sách.</div>')) +
+                          '<div class="chip-strip" style="margin-top:5px">' +
+                            (wardCore && isCrossAreaSchoolSelected ? ['Phân hiệu ' + wardCore] : []).concat(BRANCH_QUICK_SUGGESTIONS).slice(0, 8).map(function (bn) {
+                              return '<button type="button" class="filter-chip" style="padding:2px 8px;font-size:0.71rem" data-qsu-sugbr="' + escHtml(bn) + '">' + escHtml(bn) + '</button>';
+                            }).join('') +
+                          '</div>'))) +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -3005,16 +3003,116 @@
           qState.autoName = true;
           rerenderQsu();
         };
+        if ($('btnQsuToggleCreateSchool')) {
+          $('btnQsuToggleCreateSchool').onclick = function () {
+            syncFormFieldsIntoQState();
+            qState.s = isNewSchool ? '' : '__NEW__';
+            qState.b = '';
+            qState.autoName = true;
+            rerenderQsu(qState.s === '__NEW__' ? 'qsuNewSchoolInp' : 'qsuSchoolSel');
+          };
+        }
+        if ($('btnQsuCreateSchoolNow')) {
+          const doCreateQsuSchool = async function () {
+            syncFormFieldsIntoQState();
+            const schTitle = (qState.newSchoolName || '').trim();
+            if (!schTitle) {
+              toast('Vui lòng nhập Tên Trường / Đơn vị cần tạo trước!', true);
+              if ($('qsuNewSchoolInp')) $('qsuNewSchoolInp').focus();
+              return;
+            }
+            const btnCr = $('btnQsuCreateSchoolNow');
+            if (btnCr) btnCr.disabled = true;
+            const resSch = await api('POST', '/api/units/schools', {
+              name: schTitle,
+              provinceId: qState.p || '',
+              wardId: qState.w || ''
+            });
+            if (btnCr) btnCr.disabled = false;
+            if (resSch && resSch.item) {
+              await refreshOverview();
+              qState.s = resSch.item.id;
+              qState.newSchoolName = '';
+              qState.b = '';
+              qState.newBranchName = 'Cơ sở chính';
+              qState.autoName = true;
+              toast('Đã tạo Trường "' + resSch.item.name + '" — bây giờ hãy chọn / tạo Phân hiệu lắp đặt!');
+              rerenderQsu('qsuNewBranchInp');
+            }
+          };
+          $('btnQsuCreateSchoolNow').onclick = doCreateQsuSchool;
+          if ($('qsuNewSchoolInp')) {
+            $('qsuNewSchoolInp').onkeydown = function (ev) {
+              if (ev.key === 'Enter') {
+                ev.preventDefault();
+                doCreateQsuSchool();
+              }
+            };
+          }
+        }
+        if ($('btnQsuToggleCreateBranch') && curSchool) {
+          $('btnQsuToggleCreateBranch').onclick = function () {
+            syncFormFieldsIntoQState();
+            qState.b = isNewBranch ? '' : '__NEW__';
+            if (qState.b === '__NEW__') {
+              qState.newBranchName = (isCrossAreaSchoolSelected && wardCore) ? ('Phân hiệu ' + wardCore) : suggestNextBranchTitle(branchesOfS);
+            }
+            qState.autoName = true;
+            rerenderQsu(qState.b === '__NEW__' ? 'qsuNewBranchInp' : 'qsuBranchSel');
+          };
+        }
+        if ($('btnQsuCreateBranchNow') && curSchool) {
+          const doCreateQsuBranch = async function () {
+            syncFormFieldsIntoQState();
+            const brTitle = (qState.newBranchName || '').trim();
+            if (!qState.p || !qState.w) {
+              toast('Vui lòng chọn Tỉnh/Thành phố và Phường/Xã nơi đặt Phân hiệu trước!', true);
+              if (!qState.p && $('qsuProvSel')) $('qsuProvSel').focus();
+              else if ($('qsuWardSel')) $('qsuWardSel').focus();
+              return;
+            }
+            if (!brTitle) {
+              toast('Vui lòng nhập Tên Phân hiệu cần tạo!', true);
+              if ($('qsuNewBranchInp')) $('qsuNewBranchInp').focus();
+              return;
+            }
+            const btnBr = $('btnQsuCreateBranchNow');
+            if (btnBr) btnBr.disabled = true;
+            const resBr = await api('POST', '/api/units/branches', {
+              schoolId: curSchool.id,
+              provinceId: qState.p,
+              wardId: qState.w,
+              name: brTitle
+            });
+            if (btnBr) btnBr.disabled = false;
+            if (resBr && resBr.item) {
+              await refreshOverview();
+              qState.b = resBr.item.id;
+              qState.autoName = true;
+              toast('Đã tạo & chọn Phân hiệu "' + resBr.item.name + '" cho ' + curSchool.name + '!');
+              rerenderQsu('qsuBranchSel');
+            }
+          };
+          $('btnQsuCreateBranchNow').onclick = doCreateQsuBranch;
+          if ($('qsuNewBranchInp')) {
+            $('qsuNewBranchInp').onkeydown = function (ev) {
+              if (ev.key === 'Enter') {
+                ev.preventDefault();
+                doCreateQsuBranch();
+              }
+            };
+          }
+        }
         if ($('qsuSchoolSel')) {
           $('qsuSchoolSel').onchange = function (e) {
             syncFormFieldsIntoQState();
             qState.s = e.target.value;
             qState.b = '';
             qState.autoName = true;
-            rerenderQsu();
+            rerenderQsu(qState.s === '__NEW__' ? 'qsuNewSchoolInp' : 'qsuBranchSel');
           };
         }
-        if ($('qsuBranchSel')) {
+        if ($('qsuBranchSel') && !isNewSchool && curSchool) {
           $('qsuBranchSel').onchange = function (e) {
             syncFormFieldsIntoQState();
             qState.b = e.target.value;
@@ -3038,7 +3136,7 @@
             qState.b = '';
             if (qState.s === '__NEW__') qState.newBranchName = 'Cơ sở chính';
             qState.autoName = true;
-            rerenderQsu(qState.s === '__NEW__' ? 'qsuNewSchoolInp' : '');
+            rerenderQsu(qState.s === '__NEW__' ? 'qsuNewSchoolInp' : 'qsuBranchSel');
           };
         });
         card.querySelectorAll('[data-qsu-pickbr]').forEach(function (chip) {
@@ -3064,14 +3162,6 @@
           chip.onclick = function () {
             syncFormFieldsIntoQState();
             qState.newBranchName = chip.getAttribute('data-qsu-sugbr') || 'Cơ sở chính';
-            qState.autoName = true;
-            rerenderQsu();
-          };
-        });
-        card.querySelectorAll('[data-qsu-sugsch]').forEach(function (chip) {
-          chip.onclick = function () {
-            syncFormFieldsIntoQState();
-            qState.newSchoolName = chip.getAttribute('data-qsu-sugsch') || '';
             qState.autoName = true;
             rerenderQsu();
           };
@@ -3140,13 +3230,17 @@
               addMissing('Phường / Xã / Đặc khu (Bước 1)', 'qsuWardSel');
             }
             if (isNewSchool) {
-              if (!(qState.newSchoolName || '').trim()) addMissing('Tên Trường / Đơn vị mới (Bước 1)', 'qsuNewSchoolInp');
-            } else if (!qState.s) {
-              addMissing('Trường / Đơn vị (Bước 1)', 'qsuSchoolSel');
+              showQsuValidationError(
+                'Vui lòng bấm nút "Tạo Trường" ở Bước 1 để tạo Trường trước, sau đó mới chọn Phân hiệu lắp đặt!',
+                (qState.newSchoolName && qState.newSchoolName.trim()) ? 'btnQsuCreateSchoolNow' : 'qsuNewSchoolInp'
+              );
+              return;
             }
-            if (isNewBranch) {
+            if (!curSchool) {
+              addMissing('Trường / Đơn vị — hãy chọn hoặc Tạo Trường trước (Bước 1)', 'qsuSchoolSel');
+            } else if (isNewBranch) {
               if (!(qState.newBranchName || '').trim()) addMissing('Tên Phân hiệu mới (Bước 1)', 'qsuNewBranchInp');
-            } else if (!qState.b) {
+            } else if (!curBranch) {
               addMissing('Phân hiệu lắp đặt (Bước 1)', 'qsuBranchSel');
             }
             if (!(qState.name || '').trim()) {
@@ -3180,8 +3274,12 @@
           }
 
           const hasUnitChoice = Boolean(qState.p && qState.w);
-          if (isMulti && hasUnitChoice && isNewSchool && !(qState.newSchoolName || '').trim()) {
-            showQsuValidationError('Vui lòng nhập Tên Trường / Đơn vị ở Bước 1.', 'qsuNewSchoolInp');
+          if (isMulti && hasUnitChoice && isNewSchool) {
+            showQsuValidationError('Vui lòng bấm nút "Tạo Trường" ở Bước 1 để tạo Trường trước rồi mới chọn Phân hiệu.', 'qsuNewSchoolInp');
+            return;
+          }
+          if (isMulti && hasUnitChoice && curSchool && !isNewBranch && !curBranch) {
+            showQsuValidationError('Vui lòng chọn Phân hiệu lắp đặt ở Bước 1.', 'qsuBranchSel');
             return;
           }
 
@@ -11663,23 +11761,22 @@
             return !schoolsOfW.some(function (sw) { return sw.id === x.id; });
           }) : [];
           const hasAnySelectableSchool = allAsgSchools.length > 0;
-          if (f.w && !f.s) {
-            if (schoolsOfW.length === 1) f.s = schoolsOfW[0].id;
-            else if (!schoolsOfW.length) f.s = '__NEW__';
-          }
-          if (f.w && !hasAnySelectableSchool && f.s !== '__NEW__') {
+          if (!hasAnySelectableSchool) {
             f.s = '__NEW__';
           }
-          const isCreatingNewSchool = Boolean((f.w && !hasAnySelectableSchool) || f.s === '__NEW__');
+          const isCreatingNewSchool = Boolean(!hasAnySelectableSchool || f.s === '__NEW__');
           const curSchool = (!isCreatingNewSchool && f.s) ? allAsgSchools.find(function (x) { return x.id === f.s; }) : null;
           const isCrossAreaSchoolSelected = Boolean(curSchool && f.w && curSchool.wardId && curSchool.wardId !== f.w);
           const branchesOfS = curSchool ? U.branches.filter(function (x) { return x.schoolId === curSchool.id; }) : [];
-          const branchesInCurWard = (curSchool && f.w) ? branchesOfS.filter(function (x) { return (x.wardId || curSchool.wardId) === f.w; }) : [];
-          if (curSchool && !f.b) {
-            if (branchesInCurWard.length > 0) {
-              f.b = branchesInCurWard[0].id;
-            } else if (!f.w && branchesOfS.length > 0) {
-              f.b = branchesOfS[0].id;
+          if (!curSchool) {
+            f.b = '';
+          } else {
+            if (f.b && f.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === f.b; })) {
+              f.b = '';
+            }
+            if (!branchesOfS.length && f.b !== '__NEW__') {
+              f.b = '__NEW__';
+            } else if (!f.b && !f.w && branchesOfS.length === 1) {
               const autoBr = branchesOfS[0];
               const autoWId = autoBr.wardId || curSchool.wardId || '';
               const autoWd = autoWId ? U.wards.find(function (x) { return x.id === autoWId; }) : null;
@@ -11687,17 +11784,9 @@
                 f.w = autoWd.id;
                 f.p = autoWd.provinceId;
               }
-            } else {
-              f.b = '__NEW__';
             }
           }
-          if (curSchool && f.b && f.b !== '__NEW__' && !branchesOfS.some(function (x) { return x.id === f.b; })) {
-            f.b = branchesInCurWard[0] ? branchesInCurWard[0].id : '__NEW__';
-          }
-          const isCreatingNewBranch = Boolean(isCreatingNewSchool || (curSchool && (!branchesOfS.length || f.b === '__NEW__')));
-          if (curSchool && !branchesOfS.length && f.b !== '__NEW__') {
-            f.b = '__NEW__';
-          }
+          const isCreatingNewBranch = Boolean(curSchool && (!branchesOfS.length || f.b === '__NEW__'));
           if (isCreatingNewBranch && curSchool && branchesOfS.length > 0) {
             const curNbNorm = stripViAccents(f.newBranchName || '');
             if (!curNbNorm || (curNbNorm === 'co so chinh' && isCrossAreaSchoolSelected) || branchesOfS.some(function (x) { return stripViAccents(x.name) === curNbNorm && (x.wardId || curSchool.wardId) === f.w; })) {
@@ -11707,7 +11796,7 @@
                 : suggestNextBranchTitle(branchesOfS);
             }
           }
-          const curBranch = (!isCreatingNewBranch && f.b) ? branchesOfS.find(function (x) { return x.id === f.b; }) : null;
+          const curBranch = (curSchool && !isCreatingNewBranch && f.b) ? branchesOfS.find(function (x) { return x.id === f.b; }) : null;
 
           if (f.w && (!f.name || f.autoName)) {
             const effSchoolTitle = isCreatingNewSchool ? (f.newSchoolName || (curWard ? curWard.name : '')) : (curSchool ? curSchool.name : '');
@@ -11750,18 +11839,10 @@
             }
           }
 
-          const schoolSuggestions = wardCoreName ? [
-            'Trường Mầm non ' + wardCoreName,
-            'Trường Tiểu học ' + wardCoreName,
-            'Trường THCS ' + wardCoreName,
-            'Trường THPT ' + wardCoreName,
-            'UBND ' + curWard.name
-          ] : [];
-
           const canSubmitAssign = Boolean(
             f.p && f.w && f.name && f.name.trim() &&
-            (isCreatingNewSchool ? (f.newSchoolName && f.newSchoolName.trim()) : f.s) &&
-            (isCreatingNewBranch ? ((f.newBranchName || 'Cơ sở chính').trim()) : f.b)
+            curSchool &&
+            (isCreatingNewBranch ? ((f.newBranchName || 'Cơ sở chính').trim()) : curBranch)
           );
 
           const dupDev = (!isBulkAssignMode && activeDev && activeDev.duplicateMac)
@@ -11827,10 +11908,16 @@
                  '</div>' +
 
                  '<div class="form-grid-2">' +
-                   '<div class="field"><label class="label">3. Trường (chọn ngay Trường đa Tỉnh/Xã hoặc tạo mới)</label>' +
-                     (hasAnySelectableSchool
+                   '<div class="field">' +
+                     '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">' +
+                       '<label class="label" style="margin:0">3. Trường (Tạo hoặc chọn Trường trước)</label>' +
+                       (hasAnySelectableSchool
+                         ? ('<button type="button" class="dev-mini-btn" id="btnAsgToggleNewSchool" style="color:var(--primary);font-weight:700">' + (isCreatingNewSchool ? 'Chọn Trường đã tạo' : '+ Tạo Trường mới') + '</button>')
+                         : '') +
+                     '</div>' +
+                     (!isCreatingNewSchool && hasAnySelectableSchool
                        ? ('<select name="s" class="input">' +
-                            '<option value="">Chọn trường...</option>' +
+                            '<option value="">-- Chọn Trường đã tạo --</option>' +
                             (schoolsOfW.length
                               ? ('<optgroup label="' + escHtml(f.w ? ('Trường có mặt tại ' + (curWard ? curWard.name : 'xã này')) : (f.p ? ('Trường có mặt tại ' + (curProv ? curProv.name : 'tỉnh này')) : 'Toàn bộ Trường trong hệ thống')) + '">' +
                                   schoolsOfW.map(function (x) {
@@ -11851,52 +11938,55 @@
                                   }).join('') +
                                 '</optgroup>')
                               : '') +
-                            '<option value="__NEW__"' + (f.s === '__NEW__' ? ' selected' : '') + '>+ Tạo Trường mới...</option>' +
+                            '<option value="__NEW__">+ Tạo Trường mới...</option>' +
                           '</select>')
-                       : '') +
+                       : ('<div style="display:flex;gap:6px;align-items:center">' +
+                            '<input name="newSchoolName" id="asgNewSchoolInp" class="input" style="flex:1;min-width:0" value="' + escHtml(f.newSchoolName || '') + '" placeholder="Nhập tên Trường / Đơn vị cần tạo...">' +
+                            '<button type="button" class="btn btn-sm btn-primary" id="btnAsgCreateSchoolNow" style="flex-shrink:0">Tạo Trường</button>' +
+                          '</div>' +
+                          '<div class="panel-sub" style="font-size:0.72rem;margin-top:4px">Bấm <b>Tạo Trường</b> trước — sau khi tạo xong mới chọn Phân hiệu ở mục 4.</div>')) +
                      (isCrossAreaSchoolSelected && curSchool
                        ? ('<div class="panel-sub" style="font-size:0.72rem;margin-top:5px;color:var(--primary);font-weight:600">Trường đa địa bàn — đang gắn Phân hiệu tại <b>' + escHtml([curWard && curWard.name, curProv && curProv.name].filter(Boolean).join(', ')) + '</b>.</div>')
                        : '') +
-                     (isCreatingNewSchool
-                       ? ('<input name="newSchoolName" class="input" style="' + (hasAnySelectableSchool ? 'margin-top:6px' : '') + '" value="' + escHtml(f.newSchoolName || '') + '" placeholder="Nhập tên Trường / Cơ quan (hoặc bấm gợi ý bên dưới)..." required>' +
-                          (schoolSuggestions.length
-                            ? ('<div class="chip-strip" style="margin-top:6px">' +
-                               schoolSuggestions.map(function (sg) {
-                                 return '<button type="button" class="filter-chip" data-suggest-school="' + escHtml(sg) + '">+ ' + escHtml(sg) + '</button>';
-                               }).join('') +
-                               '</div>')
-                            : ''))
-                       : (!hasAnySelectableSchool && !f.w ? '<input class="input" disabled placeholder="Chọn Tỉnh &amp; Phường/Xã ở trên để tạo Trường đầu tiên...">' : '')) +
                    '</div>' +
 
-                   '<div class="field"><label class="label">4. Phân hiệu của Trường' + (branchesOfS.length ? (' (' + branchesOfS.length + ' phân hiệu)') : '') + '</label>' +
-                     (!isCreatingNewSchool && branchesOfS.length > 0
-                       ? ('<select name="b" class="input">' +
-                            branchesOfS.map(function (x) {
-                              const bCnt = (x.stats && x.stats.boxTotal) || 0;
-                              const locFull = [x.wardName, x.provinceName].filter(Boolean).join(', ');
-                              const locSuffix = locFull ? (' [' + locFull + ']') : '';
-                              return '<option value="' + escHtml(x.id) + '"' + (x.id === f.b ? ' selected' : '') + '>' + escHtml(x.name + locSuffix + ' (' + bCnt + ' Box)') + '</option>';
-                            }).join('') +
-                            '<option value="__NEW__"' + (f.b === '__NEW__' ? ' selected' : '') + '>+ Mở Phân hiệu mới (chọn Tỉnh/Xã ở mục 1 &amp; 2)...</option>' +
-                          '</select>' +
-                          '<div class="chip-strip" style="margin-top:5px">' +
-                            branchesOfS.map(function (x) {
-                              const diffTag = x.provinceName ? (' · ' + (x.isCrossProvince ? x.provinceName : (x.wardName || x.provinceName))) : '';
-                              return '<button type="button" class="filter-chip' + (f.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-asg-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name + diffTag) + '</button>';
-                            }).join('') +
-                            '<button type="button" class="filter-chip' + (f.b === '__NEW__' ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-asg-pickbr="__NEW__">+ Thêm PH mới</button>' +
-                          '</div>')
-                       : '') +
-                     (isCreatingNewBranch && (isCreatingNewSchool || curSchool)
-                       ? ('<input name="newBranchName" class="input" style="' + (!isCreatingNewSchool && branchesOfS.length ? 'margin-top:6px' : '') + '" value="' + escHtml(f.newBranchName || 'Cơ sở chính') + '" placeholder="VD: Cơ sở chính / Phân hiệu 1" required>' +
-                          (!f.w ? '<div class="panel-sub" style="font-size:0.72rem;margin-top:4px;color:var(--warn-text)">Chọn <b>1. Tỉnh/Thành &amp; 2. Phường/Xã</b> nơi đặt Phân hiệu mới này.</div>' : '') +
-                          '<div class="chip-strip" style="margin-top:6px">' +
-                            (wardCoreName && isCrossAreaSchoolSelected ? ['Phân hiệu ' + wardCoreName] : []).concat(BRANCH_QUICK_SUGGESTIONS).slice(0, 8).map(function (bn) {
-                              return '<button type="button" class="filter-chip" data-suggest-branch="' + escHtml(bn) + '">' + escHtml(bn) + '</button>';
-                            }).join('') +
-                          '</div>')
-                       : ((!isCreatingNewSchool && !curSchool) ? '<input class="input" disabled placeholder="Chọn Trường ở mục 3 trước...">' : '')) +
+                   '<div class="field">' +
+                     '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">' +
+                       '<label class="label" style="margin:0">4. Phân hiệu của Trường' + (curSchool && branchesOfS.length ? (' (' + branchesOfS.length + ' phân hiệu)') : '') + '</label>' +
+                       (curSchool && branchesOfS.length
+                         ? ('<button type="button" class="dev-mini-btn" id="btnAsgToggleNewBranch" style="color:var(--primary);font-weight:700">' + (isCreatingNewBranch ? 'Chọn PH đã có' : '+ Tạo Phân hiệu mới') + '</button>')
+                         : '') +
+                     '</div>' +
+                     (!curSchool
+                       ? '<select name="b" class="input" disabled><option value="">Tạo hoặc chọn Trường ở mục 3 trước...</option></select>'
+                       : (branchesOfS.length > 0 && !isCreatingNewBranch
+                           ? ('<select name="b" class="input">' +
+                                '<option value="">-- Chọn Phân hiệu của trường --</option>' +
+                                branchesOfS.map(function (x) {
+                                  const bCnt = (x.stats && x.stats.boxTotal) || 0;
+                                  const locFull = [x.wardName, x.provinceName].filter(Boolean).join(', ');
+                                  const locSuffix = locFull ? (' [' + locFull + ']') : '';
+                                  return '<option value="' + escHtml(x.id) + '"' + (x.id === f.b ? ' selected' : '') + '>' + escHtml(x.name + locSuffix + ' (' + bCnt + ' Box)') + '</option>';
+                                }).join('') +
+                                '<option value="__NEW__">+ Tạo Phân hiệu mới (chọn Tỉnh/Xã ở mục 1 &amp; 2)...</option>' +
+                              '</select>' +
+                              '<div class="chip-strip" style="margin-top:5px">' +
+                                branchesOfS.map(function (x) {
+                                  const diffTag = x.provinceName ? (' · ' + (x.isCrossProvince ? x.provinceName : (x.wardName || x.provinceName))) : '';
+                                  return '<button type="button" class="filter-chip' + (f.b === x.id ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-asg-pickbr="' + escHtml(x.id) + '">' + escHtml(x.name + diffTag) + '</button>';
+                                }).join('') +
+                                '<button type="button" class="filter-chip" style="padding:2px 8px;font-size:0.71rem;color:var(--primary);font-weight:700" data-asg-pickbr="__NEW__">+ Tạo PH mới</button>' +
+                              '</div>')
+                           : ('<div style="display:flex;gap:6px;align-items:center">' +
+                                '<input name="newBranchName" id="asgNewBranchInp" class="input" style="flex:1;min-width:0" value="' + escHtml(f.newBranchName || 'Cơ sở chính') + '" placeholder="VD: Cơ sở chính / Phân hiệu 1" required>' +
+                                '<button type="button" class="btn btn-sm btn-primary" id="btnAsgCreateBranchNow" style="flex-shrink:0">Tạo &amp; Chọn PH</button>' +
+                              '</div>' +
+                              (!f.w ? '<div class="panel-sub" style="font-size:0.72rem;margin-top:4px;color:var(--warn-text)">Chọn <b>1. Tỉnh/Thành &amp; 2. Phường/Xã</b> nơi đặt Phân hiệu mới này.</div>' : '') +
+                              '<div class="chip-strip" style="margin-top:6px">' +
+                                (wardCoreName && isCrossAreaSchoolSelected ? ['Phân hiệu ' + wardCoreName] : []).concat(BRANCH_QUICK_SUGGESTIONS).slice(0, 8).map(function (bn) {
+                                  return '<button type="button" class="filter-chip" data-suggest-branch="' + escHtml(bn) + '">' + escHtml(bn) + '</button>';
+                                }).join('') +
+                              '</div>'))) +
                    '</div>' +
                  '</div>' +
 
@@ -12221,17 +12311,96 @@
           const syncSubmitBtnState = function () {
             const btn = $('btnSubmitAssignBox');
             if (!btn) return;
-            const isNewSch = Boolean(f.w && (!U.schools.length || f.s === '__NEW__'));
+            const isNewSch = Boolean(!U.schools.length || f.s === '__NEW__');
             const schObj = (!isNewSch && f.s) ? U.schools.find(function (x) { return x.id === f.s; }) : null;
             const brsNow = schObj ? U.branches.filter(function (x) { return x.schoolId === schObj.id; }) : [];
-            const isNewBr = Boolean(isNewSch || (schObj && (!brsNow.length || f.b === '__NEW__')));
+            const isNewBr = Boolean(schObj && (!brsNow.length || f.b === '__NEW__'));
             const ok = Boolean(
               f.p && f.w && f.name && f.name.trim() &&
-              (isNewSch ? (f.newSchoolName && f.newSchoolName.trim()) : schObj) &&
-              (isNewBr ? ((f.newBranchName || 'Cơ sở chính').trim()) : f.b)
+              schObj &&
+              (isNewBr ? ((f.newBranchName || 'Cơ sở chính').trim()) : (f.b && f.b !== '__NEW__'))
             );
             btn.disabled = !ok;
           };
+
+          if ($('btnAsgToggleNewSchool')) {
+            $('btnAsgToggleNewSchool').onclick = function () {
+              f.s = (f.s === '__NEW__') ? '' : '__NEW__';
+              f.b = '';
+              f.autoName = true;
+              renderCmisAssignTab(true);
+            };
+          }
+          if ($('btnAsgCreateSchoolNow')) {
+            const doCreateAsgSchool = async function () {
+              const title = (fm.newSchoolName ? fm.newSchoolName.value : f.newSchoolName || '').trim();
+              if (!title) {
+                toast('Vui lòng nhập Tên Trường / Đơn vị cần tạo trước!', true);
+                if (fm.newSchoolName) fm.newSchoolName.focus();
+                return;
+              }
+              const btnCr = $('btnAsgCreateSchoolNow');
+              if (btnCr) btnCr.disabled = true;
+              const rSch = await api('POST', '/api/units/schools', {
+                name: title,
+                provinceId: f.p || '',
+                wardId: f.w || ''
+              });
+              if (btnCr) btnCr.disabled = false;
+              if (rSch && rSch.item) {
+                await refreshOverview();
+                f.s = rSch.item.id;
+                f.newSchoolName = '';
+                f.b = '';
+                f.newBranchName = 'Cơ sở chính';
+                f.autoName = true;
+                toast('Đã tạo Trường "' + rSch.item.name + '" — bây giờ hãy chọn / tạo Phân hiệu ở mục 4!');
+                renderCmisAssignTab(true);
+              }
+            };
+            $('btnAsgCreateSchoolNow').onclick = doCreateAsgSchool;
+            if (fm.newSchoolName) {
+              fm.newSchoolName.onkeydown = function (ev) {
+                if (ev.key === 'Enter') { ev.preventDefault(); doCreateAsgSchool(); }
+              };
+            }
+          }
+          if ($('btnAsgToggleNewBranch') && f.s && f.s !== '__NEW__') {
+            $('btnAsgToggleNewBranch').onclick = function () {
+              f.b = (f.b === '__NEW__') ? '' : '__NEW__';
+              renderCmisAssignTab(true);
+            };
+          }
+          if ($('btnAsgCreateBranchNow') && f.s && f.s !== '__NEW__') {
+            const doCreateAsgBranch = async function () {
+              const brTitle = (fm.newBranchName ? fm.newBranchName.value : f.newBranchName || '').trim();
+              if (!f.p || !f.w) {
+                toast('Vui lòng chọn Tỉnh/Thành và Phường/Xã ở mục 1 & 2 trước!', true);
+                return;
+              }
+              if (!brTitle) {
+                toast('Vui lòng nhập Tên Phân hiệu!', true);
+                return;
+              }
+              const btnBr = $('btnAsgCreateBranchNow');
+              if (btnBr) btnBr.disabled = true;
+              const rBr = await api('POST', '/api/units/branches', {
+                schoolId: f.s,
+                provinceId: f.p,
+                wardId: f.w,
+                name: brTitle
+              });
+              if (btnBr) btnBr.disabled = false;
+              if (rBr && rBr.item) {
+                await refreshOverview();
+                f.b = rBr.item.id;
+                f.autoName = true;
+                toast('Đã tạo & chọn Phân hiệu "' + rBr.item.name + '"!');
+                renderCmisAssignTab(true);
+              }
+            };
+            $('btnAsgCreateBranchNow').onclick = doCreateAsgBranch;
+          }
 
           fm.p.onchange = function () {
             S.wardQ = '';
@@ -12287,17 +12456,6 @@
               syncSubmitBtnState();
             };
           }
-          el.querySelectorAll('[data-suggest-school]').forEach(function (chip) {
-            chip.onclick = function () {
-              f.newSchoolName = chip.getAttribute('data-suggest-school') || '';
-              if (f.autoName) {
-                const pv = U.provinces.find(function (x) { return x.id === f.p; });
-                const wd = U.wards.find(function (x) { return x.id === f.w; });
-                f.name = isBulkAssignMode ? buildSuggestedPrefix(pv, wd, f.newSchoolName, null) : buildSuggestedBoxCode(pv, wd, f.newSchoolName, null);
-              }
-              renderCmisAssignTab(true);
-            };
-          });
           el.querySelectorAll('[data-asg-pickbr]').forEach(function (chip) {
             chip.onclick = function () {
               f.b = chip.getAttribute('data-asg-pickbr') || '';
@@ -12368,10 +12526,22 @@
             ev.preventDefault();
             if (!f.p || !f.w || !f.name.trim()) return;
             const isNewSch = !U.schools.length || f.s === '__NEW__';
-            const schObj = (!isNewSch && f.s) ? U.schools.find(function (x) { return x.id === f.s; }) : null;
-            if (!isNewSch && !schObj) return;
-            const brsNow = schObj ? U.branches.filter(function (x) { return x.schoolId === schObj.id; }) : [];
-            const isNewBr = isNewSch || !brsNow.length || f.b === '__NEW__';
+            if (isNewSch) {
+              toast('Vui lòng bấm nút "Tạo Trường" ở mục 3 để tạo Trường trước rồi mới chọn Phân hiệu!', true);
+              if (fm.newSchoolName) fm.newSchoolName.focus();
+              return;
+            }
+            const schObj = f.s ? U.schools.find(function (x) { return x.id === f.s; }) : null;
+            if (!schObj) {
+              toast('Vui lòng chọn Trường ở mục 3 trước!', true);
+              return;
+            }
+            const brsNow = U.branches.filter(function (x) { return x.schoolId === schObj.id; });
+            const isNewBr = !brsNow.length || f.b === '__NEW__';
+            if (!isNewBr && !f.b) {
+              toast('Vui lòng chọn Phân hiệu của Trường ở mục 4!', true);
+              return;
+            }
 
             const wantsCombinedQuickSetup = Boolean(
               (f.systemMode && f.systemMode.trim()) ||
@@ -12534,7 +12704,7 @@
       const CMIS_UNIT_KINDS = [
         { k: 'provinces', title: '1. Tỉnh / Thành phố', one: 'tỉnh/thành phố', parent: null, ph: 'Hà Nội', codePh: 'HN' },
         { k: 'wards', title: '2. Phường / Xã', one: 'phường/xã', parent: 'provinceId', ph: 'Phường Cầu Giấy', codePh: 'CG' },
-        { k: 'schools', title: '3. Trường / Hệ thống Trường', one: 'trường', parent: null, ph: 'Hệ thống Liên cấp Nguyễn Trãi', codePh: 'NT' },
+        { k: 'schools', title: '3. Trường / Hệ thống Trường', one: 'trường', parent: null, ph: 'Nhập tên trường / đơn vị', codePh: 'NT' },
         { k: 'branches', title: '4. Phân hiệu', one: 'phân hiệu', parent: 'schoolId', ph: 'Phân hiệu A', codePh: 'HN-NT-A' }
       ];
 
@@ -14190,22 +14360,15 @@
           : (item.name || '');
 
         const card = openCmisModal(
-          '<h2 class="panel-title" style="margin-bottom:4px">' + (itemId ? ('Sửa ' + K.one) : (isNewSchoolModal ? 'Tạo Trường mới (&amp; các Phân hiệu đa Tỉnh/Xã)' : ('Thêm ' + K.one + ' mới'))) + '</h2>' +
+          '<h2 class="panel-title" style="margin-bottom:4px">' + (itemId ? ('Sửa ' + K.one) : (isNewSchoolModal ? 'Tạo Trường mới' : ('Thêm ' + K.one + ' mới'))) + '</h2>' +
           ((!itemId && isBranch && selSchool)
             ? ('<div class="panel-sub" style="margin-bottom:10px">Trường chủ quản: <b>' + escHtml(selSchool.name) + '</b></div>')
-            : (isNewSchoolModal ? '<div class="panel-sub" style="margin-bottom:10px">Một Trường có thể đặt Phân hiệu ở bất kỳ Tỉnh/Thành phố hoặc Phường/Xã nào trên toàn quốc.</div>' : '')) +
+            : (isNewSchoolModal ? '<div class="panel-sub" style="margin-bottom:10px">Tạo Trường trước — sau khi tạo Trường xong, bạn có thể chọn và thêm các Phân hiệu trực thuộc Trường.</div>' : '')) +
           '<form id="cmisUnitModalForm">' +
             '<div class="form-grid-2">' +
-              '<div class="field"><label class="label">Tên ' + K.one + '</label><input name="name" class="input" required value="' + escHtml(defaultNameVal) + '" placeholder="VD: ' + escHtml(K.ph) + '"></div>' +
+              '<div class="field"><label class="label">Tên ' + K.one + '</label><input name="name" class="input" required value="' + escHtml(defaultNameVal) + '" placeholder="' + escHtml(isSchoolKind ? 'Nhập tên trường hoặc đơn vị...' : ('VD: ' + K.ph)) + '"></div>' +
               '<div class="field"><label class="label">Mã viết tắt (trống = tự sinh)</label><input name="code" class="input mono" value="' + escHtml(item.code || '') + '" placeholder="VD: ' + escHtml(K.codePh) + '"></div>' +
             '</div>' +
-            (isNewSchoolModal && wardCore
-              ? ('<div class="chip-strip" style="margin:-4px 0 10px">' +
-                 ['Trường Mầm non ' + wardCore, 'Trường Tiểu học ' + wardCore, 'Trường THCS ' + wardCore, 'Trường THPT ' + wardCore].map(function (sg) {
-                   return '<button type="button" class="filter-chip" data-modal-sug="' + escHtml(sg) + '">+ ' + escHtml(sg) + '</button>';
-                 }).join('') +
-                 '</div>')
-              : '') +
             ((!itemId && isBranch)
               ? ('<div class="chip-strip" style="margin:-4px 0 10px">' +
                  BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
@@ -14230,16 +14393,17 @@
                 '</div>')
               : '') +
             (isNewSchoolModal
-              ? ('<div class="field">' +
-                  '<label class="label">Các Phân hiệu của Trường này (mỗi dòng 1 phân hiệu — ghi kèm "| Tỉnh | Xã" nếu ở nhiều Tỉnh/Xã khác nhau)</label>' +
-                  '<textarea id="unitModalInitBranches" class="input" rows="4" placeholder="VD:\nCơ sở Hà Nội | Hà Nội | Phường Cầu Giấy\nPhân hiệu Thanh Hóa | Thanh Hóa | Phường Hạc Thành">' + (initAreaProv ? 'Cơ sở chính' : 'Cơ sở 1 | Hà Nội | Phường Cầu Giấy\nPhân hiệu 2 | Thanh Hóa | Phường Hạc Thành') + '</textarea>' +
-                  '<div class="panel-sub" style="font-size:0.71rem;margin-top:4px">Mẹo: Dòng nào không ghi <span class="mono">| Tỉnh | Xã</span> sẽ dùng địa bàn trụ sở chọn ở trên.</div>' +
-                  '<div class="chip-strip" style="margin-top:6px">' +
-                    BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
-                      return '<button type="button" class="filter-chip" data-modal-addbr="' + escHtml(bn) + '">+ ' + escHtml(bn) + '</button>';
-                    }).join('') +
+              ? ('<details style="margin-bottom:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2)">' +
+                  '<summary style="font-size:0.78rem;font-weight:700;color:var(--primary);cursor:pointer">Tùy chọn nâng cao: Khai báo sẵn Phân hiệu ngay lúc tạo Trường (mặc định tạo Trường trước rồi thêm Phân hiệu sau)</summary>' +
+                  '<div class="field" style="margin-top:8px;margin-bottom:0">' +
+                    '<textarea id="unitModalInitBranches" class="input" rows="3" placeholder="Để trống nếu muốn Tạo Trường trước rồi chọn / thêm Phân hiệu sau (hoặc nhập mỗi dòng 1 phân hiệu)..."></textarea>' +
+                    '<div class="chip-strip" style="margin-top:6px">' +
+                      BRANCH_QUICK_SUGGESTIONS.map(function (bn) {
+                        return '<button type="button" class="filter-chip" data-modal-addbr="' + escHtml(bn) + '">+ ' + escHtml(bn) + '</button>';
+                      }).join('') +
+                    '</div>' +
                   '</div>' +
-                '</div>')
+                '</details>')
               : '') +
             ((isBranch || K.k === 'schools')
               ? ('<div class="field"><label class="label">Người phụ trách / Điện thoại liên hệ</label><input name="contact" class="input" value="' + escHtml(item.contact || '') + '" placeholder="VD: Thầy Nam · 09xx xxx xxx"></div>')
@@ -14255,7 +14419,7 @@
               : '') +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px">' +
               (itemId ? '<button type="button" class="btn btn-sm btn-danger" id="btnUnitModalDelete">Xóa ' + K.one + '</button>' : '<span></span>') +
-              '<div style="display:flex;gap:8px"><button type="button" class="btn btn-outline" id="btnUnitModalClose">Đóng</button><button type="submit" class="btn btn-primary">' + (itemId ? 'Lưu thay đổi' : (isNewSchoolModal ? 'Tạo Trường &amp; Phân hiệu' : 'Thêm mới')) + '</button></div>' +
+              '<div style="display:flex;gap:8px"><button type="button" class="btn btn-outline" id="btnUnitModalClose">Đóng</button><button type="submit" class="btn btn-primary">' + (itemId ? 'Lưu thay đổi' : (isNewSchoolModal ? 'Tạo Trường' : 'Thêm mới')) + '</button></div>' +
             '</div>' +
           '</form>',
           isBranch ? 640 : 540
@@ -18331,6 +18495,7 @@
         openClassifyModal: openClassifyModal,
         sendDeviceCommand: sendDeviceCommand,
         openBoxSystemResetModal: openBoxSystemResetModal,
+        openCreateSchoolModal: function () { openCmisUnitEditModal(2, null); },
         openCmisBulkBranchesModal: openCmisBulkBranchesModal,
         openDangerConfirmModal: openDangerConfirmModal,
         buildBatchExecReportHtml: buildBatchExecReportHtml,

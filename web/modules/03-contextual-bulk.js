@@ -324,50 +324,192 @@
   function openContextualBatchAssignModal() {
     const devs = getSelectedDevices();
     if (!devs.length) return;
-    const U = (core.state.overview && core.state.overview.cmisUnits) || { schools: [], branches: [], provinces: [], wards: [] };
-    const branchOpts = (U.branches || []).map(function (b) {
-      const sc = (U.schools || []).find(function (s) { return s.id === b.schoolId; });
-      const prov = (U.provinces || []).find(function (p) { return p.id === b.provinceId; });
-      const label = [sc ? sc.name : '', b.name, prov ? ('(' + prov.name + ')') : ''].filter(Boolean).join(' › ');
-      return '<option value="' + core.escHtml(b.id) + '">' + core.escHtml(label) + '</option>';
-    }).join('');
+    const renderBulkModal = function (selSchoolId, selBranchId, createSchoolMode, createBranchMode, draftLoc) {
+      const U = (core.state.overview && core.state.overview.cmisUnits) || { schools: [], branches: [], provinces: [], wards: [] };
+      const schools = U.schools || [];
+      const isNewSch = Boolean(createSchoolMode || !schools.length);
+      const curSchool = (!isNewSch && selSchoolId) ? schools.find(function (s) { return s.id === selSchoolId; }) || null : null;
+      const branchesOfS = curSchool ? (U.branches || []).filter(function (b) { return b.schoolId === curSchool.id; }) : [];
+      const isNewBr = Boolean(curSchool && (createBranchMode || !branchesOfS.length));
 
-    core.openCmisModal(
-      '<h2 class="panel-title" style="margin-bottom:6px">Gán Phân hiệu hàng loạt (' + devs.length + ' TV Box)</h2>' +
-      '<p class="panel-sub" style="margin-bottom:12px">Gán toàn bộ các máy đang tích chọn vào cùng 1 Phân hiệu của Trường.</p>' +
-      '<form id="uxBulkAssignForm">' +
-        '<div class="field"><label class="label" for="uxBulkBranchSel">Chọn Trường › Phân hiệu đích *</label>' +
-          '<select id="uxBulkBranchSel" class="input" required><option value="">-- Chọn Phân hiệu --</option>' + branchOpts + '</select>' +
-        '</div>' +
-        '<div class="field"><label class="label" for="uxBulkLocInp">Vị trí lắp đặt chung (tùy chọn)</label>' +
-          '<input id="uxBulkLocInp" class="input" type="text" placeholder="VD: Cổng chính">' +
-        '</div>' +
-        '<div class="btn-grid-2" style="margin-top:12px">' +
-          '<button type="button" class="btn btn-outline" id="btnUxBulkAssignCancel">Hủy</button>' +
-          '<button type="submit" class="btn btn-primary">Gán ' + devs.length + ' TV Box</button>' +
-        '</div>' +
-      '</form>'
-    );
+      core.openCmisModal(
+        '<h2 class="panel-title" style="margin-bottom:6px">Gán Phân hiệu hàng loạt (' + devs.length + ' TV Box)</h2>' +
+        '<p class="panel-sub" style="margin-bottom:12px">Thực hiện theo đúng trình tự: <b>1. Tạo hoặc chọn Trường trước</b> › <b>2. Chọn Phân hiệu của Trường đó</b>.</p>' +
+        '<form id="uxBulkAssignForm" novalidate>' +
+          '<div class="field">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">' +
+              '<label class="label" style="margin:0" for="uxBulkSchoolSel">1. Trường / Đơn vị đích *</label>' +
+              (schools.length
+                ? ('<button type="button" class="dev-mini-btn" id="btnUxBulkToggleNewSchool" style="color:var(--primary);font-weight:700">' + (isNewSch ? 'Chọn Trường đã tạo' : '+ Tạo Trường mới') + '</button>')
+                : '') +
+            '</div>' +
+            (!isNewSch
+              ? ('<select id="uxBulkSchoolSel" class="input" required>' +
+                  '<option value="">-- Chọn Trường đã tạo --</option>' +
+                  schools.map(function (s) {
+                    const phCnt = (U.branches || []).filter(function (b) { return b.schoolId === s.id; }).length;
+                    return '<option value="' + core.escHtml(s.id) + '"' + (s.id === selSchoolId ? ' selected' : '') + '>' + core.escHtml(s.name + ' (' + phCnt + ' PH)') + '</option>';
+                  }).join('') +
+                  '<option value="__NEW__">+ Tạo Trường mới...</option>' +
+                '</select>')
+              : ('<div style="display:flex;gap:6px;align-items:center">' +
+                  '<input id="uxBulkNewSchoolInp" class="input" type="text" style="flex:1;min-width:0" placeholder="Nhập tên Trường / Đơn vị cần tạo...">' +
+                  '<button type="button" class="btn btn-sm btn-primary" id="btnUxBulkCreateSchoolNow" style="flex-shrink:0">Tạo Trường</button>' +
+                '</div>' +
+                '<div class="panel-sub" style="font-size:0.72rem;margin-top:4px">Bấm <b>Tạo Trường</b> trước để mở khóa danh sách chọn Phân hiệu ở bước 2.</div>')) +
+          '</div>' +
 
-    document.getElementById('btnUxBulkAssignCancel').onclick = core.closeCmisModal;
-    document.getElementById('uxBulkAssignForm').onsubmit = async function (ev) {
-      ev.preventDefault();
-      const bId = document.getElementById('uxBulkBranchSel').value;
-      const loc = document.getElementById('uxBulkLocInp').value.trim();
-      if (!bId) return;
-      const res = await core.api('POST', '/api/devices/batch-assign', {
-        deviceKeys: devs.map(function (d) { return d.key || d.deviceId; }),
-        branchId: bId,
-        location: loc
-      });
-      if (res && res.ok) {
-        core.closeCmisModal();
-        core.toast(res.message || ('Đã gán thành công ' + devs.length + ' TV Box!'));
-        selectedIds.clear();
-        syncBar();
-        await core.refreshOverview();
+          '<div class="field">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">' +
+              '<label class="label" style="margin:0" for="uxBulkBranchSel">2. Phân hiệu của Trường *</label>' +
+              (curSchool && branchesOfS.length
+                ? ('<button type="button" class="dev-mini-btn" id="btnUxBulkToggleNewBranch" style="color:var(--primary);font-weight:700">' + (isNewBr ? 'Chọn PH đã có' : '+ Tạo Phân hiệu mới') + '</button>')
+                : '') +
+            '</div>' +
+            (!curSchool
+              ? '<select id="uxBulkBranchSel" class="input" disabled><option value="">Tạo hoặc chọn Trường ở bước 1 trước...</option></select>'
+              : (!isNewBr
+                  ? ('<select id="uxBulkBranchSel" class="input" required>' +
+                      '<option value="">-- Chọn Phân hiệu của trường --</option>' +
+                      branchesOfS.map(function (b) {
+                        const locTxt = [b.wardName, b.provinceName].filter(Boolean).join(', ');
+                        return '<option value="' + core.escHtml(b.id) + '"' + (b.id === selBranchId ? ' selected' : '') + '>' + core.escHtml(b.name + (locTxt ? (' [' + locTxt + ']') : '')) + '</option>';
+                      }).join('') +
+                      '<option value="__NEW__">+ Tạo Phân hiệu mới...</option>' +
+                    '</select>')
+                  : ('<div class="form-grid-2" style="margin-bottom:6px">' +
+                      '<select id="uxBulkBrProvSel" class="input">' +
+                        '<option value="">Chọn Tỉnh đặt Phân hiệu...</option>' +
+                        (U.provinces || []).map(function (p) { return '<option value="' + core.escHtml(p.id) + '">' + core.escHtml(p.displayLabel || p.name) + '</option>'; }).join('') +
+                      '</select>' +
+                      '<select id="uxBulkBrWardSel" class="input" disabled><option value="">Chọn Phường/Xã...</option></select>' +
+                    '</div>' +
+                    '<div style="display:flex;gap:6px;align-items:center">' +
+                      '<input id="uxBulkNewBranchInp" class="input" type="text" style="flex:1;min-width:0" value="Cơ sở chính" placeholder="Nhập tên Phân hiệu...">' +
+                      '<button type="button" class="btn btn-sm btn-primary" id="btnUxBulkCreateBranchNow" style="flex-shrink:0">Tạo &amp; Chọn PH</button>' +
+                    '</div>'))) +
+          '</div>' +
+
+          '<div class="field"><label class="label" for="uxBulkLocInp">Vị trí lắp đặt chung (tùy chọn)</label>' +
+            '<input id="uxBulkLocInp" class="input" type="text" value="' + core.escHtml(draftLoc || '') + '" placeholder="VD: Cổng chính">' +
+          '</div>' +
+          '<div class="btn-grid-2" style="margin-top:12px">' +
+            '<button type="button" class="btn btn-outline" id="btnUxBulkAssignCancel">Hủy</button>' +
+            '<button type="submit" class="btn btn-primary"' + (!curSchool || isNewBr ? ' disabled' : '') + '>Gán ' + devs.length + ' TV Box</button>' +
+          '</div>' +
+        '</form>'
+      );
+
+      const getLoc = function () { return document.getElementById('uxBulkLocInp') ? document.getElementById('uxBulkLocInp').value : (draftLoc || ''); };
+      document.getElementById('btnUxBulkAssignCancel').onclick = core.closeCmisModal;
+
+      if (document.getElementById('btnUxBulkToggleNewSchool')) {
+        document.getElementById('btnUxBulkToggleNewSchool').onclick = function () {
+          renderBulkModal(isNewSch ? (schools[0] ? schools[0].id : '') : '', '', !isNewSch, false, getLoc());
+        };
       }
+      if (document.getElementById('uxBulkSchoolSel')) {
+        document.getElementById('uxBulkSchoolSel').onchange = function (e) {
+          const val = e.target.value;
+          if (val === '__NEW__') renderBulkModal('', '', true, false, getLoc());
+          else renderBulkModal(val, '', false, false, getLoc());
+        };
+      }
+      if (document.getElementById('btnUxBulkCreateSchoolNow')) {
+        const doCreateBulkSchool = async function () {
+          const inp = document.getElementById('uxBulkNewSchoolInp');
+          const title = inp ? inp.value.trim() : '';
+          if (!title) {
+            core.toast('Vui lòng nhập Tên Trường / Đơn vị cần tạo trước!', true);
+            if (inp) inp.focus();
+            return;
+          }
+          const btn = document.getElementById('btnUxBulkCreateSchoolNow');
+          if (btn) btn.disabled = true;
+          const r = await core.api('POST', '/api/units/schools', { name: title });
+          if (btn) btn.disabled = false;
+          if (r && r.item) {
+            await core.refreshOverview();
+            core.toast('Đã tạo Trường "' + r.item.name + '" — bây giờ hãy tạo / chọn Phân hiệu!');
+            renderBulkModal(r.item.id, '', false, true, getLoc());
+          }
+        };
+        document.getElementById('btnUxBulkCreateSchoolNow').onclick = doCreateBulkSchool;
+        if (document.getElementById('uxBulkNewSchoolInp')) {
+          document.getElementById('uxBulkNewSchoolInp').onkeydown = function (ev) {
+            if (ev.key === 'Enter') { ev.preventDefault(); doCreateBulkSchool(); }
+          };
+        }
+      }
+      if (document.getElementById('btnUxBulkToggleNewBranch') && curSchool) {
+        document.getElementById('btnUxBulkToggleNewBranch').onclick = function () {
+          renderBulkModal(curSchool.id, '', false, !isNewBr, getLoc());
+        };
+      }
+      if (document.getElementById('uxBulkBranchSel') && curSchool) {
+        document.getElementById('uxBulkBranchSel').onchange = function (e) {
+          if (e.target.value === '__NEW__') renderBulkModal(curSchool.id, '', false, true, getLoc());
+        };
+      }
+      if (document.getElementById('uxBulkBrProvSel')) {
+        document.getElementById('uxBulkBrProvSel').onchange = function (e) {
+          const wSel = document.getElementById('uxBulkBrWardSel');
+          if (!wSel) return;
+          const pId = e.target.value;
+          const pWards = pId ? (U.wards || []).filter(function (w) { return w.provinceId === pId; }) : [];
+          wSel.disabled = !pId;
+          wSel.innerHTML = '<option value="">Chọn Phường/Xã...</option>' + pWards.map(function (w) {
+            return '<option value="' + core.escHtml(w.id) + '">' + core.escHtml(w.name) + '</option>';
+          }).join('');
+        };
+      }
+      if (document.getElementById('btnUxBulkCreateBranchNow') && curSchool) {
+        const doCreateBulkBr = async function () {
+          const bName = document.getElementById('uxBulkNewBranchInp') ? document.getElementById('uxBulkNewBranchInp').value.trim() : '';
+          const pId = document.getElementById('uxBulkBrProvSel') ? document.getElementById('uxBulkBrProvSel').value : '';
+          const wId = document.getElementById('uxBulkBrWardSel') ? document.getElementById('uxBulkBrWardSel').value : '';
+          if (!bName) { core.toast('Vui lòng nhập tên Phân hiệu.', true); return; }
+          if (!pId || !wId) { core.toast('Vui lòng chọn Tỉnh/Thành và Phường/Xã đặt Phân hiệu.', true); return; }
+          const btn = document.getElementById('btnUxBulkCreateBranchNow');
+          if (btn) btn.disabled = true;
+          const r = await core.api('POST', '/api/units/branches', { schoolId: curSchool.id, provinceId: pId, wardId: wId, name: bName });
+          if (btn) btn.disabled = false;
+          if (r && r.item) {
+            await core.refreshOverview();
+            core.toast('Đã tạo & chọn Phân hiệu "' + r.item.name + '"!');
+            renderBulkModal(curSchool.id, r.item.id, false, false, getLoc());
+          }
+        };
+        document.getElementById('btnUxBulkCreateBranchNow').onclick = doCreateBulkBr;
+      }
+
+      document.getElementById('uxBulkAssignForm').onsubmit = async function (ev) {
+        ev.preventDefault();
+        if (!curSchool) {
+          core.toast('Vui lòng tạo hoặc chọn Trường trước!', true);
+          return;
+        }
+        const bSel = document.getElementById('uxBulkBranchSel');
+        const bId = bSel ? bSel.value : '';
+        if (!bId || bId === '__NEW__') {
+          core.toast('Vui lòng chọn Phân hiệu của Trường trước khi gán!', true);
+          return;
+        }
+        const res = await core.api('POST', '/api/devices/batch-assign', {
+          deviceKeys: devs.map(function (d) { return d.key || d.deviceId; }),
+          branchId: bId,
+          location: getLoc().trim()
+        });
+        if (res && res.ok) {
+          core.closeCmisModal();
+          core.toast(res.message || ('Đã gán thành công ' + devs.length + ' TV Box!'));
+          selectedIds.clear();
+          syncBar();
+          await core.refreshOverview();
+        }
+      };
     };
+    renderBulkModal('', '', false, false, '');
   }
 
   function openContextualBatchConfigModal() {

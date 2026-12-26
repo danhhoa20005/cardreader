@@ -30,7 +30,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '5.8.5',
+    version: '5.8.6',
     activePillar: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
     deviceDetailTab: 'control',   // control | localhost | config | history
@@ -1118,7 +1118,7 @@
           { title: '+ Ghép TV Box bằng Mã 6 số', sub: 'Nhập mã 6 số đang hiện trên màn hình TV tại trường', kw: 'ghep ma 6 so pair them tv box', run: function () { openPairBoxModal(core); } },
           { title: 'Nhập hàng loạt từ Excel / CSV', sub: 'Dán bảng Excel 10 cột để tạo đơn vị & nạp cấu hình hàng loạt', kw: 'nhap excel csv bulk import hang loat', run: function () { core.openBulkExcelSetupModal(); } },
           { title: 'Tự khắc phục sự cố từ xa (Auto-Heal)', sub: 'Tự động bật Trợ năng, bật lại trực 24/7 và đẩy bù dữ liệu tồn cho các Box đang bật', kw: 'auto heal tu khac phuc su co tu chua loi tro nang', run: function () { runFleetAutoHeal(core, 'all', null); } },
-          { title: '+ Tạo Trường & Phân hiệu mới', sub: 'Khai báo nhanh Trường học và nhiều Phân hiệu đa địa bàn', kw: 'tao truong phan hieu co so moi', run: function () { if (core.openCmisBulkBranchesModal) core.openCmisBulkBranchesModal({ id: '__NEW__' }); else UX.navigate('unitsTree'); } }
+          { title: '+ Tạo Trường mới', sub: 'Tạo Trường / Đơn vị trước rồi mới thêm và chọn các Phân hiệu trực thuộc', kw: 'tao truong moi don vi phan hieu co so', run: function () { if (core.openCreateSchoolModal) core.openCreateSchoolModal(); else UX.navigate('unitsTree'); } }
         );
       }
       if (canAdm) {

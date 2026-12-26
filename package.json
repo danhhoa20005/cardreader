@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.8.5",
+  "version": "5.8.6",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.8.5 — 24/7 Operational Reliability Guards: Pending Command TTL & 1-Click Cancel, Dual-App Home OS Coexistence, Cross-School Duplicate Account Detection, Clock Drift & Storage Diagnostics, and Gate Rush-Hour Protection",
+  "description": "CMIS Web Tong Full-Stack Product v5.8.6 — Sequential Create-School-First Then Select-Branch Workflow Across Quick Setup, Assign, Bulk Assign & Unit Tree (Zero School Name Suggestions)",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"
