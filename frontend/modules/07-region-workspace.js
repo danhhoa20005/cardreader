@@ -443,11 +443,11 @@
 
     mount.innerHTML =
       '<div class="panel ux-rg-detail-head" style="--zone-color:' + esc(isUnz ? '#94a3b8' : (z.color || '#2563eb')) + '">' +
-        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">' +
-          '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
+        '<div class="ut-inspector-head">' +
+          '<div class="ut-inspector-lead">' +
             '<img class="cmis-illu is-sm" src="/frontend/public/illustrations/unit-zone-province.svg" alt="">' +
-            '<div style="min-width:0">' +
-              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<div class="ut-inspector-copy">' +
+              '<div class="ut-inspector-title-row">' +
                 '<h2 class="panel-title" style="font-size:1.12rem;margin:0">' + esc(isUnz ? 'Chưa thuộc Vùng nào' : z.name) + '</h2>' +
                 (!isUnz && z.code ? '<span class="tag mono">' + esc(z.code) + '</span>' : '') +
                 statusTag(st.status || 'empty') +
@@ -455,7 +455,7 @@
               '<p class="panel-sub" style="margin:4px 0 0">' + esc(isUnz ? 'Các phân hiệu đặt tại Tỉnh/Xã chưa được gán vào Vùng quản lý nào.' : (zoneCoverageText(z) + (z.note ? (' · ' + z.note) : ''))) + '</p>' +
             '</div>' +
           '</div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+          '<div class="ut-inspector-actions">' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnRgOpenDevices">Xem thiết bị</button>' +
             '<button type="button" class="btn btn-sm btn-outline" id="btnRgOpenMonitor">Giám sát</button>' +
             (!isUnz && canManage ? '<button type="button" class="btn btn-sm btn-primary" id="btnRgEdit">Sửa vùng</button>' : '') +
@@ -476,14 +476,14 @@
       '<div class="ux-rg-grid">' +
         (!isUnz
           ? ('<div class="panel">' +
-              '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 class="panel-title">Địa bàn trong vùng</h3><span class="panel-sub">Xã/Phường riêng ưu tiên hơn Tỉnh</span></div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px"><h3 class="panel-title">Địa bàn trong vùng</h3><span class="panel-sub">Xã/Phường riêng ưu tiên hơn Tỉnh</span></div>' +
               '<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Loại</th><th>Địa bàn</th><th>Phân hiệu</th><th>TV Box</th><th>Trực tuyến</th></tr></thead><tbody>' +
                 (coverageRows || '<tr><td colspan="5" class="panel-sub">Chưa có địa bàn.</td></tr>') +
               '</tbody></table></div>' +
             '</div>')
           : '') +
         '<div class="panel">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 class="panel-title">Người phụ trách</h3>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px"><h3 class="panel-title">Người phụ trách</h3>' +
             (!isUnz && canManage ? '<button type="button" class="dev-mini-btn" id="btnRgManagers">Giao người phụ trách</button>' : '') +
           '</div>' +
           (isUnz

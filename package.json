@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.8.2",
+  "version": "5.8.3",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.8.2 — Guaranteed Reset/Reboot Straight Into App (BAL-Exempt Accessibility Window), Permanent Accessibility & Home OS Persistence, Ultra-Simple Native Android TV UI across all Apps",
+  "description": "CMIS Web Tong Full-Stack Product v5.8.3 — Ecosystem-Wide Responsive Anti-Crush, Anti-Overlap & Container-Aware Grid Layout Shield (0 Vertical 1-Word Columns, 0 Button Overlaps, 0 Horizontal Overflow)",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

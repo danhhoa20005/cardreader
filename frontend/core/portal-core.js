@@ -2266,14 +2266,14 @@
 
         const card = openCmisModal(
           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
-            '<div style="display:flex;align-items:center;gap:11px;min-width:0;flex:1">' +
+            '<div style="display:flex;align-items:center;gap:11px;flex:1 1 280px;min-width:min(100%,240px);max-width:100%">' +
               '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Setup TV Box" class="cmis-illu is-sm">' +
-              '<div style="min-width:0">' +
+              '<div style="flex:1 1 180px;min-width:0;overflow:hidden">' +
                 '<h2 class="panel-title" style="font-size:1.1rem">' + titleHtml + '</h2>' +
                 '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Bắt buộc điền đủ 100% mục (' + reqStar + ') — mục nào điền xong sẽ tự động chuyển Xanh</div>' +
               '</div>' +
             '</div>' +
-            '<div style="display:flex;gap:6px;align-items:center">' +
+            '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%">' +
               '<span class="tag ' + (setupStepsDoneCnt === 4 ? 'tag-ok' : 'tag-info') + ' mono">' + (setupStepsDoneCnt === 4 ? 'Đã đủ 4/4 nhóm thông tin' : ('Đã điền ' + setupStepsDoneCnt + '/4 nhóm')) + '</span>' +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnQsuSwitchExcel">Nhập bảng Excel / CSV</button>' +
               '<button type="button" class="btn btn-sm btn-outline" id="btnQsuCloseTop">Đóng</button>' +
@@ -2289,7 +2289,7 @@
                     ? '<button type="button" class="btn btn-sm btn-danger" id="btnQsuTriggerTvA11y" style="min-height:26px;padding:2px 9px;font-size:0.72rem">Mở Trợ năng trên TV</button>'
                     : '<span class="tag tag-warn" style="font-size:0.7rem">Nhớ bật Trợ năng &amp; Home OS trên TV</span>')) +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px">' +
               '<div style="padding:5px 8px;border-radius:7px;background:' + (step1Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step1Done ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (step1Done ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>1. Thiết bị:</b> ' + (step1Done ? 'Đã xong' : 'Nhập Mã/MAC') + '</div>' +
               '<div style="padding:5px 8px;border-radius:7px;background:' + (stepUnitDone ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (stepUnitDone ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (stepUnitDone ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>2. Đơn vị 4 cấp:</b> ' + (stepUnitDone ? 'Đã xong' : 'Chọn đủ 4 cấp') + '</div>' +
               '<div style="padding:5px 8px;border-radius:7px;background:' + (stepIdentityDone ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (stepIdentityDone ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (stepIdentityDone ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>3. Vị trí &amp; LH:</b> ' + (stepIdentityDone ? 'Đã xong' : 'Điền Cổng &amp; SĐT') + '</div>' +
@@ -8164,9 +8164,9 @@
           if (!mount) return;
           mount.innerHTML =
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
-              '<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">' +
+              '<div style="display:flex;align-items:center;gap:10px;flex:1 1 260px;min-width:min(100%,230px);max-width:100%">' +
                 '<img src="' + escHtml(item.icon) + '" alt="" class="cmis-illu is-sm">' +
-                '<div style="min-width:0">' +
+                '<div style="flex:1 1 170px;min-width:0;overflow:hidden">' +
                   '<h2 class="panel-title" style="font-size:1.05rem;margin:0">' + escHtml(item.title) + '</h2>' +
                   '<span class="panel-sub">' + escHtml(item.sub) + '</span>' +
                 '</div>' +
@@ -9205,10 +9205,10 @@
 
           return '<div class="topo-site st-' + site.health + '" data-site-key="' + escHtml(site.siteKey) + '" style="' + (insideSchoolCluster ? 'margin-top:8px;margin-bottom:0' : '') + '">' +
             '<div class="topo-site-head" data-toggle-site="' + escHtml(site.siteKey) + '">' +
-              '<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">' +
+              '<div style="display:flex;align-items:center;gap:10px;flex:1 1 280px;min-width:min(100%,240px);max-width:100%">' +
                 '<span style="font-size:0.78rem;color:var(--text-muted);width:12px">' + (collapsed ? '▸' : '▾') + '</span>' +
                 '<span class="dot" style="background:' + dotColor + ';box-shadow:none;flex-shrink:0"></span>' +
-                '<div style="min-width:0">' +
+                '<div style="flex:1 1 180px;min-width:0;overflow:hidden">' +
                   '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
                     '<b style="font-size:0.9rem">' + escHtml(displayHeading) + '</b>' +
                     (insideSchoolCluster && site.areaPath ? ('<span class="tag tag-info" style="font-size:0.69rem">' + escHtml(site.areaPath) + '</span>') : '') +
@@ -10970,7 +10970,7 @@
           const qStr = S.q || '';
           return '<article class="' + cardCls + '">' +
             '<div class="diag-head">' +
-              '<div style="min-width:0;flex:1">' +
+              '<div style="flex:1 1 240px;min-width:min(100%,220px);overflow:hidden">' +
                 '<div class="diag-badges">' +
                   cmisStatusTag(lv[0], lv[1]) +
                   '<button type="button" class="diag-code" title="Bấm để sao chép mã lỗi" data-copy-errcode="' + escHtml(it.code) + '">' + highlightMatchHtml(it.code, qStr) + '</button>' +
@@ -12581,16 +12581,16 @@
         const deployedProvsForOrgFilter = sortedProvs.filter(function (p) { return isDeployedStats(p.stats, 0); });
         const leftTreeHtml =
           '<aside class="panel unit-tree-panel">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">' +
-              '<b style="font-size:0.9rem">Cây đơn vị chuẩn</b>' +
-              '<div style="display:flex;gap:4px">' +
+            '<div class="unit-tree-head-row">' +
+              '<b class="unit-tree-head-title">Cây đơn vị chuẩn</b>' +
+              '<div style="display:flex;gap:4px;flex-wrap:wrap">' +
                 '<button type="button" class="dev-mini-btn" id="btnStdTreeExpandAll" title="Mở rộng các nhánh">Bung cây</button>' +
                 '<button type="button" class="dev-mini-btn" id="btnStdTreeCollapseAll" title="Thu gọn toàn bộ nhánh">Thu gọn</button>' +
               '</div>' +
             '</div>' +
-            '<div class="box-mode-switch" style="width:100%;display:grid;grid-template-columns:1fr 1fr">' +
-              '<button type="button" class="box-mode-btn' + (axis === 'ORG' ? ' is-active' : '') + '" data-ut-axis="ORG" title="1 Trường có nhiều Phân hiệu ở nhiều Tỉnh/Xã khác nhau gom về đúng 1 nút Trường">Theo Trường (Đa tỉnh/xã)</button>' +
-              '<button type="button" class="box-mode-btn' + (axis === 'GEO' ? ' is-active' : '') + '" data-ut-axis="GEO" title="Duyệt theo Tỉnh/Thành ▸ Phường/Xã ▸ Phân hiệu đóng trên địa bàn">Theo Địa bàn (Tỉnh›Xã›PH)</button>' +
+            '<div class="box-mode-switch" style="width:100%;max-width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))">' +
+              '<button type="button" class="box-mode-btn' + (axis === 'ORG' ? ' is-active' : '') + '" data-ut-axis="ORG" title="1 Trường có nhiều Phân hiệu ở nhiều Tỉnh/Xã khác nhau gom về đúng 1 nút Trường">Theo Trường</button>' +
+              '<button type="button" class="box-mode-btn' + (axis === 'GEO' ? ' is-active' : '') + '" data-ut-axis="GEO" title="Duyệt theo Tỉnh/Thành ▸ Phường/Xã ▸ Phân hiệu đóng trên địa bàn">Theo Địa bàn</button>' +
             '</div>' +
             (axis === 'ORG' && deployedProvsForOrgFilter.length > 1
               ? ('<select id="stdUnitOrgProvFilter" class="input" style="min-height:32px;font-size:0.76rem;padding:3px 8px">' +
@@ -12776,11 +12776,11 @@
 
         const unitCmdStripHtml = (canOp && scopeDevs.length > 0)
           ? ('<div class="unit-cmd-strip">' +
-              '<div>' +
+              '<div style="flex:1 1 260px;min-width:min(100%,240px);overflow:hidden">' +
                 '<b style="font-size:0.84rem;display:block">Điều khiển đồng loạt đơn vị đang chọn (' + fmtNumVi(scopeDevs.length) + ' Box · ' + fmtNumVi(scBoxOn) + ' đang bật)</b>' +
                 '<span class="panel-sub" style="font-size:0.73rem">Tự động gửi đúng lệnh tương ứng cho cả Box Quẹt thẻ (' + scCardBox + ') và Box Chấm công (' + scBioBox + ')</span>' +
               '</div>' +
-              '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap;max-width:100%">' +
                 '<button type="button" class="btn btn-sm btn-accent" data-ut-ucmd="start_or_open" data-ut-ulbl="Bật trực & Mở điểm danh">Bật trực / Mở điểm danh</button>' +
                 '<button type="button" class="btn btn-sm btn-secondary" data-ut-ucmd="reload_or_scan" data-ut-ulbl="Dò máy LAN & Tải lại">Dò máy LAN / Tải lại</button>' +
                 '<button type="button" class="btn btn-sm btn-secondary" data-ut-ucmd="sync_offline" data-ut-ulbl="Đẩy bù dữ liệu tồn">Đẩy bù dữ liệu</button>' +
@@ -12864,18 +12864,18 @@
           '<div class="stack" id="stdUnitInspectorPane">' +
             '<div class="panel">' +
               '<nav class="cmis-crumbs" style="margin:0 0 8px">' + crumbsHtml + '</nav>' +
-              '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">' +
-                '<div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">' +
+              '<div class="ut-inspector-head">' +
+                '<div class="ut-inspector-lead">' +
                   cmisIlluImgHtml(unitHeaderIllu, 'is-lg') +
-                  '<div style="min-width:0">' +
-                    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+                  '<div class="ut-inspector-copy">' +
+                    '<div class="ut-inspector-title-row">' +
                       unitLevelBadge +
                       '<h2 class="panel-title" style="font-size:1.18rem">' + escHtml(unitTitle) + '</h2>' +
                     '</div>' +
                     '<p class="panel-sub" style="margin-top:4px">' + escHtml(unitMetaLine) + '</p>' +
                   '</div>' +
                 '</div>' +
-                '<div style="display:flex;gap:7px;flex-wrap:wrap">' +
+                '<div class="ut-inspector-actions">' +
                   '<button type="button" class="btn btn-sm btn-outline" id="btnUtOpenWiringIllu">Hình đấu nối chuẩn</button>' +
                   actionBtnsHtml +
                 '</div>' +
@@ -12894,11 +12894,11 @@
 
         el.innerHTML =
           '<div class="cmis-page-head">' +
-            '<div>' +
+            '<div style="flex:1 1 300px;min-width:min(100%,250px);overflow:hidden">' +
               '<h1>Cây đơn vị &amp; Điều phối Phân hiệu (Đa Tỉnh / Đa Xã)</h1>' +
               '<p>Tách chuẩn 2 chiều: <b>Theo Trường chủ quản (1 Trường ▸ Các Phân hiệu ở mọi Tỉnh/Xã ▸ TV Box)</b> và <b>Theo Địa bàn (Tỉnh ▸ Xã ▸ Phân hiệu)</b> — không trùng lặp, điều khiển đồng loạt chuẩn phạm vi</p>' +
             '</div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;max-width:100%">' +
               '<div class="box-mode-switch">' +
                 '<button type="button" class="box-mode-btn is-active" id="btnUnitViewTree">Cây đơn vị chuẩn</button>' +
                 '<button type="button" class="box-mode-btn" id="btnUnitViewCols">Bảng 3 cột nhanh</button>' +
@@ -13371,7 +13371,7 @@
                               : (br.wardName ? ('<span class="tag" style="font-size:0.67rem;padding:1px 6px">' + escHtml(br.wardName) + '</span>') : ''));
                         return '<div class="cmis-branch-card">' +
                           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">' +
-                            '<div style="min-width:0;flex:1">' +
+                            '<div style="flex:1 1 220px;min-width:min(100%,200px);overflow:hidden">' +
                               '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
                                 '<span class="dot" style="background:' + (CMIS_ST_COLOR[stKey] || '#94A3B8') + ';box-shadow:none"></span>' +
                                 '<b style="font-size:0.88rem">' + escHtml(br.name) + '</b>' +
@@ -13382,7 +13382,7 @@
                               '</div>' +
                               (br.address ? ('<div class="panel-sub" style="font-size:0.73rem;margin-top:2px">' + escHtml(br.address) + (br.contact ? (' · LH: ' + escHtml(br.contact)) : '') + '</div>') : '') +
                             '</div>' +
-                            '<div style="display:flex;gap:5px;flex-wrap:wrap;flex-shrink:0">' +
+                            '<div style="display:flex;gap:5px;flex-wrap:wrap;max-width:100%">' +
                               (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" style="color:var(--primary);font-weight:700" data-unit-setup-br="' + escHtml(br.id) + '">' + (pendingDevsCount > 0 ? ('+ Gán Box (' + pendingDevsCount + ' chờ)') : '+ Setup Box') + '</button>') : '') +
                               '<button type="button" class="dev-mini-btn" data-unit-map-br="' + escHtml(br.id) + '">Sơ đồ</button>' +
                               (canUserMinRole('operator') ? ('<button type="button" class="dev-mini-btn" data-unit-edit="3:' + escHtml(br.id) + '">Sửa / GPS</button>') : '') +

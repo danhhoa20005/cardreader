@@ -4244,6 +4244,9 @@ html.cmis-ux-v4 .ux-subbar-title h1 {
   line-height: 28px;
   font-weight: 700;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 html.cmis-ux-v4 .cmis-kpi-val,
 html.cmis-ux-v4 .kpi-val,
@@ -4457,7 +4460,7 @@ html.cmis-ux-v4 #btnOvOpenFullDevices {
   min-width: 144px !important;
   max-width: 144px !important;
 }
-@media (min-width: 1200px) {
+@media (min-width: 1440px) {
   html.cmis-ux-v4 .ux-ov-fleet-head,
   html.cmis-ux-v4 .ux-ov-fleet-head-left,
   html.cmis-ux-v4 .ux-ov-fleet-head-right,
@@ -4469,10 +4472,12 @@ html.cmis-ux-v4 #btnOvOpenFullDevices {
     white-space: nowrap;
   }
 }
-@media (max-width: 1199px) {
+@media (max-width: 1439px) {
   html.cmis-ux-v4 .ux-ov-fleet-head,
   html.cmis-ux-v4 .ux-ov-fleet-head-left,
-  html.cmis-ux-v4 .ux-ov-fleet-head-right {
+  html.cmis-ux-v4 .ux-ov-fleet-head-right,
+  html.cmis-ux-v4 .ux-subbar,
+  html.cmis-ux-v4 .cmis-page-head {
     flex-wrap: wrap;
   }
 }
@@ -5388,4 +5393,262 @@ html.cmis-ux-v4 .ux-ready-cell.is-ok {
 html.cmis-ux-v4 .ux-ready-cell.is-ok b,
 html.cmis-ux-v4 .ux-ready-cell.is-ok span {
   color: var(--ok-text) !important;
+}
+
+/* ==================== 30. ECOSYSTEM-WIDE RESPONSIVE ANTI-CRUSH, ANTI-OVERLAP & CONTAINER-AWARE GRID SHIELD (v5.8.3) ==================== */
+/* 30.1 Khoa chat min-width: 0 & max-width: 100% tren moi o Grid/Flex de SVG, bang va tieu de khong bao gio day no khung */
+html.cmis-ux-v4 .unit-explorer-split > *,
+html.cmis-ux-v4 #stdUnitInspectorPane,
+html.cmis-ux-v4 #utInlineLanSvgMount,
+html.cmis-ux-v4 .cmis-topo-scroll,
+html.cmis-ux-v4 .fleet-layout > *,
+html.cmis-ux-v4 #fleetDetailCol,
+html.cmis-ux-v4 .cmis-map-layout > *,
+html.cmis-ux-v4 .ux-rg-layout > *,
+html.cmis-ux-v4 .ux-rg-detail,
+html.cmis-ux-v4 .ux-rg-grid > *,
+html.cmis-ux-v4 .cmis-units-cols > *,
+html.cmis-ux-v4 .ux-dev-pane-grid > *,
+html.cmis-ux-v4 .ux-srv-grid-3 > *,
+html.cmis-ux-v4 .kpi-grid > *,
+html.cmis-ux-v4 .cmis-kpis-4 > *,
+html.cmis-ux-v4 .ux-sites-kpi-grid > *,
+html.cmis-ux-v4 .ux-ov-cards-grid > *,
+html.cmis-ux-v4 .ux-sites-grid > *,
+html.cmis-ux-v4 .panel,
+html.cmis-ux-v4 .stack,
+html.cmis-ux-v4 .stack > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* 30.2 Chong ep cot chu doc 1 tu/dong & chong nut de len huy hieu tren dau khung Thanh tra Don vi / Vung / Thiet bi */
+html.cmis-ux-v4 .ut-inspector-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+}
+html.cmis-ux-v4 .ut-inspector-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 280px;
+  min-width: min(100%, 250px);
+  max-width: 100%;
+}
+html.cmis-ux-v4 .ut-inspector-copy {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+html.cmis-ux-v4 .ut-inspector-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+html.cmis-ux-v4 .ut-inspector-title-row .panel-title {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+html.cmis-ux-v4 .ut-inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 30.3 Chong huy hieu & nut bam tran khoi cot chua hoac de chong len nhau */
+html.cmis-ux-v4 .std-tree-lvl-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .cmis-main .btn,
+html.cmis-ux-v4 .cmis-main .btn-sm,
+html.cmis-ux-v4 .cmis-main .dev-mini-btn,
+html.cmis-ux-v4 .cmis-main details.ux-drop,
+html.cmis-ux-v4 .cmis-main details.ux-drop > summary {
+  max-width: 100%;
+}
+html.cmis-ux-v4 .ux-onbox-head,
+html.cmis-ux-v4 .topo-site-head,
+html.cmis-ux-v4 .diag-head,
+html.cmis-ux-v4 .unit-cmd-strip,
+html.cmis-ux-v4 .ux-site-card-head {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+html.cmis-ux-v4 .ux-tabs,
+html.cmis-ux-v4 .ux-dev-tabs,
+html.cmis-ux-v4 .ux-ov-view-seg {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html.cmis-ux-v4 .ux-tabs::-webkit-scrollbar,
+html.cmis-ux-v4 .ux-dev-tabs::-webkit-scrollbar,
+html.cmis-ux-v4 .ux-ov-view-seg::-webkit-scrollbar {
+  display: none;
+}
+
+/* 30.4 Container Queries cho cac khung chi tiet ben phai (#stdUnitInspectorPane, #uxRgDetail, #deviceDetailPanel) */
+html.cmis-ux-v4 #stdUnitInspectorPane {
+  container-type: inline-size;
+  container-name: unitdet;
+  min-width: 0;
+  max-width: 100%;
+}
+@container unitdet (max-width: 820px) {
+  .cmis-kpis-4,
+  .kpi-grid,
+  .unit-subgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@container unitdet (max-width: 440px) {
+  .cmis-kpis-4,
+  .kpi-grid,
+  .unit-subgrid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@container rgdet (max-width: 820px) {
+  .cmis-kpis-4,
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@container rgdet (max-width: 440px) {
+  .cmis-kpis-4,
+  .kpi-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* 30.5 Thu gon thong minh luoi 2-3 cot va tieu de trang truoc khi khung ben phai bi bop hep */
+html.cmis-ux-v4 .unit-tree-panel {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+html.cmis-ux-v4 .unit-tree-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+html.cmis-ux-v4 .unit-tree-head-title {
+  font-size: var(--m3-type-body-md);
+  font-weight: 700;
+  white-space: nowrap;
+}
+html.cmis-ux-v4 .unit-tree-panel .dev-mini-btn {
+  min-width: 72px !important;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+}
+html.cmis-ux-v4 .unit-tree-panel .box-mode-switch {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .unit-tree-panel .box-mode-btn {
+  min-width: 0 !important;
+  width: 100%;
+  padding-left: 8px;
+  padding-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.cmis-ux-v4 .ux-inline-fguide-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  html.cmis-ux-v4 .ux-inline-fguide-title {
+    white-space: normal;
+  }
+}
+@media (min-width: 1181px) {
+  html.cmis-ux-v4 .unit-explorer-split {
+    grid-template-columns: minmax(296px, 340px) minmax(0, 1fr);
+  }
+}
+@media (max-width: 1180px) {
+  html.cmis-ux-v4 .unit-explorer-split,
+  html.cmis-ux-v4 .cmis-units-cols {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  html.cmis-ux-v4 .unit-tree-panel {
+    position: static !important;
+    max-height: none !important;
+    overflow: hidden;
+  }
+  html.cmis-ux-v4 .unit-tree-panel .std-tree-scroll {
+    min-height: 120px !important;
+    max-height: 240px !important;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 1360px) {
+  html.cmis-ux-v4 .cmis-page-head > div:first-child,
+  html.cmis-ux-v4 .ux-subbar-title {
+    flex: 1 1 260px;
+    min-width: min(100%, 240px);
+    max-width: 100%;
+  }
+  html.cmis-ux-v4 .cmis-page-head h1,
+  html.cmis-ux-v4 .ux-subbar-title h1 {
+    white-space: normal;
+  }
+}
+@media (max-width: 1100px) {
+  html.cmis-ux-v4 .ux-ov-srv-bar,
+  html.cmis-ux-v4 .ux-inline-fguide {
+    height: auto !important;
+    min-height: 48px;
+  }
+  html.cmis-ux-v4 .ux-inline-fguide-lead,
+  html.cmis-ux-v4 .ux-ov-srv-main {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+}
+@media (max-width: 520px) {
+  html.cmis-ux-v4 .ut-inspector-actions {
+    width: 100%;
+  }
+  html.cmis-ux-v4 .ut-inspector-actions > .btn,
+  html.cmis-ux-v4 .ut-inspector-actions > .btn-sm {
+    flex: 1 1 auto;
+    min-width: 0 !important;
+  }
 }

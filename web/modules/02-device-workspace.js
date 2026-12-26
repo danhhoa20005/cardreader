@@ -622,7 +622,7 @@
     wrap.innerHTML =
       '<div class="panel ux-sites-2d-bar">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-          '<div style="min-width:0">' +
+          '<div style="flex:1 1 260px;min-width:min(100%,230px);overflow:hidden">' +
             '<b style="font-size:0.83rem">Quy chuẩn Phân cấp 5 Tầng &amp; 4 Trạng thái Chẩn đoán Điểm trường</b>' +
             '<span class="panel-sub" style="display:block;font-size:0.74rem">Nhận diện tức thì: Điểm chuẩn 100% (Xanh) · Điểm mất lẻ cổng (Vàng) · Máy Báo Đỏ thiếu quyền hệ thống · Điểm mất điện toàn trường 0% (Đỏ đậm)</span>' +
           '</div>' +
@@ -682,7 +682,7 @@
 
               return '<div class="panel ux-site-card is-' + st.siteHealth.toLowerCase() + '" data-ux-site-card="' + esc(st.key) + '">' +
                 '<div class="ux-site-card-head">' +
-                  '<div style="min-width:0;flex:1">' +
+                  '<div style="flex:1 1 180px;min-width:min(100%,160px);overflow:hidden">' +
                     '<div class="ux-site-area">' + esc(st.area) + '</div>' +
                     '<h3 class="ux-site-title">' + esc(st.title) + '</h3>' +
                   '</div>' +
@@ -1705,7 +1705,7 @@
 
     mount.innerHTML =
       '<div class="ux-onbox-head">' +
-        '<div style="min-width:0;flex:1">' +
+        '<div style="flex:1 1 280px;min-width:min(100%,240px);overflow:hidden">' +
           '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:3px">' +
             '<span class="tag ' + (!twoPillarsOk ? 'tag-err' : (allSixDone ? 'tag-ok' : 'tag-warn')) + '">' +
               (!a11yOk && !homeOsOk
