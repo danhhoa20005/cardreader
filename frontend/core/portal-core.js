@@ -2099,7 +2099,9 @@
           newBranchName: 'Cơ sở chính',
           name: (!isMulti && primaryDev) ? (primaryDev.name || primaryDev.deviceName || '') : '',
           autoName: isMulti || !primaryDev || !primaryDev.branchId,
-          location: (primaryDev && (primaryDev.location || primaryDev.customTag)) || '',
+          location: (primaryDev && primaryDev.location) || '',
+          customTag: (primaryDev && primaryDev.customTag) || '',
+          contactNote: (primaryDev && primaryDev.notes) || '',
           systemMode: primaryDev ? detectDeviceSystemCode(primaryDev) : (isMulti ? '' : 'DONTRA'),
           autoRoute: (primaryDev && primaryDev.config && primaryDev.config.autoRouteAfterLogin) || '/check-in-out',
           username: (!isMulti && primaryDev) ? ((primaryDev.config && primaryDev.config.username) || primaryDev.loggedInUser || '') : '',
@@ -2209,6 +2211,15 @@
         const schoolSugs = wardCore ? ['Trường Mầm non ' + wardCore, 'Trường Tiểu học ' + wardCore, 'Trường THCS ' + wardCore, 'Trường THPT ' + wardCore] : [];
         const effSchoolNameForHint = isNewSchool ? qState.newSchoolName : (curSchool ? curSchool.name : '');
         const siblingAcc = findSiblingSchoolAccountHint(allDevs, curBranch ? curBranch.id : '', effSchoolNameForHint, curSchool ? curSchool.id : '');
+        const siblingContactDev = allDevs.find(function (d) {
+          if (!d || !d.notes || (primaryDev && d.deviceId === primaryDev.deviceId)) return false;
+          if (curBranch && d.branchId === curBranch.id) return true;
+          if (curSchool && d.unitSchoolId === curSchool.id) return true;
+          return false;
+        });
+        if (!isMulti && !qState.contactNote && siblingContactDev && siblingContactDev.notes) {
+          qState.contactNote = siblingContactDev.notes;
+        }
         const showCardRouteField = Boolean((!primaryDev && qState.deviceCategory === 'TV_BOX') || (primaryDev && !isPaluzzBox(primaryDev)));
         const qsuRouteDomain = qState.systemMode === 'DIEMDANH'
           ? 'https://diemdanhhs.com'
@@ -2235,8 +2246,23 @@
         const reqStar = '<span style="color:var(--danger,#dc2626);font-weight:800"> *</span>';
 
         const step1Done = Boolean(!isAddNew || (qState.lookup && qState.lookup.trim().length >= 3));
-        const step2Done = Boolean(qState.p && qState.w && (isNewSchool ? (qState.newSchoolName && qState.newSchoolName.trim()) : qState.s));
-        const step3Done = Boolean(qState.systemMode && (qState.username && qState.username.trim()));
+        const stepUnitDone = Boolean(
+          qState.p &&
+          qState.w &&
+          (isNewSchool ? (qState.newSchoolName && qState.newSchoolName.trim()) : qState.s) &&
+          (isNewBranch ? (qState.newBranchName && qState.newBranchName.trim()) : qState.b)
+        );
+        const stepIdentityDone = Boolean(
+          isMulti ||
+          ((qState.name && qState.name.trim()) && (qState.location && qState.location.trim()) && (qState.contactNote && qState.contactNote.trim()))
+        );
+        const stepAccountDone = Boolean(
+          qState.systemMode &&
+          (qState.username && qState.username.trim()) &&
+          (existingHasPass || qState.cloneFromKey || (qState.password && qState.password.trim())) &&
+          (!showCardRouteField || (qState.autoRoute && qState.autoRoute.trim()))
+        );
+        const setupStepsDoneCnt = (step1Done ? 1 : 0) + (stepUnitDone ? 1 : 0) + (stepIdentityDone ? 1 : 0) + (stepAccountDone ? 1 : 0);
 
         const card = openCmisModal(
           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
@@ -2244,39 +2270,31 @@
               '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Setup TV Box" class="cmis-illu is-sm">' +
               '<div style="min-width:0">' +
                 '<h2 class="panel-title" style="font-size:1.1rem">' + titleHtml + '</h2>' +
-                '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Trình cài đặt trọn gói 3 bước — Điền đầy đủ các mục bắt buộc (' + reqStar + ') để đồng bộ tức thì xuống Box</div>' +
+                '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Bắt buộc điền đủ 100% mục (' + reqStar + ') — mục nào điền xong sẽ tự động chuyển Xanh</div>' +
               '</div>' +
             '</div>' +
             '<div style="display:flex;gap:6px;align-items:center">' +
+              '<span class="tag ' + (setupStepsDoneCnt === 4 ? 'tag-ok' : 'tag-info') + ' mono">' + (setupStepsDoneCnt === 4 ? 'Đã đủ 4/4 nhóm thông tin' : ('Đã điền ' + setupStepsDoneCnt + '/4 nhóm')) + '</span>' +
               '<button type="button" class="btn btn-sm btn-secondary" id="btnQsuSwitchExcel">Nhập bảng Excel / CSV</button>' +
               '<button type="button" class="btn btn-sm btn-outline" id="btnQsuCloseTop">Đóng</button>' +
             '</div>' +
           '</div>' +
 
-          '<div id="qsuStepByStepGuide" style="padding:10px 12px;border-radius:10px;background:' + (!a11yKnownOn ? 'var(--err-bg)' : 'var(--surface-2)') + ';border:1.5px solid ' + (!a11yKnownOn ? 'var(--err-border)' : 'var(--border)') + ';margin-bottom:10px;font-size:0.76rem;line-height:1.45">' +
+          '<div id="qsuStepByStepGuide" style="padding:8px 11px;border-radius:10px;background:' + (setupStepsDoneCnt === 4 && a11yKnownOn ? 'var(--ok-bg)' : (!a11yKnownOn && primaryDev ? 'var(--err-bg)' : 'var(--surface-2)')) + ';border:1px solid ' + (setupStepsDoneCnt === 4 && a11yKnownOn ? 'var(--ok-border)' : (!a11yKnownOn && primaryDev ? 'var(--err-border)' : 'var(--border)')) + ';margin-bottom:10px;font-size:0.75rem">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
-              '<b style="color:' + (!a11yKnownOn ? 'var(--err-text)' : 'var(--text)') + ';font-size:0.8rem">' +
-                (!a11yKnownOn ? 'CẢNH BÁO ĐỎ: CHƯA BẬT TRỢ NĂNG · Quy trình đầy đủ khi mới lắp đặt 1 TV Box:' : 'Quy trình đầy đủ khi mới lắp đặt 1 TV Box:') +
-              '</b>' +
+              '<b style="color:' + (setupStepsDoneCnt === 4 && a11yKnownOn ? 'var(--ok-text)' : (!a11yKnownOn && primaryDev ? 'var(--err-text)' : 'var(--text)')) + ';font-size:0.78rem">Quy trình đầy đủ khi mới lắp đặt 1 TV Box:</b>' +
               (a11yKnownOn
-                ? '<span class="tag tag-ok" style="font-size:0.7rem">TV Box đã bật Trợ năng</span>'
+                ? '<span class="tag tag-ok" style="font-size:0.7rem">Quyền TV Box: Đã bật đủ</span>'
                 : (a11yKnownOff
-                    ? '<button type="button" class="btn btn-sm btn-danger" id="btnQsuTriggerTvA11y" style="min-height:26px;padding:2px 9px;font-size:0.72rem">Bật Trợ năng trên TV (1 bước)</button>'
-                    : '<span class="tag tag-err" style="font-size:0.7rem">CHƯA BẬT TRỢ NĂNG (BẮT BUỘC)</span>')) +
+                    ? '<button type="button" class="btn btn-sm btn-danger" id="btnQsuTriggerTvA11y" style="min-height:26px;padding:2px 9px;font-size:0.72rem">Mở Trợ năng trên TV</button>'
+                    : '<span class="tag tag-warn" style="font-size:0.7rem">Nhớ bật Trợ năng &amp; Home OS trên TV</span>')) +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px">' +
-              '<div style="padding:6px 9px;border-radius:8px;background:' + (step1Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step1Done ? 'var(--ok-border)' : 'var(--border)') + '"><b>1. Thiết bị &amp; PM:</b> ' + (step1Done ? 'Đã chọn Box' : 'Nhập Mã / Chọn Box') + '</div>' +
-              '<div style="padding:6px 9px;border-radius:8px;background:' + (step2Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step2Done ? 'var(--ok-border)' : 'var(--border)') + '"><b>2. Đơn vị 4 cấp:</b> ' + (step2Done ? 'Đã chọn Trường/PH' : 'Chọn Tỉnh › Xã › PH') + '</div>' +
-              '<div style="padding:6px 9px;border-radius:8px;background:' + (step3Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step3Done ? 'var(--ok-border)' : 'var(--border)') + '"><b>3. Tài khoản trường:</b> ' + (step3Done ? 'Đã điền TK' : 'Nhập Hệ thống &amp; TK') + '</div>' +
-              '<div style="padding:6px 9px;border-radius:8px;background:' + (a11yKnownOn ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1.5px solid ' + (a11yKnownOn ? 'var(--ok-border)' : 'var(--err-border)') + ';color:' + (a11yKnownOn ? 'var(--ok-text)' : 'var(--err-text)') + '"><b>4. Trực tiếp trên Box:</b> ' + (a11yKnownOn ? 'Đã bật Trợ năng' : '<b>CHƯA BẬT TRỢ NĂNG</b>') + '</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">' +
+              '<div style="padding:5px 8px;border-radius:7px;background:' + (step1Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step1Done ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (step1Done ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>1. Thiết bị:</b> ' + (step1Done ? 'Đã xong' : 'Nhập Mã/MAC') + '</div>' +
+              '<div style="padding:5px 8px;border-radius:7px;background:' + (stepUnitDone ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (stepUnitDone ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (stepUnitDone ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>2. Đơn vị 4 cấp:</b> ' + (stepUnitDone ? 'Đã xong' : 'Chọn đủ 4 cấp') + '</div>' +
+              '<div style="padding:5px 8px;border-radius:7px;background:' + (stepIdentityDone ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (stepIdentityDone ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (stepIdentityDone ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>3. Vị trí &amp; LH:</b> ' + (stepIdentityDone ? 'Đã xong' : 'Điền Cổng &amp; SĐT') + '</div>' +
+              '<div style="padding:5px 8px;border-radius:7px;background:' + (stepAccountDone ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (stepAccountDone ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (stepAccountDone ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>4. Tài khoản:</b> ' + (stepAccountDone ? 'Đã xong' : 'Điền TK &amp; Trang') + '</div>' +
             '</div>' +
-            (!a11yKnownOn
-              ? ('<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px dashed var(--err-border);color:var(--text);font-size:0.74rem">' +
-                  '<b style="color:var(--err-text);display:block;margin-bottom:3px">Hướng dẫn bật đủ 2 yêu cầu hệ thống trực tiếp trên màn hình TV Box (không bỏ sót quyền nào):</b>' +
-                  '<div>1. Trên Tivi đang mở App, dùng Remote bấm <b>Bật Trợ năng TV Box (1 bước)</b> (hoặc vào <b>Cài đặt TV › Tùy chọn thiết bị › Hỗ trợ tiếp cận / Trợ năng</b>) › Chọn ứng dụng › Gạt <b>BẬT (ON)</b> › Bấm <b>Cho phép / OK</b>.</div>' +
-                  '<div>2. Đặt App làm <b>Giao diện Hệ thống (Ứng dụng Màn hình chính mặc định)</b> + bật nốt <b>Bỏ giới hạn Pin 24/7</b> + <b>Cho phép cài cập nhật APK</b> + <b>Thông báo nền</b> để mở khóa đăng nhập và tự vào thẳng App khi khởi động lại.</div>' +
-                '</div>')
-              : '') +
           '</div>' +
 
           '<form id="cmisQuickSetupForm" novalidate>' +
@@ -2343,10 +2361,12 @@
                 '</div>')
               : '') +
 
-            '<div class="panel" style="padding:11px 13px;margin-bottom:10px">' +
+            '<div class="panel" style="padding:11px 13px;margin-bottom:10px;border-color:' + (stepUnitDone ? 'var(--ok-border)' : 'var(--border)') + '">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px">' +
                 '<b style="font-size:0.86rem">Bước 1 · Chọn đủ Địa bàn &amp; Đơn vị lắp đặt (4 cấp bắt buộc)' + (!isMulti ? reqStar : '') + '</b>' +
-                (primaryDev && primaryDev.branchId ? ('<span class="tag tag-ok" style="font-size:0.7rem">Đang ở: ' + escHtml((primaryDev.wardName ? primaryDev.wardName + ' › ' : '') + primaryDev.schoolName + ' › ' + primaryDev.branchName) + '</span>') : '') +
+                (stepUnitDone
+                  ? '<span class="tag tag-ok" style="font-size:0.7rem">Đã đủ 4/4 cấp</span>'
+                  : (primaryDev && primaryDev.branchId ? ('<span class="tag tag-ok" style="font-size:0.7rem">Đang ở: ' + escHtml((primaryDev.wardName ? primaryDev.wardName + ' › ' : '') + primaryDev.schoolName + ' › ' + primaryDev.branchName) + '</span>') : '')) +
               '</div>' +
 
               (branchChips.length
@@ -2477,11 +2497,12 @@
               '</div>' +
             '</div>' +
 
-            '<div class="panel" style="padding:11px 13px;margin-bottom:10px">' +
+            '<div class="panel" style="padding:11px 13px;margin-bottom:10px;border-color:' + (stepIdentityDone ? 'var(--ok-border)' : 'var(--border)') + '">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px">' +
                 '<b style="font-size:0.86rem">Bước 2 · Đặt Tên định danh &amp; Vị trí lắp đặt TV Box' + (!isMulti ? reqStar : '') + '</b>' +
+                (stepIdentityDone ? '<span class="tag tag-ok" style="font-size:0.7rem">Đã đủ vị trí &amp; liên hệ</span>' : '') +
               '</div>' +
-              '<div class="form-grid-2" style="margin-bottom:0">' +
+              '<div class="form-grid-2">' +
                 '<div class="field" style="margin-bottom:0">' +
                   '<label class="label">' + (isMulti ? 'Tiền tố mã Box (tự đánh -01, -02...)' : ('Tên định danh Box' + reqStar)) + '</label>' +
                   '<input id="qsuNameInp" class="input mono" value="' + escHtml(qState.name) + '" placeholder="VD: BOX-HY-MNTHK-01">' +
@@ -2497,14 +2518,33 @@
                   '</div>' +
                 '</div>' +
               '</div>' +
+              '<div class="form-grid-2" style="margin-bottom:0;margin-top:8px">' +
+                '<div class="field" style="margin-bottom:0">' +
+                  '<label class="label">Đầu mối liên hệ &amp; SĐT tại trường' + (!isMulti ? reqStar : '') + '</label>' +
+                  '<input id="qsuNotesInp" class="input" value="' + escHtml(qState.contactNote) + '" placeholder="VD: Thầy Hùng CNTT 0912xxx / Bảo vệ cổng chính">' +
+                  '<div class="chip-strip" style="margin:5px 0 0">' +
+                    ['Phụ trách CNTT trường', 'Bảo vệ trực cổng', 'Văn phòng nhà trường'].map(function (ct) {
+                      const activeCt = (qState.contactNote || '').trim() === ct;
+                      return '<button type="button" class="filter-chip' + (activeCt ? ' is-active' : '') + '" style="padding:2px 8px;font-size:0.71rem" data-qsu-contact="' + escHtml(ct) + '">' + escHtml(ct) + '</button>';
+                    }).join('') +
+                  '</div>' +
+                '</div>' +
+                '<div class="field" style="margin-bottom:0">' +
+                  '<label class="label">Nhãn phân loại khối / khu vực</label>' +
+                  '<input id="qsuTagInp" class="input" value="' + escHtml(qState.customTag) + '" placeholder="VD: Khối Tiểu học, Cổng học sinh...">' +
+                '</div>' +
+              '</div>' +
             '</div>' +
 
-            '<div class="panel" style="padding:11px 13px;margin-bottom:10px">' +
+            '<div class="panel" style="padding:11px 13px;margin-bottom:10px;border-color:' + (stepAccountDone ? 'var(--ok-border)' : 'var(--border)') + '">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
                 '<b style="font-size:0.86rem">Bước 3 · Chọn Hệ thống phần mềm &amp; Tài khoản trường' + (!isMulti ? reqStar : '') + '</b>' +
-                (siblingAcc
-                  ? ('<button type="button" class="filter-chip is-active" id="btnQsuUseSiblingAcc" title="Điền nhanh tài khoản và mật khẩu đang dùng ở ' + escHtml(siblingAcc.boxName) + '">Dùng sẵn TK trường này: <b>' + escHtml(siblingAcc.username) + '</b></button>')
-                  : '') +
+                '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+                  (stepAccountDone ? '<span class="tag tag-ok" style="font-size:0.7rem">Đã đủ tài khoản</span>' : '') +
+                  (siblingAcc
+                    ? ('<button type="button" class="filter-chip is-active" id="btnQsuUseSiblingAcc" title="Điền nhanh tài khoản và mật khẩu đang dùng ở ' + escHtml(siblingAcc.boxName) + '">Dùng sẵn TK trường này: <b>' + escHtml(siblingAcc.username) + '</b></button>')
+                    : '') +
+                '</div>' +
               '</div>' +
 
               '<div class="chip-strip" style="margin:0 0 9px">' +
@@ -2533,7 +2573,7 @@
 
               (showCardRouteField
                 ? ('<div class="field" style="margin-bottom:9px">' +
-                    '<label class="label">Trang mở mặc định trên TV sau khi đăng nhập</label>' +
+                    '<label class="label">Trang mở mặc định trên TV sau khi đăng nhập' + (!isMulti ? reqStar : '') + '</label>' +
                     '<select id="qsuAutoRouteSel" class="input">' +
                       qsuRouteOptions.map(function (r) {
                         return '<option value="' + escHtml(r.path) + '"' + (qState.autoRoute === r.path ? ' selected' : '') + '>' + escHtml(r.label + ' (' + r.path + ') — ' + r.desc) + '</option>';
@@ -2572,6 +2612,8 @@
           if ($('qsuNewBranchInp')) qState.newBranchName = $('qsuNewBranchInp').value;
           if ($('qsuNameInp')) qState.name = $('qsuNameInp').value;
           if ($('qsuLocInp')) qState.location = $('qsuLocInp').value;
+          if ($('qsuNotesInp')) qState.contactNote = $('qsuNotesInp').value;
+          if ($('qsuTagInp')) qState.customTag = $('qsuTagInp').value;
           if ($('qsuUserInp')) qState.username = $('qsuUserInp').value.trim();
           if ($('qsuPassInp')) qState.password = $('qsuPassInp').value;
           if ($('qsuAutoRouteSel')) qState.autoRoute = $('qsuAutoRouteSel').value;
@@ -2860,6 +2902,13 @@
             rerenderQsu();
           };
         });
+        card.querySelectorAll('[data-qsu-contact]').forEach(function (chip) {
+          chip.onclick = function () {
+            syncFormFieldsIntoQState();
+            qState.contactNote = chip.getAttribute('data-qsu-contact') || '';
+            rerenderQsu('qsuNotesInp');
+          };
+        });
 
         $('cmisQuickSetupForm').onsubmit = async function (ev) {
           ev.preventDefault();
@@ -2909,6 +2958,9 @@
             if (!(qState.location || '').trim()) {
               addMissing('Vị trí lắp đặt thực tế (Bước 2)', 'qsuLocInp');
             }
+            if (!(qState.contactNote || '').trim()) {
+              addMissing('Đầu mối liên hệ & SĐT tại trường (Bước 2)', 'qsuNotesInp');
+            }
             if (!qState.systemMode) {
               addMissing('Hệ thống phần mềm (Bước 3)', '');
             }
@@ -2917,6 +2969,9 @@
             }
             if (!(qState.password || '').trim() && !existingHasPass && !qState.cloneFromKey) {
               addMissing('Mật khẩu trường (Bước 3)', 'qsuPassInp');
+            }
+            if (showCardRouteField && !(qState.autoRoute || '').trim()) {
+              addMissing('Trang mở mặc định trên TV (Bước 3)', 'qsuAutoRouteSel');
             }
             if (missingList.length > 0) {
               showQsuValidationError(
@@ -2939,6 +2994,7 @@
             deviceCategory: qState.deviceCategory,
             preCreateIfMissing: true,
             requireComplete: !isMulti,
+            strictFullSetup: !isMulti,
             cloneFromKey: qState.cloneFromKey || '',
             skipBranchChange: !hasUnitChoice && !qState.cloneFromKey,
             provinceId: hasUnitChoice ? qState.p : '',
@@ -2951,6 +3007,9 @@
             namePrefix: isMulti ? (qState.name || '').trim() : '',
             autoName: Boolean(qState.autoName),
             location: (qState.location || '').trim(),
+            customTag: (qState.customTag || '').trim(),
+            notes: (qState.contactNote || '').trim(),
+            contactNote: (qState.contactNote || '').trim(),
             allowReset: Boolean(qState.allowReset),
             systemMode: qState.systemMode,
             autoRouteAfterLogin: qState.autoRoute,
@@ -7697,17 +7756,17 @@
           '</div>' +
 
           ((!state.guideQuickStartHidden)
-            ? ('<details id="cmisQuickStartBanner" class="cmis-quickstart-card ux-fold-clean"' + (totBoxes === 0 ? ' open' : '') + ' style="padding:10px 14px">' +
+            ? ('<details id="cmisQuickStartBanner" class="cmis-quickstart-card ux-fold-clean' + (qsDoneCount === 4 ? ' is-all-done' : '') + '"' + (totBoxes === 0 ? ' open' : '') + ' style="padding:8px 14px">' +
                 '<summary class="ux-fold-summary">' +
                   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-                    '<b style="font-size:0.86rem">Lộ trình 4 bước triển khai chuẩn hệ thống</b>' +
+                    '<b style="font-size:0.84rem">Lộ trình 4 bước triển khai chuẩn hệ thống</b>' +
                     cmisStatusTag(qsDoneCount === 4 ? 'ok' : 'info', qsDoneCount === 4 ? 'Đã hoàn tất 4/4 bước' : ('Đã xong ' + qsDoneCount + '/4 bước')) +
                   '</div>' +
-                  '<span class="ux-fold-hint">Mở / Thu gọn ▾</span>' +
+                  '<span class="ux-fold-hint">' + (qsDoneCount === 4 ? 'Đã xong ▾' : 'Chi tiết ▾') + '</span>' +
                 '</summary>' +
                 '<div class="ux-fold-body">' +
-                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">' +
-                    '<span class="panel-sub" style="font-size:0.75rem">' + (qsDoneCount < 4 ? 'Bấm trực tiếp vào bước đang sáng màu xanh để thực hiện ngay.' : 'Toàn bộ 4 bước khởi tạo hệ thống đã hoàn tất.') + '</span>' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
+                    '<span class="panel-sub" style="font-size:0.74rem">' + (qsDoneCount < 4 ? 'Bước nào xong sẽ báo xanh; bấm bước đang sáng để làm tiếp.' : 'Đủ 4/4 bước khởi tạo chuẩn.') + '</span>' +
                     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
                       '<button type="button" class="btn btn-sm ' + (qsDoneCount === 4 ? 'btn-outline' : 'btn-primary') + '" id="btnOvStartInteractiveTour">Chỉ từng nút (60s)</button>' +
                       '<button type="button" class="btn btn-sm btn-outline" id="btnOvOpenGuideHub">Hướng dẫn</button>' +
@@ -7715,26 +7774,24 @@
                     '</div>' +
                   '</div>' +
                   '<div class="cmis-qs-progress' + (qsDoneCount === 4 ? ' is-complete' : '') + '" aria-hidden="true"><span style="width:' + Math.round((qsDoneCount / 4) * 100) + '%"></span></div>' +
-                  (qsDoneCount < 4
-                    ? ('<div class="cmis-qs-grid">' +
-                        '<button type="button" class="cmis-qs-step' + (qsStep1Done ? ' is-done' : (qsNextIdx === 1 ? ' is-next' : '')) + '" data-qs-action="step1">' +
-                          '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">1</span><b style="font-size:0.81rem">Bước 1: Tạo Trường &amp; Phân hiệu</b><span class="cmis-step-state-pill">' + (qsStep1Done ? 'Đã xong' : (qsNextIdx === 1 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                          '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep1Done ? ('Đã có ' + fmtNumVi(uTree.schools.length) + ' trường · ' + fmtNumVi(uTree.branches.length) + ' phân hiệu') : 'Bấm để thêm Trường / Cơ sở') + '</span>' +
-                        '</button>' +
-                        '<button type="button" class="cmis-qs-step' + (qsStep2Done ? ' is-done' : (qsNextIdx === 2 ? ' is-next' : '')) + '" data-qs-action="step2">' +
-                          '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">2</span><b style="font-size:0.81rem">Bước 2: Cắm mạng &amp; Bật Trợ năng TV</b><span class="cmis-step-state-pill">' + (qsStep2Done ? 'Đã xong' : (qsNextIdx === 2 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                          '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep2Done ? ('Đã kết nối ' + fmtNumVi(totBoxes) + ' TV Box') : 'Cắm mạng &amp; bật Trợ năng trên TV Box') + '</span>' +
-                        '</button>' +
-                        '<button type="button" class="cmis-qs-step' + (qsStep3Done ? ' is-done' : (qsNextIdx === 3 ? ' is-next' : '')) + '" data-qs-action="step3">' +
-                          '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">3</span><b style="font-size:0.81rem">Bước 3: Setup thông tin cho Box</b><span class="cmis-step-state-pill">' + (qsStep3Done ? 'Đã xong' : (qsNextIdx === 3 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                          '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep3Done ? ('Đã cài xong ' + fmtNumVi(fullySetupCnt) + '/' + fmtNumVi(totBoxes) + ' Box') : 'Điền Trường, Vị trí &amp; Tài khoản') + '</span>' +
-                        '</button>' +
-                        '<button type="button" class="cmis-qs-step' + (qsStep4Done ? ' is-done' : (qsNextIdx === 4 ? ' is-next' : '')) + '" data-qs-action="step4">' +
-                          '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">4</span><b style="font-size:0.81rem">Bước 4: Vận hành &amp; Theo dõi 24/7</b><span class="cmis-step-state-pill">' + (qsStep4Done ? 'Đã xong' : (qsNextIdx === 4 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                          '<span class="panel-sub" style="font-size:0.73rem">' + (qsStep4Done ? '100% Box đang chạy ổn định' : 'Mở Thiết bị để chạy trực 24/7') + '</span>' +
-                        '</button>' +
-                      '</div>')
-                    : '') +
+                  '<div class="cmis-qs-grid">' +
+                    '<button type="button" class="cmis-qs-step' + (qsStep1Done ? ' is-done' : (qsNextIdx === 1 ? ' is-next' : '')) + '" data-qs-action="step1">' +
+                      '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">1</span><b style="font-size:0.81rem">1. Trường &amp; Phân hiệu</b><span class="cmis-step-state-pill">' + (qsStep1Done ? 'Đã xong' : (qsNextIdx === 1 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
+                      (qsStep1Done ? '' : '<span class="panel-sub" style="font-size:0.72rem">Thêm Trường / Cơ sở</span>') +
+                    '</button>' +
+                    '<button type="button" class="cmis-qs-step' + (qsStep2Done ? ' is-done' : (qsNextIdx === 2 ? ' is-next' : '')) + '" data-qs-action="step2">' +
+                      '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">2</span><b style="font-size:0.81rem">2. Mạng &amp; Trợ năng TV</b><span class="cmis-step-state-pill">' + (qsStep2Done ? 'Đã xong' : (qsNextIdx === 2 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
+                      (qsStep2Done ? '' : '<span class="panel-sub" style="font-size:0.72rem">Cắm mạng &amp; bật quyền TV</span>') +
+                    '</button>' +
+                    '<button type="button" class="cmis-qs-step' + (qsStep3Done ? ' is-done' : (qsNextIdx === 3 ? ' is-next' : '')) + '" data-qs-action="step3">' +
+                      '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">3</span><b style="font-size:0.81rem">3. Setup đủ thông tin</b><span class="cmis-step-state-pill">' + (qsStep3Done ? 'Đã xong' : (qsNextIdx === 3 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
+                      (qsStep3Done ? '' : '<span class="panel-sub" style="font-size:0.72rem">Đơn vị, Vị trí, Liên hệ &amp; TK</span>') +
+                    '</button>' +
+                    '<button type="button" class="cmis-qs-step' + (qsStep4Done ? ' is-done' : (qsNextIdx === 4 ? ' is-next' : '')) + '" data-qs-action="step4">' +
+                      '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">4</span><b style="font-size:0.81rem">4. Trực vận hành 24/7</b><span class="cmis-step-state-pill">' + (qsStep4Done ? 'Đã xong' : (qsNextIdx === 4 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
+                      (qsStep4Done ? '' : '<span class="panel-sub" style="font-size:0.72rem">' + fmtNumVi(fullySetupCnt) + '/' + fmtNumVi(totBoxes) + ' Box hoàn tất</span>') +
+                    '</button>' +
+                  '</div>' +
                 '</div>' +
               '</details>')
             : '') +

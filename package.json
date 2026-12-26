@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.8.0",
+  "version": "5.8.1",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.8.0 — Google Material Design 3 Expressive Motion & Complete Interactive Web Polish, Fixed Dimensions & Official M3 Type Scale across all 3 Web UIs, MongoDB + GitHub Auto-OTA 24/7",
+  "description": "CMIS Web Tong Full-Stack Product v5.8.1 — 100% Complete Mandatory Box Setup (0 Missing Fields) & Ultra-Concise Auto-Green Collapsible Guides across all 3 Apps, Google M3 Expressive Motion & Fixed-Size Type Scale",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

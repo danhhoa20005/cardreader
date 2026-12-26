@@ -1461,32 +1461,48 @@
     const feat = resolveCurrentFeatureEntry();
     if (!feat) return;
     const expanded = isInlineGuideExpanded();
-    const sig = feat.id + '|' + (expanded ? '1' : '0');
+    const ov = core && core.state ? core.state.overview : null;
+    const devs = (ov && Array.isArray(ov.devices)) ? ov.devices : [];
+    const totalDevs = devs.length;
+    let readyDevs = 0;
+    for (let i = 0; i < totalDevs; i++) {
+      const d = devs[i];
+      const hasAcc = Boolean(d.loggedInUser || (d.config && d.config.username));
+      const homeOk = (d.systemHomeOsKnown || d.isDefaultHomeLauncher !== undefined)
+        ? Boolean(d.isDefaultHomeLauncher || d.systemHomeOsEnabled || d.isDeviceOwner)
+        : Boolean(d.accessibilityEnabled && d.allMandatoryPermissionsGranted !== false);
+      if (d.branchId && d.location && hasAcc && d.accessibilityEnabled && homeOk) readyDevs++;
+    }
+    const allSetupGreen = totalDevs > 0 && readyDevs === totalDevs;
+    const statusBadgeTxt = totalDevs === 0
+      ? 'Chờ thêm Box'
+      : (allSetupGreen ? ('Đã cài đủ ' + readyDevs + '/' + totalDevs + ' Box') : ('Đã cài đủ ' + readyDevs + '/' + totalDevs + ' Box'));
+    const sig = feat.id + '|' + (expanded ? '1' : '0') + '|' + readyDevs + '/' + totalDevs;
     if (!forceReRender && bar._sig === sig) return;
     bar._sig = sig;
+    bar.classList.toggle('is-all-green', allSetupGreen);
 
     bar.innerHTML =
       '<div class="ux-inline-fguide-bar">' +
         '<div class="ux-inline-fguide-lead">' +
-          '<span class="tag tag-info" style="font-size:0.68rem;padding:1px 7px">Màn hình hiện tại</span>' +
+          '<span class="tag ' + (allSetupGreen ? 'tag-ok' : 'tag-info') + '" style="font-size:0.68rem;padding:1px 7px">' + esc(statusBadgeTxt) + '</span>' +
           '<b class="ux-inline-fguide-title">' + esc(feat.title) + '</b>' +
-          '<span class="ux-inline-fguide-sub">' + esc(feat.summary) + '</span>' +
         '</div>' +
         '<div class="ux-inline-fguide-btns">' +
           (expanded
-            ? '<button type="button" class="dev-mini-btn" id="btnUxInlineCollapseDirect">Đóng hướng dẫn</button>'
+            ? '<button type="button" class="dev-mini-btn" id="btnUxInlineCollapseDirect">Thu gọn</button>'
             : '') +
           '<details class="ux-drop is-right">' +
             '<summary class="dev-mini-btn">Hướng dẫn ▾</summary>' +
             '<div class="ux-drop-menu">' +
               '<button type="button" class="ux-drop-item" id="btnUxInlineToggleDetail" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
-                (expanded ? 'Thu gọn giải thích màn hình này' : 'Giải thích nút bấm màn hình này') +
+                (expanded ? 'Thu gọn hướng dẫn' : 'Xem tóm tắt nhanh') +
               '</button>' +
               (feat.tourId
-                ? '<button type="button" class="ux-drop-item" id="btnUxInlineRunTour">Chỉ từng nút trực tiếp (Tour)</button>'
+                ? '<button type="button" class="ux-drop-item" id="btnUxInlineRunTour">Chỉ từng nút (Tour)</button>'
                 : '') +
               '<div class="ux-drop-sep"></div>' +
-              '<button type="button" class="ux-drop-item" id="btnUxInlineOpenAtlas">Tra cứu tất cả 16 chức năng</button>' +
+              '<button type="button" class="ux-drop-item" id="btnUxInlineOpenAtlas">Danh mục 16 chức năng</button>' +
             '</div>' +
           '</details>' +
         '</div>' +
@@ -1495,15 +1511,15 @@
         ? ('<div id="uxInlineFeatureGuideDetail" class="ux-inline-fguide-detail">' +
             '<div class="ux-feat-col">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
-                '<div style="display:flex;align-items:center;gap:7px"><img src="' + esc(feat.illu) + '" alt="" class="cmis-illu is-gnode"><b class="ux-feat-col-h" style="margin:0">Giải thích từng khu vực &amp; nút bấm trên màn hình này</b></div>' +
-                '<span class="panel-sub" style="font-size:0.72rem"><b>Phân quyền:</b> ' + esc(feat.roleLabel) + '</span>' +
+                '<div style="display:flex;align-items:center;gap:7px"><img src="' + esc(feat.illu) + '" alt="" class="cmis-illu is-gnode"><b class="ux-feat-col-h" style="margin:0">Tóm tắt nhanh</b></div>' +
+                '<span class="panel-sub" style="font-size:0.72rem">' + esc(feat.roleLabel) + '</span>' +
               '</div>' +
               '<ul class="ux-feat-ul">' +
-                feat.controls.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') +
+                feat.controls.slice(0, 3).map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') +
               '</ul>' +
             '</div>' +
             '<div class="ux-feat-col ux-feat-col-steps">' +
-              '<b class="ux-feat-col-h">Trình tự thao tác chuẩn từng bước</b>' +
+              '<b class="ux-feat-col-h">Các bước chính</b>' +
               '<ul class="ux-feat-steps">' +
                 feat.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') +
               '</ul>' +

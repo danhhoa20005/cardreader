@@ -5325,3 +5325,67 @@ html[data-motion="reduced"] .ux-live-2d-wire.is-ok::after,
 html[data-motion="reduced"] #loginView .cmis-login-hero::before {
   display: none !important;
 }
+
+/* ==================== 29. COMPLETE MANDATORY SETUP & ULTRA-CONCISE AUTO-GREEN GUIDES (v5.8.1) ==================== */
+/* Khi thanh hướng dẫn hoặc lộ trình đã đạt 100%, thu gọn thành dải Xanh lá sạch sẽ, không dàn trải chữ */
+html.cmis-ux-v4 .ux-inline-fguide.is-all-green {
+  border-color: var(--ok-border) !important;
+  background: var(--ok-bg) !important;
+}
+html.cmis-ux-v4 .ux-inline-fguide:not(:has(.ux-inline-fguide-detail)) {
+  height: 44px;
+  min-height: 44px;
+  padding: 6px 14px !important;
+}
+html.cmis-ux-v4 .ux-inline-fguide:has(.ux-inline-fguide-detail) {
+  height: auto;
+  min-height: 44px;
+}
+html.cmis-ux-v4 #cmisQuickStartBanner.is-all-done:not([open]) {
+  border-color: var(--ok-border) !important;
+  background: var(--ok-bg) !important;
+}
+html.cmis-ux-v4 .ux-onbox-setup-banner.is-all-ok {
+  border-color: var(--ok-border) !important;
+  background: var(--ok-bg) !important;
+  padding: 8px 14px !important;
+}
+/* Mục nào trong Checklist hoặc Lộ trình ĐÃ XONG -> thu gọn thành thẻ Xanh lá 1 dòng gọn gàng */
+html.cmis-ux-v4 .ux-onbox-chk-item {
+  height: auto !important;
+  min-height: 44px !important;
+  padding: 8px 12px !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+html.cmis-ux-v4 .ux-onbox-chk-item.is-ok {
+  background: var(--ok-bg) !important;
+  border-color: var(--ok-border) !important;
+  min-height: 42px !important;
+}
+html.cmis-ux-v4 .ux-onbox-chk-item.is-ok .ux-onbox-chk-top b {
+  color: var(--ok-text) !important;
+}
+html.cmis-ux-v4 .ux-onbox-chk-item.is-ok .ux-onbox-chk-desc {
+  display: none !important;
+}
+html.cmis-ux-v4 .ux-onbox-way-card {
+  height: auto !important;
+  min-height: 64px !important;
+  padding: 10px 12px !important;
+}
+html.cmis-ux-v4 .cmis-qs-step.is-done {
+  background: var(--ok-bg) !important;
+  border-color: var(--ok-border) !important;
+  min-height: 44px !important;
+  justify-content: center;
+}
+html.cmis-ux-v4 .ux-ready-cell.is-ok {
+  background: var(--ok-bg) !important;
+  border-color: var(--ok-border) !important;
+}
+html.cmis-ux-v4 .ux-ready-cell.is-ok b,
+html.cmis-ux-v4 .ux-ready-cell.is-ok span {
+  color: var(--ok-text) !important;
+}
