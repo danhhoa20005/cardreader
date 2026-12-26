@@ -69,6 +69,12 @@ class MainActivity : FragmentActivity() {
     private lateinit var etDeviceName: EditText
     private lateinit var etSchoolGroup: EditText
     private lateinit var btnSaveAndConnect: Button
+    private lateinit var layoutRemoteStandbyCard: View
+    private lateinit var tvRemoteStandbyCode: TextView
+    private lateinit var tvRemoteStandbyStatus: TextView
+    private lateinit var btnSyncRemoteSetupNow: Button
+    private lateinit var btnToggleManualLoginForm: Button
+    private lateinit var layoutManualLoginFields: View
     private lateinit var tvWarning: TextView
     private lateinit var tvCountdown: TextView
 
@@ -104,6 +110,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var tvGateDeviceIdentity: TextView
 
     private var isTvDetailsVisible = false
+    private var isManualTvLoginExpanded = false
     private var wasBlockedByMandatoryA11y = false
     private var notificationPermissionRequestedOnce = false
     private var roleHomeRequestStartedElapsedMs = 0L
@@ -218,7 +225,12 @@ class MainActivity : FragmentActivity() {
         }
         val next = snap.nextPending
         if (next != null) {
-            tvGateStepGuide.text = next.guideText
+            val remoteHint = if (snap.isAccessibilityGranted) {
+                "\n(Trợ năng đã BẬT — Kỹ thuật viên ở Trung tâm có thể bấm hoàn tất nốt bước này từ xa trên cmis.io.vn!)"
+            } else {
+                ""
+            }
+            tvGateStepGuide.text = next.guideText + remoteHint
             btnGateEnableAccessibility.setBackgroundResource(R.drawable.bg_tv_btn_danger_selector)
             btnGateEnableAccessibility.text = "Bấm OK (${done + 1}/$total): ${next.actionButtonText}"
         }
@@ -271,8 +283,24 @@ class MainActivity : FragmentActivity() {
                 stopCountdown(paused = false)
                 navigateToWebView(cfg.username, cfg.password)
             } else {
-                btnSaveAndConnect.requestFocus()
+                syncRemoteStandbyVsManualUi(cfg)
+                if (layoutRemoteStandbyCard.visibility == View.VISIBLE) {
+                    btnSyncRemoteSetupNow.requestFocus()
+                } else {
+                    btnSaveAndConnect.requestFocus()
+                }
             }
+        }
+    }
+
+    private fun syncRemoteStandbyVsManualUi(cfg: AppConfig) {
+        val showManual = isManualTvLoginExpanded || (cfg.hasCredentials && pauseAutoCountdown)
+        layoutManualLoginFields.visibility = if (showManual) View.VISIBLE else View.GONE
+        layoutRemoteStandbyCard.visibility = if (showManual) View.GONE else View.VISIBLE
+        btnToggleManualLoginForm.text = if (showManual) {
+            "Thu gọn — Chờ cài từ xa qua Web Tổng (cmis.io.vn)"
+        } else {
+            "Tự nhập trên TV (khi không dùng Web Tổng)"
         }
     }
 
@@ -291,7 +319,13 @@ class MainActivity : FragmentActivity() {
         com.example.cardreader.lan.SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(this)
         // Đặt focus mặc định vào nút 'Lưu và Kết Nối' (hoặc nút Bật Trợ năng nếu chưa bật)
         if (!syncMandatoryAccessibilityGateUi()) {
-            btnSaveAndConnect.requestFocus()
+            val initCfg = configStore.load()
+            syncRemoteStandbyVsManualUi(initCfg)
+            if (layoutRemoteStandbyCard.visibility == View.VISIBLE) {
+                btnSyncRemoteSetupNow.requestFocus()
+            } else {
+                btnSaveAndConnect.requestFocus()
+            }
         }
 
         isNetworkConnected = checkInitialNetworkState()
@@ -352,6 +386,12 @@ class MainActivity : FragmentActivity() {
         etDeviceName = findViewById(R.id.etDeviceName)
         etSchoolGroup = findViewById(R.id.etSchoolGroup)
         btnSaveAndConnect = findViewById(R.id.btnSaveAndConnect)
+        layoutRemoteStandbyCard = findViewById(R.id.layoutRemoteStandbyCard)
+        tvRemoteStandbyCode = findViewById(R.id.tvRemoteStandbyCode)
+        tvRemoteStandbyStatus = findViewById(R.id.tvRemoteStandbyStatus)
+        btnSyncRemoteSetupNow = findViewById(R.id.btnSyncRemoteSetupNow)
+        btnToggleManualLoginForm = findViewById(R.id.btnToggleManualLoginForm)
+        layoutManualLoginFields = findViewById(R.id.layoutManualLoginFields)
         tvWarning = findViewById(R.id.tvWarning)
         tvCountdown = findViewById(R.id.tvCountdown)
 
@@ -626,6 +666,32 @@ class MainActivity : FragmentActivity() {
             renderLanAndUpdatePanel()
         }
 
+        btnSyncRemoteSetupNow.setOnClickListener {
+            LanControlService.triggerImmediateCentralSync(this@MainActivity)
+            val cfgNow = configStore.load()
+            if (cfgNow.hasCredentials && !syncMandatoryAccessibilityGateUi()) {
+                stopCountdown(paused = false)
+                navigateToWebView(cfgNow.username, cfgNow.password)
+            } else {
+                tvWarning.text = "Đang đồng bộ với Web Tổng cmis.io.vn — hãy nhập Mã ID / Mã 6 số trên Web Tổng để đẩy cấu hình xuống."
+                tvWarning.setTextColor(0xFF1D4ED8.toInt())
+                tvWarning.visibility = View.VISIBLE
+                renderLanAndUpdatePanel()
+            }
+        }
+
+        btnToggleManualLoginForm.setOnClickListener {
+            isManualTvLoginExpanded = !isManualTvLoginExpanded
+            val cfgNow = configStore.load()
+            syncRemoteStandbyVsManualUi(cfgNow)
+            renderLanAndUpdatePanel()
+            if (isManualTvLoginExpanded) {
+                etSchoolGroup.requestFocus()
+            } else {
+                btnSyncRemoteSetupNow.requestFocus()
+            }
+        }
+
         btnSaveAndConnect.setOnClickListener {
             if (syncMandatoryAccessibilityGateUi()) {
                 return@setOnClickListener
@@ -871,10 +937,13 @@ class MainActivity : FragmentActivity() {
         val uniqueUrl = "http://${cfg.uniqueFqdn}:${AppStateHub.httpPort}"
 
         val grpBadge = if (cfg.schoolGroup.isNotBlank()) " · ${cfg.schoolGroup}" else ""
+        syncRemoteStandbyVsManualUi(cfg)
         tvDeviceTitle.text = if (isCustomBoxNameConfigured(cfg.deviceName)) {
             "${cfg.deviceName}$grpBadge"
-        } else {
+        } else if (isManualTvLoginExpanded) {
             "Bước 2: Điền 5 thông tin của Trường (*)"
+        } else {
+            "PM Quẹt thẻ · Chờ cài từ xa (cmis.io.vn)"
         }
 
         tvLanDomainUrl.text = domainUrl
@@ -923,6 +992,14 @@ class MainActivity : FragmentActivity() {
             }
         )
         tvCentralTitle.text = "$idDisplay · Mã ghép: $pairingCode"
+        tvRemoteStandbyCode.text = "$idDisplay · Mã 6 số: $pairingCode"
+        tvRemoteStandbyStatus.text = if (cfg.hasCredentials) {
+            "Đã nhận sẵn tài khoản ${cfg.username} từ Web Tổng — sẵn sàng mở màn Đón Trả 24/7."
+        } else if (central.connected) {
+            "ĐÃ NỐI WEB TỔNG cmis.io.vn — Mở Web Tổng bấm + Setup PM Quẹt thẻ và nhập $idDisplay (hoặc $pairingCode) để tự cài từ xa 100%."
+        } else {
+            "Đang kết nối tự động tới Web Tổng cmis.io.vn (Mã cứng: ${hwInfo.hwBoxId})..."
+        }
         tvHwHiddenCode.text = "Mã: ${hwInfo.hwBoxId} · ${rootSnap.detailLabel}"
         layoutTvTechDetails.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
         btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"

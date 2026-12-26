@@ -1382,7 +1382,7 @@ class CentralServerClient(
             )
 
             val shouldConnectNow = desired.optBoolean("connectNow", !current.hasCredentials) && merged.hasCredentials
-            dispatcher.onConfigUpdated(merged, connectNow = shouldConnectNow)
+            dispatcher.onConfigUpdated(merged, connectNow = shouldConnectNow, fromCentralServer = true)
             appliedRevisionSaver(rev)
             AppStateHub.updateCentralState { it.copy(appliedRevision = rev) }
             AppStateHub.log("SUCCESS", "Đã đồng bộ cấu hình từ Server Trung Tâm (bản #$rev).")
@@ -1418,7 +1418,7 @@ class CentralServerClient(
                     dispatcher.onActionRequested("key", innerPayload)
                 }
 
-                "ping", "refresh_info", "restart_app", "reset_app", "reboot_device", "set_system_home", "open_accessibility", "open_android_settings", "unlock_system_permissions", "reset_peripherals", "factory_reset_app" -> {
+                "ping", "refresh_info", "restart_app", "reset_app", "reboot_device", "set_system_home", "open_accessibility", "open_next_permission", "open_android_settings", "unlock_system_permissions", "reset_peripherals", "factory_reset_app" -> {
                     val innerPayload = payload.optJSONObject("payload") ?: payload
                     dispatcher.onActionRequested(cmdType, innerPayload)
                 }

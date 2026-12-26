@@ -625,6 +625,8 @@ data class CommandResult(
  */
 interface LanCommandDispatcher {
     fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult
+    fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean, fromCentralServer: Boolean): CommandResult =
+        onConfigUpdated(newConfig, connectNow)
     fun onActionRequested(action: String, payload: JSONObject): CommandResult
     fun onCardScanRequested(cardCode: String, submit: Boolean): CommandResult
     fun onUpdateCheckRequested(repoOverride: String = ""): CommandResult =

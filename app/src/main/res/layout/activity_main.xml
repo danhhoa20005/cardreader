@@ -184,6 +184,88 @@
                 android:layout_marginBottom="10dp"
                 android:visibility="gone" />
 
+            <!-- CHẾ ĐỘ MẶC ĐỊNH TỐI GIẢN TRÊN TV: CHỜ CÀI TỪ XA QUA WEB TỔNG (0 CẦN GÕ CHỮ BẰNG REMOTE TV) -->
+            <LinearLayout
+                android:id="@+id/layoutRemoteStandbyCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_tv_segmented_group"
+                android:padding="16dp"
+                android:layout_marginBottom="10dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Trên TV đã bật đủ quyền — Chờ cài từ xa"
+                    android:textColor="#15803D"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="6dp" />
+
+                <TextView
+                    android:id="@+id/tvRemoteStandbyCode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="ID --- · Mã ghép: ------"
+                    android:typeface="monospace"
+                    android:textColor="#1D4ED8"
+                    android:textSize="22sp"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="6dp" />
+
+                <TextView
+                    android:id="@+id/tvRemoteStandbyStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Mở Web Tổng cmis.io.vn trên máy tính / điện thoại → bấm + Setup PM Quẹt thẻ → nhập Mã trên để cài Trường &amp; Tài khoản từ xa (không cần gõ chữ trên TV)."
+                    android:textColor="#334155"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="3dp"
+                    android:layout_marginBottom="12dp" />
+
+                <Button
+                    android:id="@+id/btnSyncRemoteSetupNow"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:singleLine="true"
+                    android:nextFocusRight="@+id/btnTvToggleDetails"
+                    android:nextFocusDown="@+id/btnToggleManualLoginForm"
+                    android:text="Nhận cấu hình từ xa ngay (cmis.io.vn)"
+                    android:textAllCaps="false"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:background="@drawable/bg_tv_btn_primary_selector"
+                    android:backgroundTint="@null"
+                    android:stateListAnimator="@null"
+                    android:textColor="#FFFFFF"
+                    android:layout_marginBottom="8dp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnToggleManualLoginForm"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:singleLine="true"
+                android:nextFocusRight="@+id/btnTvToggleDetails"
+                android:text="Tự nhập trên TV (khi không dùng Web Tổng)"
+                android:textAllCaps="false"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_tv_input_selector"
+                android:backgroundTint="@null"
+                android:stateListAnimator="@null"
+                android:textColor="#0F172A"
+                android:layout_marginBottom="10dp" />
+
+            <!-- Khối nhập thủ công trên TV: mặc định thu gọn để màn hình TV cực kỳ đơn giản -->
+            <LinearLayout
+                android:id="@+id/layoutManualLoginFields"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -400,6 +482,8 @@
                 android:backgroundTint="@null"
                 android:stateListAnimator="@null"
                 android:textColor="#FFFFFF" />
+
+            </LinearLayout>
 
         </LinearLayout>
 

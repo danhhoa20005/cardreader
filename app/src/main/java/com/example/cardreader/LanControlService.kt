@@ -64,6 +64,19 @@ class LanControlService : Service(), LanCommandDispatcher {
         @Volatile
         private var sharedUpdater: GithubUpdater? = null
 
+        @Volatile
+        private var activeInstance: LanControlService? = null
+
+        fun triggerImmediateCentralSync(context: Context): Boolean {
+            ensureStarted(context)
+            val inst = activeInstance
+            if (inst?.centralClient != null) {
+                inst.centralClient?.notifyConfigOrNetworkChanged()
+                return true
+            }
+            return false
+        }
+
         fun getUpdater(context: Context): GithubUpdater {
             val existing = sharedUpdater
             if (existing != null) return existing
@@ -151,6 +164,7 @@ class LanControlService : Service(), LanCommandDispatcher {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         configStore = AppConfigStore(this)
         githubUpdater = getUpdater(this)
         AppStateHub.refreshAccessibilityState(this)
@@ -526,20 +540,21 @@ class LanControlService : Service(), LanCommandDispatcher {
         updateNotificationSilently()
     }
 
-    override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult {
+    override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean): CommandResult =
+        onConfigUpdated(newConfig, connectNow, fromCentralServer = false)
+
+    override fun onConfigUpdated(newConfig: AppConfig, connectNow: Boolean, fromCentralServer: Boolean): CommandResult {
         val currentCfg = configStore.load()
         val isChangingLoginCreds = (newConfig.username.isNotBlank() && newConfig.username != currentCfg.username) ||
             (newConfig.password.isNotBlank() && newConfig.password != currentCfg.password)
-        if (connectNow || isChangingLoginCreds) {
-            val permSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
-            if (!permSnap.allMandatoryGranted) {
-                return CommandResult(
-                    ok = false,
-                    message = "Chưa bật hết ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount} yêu cầu hệ thống bắt buộc trên TV Box — phải bật hết mới cho phép đăng nhập!"
-                )
-            }
+        val permSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+        if (!fromCentralServer && (connectNow || isChangingLoginCreds) && !permSnap.allMandatoryGranted) {
+            return CommandResult(
+                ok = false,
+                message = "Chưa bật hết ${permSnap.grantedMandatoryCount}/${permSnap.totalMandatoryCount} yêu cầu hệ thống bắt buộc trên TV Box — phải bật hết mới cho phép đăng nhập!"
+            )
         }
-        if (connectNow && (newConfig.username.isBlank() || newConfig.password.isBlank())) {
+        if (connectNow && !fromCentralServer && (newConfig.username.isBlank() || newConfig.password.isBlank())) {
             return CommandResult(
                 ok = false,
                 message = "Vui lòng nhập đầy đủ Tên đăng nhập và Mật khẩu trước khi kết nối."
@@ -552,12 +567,23 @@ class LanControlService : Service(), LanCommandDispatcher {
         centralClient?.notifyConfigOrNetworkChanged()
         updateNotificationSilently()
 
+        if (fromCentralServer && !permSnap.allMandatoryGranted) {
+            AppStateHub.log(
+                "INFO",
+                "Đã nhận sẵn cấu hình từ Web Tổng (${saved.deviceName}) — sẽ tự mở màn Đón Trả ngay khi bật xong quyền trên TV."
+            )
+            return CommandResult(
+                ok = true,
+                message = "Đã lưu sẵn cấu hình từ xa trên TV Box (${saved.deviceName}) — tự mở Đón Trả ngay khi bật đủ quyền hệ thống."
+            )
+        }
+
         AppStateHub.log(
             "INFO",
-            "Cập nhật cấu hình từ LAN (tên máy: ${saved.deviceName}, tài khoản: ${saved.username.ifEmpty { "chưa đặt" }})."
+            "Cập nhật cấu hình (${if (fromCentralServer) "từ Web Tổng" else "từ LAN"}: ${saved.deviceName}, tài khoản: ${saved.username.ifEmpty { "chưa đặt" }})."
         )
 
-        if (connectNow) {
+        if (connectNow && saved.hasCredentials && permSnap.allMandatoryGranted) {
             return runOnMainSync {
                 launchOrUpdateWebView(saved)
                 schedulePeerAnnounceSoon()
@@ -787,6 +813,37 @@ class LanControlService : Service(), LanCommandDispatcher {
                 val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(this)
                 AppStateHub.log("INFO", res.message)
                 res
+            }
+
+            "open_next_permission" -> runOnMainSync {
+                val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+                val next = snap.nextPending
+                if (next == null) {
+                    CommandResult(true, "TV Box đã bật đủ 100% quyền hệ thống — sẵn sàng cài Trường & Tài khoản từ xa!")
+                } else {
+                    var act = AppStateHub.getActiveActivity()
+                    if (act == null || act.isFinishing || act.isDestroyed) {
+                        runCatching {
+                            val mainIntent = Intent(this, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            }
+                            startActivity(mainIntent)
+                        }
+                        act = AppStateHub.getActiveActivity()
+                    }
+                    val res = if (act != null && !act.isFinishing) {
+                        com.example.cardreader.lan.StartupMandatoryPermissions.requestPermission(act, next.kind)
+                    } else if (next.kind == com.example.cardreader.lan.MandatoryPermissionKind.ACCESSIBILITY) {
+                        com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(this)
+                    } else if (next.kind == com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT) {
+                        com.example.cardreader.lan.SystemRebootAndBootBridge.setSystemHomeKioskMode(this, enabled = true, allowInteractivePrompt = true)
+                    } else {
+                        CommandResult(true, "Đã mở màn hình TV Box tại bước: ${next.title} — hãy bấm OK trên Điều khiển từ xa.")
+                    }
+                    schedulePeerAnnounceSoon()
+                    AppStateHub.log("INFO", "Mở bước quyền tiếp theo từ xa (${next.title}): ${res.message}")
+                    res
+                }
             }
 
             "unlock_system_permissions" -> {
@@ -1209,6 +1266,7 @@ class LanControlService : Service(), LanCommandDispatcher {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         super.onDestroy()
         mainHandler.removeCallbacks(periodicUpdateCheckRunnable)
         mainHandler.removeCallbacks(kioskWatchdogRunnable)
