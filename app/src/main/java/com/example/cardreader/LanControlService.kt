@@ -91,6 +91,10 @@ class LanControlService : Service(), LanCommandDispatcher {
 
         fun ensureStarted(context: Context) {
             val appContext = context.applicationContext
+            if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(appContext)) {
+                CardReaderApp.scheduleBootWakeupAlarms(appContext, longArrayOf(3_000L, 8_000L, 18_000L))
+                return
+            }
             val intent = Intent(appContext, LanControlService::class.java)
             try {
                 ContextCompat.startForegroundService(appContext, intent)
@@ -162,8 +166,26 @@ class LanControlService : Service(), LanCommandDispatcher {
         }
     }
 
+    @Volatile
+    private var initializedAfterUnlock = false
+
     override fun onCreate() {
         super.onCreate()
+        if (!startForegroundSafely()) {
+            return
+        }
+        if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
+            CardReaderApp.scheduleBootWakeupAlarms(applicationContext, longArrayOf(3_000L, 8_000L, 18_000L))
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return
+        }
+        ensureDaemonInitializedOnce()
+    }
+
+    private fun ensureDaemonInitializedOnce() {
+        if (initializedAfterUnlock) return
+        initializedAfterUnlock = true
         activeInstance = this
         configStore = AppConfigStore(this)
         githubUpdater = getUpdater(this)
@@ -171,7 +193,6 @@ class LanControlService : Service(), LanCommandDispatcher {
         if (AppStateHub.getScreenType() == ScreenType.BACKGROUND && AppStateHub.backgroundEnteredAtElapsedMs <= 0L) {
             AppStateHub.backgroundEnteredAtElapsedMs = SystemClock.elapsedRealtime()
         }
-        startForegroundSafely()
         acquireHardwareKeepAliveLocks()
         // Lùi tự dò quyền Root/ADB ngầm sau 25 giây để lúc TV Box vừa bật nguồn mở thẳng vào App 0 độ trễ
         mainHandler.postDelayed({ githubUpdater.autoProvisionZeroTouchPermissions() }, 25_000L)
@@ -184,7 +205,16 @@ class LanControlService : Service(), LanCommandDispatcher {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundSafely()
+        if (!startForegroundSafely()) {
+            return START_NOT_STICKY
+        }
+        if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
+            CardReaderApp.scheduleBootWakeupAlarms(applicationContext, longArrayOf(3_000L, 8_000L, 18_000L))
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        ensureDaemonInitializedOnce()
         acquireHardwareKeepAliveLocks()
         if (httpServer?.isRunning() != true ||
             mdnsResponder?.isRunning() != true ||
@@ -196,6 +226,22 @@ class LanControlService : Service(), LanCommandDispatcher {
             refreshNetworkStateAndAnnounce()
         }
         return START_STICKY
+    }
+
+    override fun onTimeout(startId: Int) {
+        handleForegroundTimeoutSafe()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        handleForegroundTimeoutSafe()
+    }
+
+    private fun handleForegroundTimeoutSafe() {
+        runCatching {
+            CardReaderApp.scheduleSelfHealBroadcast(this, delayMs = 2_500L)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -220,8 +266,8 @@ class LanControlService : Service(), LanCommandDispatcher {
         }
     }
 
-    private fun startForegroundSafely() {
-        try {
+    private fun startForegroundSafely(): Boolean {
+        val notification = try {
             val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
@@ -234,8 +280,17 @@ class LanControlService : Service(), LanCommandDispatcher {
                 }
                 nm.createNotificationChannel(channel)
             }
+            buildServiceNotification()
+        } catch (_: Throwable) {
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("PM Quẹt Thẻ Đón Trả")
+                .setContentText("Đang khởi chạy dịch vụ LAN...")
+                .setOngoing(true)
+                .build()
+        }
 
-            val notification = buildServiceNotification()
+        try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     NOTIFICATION_ID,
@@ -245,8 +300,19 @@ class LanControlService : Service(), LanCommandDispatcher {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        } catch (e: Exception) {
-            AppStateHub.log("WARN", "Chạy dịch vụ LAN ở chế độ nền tiêu chuẩn (${e.javaClass.simpleName}).")
+            return true
+        } catch (e: Throwable) {
+            val fallbackOk = runCatching {
+                startForeground(NOTIFICATION_ID, notification)
+                true
+            }.getOrDefault(false)
+            if (fallbackOk) return true
+            AppStateHub.log("WARN", "Tạm hoãn startForeground (${e.javaClass.simpleName}) — hẹn tự phục hồi dịch vụ LAN.")
+            runCatching {
+                CardReaderApp.scheduleSelfHealBroadcast(this, delayMs = 3_500L)
+                stopSelf()
+            }
+            return false
         }
     }
 

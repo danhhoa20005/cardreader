@@ -71,6 +71,57 @@ object KioskReliabilityPolicy {
     }
 
     /**
+     * Đánh giá quyết định tự hồi sinh sau crash dựa trên đồng hồ đơn điệu (`elapsedRealtime`) và `boot_id` của Kernel:
+     * - Miễn nhiễm 100% với lỗi nhảy giờ RTC (`1970-01-01` -> `2026+`) trên TV Box không có pin CMOS.
+     * - Tự xóa bộ đếm crash cũ khi TV Box khởi động lại nguồn phần cứng (`boot_id` mới hoặc `nowElapsedMs < lastElapsedMs`).
+     */
+    fun evaluateMonotonicCrashRestart(
+        savedBootId: String,
+        currentBootId: String,
+        lastElapsedMs: Long,
+        nowElapsedMs: Long,
+        previousCountInWindow: Int,
+        windowMs: Long = 60_000L,
+        maxRestartsInWindow: Int = 3,
+    ): Pair<Boolean, Int> {
+        val bootChanged = savedBootId.isNotEmpty() && currentBootId.isNotEmpty() && savedBootId != currentBootId
+        val clockReset = lastElapsedMs > 0L && nowElapsedMs < lastElapsedMs
+        if (bootChanged || clockReset || lastElapsedMs <= 0L) {
+            return true to 1
+        }
+        val delta = nowElapsedMs - lastElapsedMs
+        val nextCount = if (delta in 0L..windowMs) {
+            previousCountInWindow.coerceAtLeast(0) + 1
+        } else {
+            1
+        }
+        return (nextCount <= maxRestartsInWindow) to nextCount
+    }
+
+    /**
+     * Kiểm tra gói APK tạm trong cache đã thực sự quá hạn [maxAgeMs] hay chưa (an toàn 100% khi đồng hồ Box ở năm 1970).
+     * Trả về `Pair<shouldDelete, shouldTouchToNow>`.
+     */
+    fun evaluateCachedApkExpiration(
+        nowWallClockMs: Long,
+        fileLastModifiedMs: Long,
+        maxAgeMs: Long = 6L * 3600_000L,
+    ): Pair<Boolean, Boolean> {
+        if (fileLastModifiedMs <= 0L) return false to false
+        val nowSynced = isWallClockSynchronized(nowWallClockMs)
+        val fileSynced = isWallClockSynchronized(fileLastModifiedMs)
+        // Gói APK vừa tải lúc mới bật máy (đồng hồ 1970) ngay trước khi NTP nhảy lên 2026+ -> chuẩn hóa mốc giờ thay vì xóa nhầm!
+        if (nowSynced && !fileSynced) {
+            return false to true
+        }
+        if (nowSynced != fileSynced) {
+            return false to false
+        }
+        val ageMs = nowWallClockMs - fileLastModifiedMs
+        return (ageMs >= maxAgeMs) to false
+    }
+
+    /**
      * Dọn các file APK / .part cập nhật OTA tạm thời đã cũ trong các thư mục cache (`cacheDir` & `externalCacheDir`)
      * để bộ nhớ 8GB của TV Box không bị đầy theo năm tháng, đồng thời bảo toàn gói APK đã tải sẵn khi đang chờ cài (`preserveReadyApk`).
      */
@@ -108,8 +159,16 @@ object KioskReliabilityPolicy {
                 if (preserveReadyApk && file.name.equals("cardreader-github-update.apk", ignoreCase = true)) {
                     continue
                 }
-                val ageOk = !isWallClockSynchronized(now) || (now - file.lastModified()) >= maxAgeMs
-                if (file.isFile && ageOk && file.delete()) {
+                val (shouldDelete, shouldTouch) = evaluateCachedApkExpiration(
+                    nowWallClockMs = now,
+                    fileLastModifiedMs = file.lastModified(),
+                    maxAgeMs = maxAgeMs,
+                )
+                if (shouldTouch) {
+                    runCatching { file.setLastModified(now) }
+                    continue
+                }
+                if (file.isFile && shouldDelete && file.delete()) {
                     deletedCount++
                 }
             }

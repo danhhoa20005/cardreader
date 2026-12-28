@@ -570,7 +570,7 @@
                 android:layout_marginBottom="6dp"
                 android:text="Mở Thông tin App (Gỡ hạn chế Android 15)"
                 android:textAllCaps="false"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_tv_input_selector"
                 android:backgroundTint="@null"

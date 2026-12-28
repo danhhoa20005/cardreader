@@ -84,7 +84,8 @@ class WebViewActivity : FragmentActivity() {
         val isLikelyUsbKeyboardScanner: Boolean
     )
 
-    private lateinit var webView: WebView
+    private var webView: WebView? = null
+    private lateinit var webViewContainer: FrameLayout
     private lateinit var progressBar: ProgressBar
     private lateinit var tvStatusBanner: TextView
     private lateinit var tvSystemInstallStatusPill: TextView
@@ -96,12 +97,15 @@ class WebViewActivity : FragmentActivity() {
     private lateinit var tvOfflineLatestScan: TextView
     private lateinit var tvOfflineQueueSummary: TextView
     private lateinit var tvOfflineRecentList: TextView
+    private lateinit var btnOfflineOpenConfigScreen: Button
     private lateinit var layoutWebMandatoryAccessibilityGate: View
     private lateinit var tvWebGateStatusPill: TextView
     private lateinit var tvWebGateTitle: TextView
     private lateinit var tvWebGateGuide: TextView
     private lateinit var btnWebGateEnableAccessibility: Button
     private var webRoleHomeRequestStartedElapsedMs: Long = 0L
+    private var isWebViewEngineMissing: Boolean = false
+    private var webViewMissingErrorDetail: String = ""
 
     private val webHubStateListener: () -> Unit = {
         runOnUiThread {
@@ -175,6 +179,17 @@ class WebViewActivity : FragmentActivity() {
         override fun run() {
             if (isFinishing || isDestroyed) return
             try {
+                if (webView == null) {
+                    if (tryCreateAndAttachWebView()) {
+                        val target = lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl }
+                        if (hasRawInternetCapability()) {
+                            lastReloadAttemptElapsedMs = SystemClock.elapsedRealtime()
+                            webView?.loadUrl(target)
+                        }
+                        renderOfflineRecorderOverlay()
+                    }
+                    return
+                }
                 val rawNet = hasRawInternetCapability()
                 val pendingCount = offlineCardQueue.size()
                 if (!rawNet) {
@@ -184,10 +199,10 @@ class WebViewActivity : FragmentActivity() {
                     }
                 } else {
                     val nowElapsed = SystemClock.elapsedRealtime()
-                    if (hasMainFrameLoadError || !isTargetDomain(webView.url.orEmpty())) {
+                    if (hasMainFrameLoadError || !isTargetDomain(webView?.url.orEmpty())) {
                         if (nowElapsed - lastReloadAttemptElapsedMs >= 12_000L) {
                             lastReloadAttemptElapsedMs = nowElapsed
-                            webView.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
+                            webView?.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
                         }
                     } else if (pendingCount > 0 && !isSyncingOfflineCard && !isAutoLoginRunning) {
                         scheduleOfflineSync(100L)
@@ -231,8 +246,13 @@ class WebViewActivity : FragmentActivity() {
     }
 
     private val restoreScannerFocusRunnable = Runnable {
-        if (!isFinishing && !isDestroyed && ::webView.isInitialized) {
-            webView.requestFocus()
+        if (!isFinishing && !isDestroyed) {
+            val wv = webView
+            if (wv != null) {
+                wv.requestFocus()
+            } else if (::btnOfflineOpenConfigScreen.isInitialized && btnOfflineOpenConfigScreen.visibility == View.VISIBLE) {
+                btnOfflineOpenConfigScreen.requestFocus()
+            }
         }
     }
 
@@ -250,7 +270,7 @@ class WebViewActivity : FragmentActivity() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_ON,
                 Intent.ACTION_USER_PRESENT -> {
-                    webView.onResume()
+                    webView?.onResume()
                     scheduleScannerFocusRestore(80L)
                     scheduleScannerFocusRestore(350L)
                     if (hasRawInternetCapability() && (hasMainFrameLoadError || offlineCardQueue.size() > 0)) {
@@ -305,8 +325,8 @@ class WebViewActivity : FragmentActivity() {
                 isDispatchingQueuedCards = false
                 return
             }
-            // Nếu đang mất mạng hoặc trang Web đang lỗi kết nối, chuyển ngay toàn bộ thẻ sang kho Offline bền vững
-            if (!isInternetOnline || hasMainFrameLoadError) {
+            // Nếu đang mất mạng, thiếu nhân WebView hoặc trang Web đang lỗi kết nối, chuyển ngay toàn bộ thẻ sang kho Offline bền vững
+            if (!isInternetOnline || hasMainFrameLoadError || webView == null) {
                 while (cardDispatchQueue.isNotEmpty()) {
                     val item = cardDispatchQueue.removeFirst()
                     storeCardToOfflineBuffer(item)
@@ -353,10 +373,10 @@ class WebViewActivity : FragmentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW && ::webView.isInitialized && !isFinishing && !isDestroyed) {
+        if (level >= TRIM_MEMORY_RUNNING_LOW && !isFinishing && !isDestroyed) {
             try {
                 // Giải phóng cache ảnh giải mã trên RAM mà không xóa ổ đĩa / phiên đăng nhập
-                webView.clearCache(false)
+                webView?.clearCache(false)
             } catch (_: Throwable) {
             }
         }
@@ -376,7 +396,7 @@ class WebViewActivity : FragmentActivity() {
         offlineCardQueue = OfflineCardQueue.getInstance(this)
         activeConfig = resolveEffectiveConfig(intent)
 
-        webView = findViewById(R.id.webView)
+        webViewContainer = findViewById(R.id.webViewContainer)
         progressBar = findViewById(R.id.progressBar)
         tvStatusBanner = findViewById(R.id.tvStatusBanner)
         tvSystemInstallStatusPill = findViewById(R.id.tvSystemInstallStatusPill)
@@ -388,11 +408,20 @@ class WebViewActivity : FragmentActivity() {
         tvOfflineLatestScan = findViewById(R.id.tvOfflineLatestScan)
         tvOfflineQueueSummary = findViewById(R.id.tvOfflineQueueSummary)
         tvOfflineRecentList = findViewById(R.id.tvOfflineRecentList)
+        btnOfflineOpenConfigScreen = findViewById(R.id.btnOfflineOpenConfigScreen)
         layoutWebMandatoryAccessibilityGate = findViewById(R.id.layoutWebMandatoryAccessibilityGate)
         tvWebGateStatusPill = findViewById(R.id.tvWebGateStatusPill)
         tvWebGateTitle = findViewById(R.id.tvWebGateTitle)
         tvWebGateGuide = findViewById(R.id.tvWebGateGuide)
         btnWebGateEnableAccessibility = findViewById(R.id.btnWebGateEnableAccessibility)
+        btnOfflineOpenConfigScreen.setOnClickListener {
+            val cfgIntent = Intent(this, MainActivity::class.java).apply {
+                putExtra("pause_auto_countdown", true)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(cfgIntent)
+            finish()
+        }
         tvSystemInstallStatusPill.setOnClickListener {
             val snap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
             if (!snap.isAccessibilityGranted) {
@@ -447,26 +476,74 @@ class WebViewActivity : FragmentActivity() {
         scheduleNextNightly3AmMaintenance()
         mainHandler.postDelayed(offlineSyncWatchdogRunnable, OFFLINE_WATCHDOG_INTERVAL_MS)
 
-        configureWebViewInstance(webView)
-
         val startupUrl = intent?.getStringExtra("initial_url")?.trim().orEmpty()
             .ifEmpty { activeConfig.targetUrl }
         lastKnownGoodUrl = startupUrl
 
+        val attachedOk = tryCreateAndAttachWebView()
+        renderOfflineRecorderOverlay()
+
         AppStateHub.updateWebView {
             it.copy(
                 currentUrl = startupUrl,
-                isLoading = isInternetOnline,
-                loginState = if (activeConfig.hasCredentials && isInternetOnline) WebLoginState.LOGGING_IN else WebLoginState.IDLE,
-                lastError = ""
+                isLoading = isInternetOnline && attachedOk,
+                loginState = if (activeConfig.hasCredentials && isInternetOnline && attachedOk) WebLoginState.LOGGING_IN else WebLoginState.IDLE,
+                lastError = if (attachedOk) "" else webViewMissingErrorDetail
             )
         }
-        if (isInternetOnline) {
+        if (isInternetOnline && attachedOk) {
             lastReloadAttemptElapsedMs = SystemClock.elapsedRealtime()
-            webView.loadUrl(startupUrl)
+            webView?.loadUrl(startupUrl)
         }
         if (!syncWebMandatoryAccessibilityGate()) {
-            webView.requestFocus()
+            if (attachedOk) {
+                webView?.requestFocus()
+            } else if (btnOfflineOpenConfigScreen.visibility == View.VISIBLE) {
+                btnOfflineOpenConfigScreen.requestFocus()
+            }
+        }
+    }
+
+    /**
+     * Khởi tạo nhân `WebView` có lớp chắn `try/catch (Throwable)`:
+     * - Chống văng App (`MissingWebViewPackageException` / `NameNotFoundException` / `UnsatisfiedLinkError`)
+     *   trên các ROM Android TV Box khi gói `com.google.android.webview` đang tự cập nhật ngầm hoặc bị tắt.
+     * - Khi chưa có nhân WebView, ứng dụng vẫn giữ sống màn hình Ghi Nhận Thẻ Ngoại Tuyến 100% và tự động thử gắn lại mỗi 8 giây.
+     */
+    private fun tryCreateAndAttachWebView(): Boolean {
+        if (webView != null) return true
+        if (!::webViewContainer.isInitialized) return false
+        return try {
+            webViewContainer.removeAllViews()
+            val created = WebView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
+            configureWebViewInstance(created)
+            webViewContainer.addView(created)
+            webView = created
+            if (isWebViewEngineMissing) {
+                isWebViewEngineMissing = false
+                webViewMissingErrorDetail = ""
+                hasMainFrameLoadError = !isInternetOnline
+                AppStateHub.log("SUCCESS", "Nhân Android System WebView đã sẵn sàng — khôi phục màn hình Đón Trả trực tuyến.")
+            }
+            true
+        } catch (t: Throwable) {
+            webView = null
+            isWebViewEngineMissing = true
+            isWebPageReadyForScan = false
+            hasMainFrameLoadError = true
+            webViewMissingErrorDetail = "${t.javaClass.simpleName}: ${t.message.orEmpty().take(120)}"
+            AppStateHub.log(
+                "ERROR",
+                "ROM TV Box chưa sẵn sàng nhân Android System WebView ($webViewMissingErrorDetail) — giữ chế độ Ghi Nhận Thẻ Dự Phòng an toàn (không văng App)."
+            )
+            false
         }
     }
 
@@ -740,12 +817,20 @@ class WebViewActivity : FragmentActivity() {
             crashedWebView.destroy()
         } catch (_: Throwable) {
         }
+        webView = null
 
-        val freshWebView = WebView(this).apply {
-            id = R.id.webView
-            layoutParams = savedLayoutParams
-            isFocusable = true
-            isFocusableInTouchMode = true
+        val freshWebView = try {
+            WebView(this).apply {
+                layoutParams = savedLayoutParams
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
+        } catch (t: Throwable) {
+            isWebViewEngineMissing = true
+            hasMainFrameLoadError = true
+            webViewMissingErrorDetail = "${t.javaClass.simpleName}: ${t.message.orEmpty().take(120)}"
+            renderOfflineRecorderOverlay()
+            return
         }
         parentGroup.addView(freshWebView, childIndex)
         webView = freshWebView
@@ -791,8 +876,8 @@ class WebViewActivity : FragmentActivity() {
         )
         try {
             // clearCache vẫn giữ nguyên hoàn toàn localStorage (accessToken đăng nhập của trường)!
-            webView.clearCache(clearDiskHttpCache)
-            webView.reload()
+            webView?.clearCache(clearDiskHttpCache)
+            webView?.reload()
         } catch (_: Throwable) {
         }
     }
@@ -878,7 +963,7 @@ class WebViewActivity : FragmentActivity() {
             mainHandler.removeCallbacks(webAccessibilityWatchRunnable)
             if (layoutWebMandatoryAccessibilityGate.visibility == View.VISIBLE) {
                 layoutWebMandatoryAccessibilityGate.visibility = View.GONE
-                webView.requestFocus()
+                webView?.requestFocus()
             }
             return false
         }
@@ -886,7 +971,7 @@ class WebViewActivity : FragmentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && ::webView.isInitialized) {
+        if (hasFocus) {
             if (!syncWebMandatoryAccessibilityGate()) {
                 // Đảm bảo mỗi khi Tivi bật lại hoặc hệ thống hiện thông báo xong, focus luôn quay về WebView để nhận thẻ USB
                 scheduleScannerFocusRestore(60L)
@@ -901,10 +986,13 @@ class WebViewActivity : FragmentActivity() {
         renderOfflineRecorderOverlay()
         if (intent.getBooleanExtra("kiosk_watchdog_restore", false)) {
             activeConfig = resolveEffectiveConfig(intent)
-            if (hasRawInternetCapability() && (hasMainFrameLoadError || !isTargetDomain(webView.url.orEmpty()))) {
-                webView.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
+            if (webView == null) {
+                tryCreateAndAttachWebView()
             }
-            webView.requestFocus()
+            if (hasRawInternetCapability() && (hasMainFrameLoadError || !isTargetDomain(webView?.url.orEmpty()))) {
+                webView?.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
+            }
+            webView?.requestFocus()
             return
         }
         applyNewConfigAndRelogin(resolveEffectiveConfig(intent))
@@ -913,17 +1001,30 @@ class WebViewActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         AppStateHub.setActiveActivity(this, ScreenType.WEBVIEW)
+        AppStateHub.addStateListener(webHubStateListener)
         com.example.cardreader.lan.SystemRebootAndBootBridge.cancelBootFullScreenWakeupNotification(this)
         LanControlService.getUpdater(this).resumePendingInstallIfPermitted()
         com.example.cardreader.lan.SystemRebootAndBootBridge.autoUnlockOnInstallOrForegroundAsync(
             context = applicationContext,
             isFirstInstallUnconfigured = false,
         )
+        if (webView == null) {
+            val nowAttached = tryCreateAndAttachWebView()
+            if (nowAttached && hasRawInternetCapability()) {
+                webView?.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
+            }
+        }
         syncOfflinePendingCountToHub()
+        updateSystemInstallStatusPill()
         renderOfflineRecorderOverlay()
-        webView.onResume()
+        webView?.onResume()
         if (!syncWebMandatoryAccessibilityGate()) {
-            webView.requestFocus()
+            val wv = webView
+            if (wv != null) {
+                wv.requestFocus()
+            } else if (btnOfflineOpenConfigScreen.visibility == View.VISIBLE) {
+                btnOfflineOpenConfigScreen.requestFocus()
+            }
         }
     }
 
@@ -1031,10 +1132,12 @@ class WebViewActivity : FragmentActivity() {
      */
     private fun renderOfflineRecorderOverlay(syncProgressNote: String = "") {
         val pendingCount = offlineCardQueue.size()
-        val showFullBackdrop = hasMainFrameLoadError && (!isInternetOnline || pendingCount > 0 || !isWebPageReadyForScan)
-        val showCard = !isInternetOnline || pendingCount > 0 || showFullBackdrop
+        val missingEngine = isWebViewEngineMissing || webView == null
+        val showFullBackdrop = missingEngine || (hasMainFrameLoadError && (!isInternetOnline || pendingCount > 0 || !isWebPageReadyForScan))
+        val showCard = missingEngine || !isInternetOnline || pendingCount > 0 || showFullBackdrop
 
         viewOfflineFullBackdrop.visibility = if (showFullBackdrop) View.VISIBLE else View.GONE
+        btnOfflineOpenConfigScreen.visibility = if (missingEngine) View.VISIBLE else View.GONE
         if (!showCard) {
             cardOfflineRecorder.visibility = View.GONE
             return
@@ -1059,7 +1162,16 @@ class WebViewActivity : FragmentActivity() {
         cardOfflineRecorder.layoutParams = lp
         cardOfflineRecorder.visibility = View.VISIBLE
 
-        if (isInternetOnline && pendingCount > 0) {
+        if (missingEngine) {
+            val usbCount = maxOf(
+                cachedInputDevices.values.count { it.isLikelyUsbKeyboardScanner },
+                rfidScannerBuffer.getDetectedScannerCount()
+            )
+            val readerInfo = if (usbCount > 0) "Đang sẵn sàng $usbCount máy quét thẻ USB." else "Sẵn sàng nhận quẹt thẻ USB."
+            tvOfflineModeTitle.text = "CHẾ ĐỘ GHI NHẬN THẺ DỰ PHÒNG (ĐANG CHỜ NHÂN WEBVIEW HỆ THỐNG)"
+            tvOfflineModeTitle.setTextColor(0xFFB45309.toInt())
+            tvOfflineModeSubtitle.text = "$readerInfo ROM TV Box đang cập nhật hoặc thiếu gói Android System WebView — ứng dụng vẫn lưu an toàn mọi lượt thẻ và tự kết nối lại ngay khi WebView sẵn sàng."
+        } else if (isInternetOnline && pendingCount > 0) {
             tvOfflineModeTitle.text = "ĐÃ CÓ INTERNET — ĐANG CẬP NHẬT THẺ LÊN HỆ THỐNG"
             tvOfflineModeTitle.setTextColor(0xFF15803D.toInt())
             tvOfflineModeSubtitle.text = syncProgressNote.ifBlank {
@@ -1180,11 +1292,20 @@ class WebViewActivity : FragmentActivity() {
             return
         }
 
-        if (hasMainFrameLoadError || !isWebPageReadyForScan || !isTargetDomain(webView.url.orEmpty())) {
+        val wv = webView
+        if (wv == null) {
+            if (tryCreateAndAttachWebView()) {
+                webView?.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
+            }
+            renderOfflineRecorderOverlay()
+            return
+        }
+
+        if (hasMainFrameLoadError || !isWebPageReadyForScan || !isTargetDomain(wv.url.orEmpty())) {
             val nowElapsed = SystemClock.elapsedRealtime()
             if (nowElapsed - lastReloadAttemptElapsedMs >= 8_000L) {
                 lastReloadAttemptElapsedMs = nowElapsed
-                webView.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
+                wv.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
             }
             return
         }
@@ -1197,11 +1318,11 @@ class WebViewActivity : FragmentActivity() {
         renderOfflineRecorderOverlay(
             syncProgressNote = "Đang cập nhật thẻ ${maskCardId(nextCard.cardId)} (quẹt lúc ${formatEpochTime(nextCard.capturedAtEpochMs)}) — còn $pendingCount lượt..."
         )
-        webView.evaluateJavascript(
+        wv.evaluateJavascript(
             WebAutomationScripts.buildSyncSingleOfflineCardScript(
                 queueId = nextCard.queueId,
                 cardId = nextCard.cardId,
-                targetOrActiveUrl = webView.url?.takeIf { it.isNotBlank() } ?: activeConfig.targetUrl
+                targetOrActiveUrl = wv.url?.takeIf { it.isNotBlank() } ?: activeConfig.targetUrl
             ),
             null
         )
@@ -1234,7 +1355,7 @@ class WebViewActivity : FragmentActivity() {
                     httpStatus = httpStatus,
                     ok = httpStatus in 200..299,
                     message = "Đã cập nhật lên Web ($cleanMsg)",
-                    route = webView.url.orEmpty()
+                    route = webView?.url.orEmpty()
                 )
 
                 if (remaining > 0) {
@@ -1251,7 +1372,7 @@ class WebViewActivity : FragmentActivity() {
                     renderOfflineRecorderOverlay()
 
                     // Kích hoạt sự kiện focus trên cửa sổ để React Query trên dontrahs.com làm mới danh sách ngay
-                    webView.evaluateJavascript("window.dispatchEvent(new Event('focus'));", null)
+                    webView?.evaluateJavascript("window.dispatchEvent(new Event('focus'));", null)
 
                     mainHandler.removeCallbacks(hideBannerRunnable)
                     tvStatusBanner.text = "Đã cập nhật hoàn tất $syncedTotal lượt thẻ quẹt lúc mất mạng lên hệ thống!"
@@ -1359,10 +1480,18 @@ class WebViewActivity : FragmentActivity() {
         val wasOffline = !isInternetOnline || hasMainFrameLoadError
         isInternetOnline = true
         val pending = offlineCardQueue.size()
+        if (webView == null) {
+            tryCreateAndAttachWebView()
+        }
+        val wv = webView
+        if (wv == null) {
+            renderOfflineRecorderOverlay()
+            return
+        }
 
-        if (hasMainFrameLoadError || !isTargetDomain(webView.url.orEmpty())) {
+        if (hasMainFrameLoadError || !isTargetDomain(wv.url.orEmpty())) {
             lastReloadAttemptElapsedMs = SystemClock.elapsedRealtime()
-            webView.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
+            wv.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
             renderOfflineRecorderOverlay("Đã có mạng trở lại — đang mở trang Đón Trả để cập nhật $pending thẻ...")
         } else if (pending > 0) {
             renderOfflineRecorderOverlay()
@@ -1379,12 +1508,13 @@ class WebViewActivity : FragmentActivity() {
 
     private fun runAutomationScript() {
         if (isFinishing || isDestroyed || hasMainFrameLoadError) return
+        val wv = webView ?: return
         val script = WebAutomationScripts.buildAutoLoginScript(
             username = activeConfig.username,
             password = activeConfig.password,
             autoRouteAfterLogin = activeConfig.autoRouteAfterLogin
         )
-        webView.evaluateJavascript(script, null)
+        wv.evaluateJavascript(script, null)
     }
 
     inner class WebAutomationBridge {
@@ -1412,7 +1542,7 @@ class WebViewActivity : FragmentActivity() {
                     )
                 }
                 AppStateHub.log("SUCCESS", "Hoàn tất tự động đăng nhập tài khoản '$loggedUser'.")
-                webView.requestFocus()
+                webView?.requestFocus()
                 if (isInternetOnline && offlineCardQueue.size() > 0) {
                     scheduleOfflineSync(1500L)
                 }
@@ -1504,11 +1634,19 @@ class WebViewActivity : FragmentActivity() {
             renderOfflineRecorderOverlay()
             return
         }
-        if (targetChanged || hasMainFrameLoadError || !isTargetDomain(webView.url.orEmpty())) {
-            webView.loadUrl(activeConfig.targetUrl)
+        if (webView == null) {
+            tryCreateAndAttachWebView()
+        }
+        val wv = webView
+        if (wv == null) {
+            renderOfflineRecorderOverlay()
+            return
+        }
+        if (targetChanged || hasMainFrameLoadError || !isTargetDomain(wv.url.orEmpty())) {
+            wv.loadUrl(activeConfig.targetUrl)
         } else if (accountChanged) {
             // Đổi sang tài khoản khác: xóa localStorage êm ái không bấm nút Đăng xuất, trang tự về '/' rồi auto-login tài khoản mới
-            webView.evaluateJavascript(WebAutomationScripts.buildLogoutScript(), null)
+            wv.evaluateJavascript(WebAutomationScripts.buildLogoutScript(), null)
         } else {
             runAutomationScript()
         }
@@ -1521,11 +1659,15 @@ class WebViewActivity : FragmentActivity() {
         activeConfig = updatedConfig
         lastKnownGoodUrl = destinationUrl
         showBriefLanHint()
-        AppStateHub.updateWebView {
-            it.copy(currentUrl = destinationUrl, isLoading = hasRawInternetCapability())
+        if (webView == null) {
+            tryCreateAndAttachWebView()
         }
-        if (hasRawInternetCapability()) {
-            webView.loadUrl(destinationUrl)
+        val wv = webView
+        AppStateHub.updateWebView {
+            it.copy(currentUrl = destinationUrl, isLoading = hasRawInternetCapability() && wv != null)
+        }
+        if (hasRawInternetCapability() && wv != null) {
+            wv.loadUrl(destinationUrl)
         } else {
             hasMainFrameLoadError = true
             renderOfflineRecorderOverlay()
@@ -1534,6 +1676,16 @@ class WebViewActivity : FragmentActivity() {
     }
 
     fun executeLanWebAction(action: String, payload: JSONObject): CommandResult {
+        if (webView == null && action != "sync_offline_now") {
+            tryCreateAndAttachWebView()
+        }
+        val wv = webView
+        if (wv == null && action != "sync_offline_now" && action != "clear_ram_soft") {
+            return CommandResult(
+                ok = false,
+                message = "ROM TV Box đang chờ nhân Android System WebView — hiện chỉ hoạt động ở chế độ Ghi Nhận Thẻ Ngoại Tuyến."
+            )
+        }
         return when (action) {
             "relogin" -> {
                 isManualLogoutActive = false
@@ -1546,7 +1698,7 @@ class WebViewActivity : FragmentActivity() {
             "logout_web" -> {
                 isManualLogoutActive = true
                 mainHandler.removeCallbacks(automationRunnable)
-                webView.evaluateJavascript(WebAutomationScripts.buildLogoutScript(), null)
+                wv?.evaluateJavascript(WebAutomationScripts.buildLogoutScript(), null)
                 AppStateHub.updateWebView {
                     it.copy(loginState = WebLoginState.LOGGED_OUT, loggedInUser = "")
                 }
@@ -1555,11 +1707,11 @@ class WebViewActivity : FragmentActivity() {
             }
 
             "reload" -> {
-                if (hasRawInternetCapability()) {
-                    if (hasMainFrameLoadError || !isTargetDomain(webView.url.orEmpty())) {
-                        webView.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
+                if (hasRawInternetCapability() && wv != null) {
+                    if (hasMainFrameLoadError || !isTargetDomain(wv.url.orEmpty())) {
+                        wv.loadUrl(lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl })
                     } else {
-                        webView.reload()
+                        wv.reload()
                     }
                 }
                 AppStateHub.log("INFO", "LAN: Tải lại trang hiện tại.")
@@ -1568,9 +1720,9 @@ class WebViewActivity : FragmentActivity() {
 
             "hard_reload" -> {
                 activeConfig = configStore.load()
-                webView.clearCache(true)
+                wv?.clearCache(true)
                 if (hasRawInternetCapability()) {
-                    webView.loadUrl(activeConfig.targetUrl)
+                    wv?.loadUrl(activeConfig.targetUrl)
                 }
                 AppStateHub.log("INFO", "LAN: Xóa cache và tải lại từ đầu.")
                 CommandResult(ok = true, message = "Đã xóa cache và tải lại ${activeConfig.targetUrl}.")
@@ -1596,15 +1748,15 @@ class WebViewActivity : FragmentActivity() {
                 }
                 lastKnownGoodUrl = destination
                 if (hasRawInternetCapability()) {
-                    webView.loadUrl(destination)
+                    wv?.loadUrl(destination)
                 }
                 AppStateHub.log("INFO", "LAN: Điều hướng tới $destination")
                 CommandResult(ok = true, message = "Đang mở trang $destination trên TV Box.")
             }
 
             "back" -> {
-                if (webView.canGoBack()) {
-                    webView.goBack()
+                if (wv != null && wv.canGoBack()) {
+                    wv.goBack()
                     CommandResult(ok = true, message = "Đã quay lại trang trước.")
                 } else {
                     CommandResult(ok = false, message = "Không còn trang trước trong lịch sử.")
@@ -1612,8 +1764,8 @@ class WebViewActivity : FragmentActivity() {
             }
 
             "forward" -> {
-                if (webView.canGoForward()) {
-                    webView.goForward()
+                if (wv != null && wv.canGoForward()) {
+                    wv.goForward()
                     CommandResult(ok = true, message = "Đã tiến tới trang tiếp theo.")
                 } else {
                     CommandResult(ok = false, message = "Không có trang tiếp theo trong lịch sử.")
@@ -1623,14 +1775,14 @@ class WebViewActivity : FragmentActivity() {
             "scroll" -> {
                 val dx = payload.optInt("dx", 0).coerceIn(-2000, 2000)
                 val dy = payload.optInt("dy", 320).coerceIn(-2000, 2000)
-                webView.evaluateJavascript("window.scrollBy({ left: $dx, top: $dy, behavior: 'smooth' });", null)
+                wv?.evaluateJavascript("window.scrollBy({ left: $dx, top: $dy, behavior: 'smooth' });", null)
                 CommandResult(ok = true, message = "Đã cuộn màn hình TV Box.")
             }
 
             "zoom" -> {
                 val zoom = payload.optInt("zoomPercent", 100).coerceIn(50, 200)
                 currentZoomPercent = zoom
-                webView.settings.textZoom = zoom
+                wv?.settings?.textZoom = zoom
                 AppStateHub.updateWebView { it.copy(zoomPercent = zoom) }
                 CommandResult(ok = true, message = "Đã đặt thu phóng hiển thị $zoom%.")
             }
@@ -1648,7 +1800,7 @@ class WebViewActivity : FragmentActivity() {
                 if (text.isEmpty()) {
                     CommandResult(ok = false, message = "Nội dung văn bản cần gửi đang trống.")
                 } else {
-                    webView.evaluateJavascript(
+                    wv?.evaluateJavascript(
                         WebAutomationScripts.buildFocusedInputTextScript(text, submit),
                         null
                     )
@@ -1676,9 +1828,9 @@ class WebViewActivity : FragmentActivity() {
 
             "clear_ram_soft" -> {
                 try {
-                    webView.clearCache(false)
-                    if (hasRawInternetCapability() && !hasMainFrameLoadError && isTargetDomain(webView.url.orEmpty())) {
-                        webView.reload()
+                    wv?.clearCache(false)
+                    if (wv != null && hasRawInternetCapability() && !hasMainFrameLoadError && isTargetDomain(wv.url.orEmpty())) {
+                        wv.reload()
                     }
                 } catch (_: Throwable) {
                 }
@@ -1691,24 +1843,26 @@ class WebViewActivity : FragmentActivity() {
     }
 
     private fun performTouchAndJsTap(nx: Double, ny: Double) {
-        webView.requestFocus()
-        if (webView.width > 0 && webView.height > 0) {
-            val px = (webView.width * nx).toFloat()
-            val py = (webView.height * ny).toFloat()
+        val wv = webView ?: return
+        wv.requestFocus()
+        if (wv.width > 0 && wv.height > 0) {
+            val px = (wv.width * nx).toFloat()
+            val py = (wv.height * ny).toFloat()
             val downTime = SystemClock.uptimeMillis()
             val downEvent = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, px, py, 0)
             val upEvent = MotionEvent.obtain(downTime, downTime + 45L, MotionEvent.ACTION_UP, px, py, 0)
-            webView.dispatchTouchEvent(downEvent)
-            webView.dispatchTouchEvent(upEvent)
+            wv.dispatchTouchEvent(downEvent)
+            wv.dispatchTouchEvent(upEvent)
             downEvent.recycle()
             upEvent.recycle()
         }
-        webView.evaluateJavascript(WebAutomationScripts.buildNormalizedTapScript(nx, ny), null)
+        wv.evaluateJavascript(WebAutomationScripts.buildNormalizedTapScript(nx, ny), null)
     }
 
     fun dispatchRemoteKey(keyName: String): CommandResult {
-        if (keyName == "BACK" && webView.canGoBack()) {
-            webView.goBack()
+        val wv = webView ?: return CommandResult(ok = false, message = "Nhân WebView chưa sẵn sàng.")
+        if (keyName == "BACK" && wv.canGoBack()) {
+            wv.goBack()
             return CommandResult(ok = true, message = "Đã lùi trang WebView.")
         }
         val keyCode = when (keyName) {
@@ -1722,15 +1876,16 @@ class WebViewActivity : FragmentActivity() {
             "TAB" -> KeyEvent.KEYCODE_TAB
             else -> return CommandResult(ok = false, message = "Phím không hợp lệ: $keyName")
         }
-        webView.requestFocus()
-        webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-        webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        wv.requestFocus()
+        wv.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        wv.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
         return CommandResult(ok = true, message = "Đã gửi phím $keyName tới TV Box.")
     }
 
     fun simulateCardScan(cardCode: String, submit: Boolean): CommandResult {
         AppStateHub.recordCardActivity()
-        if (!isInternetOnline || hasMainFrameLoadError || !isWebPageReadyForScan) {
+        val wv = webView
+        if (!isInternetOnline || hasMainFrameLoadError || !isWebPageReadyForScan || wv == null) {
             storeCardToOfflineBuffer(
                 DemuxedCardScan(
                     cardId = cardCode,
@@ -1745,15 +1900,15 @@ class WebViewActivity : FragmentActivity() {
                 message = "TV Box đang mất mạng — đã ghi nhận thẻ ngoại tuyến và sẽ tự cập nhật ngay khi có mạng."
             )
         }
-        webView.requestFocus()
-        webView.evaluateJavascript(WebAutomationScripts.buildCardScanScript(cardCode, submit), null)
+        wv.requestFocus()
+        wv.evaluateJavascript(WebAutomationScripts.buildCardScanScript(cardCode, submit), null)
         rfidScannerBuffer.recordScan(
             cardId = cardCode,
             source = "Điều khiển từ xa (LAN / Web Tổng)",
             httpStatus = 200,
             ok = true,
             message = "Đã gửi mã thẻ thử từ xa xuống màn hình Đón Trả",
-            route = webView.url.orEmpty()
+            route = wv.url.orEmpty()
         )
         val masked = maskCardId(cardCode)
         mainHandler.removeCallbacks(hideBannerRunnable)
@@ -1770,10 +1925,11 @@ class WebViewActivity : FragmentActivity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT
             ) {
+                val wv = webView
                 if (layoutWebMandatoryAccessibilityGate.visibility == View.VISIBLE) {
                     btnWebGateEnableAccessibility.requestFocus()
-                } else if (!hasMainFrameLoadError && webView.canGoBack()) {
-                    webView.goBack()
+                } else if (!hasMainFrameLoadError && wv != null && wv.canGoBack()) {
+                    wv.goBack()
                 } else {
                     finish()
                 }
@@ -1908,7 +2064,7 @@ class WebViewActivity : FragmentActivity() {
     }
 
     private fun enqueueDemuxedCardScan(scan: DemuxedCardScan) {
-        if (!isInternetOnline || hasMainFrameLoadError) {
+        if (!isInternetOnline || hasMainFrameLoadError || webView == null) {
             storeCardToOfflineBuffer(scan)
             return
         }
@@ -1923,9 +2079,14 @@ class WebViewActivity : FragmentActivity() {
     }
 
     private fun deliverDemuxedScanToWebView(scan: DemuxedCardScan) {
+        val wv = webView
+        if (wv == null) {
+            storeCardToOfflineBuffer(scan)
+            return
+        }
         AppStateHub.recordCardActivity()
-        webView.requestFocus()
-        webView.evaluateJavascript(WebAutomationScripts.buildCardScanScript(scan.cardId, submit = true), null)
+        wv.requestFocus()
+        wv.evaluateJavascript(WebAutomationScripts.buildCardScanScript(scan.cardId, submit = true), null)
 
         val masked = maskCardId(scan.cardId)
         val totalReaders = maxOf(
@@ -1940,7 +2101,7 @@ class WebViewActivity : FragmentActivity() {
             httpStatus = 200,
             ok = true,
             message = "Đã tách kênh & chuyển mã thẻ xuống Web",
-            route = webView.url.orEmpty(),
+            route = wv.url.orEmpty(),
             deviceId = scan.deviceId,
             scannerSlot = scan.scannerSlot
         )
@@ -1970,8 +2131,9 @@ class WebViewActivity : FragmentActivity() {
             showBriefLanHint()
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_BACK && !hasMainFrameLoadError && webView.canGoBack()) {
-            webView.goBack()
+        val wv = webView
+        if (keyCode == KeyEvent.KEYCODE_BACK && !hasMainFrameLoadError && wv != null && wv.canGoBack()) {
+            wv.goBack()
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -2008,9 +2170,13 @@ class WebViewActivity : FragmentActivity() {
         }
 
         try {
-            webView.removeJavascriptInterface(BRIDGE_NAME)
-            webView.stopLoading()
-            webView.destroy()
+            val wv = webView
+            webView = null
+            if (wv != null) {
+                wv.removeJavascriptInterface(BRIDGE_NAME)
+                wv.stopLoading()
+                wv.destroy()
+            }
         } catch (_: Exception) {
         }
         super.onDestroy()

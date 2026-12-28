@@ -974,6 +974,7 @@ class GithubUpdater(
 
                 val callbackIntent = Intent(appContext, UpdateInstallReceiver::class.java).apply {
                     setPackage(appContext.packageName)
+                    action = ACTION_PACKAGE_INSTALL_STATUS
                 }
                 val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -1151,5 +1152,9 @@ class GithubUpdater(
     private fun isGithubDomain(host: String?): Boolean {
         val h = host?.lowercase(Locale.ROOT).orEmpty()
         return h == "github.com" || h == "api.github.com" || h.endsWith(".github.com")
+    }
+
+    companion object {
+        const val ACTION_PACKAGE_INSTALL_STATUS = "com.example.cardreader.ACTION_PACKAGE_INSTALL_STATUS"
     }
 }

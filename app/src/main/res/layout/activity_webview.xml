@@ -30,12 +30,10 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <WebView
-            android:id="@+id/webView"
+        <FrameLayout
+            android:id="@+id/webViewContainer"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:focusable="true"
-            android:focusableInTouchMode="true" />
+            android:layout_height="match_parent" />
 
     </LinearLayout>
 
@@ -114,6 +112,21 @@
             android:text=""
             android:textColor="#0F172A"
             android:textSize="12sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btnOfflineOpenConfigScreen"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_tv_btn_primary_selector"
+            android:backgroundTint="@null"
+            android:stateListAnimator="@null"
+            android:text="Mở màn hình Cấu hình &amp; Cài đặt TV Box"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold"
             android:visibility="gone" />
 
     </LinearLayout>

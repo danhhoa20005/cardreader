@@ -101,22 +101,39 @@ class CardReaderApp : Application() {
         }
     }
 
-    private fun shouldScheduleCrashRestart(): Boolean {
-        if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(this)) return false
-        val prefs = getSharedPreferences("CardReaderCrashGuard", Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        val lastCrash = prefs.getLong("last_crash_epoch_ms", 0L)
-        val recentCount = if (now > 0L && lastCrash > 0L && (now - lastCrash) in 0..60_000L) {
-            prefs.getInt("crash_count_window", 0) + 1
+    private fun protectedCrashPrefsContext(): Context {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            runCatching { createDeviceProtectedStorageContext() }.getOrNull() ?: this
         } else {
-            1
+            this
         }
-        prefs.edit()
-            .putLong("last_crash_epoch_ms", now)
-            .putInt("crash_count_window", recentCount)
-            .apply()
-        return recentCount <= 3
     }
+
+    private fun shouldScheduleCrashRestart(): Boolean = runCatching {
+        val prefs = protectedCrashPrefsContext().getSharedPreferences("CardReaderCrashGuard", Context.MODE_PRIVATE)
+        val nowElapsed = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+        val currentBootId = com.example.cardreader.lan.SystemRebootAndBootBridge.readKernelBootId()
+        val savedBootId = prefs.getString("last_boot_id", "").orEmpty()
+        val lastElapsed = prefs.getLong("last_crash_elapsed_ms", 0L)
+        val prevCount = prefs.getInt("crash_count_window", 0)
+        val (allowRestart, nextCount) = KioskReliabilityPolicy.evaluateMonotonicCrashRestart(
+            savedBootId = savedBootId,
+            currentBootId = currentBootId,
+            lastElapsedMs = lastElapsed,
+            nowElapsedMs = nowElapsed,
+            previousCountInWindow = prevCount,
+            windowMs = 60_000L,
+            maxRestartsInWindow = 3,
+        )
+        // Bắt buộc dùng .commit() đồng bộ trên DeviceProtectedStorage để kịp lưu xuống flash trước khi tiến trình dừng
+        prefs.edit()
+            .putString("last_boot_id", currentBootId)
+            .putLong("last_crash_elapsed_ms", nowElapsed)
+            .putLong("last_crash_epoch_ms", System.currentTimeMillis())
+            .putInt("crash_count_window", nextCount)
+            .commit()
+        allowRestart
+    }.getOrDefault(false)
 
     companion object {
         const val ACTION_SELF_HEAL_RESTART = "com.example.cardreader.ACTION_SELF_HEAL_RESTART"
