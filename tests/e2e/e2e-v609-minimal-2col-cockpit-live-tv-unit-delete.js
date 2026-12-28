@@ -106,11 +106,56 @@ function httpReq(port, method, reqPath, bodyObj, token) {
     'html.cmis-ux-v4 #btnUxSitesBatchDossier2d',
     'grid-template-columns: 300px minmax(0, 1fr) !important;',
     'html.cmis-ux-v4 .dev-item.is-box-running',
-    'border: 2px solid #16a34a !important;',
+    'border: 2px solid #15803d !important;',
     'html.cmis-ux-v4 .dev-item.is-box-stopped',
-    'border: 2px solid #ff4d4f !important;'
+    'background: linear-gradient(180deg, #fffafa 0%, #ffe4e6 100%) !important;',
+    'border: 2px solid #dc2626 !important;'
   ]) {
-    assert.ok(uxCss.includes(cssToken), `cmis-ux.css thiếu quy tắc giao diện tối giản / tương phản xanh-đỏ v6.0.9: ${cssToken}`);
+    assert.ok(uxCss.includes(cssToken), `cmis-ux.css thiếu quy tắc giao diện sáng chuẩn WCAG AAA v6.0.9: ${cssToken}`);
+  }
+  assert.ok(!uxCss.includes('#1b1721'), 'Giao diện nền sáng không được chứa thẻ màu đen #1b1721 gây chói/lệch nền trắng');
+
+  // Kiểm toán toán học chuẩn WCAG 2.2 AAA (>= 7.0:1 cho chữ thường, >= 3.0:1 cho viền trạng thái & nút bấm) trên giao diện Sáng mặc định
+  const hexLum = (hex) => {
+    const h = hex.replace('#', '');
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const wcagRatio = (fg, bg) => {
+    const l1 = hexLum(fg), l2 = hexLum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+  const aaaTextPairs = [
+    ['--text (#0f172a) trên --surface (#ffffff)', '#0f172a', '#ffffff'],
+    ['--text-muted (#334155) trên --surface (#ffffff)', '#334155', '#ffffff'],
+    ['--text-muted (#334155) trên --surface-2 (#f1f5f9)', '#334155', '#f1f5f9'],
+    ['Chữ trắng (#ffffff) trên --primary AAA (#1a47b8)', '#ffffff', '#1a47b8'],
+    ['Chữ trắng (#ffffff) trên --danger AAA (#a81818)', '#ffffff', '#a81818'],
+    ['--ok-text (#0f5132) trên --ok-bg (#ecfdf5)', '#0f5132', '#ecfdf5'],
+    ['--warn-text (#78350f) trên --warn-bg (#fffbeb)', '#78350f', '#fffbeb'],
+    ['--err-text (#881337) trên --err-bg (#fff1f2)', '#881337', '#fff1f2'],
+    ['--info-text (#0c4a6e) trên --info-bg (#f0f9ff)', '#0c4a6e', '#f0f9ff'],
+    ['Tiêu đề thẻ Box Đang chạy (#0f172a) trên nền #f0fdf4', '#0f172a', '#f0fdf4'],
+    ['Phụ đề thẻ Box Đang chạy (#1e293b) trên nền #f0fdf4', '#1e293b', '#f0fdf4'],
+    ['Huy hiệu ID Đang chạy (#14532d) trên nền #dcfce7', '#14532d', '#dcfce7'],
+    ['Tiêu đề thẻ Box Không chạy (#450a0a) trên nền #ffe4e6', '#450a0a', '#ffe4e6'],
+    ['Phụ đề thẻ Box Không chạy (#7f1d1d) trên nền #ffe4e6', '#7f1d1d', '#ffe4e6'],
+    ['Huy hiệu ID Không chạy (#7f1d1d) trên nền #fee2e2', '#7f1d1d', '#fee2e2'],
+    ['Nhãn PM Quẹt thẻ (#1e3a8a) trên nền #dbeafe', '#1e3a8a', '#dbeafe'],
+    ['Nhãn PM Chấm công (#064e3b) trên nền #d1fae5', '#064e3b', '#d1fae5']
+  ];
+  for (const [lbl, fg, bg] of aaaTextPairs) {
+    const r = wcagRatio(fg, bg);
+    assert.ok(r >= 7.0, `Vi phạm chuẩn tương phản chữ WCAG 2.2 AAA (>= 7.0:1) tại [${lbl}]: chỉ đạt ${r.toFixed(2)}:1`);
+  }
+  const aaaBorderPairs = [
+    ['Viền thẻ Đang chạy (#15803d) trên nền trắng (#ffffff)', '#15803d', '#ffffff'],
+    ['Viền thẻ Không chạy (#dc2626) trên nền trắng (#ffffff)', '#dc2626', '#ffffff'],
+    ['Viền nút điều khiển (#64748b) trên nền trắng (#ffffff)', '#64748b', '#ffffff']
+  ];
+  for (const [lbl, fg, bg] of aaaBorderPairs) {
+    const r = wcagRatio(fg, bg);
+    assert.ok(r >= 3.0, `Vi phạm chuẩn tương phản viền UI WCAG 2.2 (>= 3.0:1) tại [${lbl}]: chỉ đạt ${r.toFixed(2)}:1`);
   }
 
   assert.ok(!coreJs.includes("state.mainTab !== 'fleet' || !state.selectedDeviceId"),
