@@ -7018,3 +7018,44 @@ html.cmis-ux-v4 .ut-inspector-actions {
   flex: 0 1 auto !important;
   max-width: 100% !important;
 }
+
+/* 36.6 Chuan hoa kich thuoc luoi D-Pad 3x3 (0 chong lap Trái/OK/Phải) & nen Menu tai khoan dac 100% (0 xuyen chu) */
+html.cmis-ux-v4 .cmis-main .dpad {
+  display: grid !important;
+  grid-template-columns: repeat(3, 62px) !important;
+  gap: 6px !important;
+  justify-content: center;
+  flex-shrink: 0;
+}
+html.cmis-ux-v4 .cmis-main .dpad > .btn,
+html.cmis-ux-v4 .cmis-main .dpad > .btn-sm {
+  min-width: 62px !important;
+  width: 62px !important;
+  max-width: 62px !important;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding: 0 4px !important;
+}
+html.cmis-ux-v4 header.cmis-top {
+  z-index: 900 !important;
+}
+html.cmis-ux-v4 #cmisUserDropdown,
+html.cmis-ux-v4 .cmis-user-dropdown,
+html.cmis-ux-v4 .cmis-more-menu,
+html.cmis-ux-v4 .ux-drop-menu,
+html.cmis-ux-v4 .ux-drop-panel {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  opacity: 1 !important;
+  z-index: 1200 !important;
+}
+html.cmis-ux-v4[data-theme="dark"] #cmisUserDropdown,
+html.cmis-ux-v4[data-theme="dark"] .cmis-user-dropdown,
+html.cmis-ux-v4[data-theme="dark"] .cmis-more-menu,
+html.cmis-ux-v4[data-theme="dark"] .ux-drop-menu,
+html.cmis-ux-v4[data-theme="dark"] .ux-drop-panel {
+  background: #131c2e !important;
+  background-color: #131c2e !important;
+}
