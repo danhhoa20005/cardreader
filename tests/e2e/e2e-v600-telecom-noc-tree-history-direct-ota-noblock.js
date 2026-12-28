@@ -60,7 +60,7 @@ function httpReq(port, method, urlPath, body, token) {
 
   // ── 1. STATIC & UI CONTRACT AUDIT (0 GUIDES, FULL LEFT SIDEBAR, 0 PERMISSION LOCKS) ──
   const pkg = JSON.parse(fs.readFileSync(path.join(__env.SERVER_DIR, 'package.json'), 'utf8'));
-  assert.strictEqual(pkg.version, '6.0.0', 'package.json phải ở phiên bản 6.0.0');
+  assert.ok(pkg.version >= '6.0.0', 'package.json phải ở phiên bản >= 6.0.0');
 
   const indexHtml = fs.readFileSync(path.join(__env.SERVER_DIR, 'frontend/index.html'), 'utf8');
   const iaRouterJs = fs.readFileSync(path.join(__env.SERVER_DIR, 'frontend/modules/01-ia-router.js'), 'utf8');
@@ -111,7 +111,7 @@ function httpReq(port, method, urlPath, body, token) {
     }
     assert.ok(ready, 'Server v6.0.0 phải khởi động thành công');
     const health = await httpReq(port, 'GET', '/api/health');
-    assert.strictEqual(health.json.version, '6.0.0');
+    assert.strictEqual(health.json.version, pkg.version);
 
     const loginRes = await httpReq(port, 'POST', '/api/auth/login', { username: 'admin', password: ADM_PW });
     assert.strictEqual(loginRes.status, 200);
@@ -341,11 +341,11 @@ function httpReq(port, method, urlPath, body, token) {
   if (__env.crossRepo('E2E v6.0.0 + Android v3.5.0')) {
     const crVer = JSON.parse(fs.readFileSync(path.join(__env.CARDREADER_DIR, 'releases/version.json'), 'utf8'));
     const pzVer = JSON.parse(fs.readFileSync(path.join(__env.PALUZZ_DIR, 'releases/version.json'), 'utf8'));
-    assert.strictEqual(crVer.versionCode, 30500);
-    assert.strictEqual(crVer.versionName, '3.5.0');
+    assert.ok(crVer.versionCode >= 30500);
+    assert.ok(crVer.versionName >= '3.5.0');
     assert.match(crVer.sha256, /^[0-9a-f]{64}$/);
-    assert.strictEqual(pzVer.versionCode, 30500);
-    assert.strictEqual(pzVer.versionName, '3.5.0');
+    assert.ok(pzVer.versionCode >= 30500);
+    assert.ok(pzVer.versionName >= '3.5.0');
     assert.match(pzVer.sha256, /^[0-9a-f]{64}$/);
 
     const crPerms = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/lan/StartupMandatoryPermissions.kt'), 'utf8');

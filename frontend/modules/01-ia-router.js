@@ -36,7 +36,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '6.0.0',
+    version: '6.0.1',
     activePillar: 'overview',
     activeNavRoute: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
@@ -318,12 +318,20 @@
     const sid = core.getDevShortId(d);
     const isPz = core.isPaluzzBox(d);
 
+    let cancelled = false;
+    const reqSeq = (openConnectionHistoryModal._reqSeq = (openConnectionHistoryModal._reqSeq || 0) + 1);
     core.openCmisModal(
-      '<div style="padding:18px;text-align:center" class="panel-sub">Đang tải lịch sử kết nối IP Box &amp; IP Switch của <b>ID ' + esc(sid) + '</b>...</div>',
-      760
+      '<div id="uxConnHistLoadingMarker" data-req-seq="' + reqSeq + '" style="padding:18px;text-align:center" class="panel-sub">Đang tải lịch sử kết nối IP Box &amp; IP Switch của <b>ID ' + esc(sid) + '</b>...</div>',
+      760,
+      function () { cancelled = true; }
     );
 
     const res = await core.api('GET', '/api/devices/' + encodeURIComponent(devKey) + '/connection-history');
+    if (cancelled || openConnectionHistoryModal._reqSeq !== reqSeq) return;
+    const dynModal = document.getElementById('cmisDynamicModal');
+    const stillWaitingMarker = document.getElementById('uxConnHistLoadingMarker');
+    if (dynModal && dynModal.hidden) return;
+    if (dynModal && !stillWaitingMarker) return;
     const snap = (res && res.lastDisconnectSnapshot) || d.lastDisconnectSnapshot || null;
     const hist = (res && Array.isArray(res.connectionHistory)) ? res.connectionHistory : (Array.isArray(d.connectionHistory) ? d.connectionHistory : []);
     const siblings = (res && Array.isArray(res.switchSiblings)) ? res.switchSiblings : [];
@@ -642,16 +650,21 @@
       ? ov.cmisDiagnostics.items.filter(function (x) { return !x.ack; })
       : (Array.isArray(ov.cmisAlerts) ? ov.cmisAlerts.filter(function (x) { return !x.ack; }) : []);
 
-    // Xác thực trạng thái drill-down Tỉnh -> Xã/Phường -> Trường -> Phân hiệu
+    // Xác thực trạng thái drill-down Tỉnh -> Xã/Phường -> Trường -> Phân hiệu (hỗ trợ cả bấm thẳng Trường/Phân hiệu từ bảng Tổng quan & Trường đa tỉnh)
     const dr = UX.ovDrill;
-    const curProv = dr.provId ? (U.provinces || []).find(function (p) { return p.id === dr.provId; }) : null;
-    if (!curProv) { dr.provId = ''; dr.wardId = ''; dr.schoolId = ''; dr.branchId = ''; }
-    const curWard = (curProv && dr.wardId) ? (U.wards || []).find(function (w) { return w.id === dr.wardId && w.provinceId === curProv.id; }) : null;
-    if (!curWard && dr.wardId) { dr.wardId = ''; dr.schoolId = ''; dr.branchId = ''; }
+    const curBranch = dr.branchId ? (U.branches || []).find(function (b) { return b.id === dr.branchId; }) : null;
+    if (!curBranch && dr.branchId) dr.branchId = '';
+    if (curBranch) {
+      if (!dr.schoolId && curBranch.schoolId) dr.schoolId = curBranch.schoolId;
+      if (!dr.wardId && curBranch.wardId) dr.wardId = curBranch.wardId;
+      if (!dr.provId && curBranch.provinceId) dr.provId = curBranch.provinceId;
+    }
     const curSchool = dr.schoolId ? (U.schools || []).find(function (s) { return s.id === dr.schoolId; }) : null;
     if (!curSchool && dr.schoolId) { dr.schoolId = ''; dr.branchId = ''; }
-    const curBranch = dr.branchId ? (U.branches || []).find(function (b) { return b.id === dr.branchId; }) : null;
-    if (!curBranch && dr.branchId) { dr.branchId = ''; }
+    const curProv = dr.provId ? (U.provinces || []).find(function (p) { return p.id === dr.provId; }) : null;
+    if (!curProv && dr.provId) { dr.provId = ''; dr.wardId = ''; }
+    const curWard = (curProv && dr.wardId) ? (U.wards || []).find(function (w) { return w.id === dr.wardId && w.provinceId === curProv.id; }) : null;
+    if (!curWard && dr.wardId) dr.wardId = '';
 
     // Phân tách rõ ràng: DS Máy mới (chưa gán đơn vị) & DS Máy cũ (đang vận hành tại đơn vị)
     const newDevices = [];
@@ -776,7 +789,7 @@
     // Xây dựng bảng Drill-down theo đúng cấp hiện tại: Tỉnh -> Xã/Phường -> Trường -> Phân hiệu -> Thiết bị
     let drillTableHtml = '';
     let drillLevelHint = '';
-    if (!curProv) {
+    if (!curProv && !curSchool && !curBranch) {
       drillLevelHint = 'Cấp 1/4 · Danh sách Tỉnh / Thành phố — Bấm vào tên Tỉnh/Thành để mở danh sách Xã/Phường trực thuộc';
       const provList = (U.provinces || []).slice().sort(function (a, b) {
         const da = oldDevicesAll.filter(function (d) { return d.provinceId === a.id; });
@@ -820,7 +833,7 @@
             }).join('') +
           '</tbody></table></div>';
       }
-    } else if (curProv && !curWard) {
+    } else if (curProv && !curWard && !curSchool && !curBranch) {
       drillLevelHint = 'Cấp 2/4 · Các Xã / Phường thuộc ' + curProv.name + ' — Bấm vào Xã/Phường để hiện các Trường';
       const wList = (U.wards || []).filter(function (w) { return w.provinceId === curProv.id; }).sort(function (a, b) {
         const da = oldDevicesAll.filter(function (d) { return d.wardId === a.id; });
@@ -860,7 +873,7 @@
             }).join('') +
           '</tbody></table></div>';
       }
-    } else if (curWard && !curSchool) {
+    } else if (curWard && !curSchool && !curBranch) {
       drillLevelHint = 'Cấp 3/4 · Các Trường tại ' + curWard.name + ' (' + curProv.name + ') — Bấm vào Trường để hiện các Phân hiệu';
       const wBrs = (U.branches || []).filter(function (b) { return b.wardId === curWard.id; });
       const schIds = new Set(wBrs.map(function (b) { return b.schoolId; }).filter(Boolean));
@@ -1036,7 +1049,7 @@
         '</td>' +
         '<td>' +
           '<div style="font-weight:600">' +
-            (d.unitSchoolId ? ('<button type="button" class="ux-inline-unit-link" data-noc-school="' + esc(d.unitSchoolId) + '">' + esc(d.schoolName || '') + '</button>') : esc(d.schoolName || d.schoolGroup || '—')) +
+            (d.unitSchoolId ? ('<button type="button" class="ux-inline-unit-link" data-noc-school="' + esc(d.unitSchoolId) + '" data-noc-prov-hint="' + esc(d.provinceId || '') + '" data-noc-ward-hint="' + esc(d.wardId || '') + '">' + esc(d.schoolName || '') + '</button>') : esc(d.schoolName || d.schoolGroup || '—')) +
             (d.branchId ? (' › <button type="button" class="ux-inline-unit-link" data-noc-branch="' + esc(d.branchId) + '">' + esc(d.branchName || '') + '</button>') : '') +
           '</div>' +
           '<div class="panel-sub" style="font-size:0.72rem">' +
@@ -1305,7 +1318,22 @@
     ovSec.querySelectorAll('[data-noc-school]').forEach(function (btn) {
       btn.onclick = function () {
         const sid = btn.getAttribute('data-noc-school') || '';
-        Object.assign(UX.ovDrill, { schoolId: sid, branchId: '' });
+        const hintProv = btn.getAttribute('data-noc-prov-hint') || '';
+        const hintWard = btn.getAttribute('data-noc-ward-hint') || '';
+        const rowEl = btn.closest ? btn.closest('[data-ov-dev-row]') : null;
+        const rowDev = rowEl ? core.findDeviceFast(rowEl.getAttribute('data-ov-dev-row')) : null;
+        const scObj = (U.schools || []).find(function (s) { return s.id === sid; });
+        const scBranches = (U.branches || []).filter(function (b) { return b.schoolId === sid; });
+        const uniqProvIds = Array.from(new Set(scBranches.map(function (b) { return b.provinceId; }).filter(Boolean)));
+        const uniqWardIds = Array.from(new Set(scBranches.map(function (b) { return b.wardId; }).filter(Boolean)));
+        const nextProv = dr.provId || hintProv || (rowDev && rowDev.provinceId) || (uniqProvIds.length === 1 ? uniqProvIds[0] : ((scObj && (scObj.provinceId || scObj.headProvinceId)) || ''));
+        const nextWard = dr.wardId || hintWard || (rowDev && rowDev.wardId) || (uniqWardIds.length === 1 ? uniqWardIds[0] : ((scObj && scObj.wardId) || ''));
+        Object.assign(UX.ovDrill, {
+          provId: nextProv,
+          wardId: nextProv ? nextWard : '',
+          schoolId: sid,
+          branchId: ''
+        });
         renderTelecomNocOverview(core, true);
       };
     });

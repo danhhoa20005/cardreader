@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v6.0.0 — Telecom NOC Hierarchical Monitoring + Connection Tree & Pre-Disconnect IP Box/IP Switch History + 100% Direct Remote Config & APK OTA + Zero Mandatory Permission Locks",
+  "description": "CMIS Web Tong Full-Stack Product v6.0.1 — Rattle Formal Contract Verified + Telecom NOC Hierarchical Monitoring + Connection Tree & Pre-Disconnect IP Box/IP Switch History + 100% Direct Remote Config & APK OTA",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"
