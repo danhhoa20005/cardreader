@@ -10942,7 +10942,7 @@
 
       function renderCmisOverviewGeoMapAndTree(rightPane, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit) {
         const S = state.cmisMap;
-        const layoutMode = S.geoLayoutMode || 'split'; // split | map_only | tree_only
+        const layoutMode = S.geoLayoutMode || 'tree_only'; // tree_only (mặc định ưu tiên Sơ đồ nhánh cây phân tán) | split | map_only
         const curLayer = getPreferredCmisMapLayer(false);
         const scopedBranches = resolveScopedBranchesForGeoMap(U, curProv, curWard, curSchool, S, keepUnit);
         const exactCnt = scopedBranches.filter(hasBranchExactGps).length;
@@ -10960,8 +10960,8 @@
             state.cmisMap.overviewSig = '';
           }
           rightPane.innerHTML =
-            '<div id="cmisOverviewGeoMapCard" class="panel"></div>' +
             '<div id="cmisBezierGraphHost"></div>' +
+            '<div id="cmisOverviewGeoMapCard" class="panel"></div>' +
             '<div id="cmisMapConnHistMount"></div>';
         }
 
@@ -11170,15 +11170,578 @@
         }
       }
 
+      function buildDistributedMultiTierControlTreeHtml(U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit) {
+        const S = state.cmisMap;
+        if (!S.dtreeExp || typeof S.dtreeExp !== 'object') S.dtreeExp = {};
+        if (!S.dtreeLanOpen || typeof S.dtreeLanOpen !== 'object') S.dtreeLanOpen = {};
+        const mapAxis = (S.treeAxis === 'ORG' || S.treeAxis === 'ZONE') ? S.treeAxis : 'GEO';
+        const hasScope = Boolean(curSchool || curWard || curProv || S.zoneFilter);
+        const defaultDepth = curSchool ? 5 : (curWard ? 5 : (curProv ? 4 : 3));
+        const activeDepth = Number(S.dtreeDepth) || defaultDepth;
+        const treeQ = stripViAccents(S.q || S.treeQ || '');
+        const canOp = canUserMinRole('operator');
+
+        const devsByBranch = new Map();
+        (assignedDevs || []).forEach(function (d) {
+          if (!d || !d.branchId) return;
+          if (!devsByBranch.has(d.branchId)) devsByBranch.set(d.branchId, []);
+          devsByBranch.get(d.branchId).push(d);
+        });
+
+        const isNodeOpen = function (nodeKey, tierNum, hasFault, itemCountAtTier) {
+          if (treeQ) return true;
+          if (Object.prototype.hasOwnProperty.call(S.dtreeExp, nodeKey)) {
+            return Boolean(S.dtreeExp[nodeKey]);
+          }
+          if (tierNum < activeDepth) return true;
+          if (hasFault && tierNum <= 4 && itemCountAtTier <= 12) return true;
+          return false;
+        };
+
+        const stTone = function (stObj, fallbackDevs) {
+          if (stObj && stObj.status) {
+            if (stObj.status === 'down') return 'down';
+            if (stObj.status === 'warn') return 'warn';
+            if (stObj.status === 'maint') return 'maint';
+            if ((stObj.boxTotal || 0) > 0) return 'ok';
+          }
+          if (Array.isArray(fallbackDevs) && fallbackDevs.length) {
+            const anyOff = fallbackDevs.some(function (x) { return !x.online && !x.maintenance; });
+            if (anyOff) return 'down';
+            const anyWarn = fallbackDevs.some(function (x) { return x.status === 'warn'; });
+            if (anyWarn) return 'warn';
+            return 'ok';
+          }
+          return 'empty';
+        };
+
+        const pctBarHtml = function (onCnt, totCnt, tone) {
+          const pct = totCnt > 0 ? Math.round((onCnt * 100) / totCnt) : 0;
+          const col = tone === 'down' ? '#DC2626' : (tone === 'warn' ? '#D97706' : (totCnt > 0 ? '#16A34A' : '#94A3B8'));
+          return '<span class="ux-dtree-mini-bar" title="Tỷ lệ hoạt động ' + pct + '% (' + onCnt + '/' + totCnt + ' Box)">' +
+            '<i style="width:' + pct + '%;background:' + col + '"></i>' +
+          '</span>' +
+          '<b class="mono ux-dtree-ratio" style="color:' + col + '">' + onCnt + '/' + totCnt + ' ON</b>';
+        };
+
+        const renderBoxLeafFanHtml = function (brDevs, branchObj) {
+          if (!brDevs || !brDevs.length) {
+            return '<div class="ux-dtree-empty-leaf">' +
+              '<span>Phân hiệu này chưa lắp đặt TV Box nào.</span>' +
+              (canOp && branchObj && branchObj.id
+                ? (' <button type="button" class="dev-mini-btn" data-dt-setup-branch="' + escHtml(branchObj.id) + '">+ Gán &amp; Setup Box vào đây</button>')
+                : '') +
+            '</div>';
+          }
+          return '<div class="ux-dtree-box-fan">' +
+            brDevs.map(function (d) {
+              const sid = getDevShortId(d);
+              const isPz = isPaluzzBox(d);
+              const leaves = collectUnifiedScannerLeaves(d);
+              const okL = leaves.filter(function (l) { return l.online === true; }).length;
+              const snap = d.lastDisconnectSnapshot || null;
+              const boxIp = d.online ? (d.lanIp || '—') : ((snap && snap.boxIp) || d.lanIp || '—');
+              const swIp = d.online ? (d.switchIp || '—') : ((snap && snap.switchIp) || d.switchIp || '—');
+              const reb3 = evaluateDeviceReboot3Conditions(d);
+              const tone = d.maintenance ? 'maint' : (!d.online ? 'down' : ((d.status === 'warn' || okL < leaves.length) ? 'warn' : 'ok'));
+
+              return '<div class="ux-dtree-box-card is-' + tone + '">' +
+                '<div class="ux-dtree-box-head">' +
+                  '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">' +
+                    '<span class="ux-tier-pill is-t5">CẤP 5 · BOX</span>' +
+                    '<span class="id-pill">ID ' + escHtml(sid) + '</span>' +
+                    '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
+                  '</div>' +
+                  cmisStatusTag(tone, d.maintenance ? 'Bảo trì' : (d.online ? 'ON' : 'OFF')) +
+                '</div>' +
+                '<div class="ux-dtree-box-title">' + escHtml(d.name || d.deviceName || 'TV Box') +
+                  (d.location ? (' <span class="panel-sub">· ' + escHtml(d.location) + '</span>') : '') +
+                '</div>' +
+                '<div class="ux-dtree-box-net mono">' +
+                  '<span>IP Box: <b>' + escHtml(boxIp) + '</b></span>' +
+                  '<span>Switch: <b>' + escHtml(swIp) + '</b></span>' +
+                  '<span>v' + escHtml(d.appVersion || d.versionName || '1.0') + '</span>' +
+                '</div>' +
+                '<div class="ux-dtree-scanners">' +
+                  (leaves.length
+                    ? leaves.map(function (lf) {
+                        const lfCol = !d.online || lf.online === false ? 'is-off' : 'is-on';
+                        return '<span class="ux-dtree-scan-chip ' + lfCol + '" title="' + escHtml((lf.addr || '') + ' · ' + lf.name) + '">' +
+                          '<i class="ux-dtree-sdot"></i>' + escHtml(lf.subCode + ' · ' + lf.name) +
+                        '</span>';
+                      }).join('')
+                    : ('<span class="panel-sub" style="font-size:0.71rem">' + (isPz ? '0 máy chấm LAN' : 'Cổng USB sẵn sàng') + '</span>')) +
+                '</div>' +
+                '<div class="ux-dtree-box-actions">' +
+                  '<button type="button" class="btn btn-sm btn-primary" data-dt-drawer="' + escHtml(d.key || d.deviceId) + '">Điều khiển</button>' +
+                  '<button type="button" class="dev-mini-btn" data-dt-console="' + escHtml(d.deviceId) + '">Chi tiết 1:1</button>' +
+                  '<button type="button" class="dev-mini-btn" data-dt-iphist="' + escHtml(d.deviceId) + '">Lịch sử IP</button>' +
+                  (canOp ? ('<button type="button" class="dev-mini-btn" data-dt-ota="' + escHtml(d.deviceId) + '">Update</button>') : '') +
+                  (canOp
+                    ? ('<button type="button" class="dev-mini-btn' + (!reb3.ready ? ' is-reboot-locked' : '') + '" style="color:' + (reb3.ready ? 'var(--err-text)' : 'var(--warn-text)') + '" data-dt-reset="' + escHtml(d.deviceId) + '" title="' + escHtml(reb3.summaryText) + '">' +
+                        (reb3.ready ? 'Reset' : ('Reset (' + reb3.doneCount + '/3)')) +
+                      '</button>')
+                    : '') +
+                '</div>' +
+              '</div>';
+            }).join('') +
+          '</div>';
+        };
+
+        const renderBranchTier4Html = function (br, parentCount) {
+          const brDevs = devsByBranch.get(br.id) || [];
+          const st = br.stats || { boxOn: brDevs.filter(function (x) { return x.online; }).length, boxTotal: brDevs.length };
+          const tone = stTone(st, brDevs);
+          const bKey = 'T4:B:' + br.id;
+          const open = isNodeOpen(bKey, 4, tone === 'down' || tone === 'warn', parentCount);
+          const lanOpen = Boolean(S.dtreeLanOpen[br.id]);
+          const swIps = [];
+          brDevs.forEach(function (d) {
+            const sw = (!d.online && d.lastDisconnectSnapshot && d.lastDisconnectSnapshot.switchIp) ? d.lastDisconnectSnapshot.switchIp : (d.switchIp || '');
+            if (sw && !swIps.includes(sw)) swIps.push(sw);
+          });
+          const swLabel = swIps.length ? ('Switch LAN: ' + swIps.join(', ')) : 'Switch LAN nội bộ';
+          const locHint = [br.wardName, br.provinceName].filter(Boolean).join(', ');
+
+          return '<div class="ux-dtree-item is-tier-4">' +
+            '<div class="ux-dtree-node is-' + tone + (open ? ' is-open' : '') + '">' +
+              '<button type="button" class="ux-dtree-toggle" data-dt-tog="' + escHtml(bKey) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? '▾' : '▸') + '</button>' +
+              '<span class="ux-tier-pill is-t4">CẤP 4 · PHÂN HIỆU &amp; SWITCH</span>' +
+              '<div class="ux-dtree-main" data-dt-tog="' + escHtml(bKey) + '">' +
+                '<b>' + escHtml(br.name || 'Phân hiệu') + '</b>' +
+                '<span class="tag mono" style="font-size:0.7rem">' + escHtml(swLabel) + '</span>' +
+                (locHint ? ('<span class="panel-sub" style="font-size:0.73rem">(' + escHtml(locHint) + ')</span>') : '') +
+              '</div>' +
+              '<div class="ux-dtree-meta">' +
+                pctBarHtml(st.boxOn || 0, st.boxTotal || 0, tone) +
+                (brDevs.length > 0
+                  ? ('<button type="button" class="dev-mini-btn' + (lanOpen ? ' is-active' : '') + '" data-dt-inline-lan="' + escHtml(br.id) + '">' + (lanOpen ? 'Ẩn dây LAN ▴' : 'Sơ đồ dây LAN ▾') + '</button>')
+                  : '') +
+                '<button type="button" class="dev-mini-btn" data-dt-open-branch="' + escHtml(br.id) + '">Bản đồ &amp; Điểm</button>' +
+                (canOp ? ('<button type="button" class="dev-mini-btn" data-dt-setup-branch="' + escHtml(br.id) + '">+ Box</button>') : '') +
+              '</div>' +
+            '</div>' +
+            (lanOpen && brDevs.length > 0
+              ? ('<div class="ux-dtree-inline-lan">' + buildVisualSvgLanTopoHtml(brDevs, swIps[0] || br.name) + '</div>')
+              : '') +
+            (open ? ('<div class="ux-dtree-children is-leaf-tier">' + renderBoxLeafFanHtml(brDevs, br) + '</div>') : '') +
+          '</div>';
+        };
+
+        const renderSchoolTier3Html = function (sc, scopedBrsOfSchool, siblingCount) {
+          const brs = scopedBrsOfSchool.filter(keepUnit);
+          if (!brs.length && S.issues) return '';
+          let boxOn = 0, boxTot = 0;
+          brs.forEach(function (b) {
+            const st = b.stats || {};
+            boxOn += st.boxOn || 0;
+            boxTot += st.boxTotal || 0;
+          });
+          const tone = boxTot === 0 ? 'empty' : (boxOn < boxTot ? 'down' : (brs.some(function (b) { return b.stats && b.stats.status === 'warn'; }) ? 'warn' : 'ok'));
+          const sKey = 'T3:S:' + sc.id + (curWard ? (':' + curWard.id) : '');
+          const open = isNodeOpen(sKey, 3, tone === 'down' || tone === 'warn', siblingCount);
+          const pCnt = Array.isArray(sc.activeProvinceIds) ? sc.activeProvinceIds.length : 0;
+          const wCnt = Array.isArray(sc.activeWardIds) ? sc.activeWardIds.length : 0;
+          const multiPill = pCnt > 1
+            ? ('<span class="tag tag-warn" style="font-size:0.68rem">Đa tỉnh (' + pCnt + ')</span>')
+            : (wCnt > 1 ? ('<span class="tag tag-info" style="font-size:0.68rem">Đa xã (' + wCnt + ')</span>') : '');
+
+          return '<div class="ux-dtree-item is-tier-3">' +
+            '<div class="ux-dtree-node is-' + tone + (open ? ' is-open' : '') + '">' +
+              '<button type="button" class="ux-dtree-toggle" data-dt-tog="' + escHtml(sKey) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? '▾' : '▸') + '</button>' +
+              '<span class="ux-tier-pill is-t3">CẤP 3 · TRƯỜNG</span>' +
+              '<div class="ux-dtree-main" data-dt-tog="' + escHtml(sKey) + '">' +
+                '<b>' + escHtml(sc.name) + '</b>' +
+                multiPill +
+                '<span class="panel-sub" style="font-size:0.74rem">' + brs.length + ' phân hiệu</span>' +
+              '</div>' +
+              '<div class="ux-dtree-meta">' +
+                pctBarHtml(boxOn, boxTot, tone) +
+                '<button type="button" class="dev-mini-btn" data-dt-focus-kind="S" data-dt-focus-id="' + escHtml(sc.id) + '">Phóng cận</button>' +
+                '<button type="button" class="dev-mini-btn" data-dt-jump-devices="school" data-dt-jump-id="' + escHtml(sc.id) + '">DS Box</button>' +
+              '</div>' +
+            '</div>' +
+            (open
+              ? ('<div class="ux-dtree-children">' +
+                  brs.map(function (b) { return renderBranchTier4Html(b, brs.length); }).join('') +
+                '</div>')
+              : '') +
+          '</div>';
+        };
+
+        const renderWardTier2Html = function (w, siblingCount) {
+          const wBrs = (U.branches || []).filter(function (b) { return b.wardId === w.id && keepUnit(b); });
+          if (!wBrs.length && (w.stats && (w.stats.boxTotal || 0) === 0)) return '';
+          if (treeQ) {
+            const matchW = stripViAccents(w.name).includes(treeQ) ||
+              wBrs.some(function (b) {
+                return stripViAccents((b.schoolName || '') + ' ' + b.name).includes(treeQ) ||
+                  (devsByBranch.get(b.id) || []).some(function (d) { return matchesShortIdOrText(d, treeQ, ''); });
+              });
+            if (!matchW) return '';
+          }
+          const schoolIdsInWard = [];
+          const brsBySchool = new Map();
+          wBrs.forEach(function (b) {
+            if (!brsBySchool.has(b.schoolId)) {
+              brsBySchool.set(b.schoolId, []);
+              schoolIdsInWard.push(b.schoolId);
+            }
+            brsBySchool.get(b.schoolId).push(b);
+          });
+          const st = w.stats || {};
+          const tone = stTone(st);
+          const wKey = 'T2:W:' + w.id;
+          const open = isNodeOpen(wKey, 2, tone === 'down' || tone === 'warn', siblingCount);
+
+          return '<div class="ux-dtree-item is-tier-2">' +
+            '<div class="ux-dtree-node is-' + tone + (open ? ' is-open' : '') + '">' +
+              '<button type="button" class="ux-dtree-toggle" data-dt-tog="' + escHtml(wKey) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? '▾' : '▸') + '</button>' +
+              '<span class="ux-tier-pill is-t2">CẤP 2 · XÃ / PHƯỜNG</span>' +
+              '<div class="ux-dtree-main" data-dt-tog="' + escHtml(wKey) + '">' +
+                '<b>' + escHtml(w.name) + '</b>' +
+                '<span class="panel-sub" style="font-size:0.74rem">' + schoolIdsInWard.length + ' trường · ' + wBrs.length + ' phân hiệu</span>' +
+              '</div>' +
+              '<div class="ux-dtree-meta">' +
+                pctBarHtml(st.boxOn || 0, st.boxTotal || 0, tone) +
+                '<button type="button" class="dev-mini-btn" data-dt-focus-kind="W" data-dt-focus-id="' + escHtml(w.id) + '" data-dt-focus-prov="' + escHtml(w.provinceId || '') + '">Phóng cận</button>' +
+                '<button type="button" class="dev-mini-btn" data-dt-jump-devices="ward" data-dt-jump-id="' + escHtml(w.id) + '" data-dt-jump-prov="' + escHtml(w.provinceId || '') + '">DS Box</button>' +
+              '</div>' +
+            '</div>' +
+            (open
+              ? ('<div class="ux-dtree-children">' +
+                  schoolIdsInWard.map(function (sid) {
+                    const scObj = (U.schools || []).find(function (x) { return x.id === sid; }) || { id: sid, name: (brsBySchool.get(sid)[0] && brsBySchool.get(sid)[0].schoolName) || 'Trường học' };
+                    return renderSchoolTier3Html(scObj, brsBySchool.get(sid) || [], schoolIdsInWard.length);
+                  }).join('') +
+                '</div>')
+              : '') +
+          '</div>';
+        };
+
+        const renderProvinceTierHtml = function (p, tierNum, siblingCount) {
+          if (!keepUnit(p)) return '';
+          const pWards = (U.wards || []).filter(function (w) { return w.provinceId === p.id && keepUnit(w); });
+          if (treeQ) {
+            const anyMatch = stripViAccents(p.name).includes(treeQ) ||
+              (U.branches || []).some(function (b) {
+                return b.provinceId === p.id && (
+                  stripViAccents((b.wardName || '') + ' ' + (b.schoolName || '') + ' ' + b.name).includes(treeQ) ||
+                  (devsByBranch.get(b.id) || []).some(function (d) { return matchesShortIdOrText(d, treeQ, ''); })
+                );
+              });
+            if (!anyMatch) return '';
+          }
+          const st = p.stats || {};
+          const tone = stTone(st);
+          const pKey = 'T' + tierNum + ':P:' + p.id;
+          const open = isNodeOpen(pKey, tierNum, tone === 'down' || tone === 'warn', siblingCount);
+          const pillCls = tierNum === 1 ? 'is-t1' : 'is-t2';
+          const pillTxt = tierNum === 1 ? 'CẤP 1 · TỈNH / THÀNH' : 'CẤP 2 · TỈNH / THÀNH';
+
+          return '<div class="ux-dtree-item is-tier-' + tierNum + '">' +
+            '<div class="ux-dtree-node is-' + tone + (open ? ' is-open' : '') + '">' +
+              '<button type="button" class="ux-dtree-toggle" data-dt-tog="' + escHtml(pKey) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? '▾' : '▸') + '</button>' +
+              '<span class="ux-tier-pill ' + pillCls + '">' + pillTxt + '</span>' +
+              '<div class="ux-dtree-main" data-dt-tog="' + escHtml(pKey) + '">' +
+                '<b>' + escHtml(p.name) + '</b>' +
+                '<span class="panel-sub" style="font-size:0.74rem">' + pWards.filter(function (w) { return (w.stats && w.stats.branches) > 0; }).length + ' xã/phường · ' + (st.schools || 0) + ' trường · ' + (st.branches || 0) + ' PH</span>' +
+              '</div>' +
+              '<div class="ux-dtree-meta">' +
+                pctBarHtml(st.boxOn || 0, st.boxTotal || 0, tone) +
+                '<button type="button" class="dev-mini-btn" data-dt-focus-kind="P" data-dt-focus-id="' + escHtml(p.id) + '">Phóng cận</button>' +
+                '<button type="button" class="dev-mini-btn" data-dt-jump-devices="prov" data-dt-jump-id="' + escHtml(p.id) + '">DS Box</button>' +
+              '</div>' +
+            '</div>' +
+            (open
+              ? ('<div class="ux-dtree-children">' +
+                  pWards.map(function (w) { return renderWardTier2Html(w, pWards.length); }).join('') +
+                '</div>')
+              : '') +
+          '</div>';
+        };
+
+        let bodyBranchesHtml = '';
+        if (curSchool) {
+          const sBrs = (U.branches || []).filter(function (b) { return b.schoolId === curSchool.id; });
+          bodyBranchesHtml = renderSchoolTier3Html(curSchool, sBrs, 1);
+        } else if (curWard) {
+          bodyBranchesHtml = renderWardTier2Html(curWard, 1);
+        } else if (curProv) {
+          bodyBranchesHtml = renderProvinceTierHtml(curProv, 1, 1);
+        } else if (mapAxis === 'ZONE') {
+          const zonesAll = (U && Array.isArray(U.zones) && U.zones.length)
+            ? U.zones
+            : ((state.overview && state.overview.cmisUnits && Array.isArray(state.overview.cmisUnits.zones)) ? state.overview.cmisUnits.zones : []);
+          const targetZones = zonesAll.filter(function (z) { return !S.zoneFilter || z.id === S.zoneFilter; });
+          bodyBranchesHtml = targetZones.map(function (zn) {
+            const zSt = zn.stats || {};
+            const tone = stTone(zSt);
+            const zKey = 'T1:Z:' + zn.id;
+            const zProvs = (U.provinces || []).filter(function (p) {
+              return Array.isArray(zn.provinceIds) && zn.provinceIds.includes(p.id) && keepUnit(p);
+            });
+            const open = isNodeOpen(zKey, 1, tone === 'down' || tone === 'warn', targetZones.length);
+            return '<div class="ux-dtree-item is-tier-1">' +
+              '<div class="ux-dtree-node is-' + tone + (open ? ' is-open' : '') + '">' +
+                '<button type="button" class="ux-dtree-toggle" data-dt-tog="' + escHtml(zKey) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? '▾' : '▸') + '</button>' +
+                '<span class="ux-tier-pill is-t1" style="background:' + escHtml(zn.color || '#2563eb') + ';color:#fff;border-color:transparent">CẤP 1 · VÙNG</span>' +
+                '<div class="ux-dtree-main" data-dt-tog="' + escHtml(zKey) + '">' +
+                  '<b>' + escHtml(zn.name) + '</b>' +
+                  '<span class="panel-sub" style="font-size:0.74rem">' + zProvs.length + ' tỉnh/thành · ' + (zSt.branches || 0) + ' phân hiệu</span>' +
+                '</div>' +
+                '<div class="ux-dtree-meta">' +
+                  pctBarHtml(zSt.boxOn || 0, zSt.boxTotal || 0, tone) +
+                  '<button type="button" class="dev-mini-btn" data-dt-focus-kind="Z" data-dt-focus-id="' + escHtml(zn.id) + '">Phóng cận</button>' +
+                '</div>' +
+              '</div>' +
+              (open
+                ? ('<div class="ux-dtree-children">' +
+                    zProvs.map(function (p) { return renderProvinceTierHtml(p, 2, zProvs.length); }).join('') +
+                  '</div>')
+                : '') +
+            '</div>';
+          }).join('');
+        } else if (mapAxis === 'ORG') {
+          const orgSchools = (U.schools || []).filter(keepUnit);
+          bodyBranchesHtml = orgSchools.map(function (sc) {
+            if (treeQ) {
+              const sBrsAll = (U.branches || []).filter(function (b) { return b.schoolId === sc.id; });
+              const hitS = stripViAccents(sc.name).includes(treeQ) ||
+                sBrsAll.some(function (b) {
+                  return stripViAccents(b.name + ' ' + (b.wardName || '') + ' ' + (b.provinceName || '')).includes(treeQ) ||
+                    (devsByBranch.get(b.id) || []).some(function (d) { return matchesShortIdOrText(d, treeQ, ''); });
+                });
+              if (!hitS) return '';
+            }
+            const sBrs = (U.branches || []).filter(function (b) { return b.schoolId === sc.id; });
+            return renderSchoolTier3Html(sc, sBrs, orgSchools.length);
+          }).join('');
+        } else {
+          const geoProvs = (U.provinces || []).filter(keepUnit);
+          bodyBranchesHtml = geoProvs.map(function (p) {
+            return renderProvinceTierHtml(p, 1, geoProvs.length);
+          }).join('');
+        }
+
+        const unassignedBranchHtml = (!hasScope && unassignedNode && unassignedDevs && unassignedDevs.length && keepUnit(unassignedNode))
+          ? ('<div class="ux-dtree-item is-tier-1">' +
+              '<div class="ux-dtree-node is-warn is-open">' +
+                '<button type="button" class="ux-dtree-toggle" data-dt-tog="T1:UN" aria-expanded="' + (isNodeOpen('T1:UN', 1, true, 2) ? 'true' : 'false') + '">' + (isNodeOpen('T1:UN', 1, true, 2) ? '▾' : '▸') + '</button>' +
+                '<span class="ux-tier-pill is-t-unassigned">NHÁNH CHỜ GÁN</span>' +
+                '<div class="ux-dtree-main" data-dt-tog="T1:UN">' +
+                  '<b>Thiết bị mới cắm điện chưa gán Trường / Phân hiệu</b>' +
+                  '<span class="panel-sub" style="font-size:0.74rem">' + unassignedDevs.length + ' TV Box đang chờ phân bổ</span>' +
+                '</div>' +
+                '<div class="ux-dtree-meta">' +
+                  pctBarHtml(unassignedNode.stats.boxOn || 0, unassignedNode.stats.boxTotal || 0, 'warn') +
+                '</div>' +
+              '</div>' +
+              (isNodeOpen('T1:UN', 1, true, 2)
+                ? ('<div class="ux-dtree-children is-leaf-tier">' + renderBoxLeafFanHtml(unassignedDevs, null) + '</div>')
+                : '') +
+            '</div>')
+          : '';
+
+        const totalBoxesRoot = (U.total ? (U.total.boxTotal || 0) : 0) + (unassignedNode ? unassignedNode.stats.boxTotal : 0);
+        const onBoxesRoot = (U.total ? (U.total.boxOn || 0) : 0) + (unassignedNode ? unassignedNode.stats.boxOn : 0);
+        const rootLabel = curSchool ? curSchool.name : (curWard ? (curWard.name + (curProv ? (', ' + curProv.name) : '')) : (curProv ? curProv.name : 'TRUNG TÂM ĐIỀU HÀNH WEB TỔNG CMIS'));
+
+        return '<div id="uxDistributedControlTree" class="ux-dtree-shell">' +
+          '<div class="ux-dtree-root-card">' +
+            '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0">' +
+              cmisIlluImgHtml('server-cloud', 'is-sm') +
+              '<div>' +
+                '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
+                  '<span class="ux-tier-pill is-t0">CẤP 0 · GỐC HỆ THỐNG</span>' +
+                  '<b style="font-size:0.95rem">' + escHtml(rootLabel) + '</b>' +
+                '</div>' +
+                '<div class="panel-sub" style="font-size:0.75rem;margin-top:2px">' +
+                  'Phân nhánh trực quan theo từng cấp độ: bấm vào từng nhánh để bung cấp dưới hoặc điều khiển trực tiếp từng Phân hiệu / Switch / TV Box' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              (hasScope ? '<button type="button" class="btn btn-sm btn-secondary" id="btnDtreeResetAllScope">← Về gốc Toàn quốc</button>' : '') +
+              pctBarHtml(onBoxesRoot, totalBoxesRoot, onBoxesRoot < totalBoxesRoot ? 'warn' : 'ok') +
+            '</div>' +
+          '</div>' +
+          '<div class="ux-dtree-trunk">' +
+            (bodyBranchesHtml + unassignedBranchHtml || '<div class="ux-state-box">Không có nhánh đơn vị nào khớp điều kiện lọc hiện tại.</div>') +
+          '</div>' +
+        '</div>';
+      }
+
+      function bindDistributedMultiTierControlTreeEvents(hostEl, U) {
+        if (!hostEl) return;
+        const S = state.cmisMap;
+        const syncMon = function () {
+          if (window.__CMIS_UX__ && window.__CMIS_UX__.modules && window.__CMIS_UX__.modules.monitoring && window.__CMIS_UX__.modules.monitoring.syncFromMapState) {
+            window.__CMIS_UX__.modules.monitoring.syncFromMapState();
+          }
+        };
+
+        hostEl.querySelectorAll('[data-dt-depth]').forEach(function (btn) {
+          btn.onclick = function () {
+            S.dtreeDepth = Number(btn.getAttribute('data-dt-depth')) || 3;
+            S.dtreeExp = {};
+            renderCmisMapTab();
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-axis]').forEach(function (btn) {
+          btn.onclick = function () {
+            S.treeAxis = btn.getAttribute('data-dt-axis') || 'GEO';
+            S.p = '';
+            S.w = '';
+            S.s = '';
+            S.b = '';
+            S.dtreeExp = {};
+            syncMon();
+            renderCmisMapTab();
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-style]').forEach(function (btn) {
+          btn.onclick = function () {
+            S.diagramTreeStyle = btn.getAttribute('data-dt-style') || 'both';
+            renderCmisMapTab();
+          };
+        });
+        if ($('btnDtreeResetAllScope')) {
+          $('btnDtreeResetAllScope').onclick = function () {
+            Object.assign(S, { zoneFilter: '', p: '', w: '', s: '', b: '', hot: '', graphPage: 1 });
+            syncMon();
+            renderCmisMapTab();
+          };
+        }
+        hostEl.querySelectorAll('[data-dt-tog]').forEach(function (el) {
+          el.onclick = function (ev) {
+            if (ev.target && ev.target.closest && ev.target.closest('.ux-dtree-meta')) return;
+            ev.stopPropagation();
+            const k = el.getAttribute('data-dt-tog');
+            if (!S.dtreeExp || typeof S.dtreeExp !== 'object') S.dtreeExp = {};
+            const itemNode = el.closest('.ux-dtree-node');
+            const currentlyOpen = itemNode ? itemNode.classList.contains('is-open') : Boolean(S.dtreeExp[k]);
+            S.dtreeExp[k] = !currentlyOpen;
+            renderCmisMapTab();
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-inline-lan]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            const bid = btn.getAttribute('data-dt-inline-lan');
+            if (!S.dtreeLanOpen) S.dtreeLanOpen = {};
+            S.dtreeLanOpen[bid] = !Boolean(S.dtreeLanOpen[bid]);
+            renderCmisMapTab();
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-focus-kind]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            const kind = btn.getAttribute('data-dt-focus-kind');
+            const id = btn.getAttribute('data-dt-focus-id') || '';
+            const provHint = btn.getAttribute('data-dt-focus-prov') || '';
+            S.graphPage = 1;
+            S.dtreeExp = {};
+            if (kind === 'Z') Object.assign(S, { zoneFilter: id, p: '', w: '', s: '', b: '' });
+            else if (kind === 'P') Object.assign(S, { p: id, w: '', s: '', b: '' });
+            else if (kind === 'W') Object.assign(S, { p: provHint || S.p, w: id, s: '', b: '' });
+            else if (kind === 'S') Object.assign(S, { p: '', w: '', s: id, b: '' });
+            syncMon();
+            renderCmisMapTab();
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-open-branch]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            const bid = btn.getAttribute('data-dt-open-branch');
+            const bf = (U.branches || []).find(function (x) { return x.id === bid; });
+            if (bf) {
+              S.s = bf.schoolId;
+              S.w = bf.wardId || S.w;
+              const wf = (U.wards || []).find(function (x) { return x.id === S.w; });
+              if (wf) S.p = wf.provinceId;
+            }
+            S.b = bid;
+            syncMon();
+            renderCmisMapTab();
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-setup-branch]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            const bid = btn.getAttribute('data-dt-setup-branch');
+            const firstPend = ((state.overview && state.overview.devices) || []).find(function (x) { return !x.branchId; });
+            if (firstPend) openQuickSetupModal({ dev: firstPend, prefillBranchId: bid });
+            else openQuickSetupModal({ addNew: true, prefillBranchId: bid });
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-jump-devices]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            const scopeKind = btn.getAttribute('data-dt-jump-devices');
+            const id = btn.getAttribute('data-dt-jump-id') || '';
+            const provHint = btn.getAttribute('data-dt-jump-prov') || '';
+            const UXRef = window.__CMIS_UX__;
+            if (UXRef && UXRef.modules && UXRef.modules.devices && UXRef.modules.devices.applyQuickPreset) {
+              const patch = { subView: 'CONSOLE' };
+              if (scopeKind === 'prov') patch.prov = id;
+              else if (scopeKind === 'ward') { patch.prov = provHint; patch.ward = id; }
+              else if (scopeKind === 'school') patch.school = id;
+              UXRef.modules.devices.applyQuickPreset(patch);
+            }
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-drawer]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            openCmisDeviceDrawer(btn.getAttribute('data-dt-drawer'));
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-console]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            jumpToFleetDevice(btn.getAttribute('data-dt-console'));
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-iphist]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            const did = btn.getAttribute('data-dt-iphist');
+            if (window.__CMIS_UX__ && window.__CMIS_UX__.openConnectionHistory) {
+              window.__CMIS_UX__.openConnectionHistory(did);
+            } else {
+              jumpToFleetDevice(did);
+            }
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-ota]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            const did = btn.getAttribute('data-dt-ota');
+            const dObj = findDeviceFast(did);
+            if (dObj && window.__CMIS_UX__ && window.__CMIS_UX__.triggerDirectApkOta) {
+              window.__CMIS_UX__.triggerDirectApkOta(dObj, btn);
+            }
+          };
+        });
+        hostEl.querySelectorAll('[data-dt-reset]').forEach(function (btn) {
+          btn.onclick = function (ev) {
+            ev.stopPropagation();
+            openBoxSystemResetModal(btn.getAttribute('data-dt-reset'));
+          };
+        });
+        bindTopoDiagramActions(hostEl);
+      }
+
       function renderCmisBezierTreeGraph(rightPane, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit) {
         const S = state.cmisMap;
+        if (!S.treeAxis) S.treeAxis = 'GEO';
         const mapAxis = (S.treeAxis === 'GEO' || S.treeAxis === 'ZONE') ? S.treeAxis : 'ORG';
         const zonesAll = (U && Array.isArray(U.zones) && U.zones.length)
           ? U.zones
           : ((state.overview && state.overview.cmisUnits && Array.isArray(state.overview.cmisUnits.zones)) ? state.overview.cmisUnits.zones : ((state.overview && Array.isArray(state.overview.cmisZones)) ? state.overview.cmisZones : []));
         const zoneRootMode = (mapAxis === 'ZONE' && !curSchool && !curWard && !curProv);
         const orgRootMode = (mapAxis === 'ORG' && !curSchool && !curWard && !curProv);
-        // Khi xem theo Địa bàn tại 1 Xã cụ thể (level === 2), chỉ vẽ đúng các Phân hiệu đặt tại Xã đó (KHÔNG vẽ nhầm phân hiệu của tỉnh/xã khác!)
         const level = curSchool ? 3 : (curWard ? 2 : (curProv ? 1 : 0));
         const focus = curSchool || curWard || curProv || null;
         const rawChildren = (
@@ -11208,26 +11771,23 @@
         );
         const children = rawChildren.filter(keepUnit);
 
-        const useThreeColsAtLv0 = (level === 0 && children.length <= 10);
         const grandResolved = function (n) {
-          if (n && n.isVirtualUnassigned) return (unassignedDevs || []).slice(0, 12);
+          if (n && n.isVirtualUnassigned) return (unassignedDevs || []).slice(0, 6);
           if (zoneRootMode) {
-            return useThreeColsAtLv0
-              ? U.branches.filter(function (b) { return b.zoneId === n.id; }).filter(keepUnit).map(function (b) {
-                  return Object.assign({}, b, { _graphKind: 'B', name: [b.schoolName, b.name].filter(Boolean).join(' › ') });
-                })
-              : [];
+            return U.provinces.filter(function (p) { return Array.isArray(n.provinceIds) && n.provinceIds.includes(p.id); }).filter(keepUnit).map(function (p) {
+              return Object.assign({}, p, { _graphKind: 'P' });
+            });
           }
           if (orgRootMode) {
-            return useThreeColsAtLv0
-              ? U.branches.filter(function (b) { return b.schoolId === n.id; }).filter(keepUnit).map(function (b) {
-                  const locTxt = [b.wardName, b.provinceName].filter(Boolean).join(', ');
-                  return Object.assign({}, b, { _graphKind: 'B', name: b.name + (locTxt ? (' [' + locTxt + ']') : '') });
-                })
-              : [];
+            return U.branches.filter(function (b) { return b.schoolId === n.id; }).filter(keepUnit).map(function (b) {
+              const locTxt = [b.wardName, b.provinceName].filter(Boolean).join(', ');
+              return Object.assign({}, b, { _graphKind: 'B', name: b.name + (locTxt ? (' [' + locTxt + ']') : '') });
+            });
           }
           if (level === 0) {
-            return useThreeColsAtLv0 ? U.wards.filter(function (w) { return w.provinceId === n.id; }).filter(keepUnit).map(function (w) { return Object.assign({}, w, { _graphKind: 'W' }); }) : [];
+            return U.wards.filter(function (w) { return w.provinceId === n.id && ((w.stats && w.stats.branches) > 0 || (w.stats && w.stats.boxTotal) > 0); }).filter(keepUnit).map(function (w) {
+              return Object.assign({}, w, { _graphKind: 'W' });
+            });
           }
           if (level === 1) {
             return U.branches.filter(function (b) { return b.wardId === n.id; }).filter(keepUnit).map(function (b) {
@@ -11238,14 +11798,14 @@
         };
 
         const titles = zoneRootMode
-          ? ['Toàn hệ thống › Vùng quản lý › Các Phân hiệu & TV Box']
+          ? ['Sơ đồ Nhánh Cây Phân Tán: Web Tổng › Vùng quản lý › Tỉnh/Thành › Trường › Phân hiệu › TV Box']
           : (orgRootMode
-          ? ['Toàn hệ thống › Trường học (Đa Tỉnh/Xã) › Các Phân hiệu' + (unassignedNode ? ' & Box chờ gán' : '')]
+          ? ['Sơ đồ Nhánh Cây Phân Tán: Web Tổng › Trường học › Phân hiệu & Switch LAN › TV Box']
           : [
-              'Toàn hệ thống › Tỉnh / Thành phố' + (unassignedNode ? ' & TV Box chờ gán' : ''),
-              (curProv ? curProv.name : '') + ' › Phường/Xã › Phân hiệu (Điểm trường)',
+              'Sơ đồ Nhánh Cây Phân Tán: Web Tổng › Tỉnh/Thành › Xã/Phường › Trường › Phân hiệu › TV Box',
+              (curProv ? curProv.name : '') + ' › Xã/Phường › Phân hiệu & Switch LAN › TV Box',
               (curWard ? curWard.name : '') + ' › Phân hiệu đóng tại xã › Android TV Box',
-              (curSchool ? curSchool.name : '') + ' › Toàn bộ Phân hiệu (mọi Tỉnh/Xã) › Android TV Box'
+              (curSchool ? curSchool.name : '') + ' › Toàn bộ Phân hiệu › Android TV Box'
             ]);
 
         if (!children.length) {
@@ -11255,7 +11815,7 @@
             '<p class="panel-sub" style="margin:8px auto 14px;max-width:54ch">' +
               (S.issues
                 ? 'Toàn bộ các điểm trường và thiết bị trong phạm vi lọc đang vận hành ổn định.'
-                : 'Ngay khi TV Box cắm mạng báo về hoặc bạn khai báo Tỉnh › Phường/Xã › Trường › Phân hiệu, sơ đồ mạng lưới Bezier 4 cấp sẽ hiển thị trực tiếp tại đây.') +
+                : 'Ngay khi TV Box cắm mạng báo về hoặc bạn khai báo Tỉnh › Phường/Xã › Trường › Phân hiệu, sơ đồ nhánh cây phân tán đa cấp sẽ hiển thị trực tiếp tại đây.') +
             '</p>' +
             '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' +
               (S.issues ? '<button type="button" class="btn btn-sm btn-outline" id="btnGraphClearIssueFilter">Bỏ lọc sự cố</button>' : '') +
@@ -11281,37 +11841,32 @@
           if ((stRankG[sa] || 4) !== (stRankG[sb] || 4)) return (stRankG[sa] || 4) - (stRankG[sb] || 4);
           return String(a.name || '').localeCompare(String(b.name || ''), 'vi');
         });
-        const gPerPage = 35;
+        const gPerPage = 12;
         const gTotalPages = Math.max(1, Math.ceil(sortedChildren.length / gPerPage));
         let gPage = Math.max(1, Math.min(gTotalPages, Number(S.graphPage) || 1));
         S.graphPage = gPage;
         const pageChildren = sortedChildren.slice((gPage - 1) * gPerPage, gPage * gPerPage);
 
         const zoomVal = Math.max(70, Math.min(130, Number(S.zoomPct) || 100));
-        const measuredPaneW = Math.floor((rightPane.getBoundingClientRect && rightPane.getBoundingClientRect().width) || rightPane.clientWidth || Math.max(720, window.innerWidth - 320));
+        const measuredPaneW = Math.floor((rightPane.getBoundingClientRect && rightPane.getBoundingClientRect().width) || rightPane.clientWidth || Math.max(760, window.innerWidth - 310));
         const maxFitGraphW = Math.max(320, measuredPaneW - 36);
         const W = Math.max(320, Math.floor(maxFitGraphW / (zoomVal / 100)));
         const NH = 60;
-        const hasThirdCol = (level > 0) || useThreeColsAtLv0;
-        const maxCols = W >= 840 ? 3 : (W >= 540 ? 2 : 1);
-        const padSide = 14;
-        const gapX = 14;
-        const availW = Math.max(260, W - padSide * 2);
-        const cardW = Math.floor((availW - gapX * (maxCols - 1)) / maxCols);
-        const rootW = Math.min(380, availW);
-        const rootX = Math.round((W - rootW) / 2);
-        const rootTopY = 16;
-        const rootBottomY = rootTopY + NH;
-        const rootCx = Math.round(W / 2);
+        const maxGrandPerNode = level === 0 ? 4 : 6;
 
         const rawItems = pageChildren.map(function (k) {
-          return { k: k, g: hasThirdCol ? grandResolved(k).slice(0, 12) : [] };
+          const allG = grandResolved(k);
+          return { k: k, g: allG.slice(0, maxGrandPerNode), extraCount: Math.max(0, allG.length - maxGrandPerNode) };
         });
 
         const E = { ok: '', warn: '', down: '', maint: '' };
         const vBez = function (x1, y1, x2, y2) {
           const my = Math.round((y1 + y2) / 2);
           return 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + my + ' ' + x2 + ' ' + my + ' ' + x2 + ' ' + y2 + ' ';
+        };
+        const hBez = function (x1, y1, x2, y2) {
+          const mx = Math.round((x1 + x2) / 2);
+          return 'M' + x1 + ' ' + y1 + ' C' + mx + ' ' + y1 + ' ' + mx + ' ' + y2 + ' ' + x2 + ' ' + y2 + ' ';
         };
         const edgeBucket = function (stKey) {
           return (stKey === 'down' || stKey === 'warn' || stKey === 'ok') ? stKey : 'maint';
@@ -11324,39 +11879,39 @@
           }
           return (n.stats && n.stats.status) || 'empty';
         };
-        const subOfNode = function (n) {
+        const tierBadgeOfNode = function (n) {
+          if (n.deviceId !== undefined) return { txt: 'CẤP 5 · BOX', cls: 'is-t5' };
+          if (n.isVirtualUnassigned) return { txt: 'CHỜ GÁN', cls: 'is-t-unassigned' };
+          if (n._graphKind === 'Z') return { txt: 'CẤP 1 · VÙNG', cls: 'is-t1' };
+          if (n._graphKind === 'P') return { txt: (zoneRootMode ? 'CẤP 2 · TỈNH' : 'CẤP 1 · TỈNH'), cls: 'is-t1' };
+          if (n._graphKind === 'W') return { txt: 'CẤP 2 · XÃ', cls: 'is-t2' };
+          if (n._graphKind === 'S') return { txt: 'CẤP 3 · TRƯỜNG', cls: 'is-t3' };
+          return { txt: 'CẤP 4 · PHÂN HIỆU', cls: 'is-t4' };
+        };
+        const subOfNode = function (n, extraCnt) {
           if (n.deviceId !== undefined) {
-            return 'ID ' + getDevShortId(n) + ' · ' + (isPaluzzBox(n) ? 'PM Chấm công' : 'PM Quẹt thẻ') + ' · ' + (n.online ? ('Đang bật' + (n.lanIp ? ' · ' + n.lanIp : '')) : ('Tắt ' + cmisAgo(n.lastSeenMs)));
+            return 'ID ' + getDevShortId(n) + ' · ' + (isPaluzzBox(n) ? 'PM Chấm công' : 'PM Quẹt thẻ') + ' · ' + (n.online ? ('ON' + (n.lanIp ? ' · ' + n.lanIp : '')) : ('OFF ' + cmisAgo(n.lastSeenMs)));
           }
           const st = n.stats || {};
+          const extraSuffix = extraCnt > 0 ? (' · +' + extraCnt + ' nhánh nữa') : '';
           if (n.isVirtualUnassigned) {
-            return 'Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' · Máy quét ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0) + ' · Bấm xem sơ đồ LAN';
+            return 'Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' · Chờ gán đơn vị';
           }
-          if (level === 0) return (st.schools || 0) + ' trường · ' + (st.branches || 0) + ' PH · Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' · Máy quét ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0);
-          if (n.schoolId) {
-            const locHint = ((n.isCrossWard || n.isCrossProvince || (S.w && n.wardId && n.wardId !== S.w)) && n.wardName)
-              ? ((n.wardName + (n.isCrossProvince && n.provinceName ? (', ' + n.provinceName) : '')) + ' · ')
-              : '';
-            return locHint + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' Box · ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0) + ' máy quét';
+          if (n._graphKind === 'Z' || n._graphKind === 'P') {
+            return (st.schools || 0) + ' trường · ' + (st.branches || 0) + ' PH · Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + extraSuffix;
           }
-          return (st.branches || 0) + ' phân hiệu · Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0);
+          if (n._graphKind === 'W' || n._graphKind === 'S') {
+            return (st.branches || 0) + ' phân hiệu · Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + extraSuffix;
+          }
+          return 'Box ' + (st.boxOn || 0) + '/' + (st.boxTotal || 0) + ' · Quét ' + (st.scanOk || 0) + '/' + (st.scanTotal || 0);
         };
-        const iconOfLevel = function (n, lv) {
-          if (n.deviceId !== undefined) return 'box';
-          if (n.isVirtualUnassigned) return 'switch';
-          if (n._graphKind === 'S') return 'school';
-          if (n._graphKind === 'B') return 'branch';
-          if (n._graphKind === 'W') return 'ward';
-          if (n._graphKind === 'P') return 'province';
-          return ['province', 'ward', 'branch', 'branch'][lv] || 'branch';
-        };
-
         const illuForGraphNode = function (n) {
           if (n && n.deviceId !== undefined) return 'tvbox-kiosk';
           if (n && n.isVirtualUnassigned) return 'tvbox-kiosk';
           if (n && (n._graphKind === 'Z' || n._graphKind === 'P' || n._graphKind === 'W')) return 'unit-zone-province';
           return 'unit-school-campus';
         };
+
         const bezierExportNodes = [];
         const nodesHtml = [];
         const totalBoxesRoot = (U.total ? (U.total.boxTotal || 0) : 0) + (unassignedNode ? unassignedNode.stats.boxTotal : 0);
@@ -11364,148 +11919,227 @@
         const rootSt = focus
           ? ((focus.stats && focus.stats.status) || 'empty')
           : (totalBoxesRoot === 0 ? 'empty' : (onBoxesRoot < totalBoxesRoot ? 'down' : ((U.total && U.total.status === 'warn') || (unassignedNode && unassignedNode.stats.status === 'warn') ? 'warn' : 'ok')));
-        const rootTitleStr = focus ? focus.name : 'Máy chủ Web Tổng CMIS';
-        const rootSubStr = focus ? ((focus.stats.branches || 0) + ' phân hiệu · Box ' + (focus.stats.boxOn || 0) + '/' + (focus.stats.boxTotal || 0)) : (U.provinces.length + ' tỉnh/thành · Box ' + onBoxesRoot + '/' + totalBoxesRoot);
+        const rootTitleStr = focus ? focus.name : 'Web Tổng CMIS';
+        const rootSubStr = focus ? ((focus.stats.branches || 0) + ' PH · Box ' + (focus.stats.boxOn || 0) + '/' + (focus.stats.boxTotal || 0)) : (U.provinces.length + ' tỉnh · Box ' + onBoxesRoot + '/' + totalBoxesRoot);
 
-        // Tầng 1 (Trên cùng): Nút gốc đặt giữa đỉnh sơ đồ, kết nối thẳng TỪ TRÊN XUỐNG DƯỚI
-        nodesHtml.push(
-          '<div class="cmis-gnode is-root has-illu" style="left:' + rootX + 'px;top:' + rootTopY + 'px;width:' + rootW + 'px">' +
-          cmisIlluImgHtml(focus ? (curSchool ? 'unit-school-campus' : 'unit-zone-province') : 'server-cloud', 'is-gnode') +
-          '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[rootSt] || '#94A3B8') + '"></span>' +
-          '<span class="cmis-gnode-txt"><b>' + escHtml(rootTitleStr) + '</b>' +
-          '<span>' + escHtml(rootSubStr) + '</span></span></div>'
-        );
-        bezierExportNodes.push({ x: rootX, y: rootTopY, w: rootW, h: NH, dot: CMIS_ST_COLOR[rootSt] || '#2563EB', title: rootTitleStr, sub: rootSubStr });
+        const colHeaders = zoneRootMode
+          ? ['CỘT GỐC · TRUNG TÂM', 'CỘT CẤP 1 · VÙNG QUẢN LÝ', 'CỘT CẤP 2 · TỈNH / THÀNH']
+          : (orgRootMode
+              ? ['CỘT GỐC · TRUNG TÂM', 'CỘT CẤP 3 · TRƯỜNG HỌC', 'CỘT CẤP 4 · PHÂN HIỆU']
+              : (level === 0
+                  ? ['CỘT CẤP 0 · WEB TỔNG', 'CỘT CẤP 1 · TỈNH / THÀNH', 'CỘT CẤP 2 · XÃ / PHƯỜNG']
+                  : (level === 1
+                      ? ['CỘT CẤP 1 · TỈNH / THÀNH', 'CỘT CẤP 2 · XÃ / PHƯỜNG', 'CỘT CẤP 4 · PHÂN HIỆU']
+                      : ['CỘT CẤP CHA · ĐƠN VỊ', 'CỘT CẤP 4 · PHÂN HIỆU', 'CỘT CẤP 5 · TV BOX'])));
 
-        let curGraphY = rootBottomY + 36;
-        let leafBatch = [];
-        const flushLeafBatch = function () {
-          if (!leafBatch.length) return;
-          const totalBatch = leafBatch.length;
-          leafBatch.forEach(function (entry, bIdx) {
-            const k = entry.k;
-            const r = Math.floor(bIdx / maxCols);
-            const c = bIdx % maxCols;
-            const colsHere = Math.min(maxCols, totalBatch - r * maxCols);
-            const rowW = colsHere * cardW + (colsHere - 1) * gapX;
-            const rowStartX = Math.round((W - rowW) / 2);
-            const kx = rowStartX + c * (cardW + gapX);
-            const ky = curGraphY + r * 76;
+        let H = 260;
+        if (W >= 640) {
+          // Bố cục SƠ ĐỒ NHÁNH CÂY PHÂN TÁN 3 CỘT TỪ TRÁI SANG PHẢI (vừa khít 100% khung W, 0 cắt đè dây, nhìn rõ từng cấp độ!)
+          const padX = 12;
+          const colGap = Math.max(36, Math.round(W * 0.055));
+          const usableColsW = W - padX * 2 - colGap * 2;
+          const col1W = Math.max(150, Math.floor(usableColsW * 0.24));
+          const col2W = Math.max(180, Math.floor(usableColsW * 0.36));
+          const col3W = Math.max(190, usableColsW - col1W - col2W);
+          const col1X = padX;
+          const col2X = col1X + col1W + colGap;
+          const col3X = col2X + col2W + colGap;
+
+          nodesHtml.push(
+            '<div class="ux-gcol-hdr" style="left:' + col1X + 'px;top:8px;width:' + col1W + 'px">' + escHtml(colHeaders[0]) + '</div>' +
+            '<div class="ux-gcol-hdr" style="left:' + col2X + 'px;top:8px;width:' + col2W + 'px">' + escHtml(colHeaders[1]) + '</div>' +
+            '<div class="ux-gcol-hdr" style="left:' + col3X + 'px;top:8px;width:' + col3W + 'px">' + escHtml(colHeaders[2]) + '</div>'
+          );
+
+          let curY = 46;
+          const col2CentersY = [];
+          rawItems.forEach(function (item) {
+            const k = item.k;
             const kSt = stOfNode(k);
-            const kBoxTot = (k.stats && k.stats.boxTotal) || 0;
-            const kBoxOn = (k.stats && k.stats.boxOn) || 0;
-            const kPct = kBoxTot > 0 ? Math.round((kBoxOn / kBoxTot) * 100) : 0;
-            const barHtml = level === 0
-              ? ('<span class="cmis-bar" style="margin-top:4px;height:4px;display:block"><span style="display:block;height:100%;width:' + kPct + '%;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span></span>')
-              : '';
             const kKind = k.isVirtualUnassigned ? 'UN' : (k._graphKind || 'B');
-            const kSubStr = subOfNode(k);
-            E[edgeBucket(kSt)] += vBez(rootCx, rootBottomY, Math.round(kx + cardW / 2), ky);
+            const kSubStr = subOfNode(k, item.extraCount);
+            const kTier = tierBadgeOfNode(k);
+
+            let ky = curY;
+            if (item.g.length > 0) {
+              const blockH = item.g.length * NH + (item.g.length - 1) * 10;
+              ky = curY + Math.round((blockH - NH) / 2);
+              const kCenterY = ky + Math.round(NH / 2);
+              item.g.forEach(function (gn, j) {
+                const gy = curY + j * (NH + 10);
+                const gCenterY = gy + Math.round(NH / 2);
+                const gSt = stOfNode(gn);
+                const gTier = tierBadgeOfNode(gn);
+                const isBox = gn.deviceId !== undefined;
+                const targetGid = isBox ? (gn.branchId || '__UNASSIGNED__') : gn.id;
+                const gKind = isBox ? 'B' : (gn._graphKind || 'B');
+                const gTitleStr = (isBox ? ('[ID ' + getDevShortId(gn) + '] ') : '') + (gn.name || gn.deviceName || gn.mac);
+                const gSubStr = subOfNode(gn, 0);
+                E[edgeBucket(gSt)] += hBez(col2X + col2W, kCenterY, col3X, gCenterY);
+                nodesHtml.push(
+                  '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(gKind) + '" data-gp="' + escHtml(kKind === 'P' && !isBox ? k.id : S.p) + '" data-gid="' + escHtml(targetGid) + '" data-gbox="' + escHtml(isBox ? gn.deviceId : '') + '" style="left:' + col3X + 'px;top:' + gy + 'px;width:' + col3W + 'px;' + ((gSt === 'down' || gSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[gSt]) : '') + '">' +
+                  cmisIlluImgHtml(illuForGraphNode(gn), 'is-gnode') +
+                  '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[gSt] || '#94A3B8') + '"></span>' +
+                  '<span class="cmis-gnode-txt"><b><span class="ux-gnode-tier ' + gTier.cls + '">' + gTier.txt + '</span> ' + escHtml(gTitleStr) + '</b><span>' + escHtml(gSubStr) + '</span></span></button>'
+                );
+                bezierExportNodes.push({ x: col3X, y: gy, w: col3W, h: NH, dot: CMIS_ST_COLOR[gSt] || '#94A3B8', title: gTitleStr, sub: gSubStr });
+              });
+              curY += blockH + 18;
+            } else {
+              curY += NH + 14;
+            }
+
+            const kCenterY = ky + Math.round(NH / 2);
+            col2CentersY.push({ cy: kCenterY, st: kSt });
             nodesHtml.push(
-              '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(kKind) + '" data-gid="' + escHtml(k.id) + '" style="left:' + kx + 'px;top:' + ky + 'px;width:' + cardW + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
+              '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(kKind) + '" data-gid="' + escHtml(k.id) + '" style="left:' + col2X + 'px;top:' + ky + 'px;width:' + col2W + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
               cmisIlluImgHtml(illuForGraphNode(k), 'is-gnode') +
               '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span>' +
-              '<span class="cmis-gnode-txt"><b>' + escHtml(k.name) + '</b><span>' + escHtml(kSubStr) + '</span>' + barHtml + '</span></button>'
+              '<span class="cmis-gnode-txt"><b><span class="ux-gnode-tier ' + kTier.cls + '">' + kTier.txt + '</span> ' + escHtml(k.name) + '</b><span>' + escHtml(kSubStr) + '</span></span></button>'
             );
-            bezierExportNodes.push({ x: kx, y: ky, w: cardW, h: NH, dot: CMIS_ST_COLOR[kSt] || '#94A3B8', title: k.name, sub: kSubStr });
+            bezierExportNodes.push({ x: col2X, y: ky, w: col2W, h: NH, dot: CMIS_ST_COLOR[kSt] || '#94A3B8', title: k.name, sub: kSubStr });
           });
-          curGraphY += Math.ceil(totalBatch / maxCols) * 76 + 18;
-          leafBatch = [];
-        };
 
-        rawItems.forEach(function (item) {
-          if (!item.g.length) {
-            leafBatch.push(item);
-            return;
-          }
-          flushLeafBatch();
-          const k = item.k;
-          const kSt = stOfNode(k);
-          const kBoxTot = (k.stats && k.stats.boxTotal) || 0;
-          const kBoxOn = (k.stats && k.stats.boxOn) || 0;
-          const kPct = kBoxTot > 0 ? Math.round((kBoxOn / kBoxTot) * 100) : 0;
-          const barHtml = level === 0
-            ? ('<span class="cmis-bar" style="margin-top:4px;height:4px;display:block"><span style="display:block;height:100%;width:' + kPct + '%;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span></span>')
-            : '';
-          const kKind = k.isVirtualUnassigned ? 'UN' : (k._graphKind || 'B');
-          const kSubStr = subOfNode(k);
-          const kW = Math.min(390, availW);
-          const kx = Math.round((W - kW) / 2);
-          const ky = curGraphY;
-          const kCx = Math.round(W / 2);
-          E[edgeBucket(kSt)] += vBez(rootCx, rootBottomY, kCx, ky);
-          nodesHtml.push(
-            '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(kKind) + '" data-gid="' + escHtml(k.id) + '" style="left:' + kx + 'px;top:' + ky + 'px;width:' + kW + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
-            cmisIlluImgHtml(illuForGraphNode(k), 'is-gnode') +
-            '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span>' +
-            '<span class="cmis-gnode-txt"><b>' + escHtml(k.name) + '</b><span>' + escHtml(kSubStr) + '</span>' + barHtml + '</span></button>'
+          H = Math.max(220, curY + 8);
+          const firstCy = col2CentersY.length ? col2CentersY[0].cy : 90;
+          const lastCy = col2CentersY.length ? col2CentersY[col2CentersY.length - 1].cy : 90;
+          const rootY = Math.max(46, Math.round((firstCy + lastCy) / 2) - Math.round(NH / 2));
+          const rootCenterY = rootY + Math.round(NH / 2);
+
+          nodesHtml.unshift(
+            '<div class="cmis-gnode is-root has-illu" style="left:' + col1X + 'px;top:' + rootY + 'px;width:' + col1W + 'px">' +
+            cmisIlluImgHtml(focus ? (curSchool ? 'unit-school-campus' : 'unit-zone-province') : 'server-cloud', 'is-gnode') +
+            '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[rootSt] || '#94A3B8') + '"></span>' +
+            '<span class="cmis-gnode-txt"><b><span class="ux-gnode-tier is-t0">GỐC</span> ' + escHtml(rootTitleStr) + '</b>' +
+            '<span>' + escHtml(rootSubStr) + '</span></span></div>'
           );
-          bezierExportNodes.push({ x: kx, y: ky, w: kW, h: NH, dot: CMIS_ST_COLOR[kSt] || '#94A3B8', title: k.name, sub: kSubStr });
+          bezierExportNodes.unshift({ x: col1X, y: rootY, w: col1W, h: NH, dot: CMIS_ST_COLOR[rootSt] || '#2563EB', title: rootTitleStr, sub: rootSubStr });
 
-          const gStartY = ky + NH + 28;
-          const gTot = item.g.length;
-          item.g.forEach(function (gn, j) {
-            const gr = Math.floor(j / maxCols);
-            const gc = j % maxCols;
-            const gColsHere = Math.min(maxCols, gTot - gr * maxCols);
-            const gRowW = gColsHere * cardW + (gColsHere - 1) * gapX;
-            const gRowStartX = Math.round((W - gRowW) / 2);
-            const gx = gRowStartX + gc * (cardW + gapX);
-            const gy = gStartY + gr * 74;
-            const gSt = stOfNode(gn);
-            E[edgeBucket(gSt)] += vBez(kCx, ky + NH, Math.round(gx + cardW / 2), gy);
-            const isBox = gn.deviceId !== undefined;
-            const targetGid = isBox ? (gn.branchId || '__UNASSIGNED__') : gn.id;
-            const gKind = isBox ? 'B' : (gn._graphKind || 'B');
-            const gTitleStr = (isBox ? ('[ID ' + getDevShortId(gn) + '] ') : '') + (gn.name || gn.deviceName || gn.mac);
-            const gSubStr = subOfNode(gn);
-            nodesHtml.push(
-              '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(gKind) + '" data-gp="' + escHtml(kKind === 'P' && !isBox ? k.id : S.p) + '" data-gid="' + escHtml(targetGid) + '" data-gbox="' + escHtml(isBox ? gn.deviceId : '') + '" style="left:' + gx + 'px;top:' + gy + 'px;width:' + cardW + 'px;' + ((gSt === 'down' || gSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
-              cmisIlluImgHtml(illuForGraphNode(gn), 'is-gnode') +
-              '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[gSt] || '#94A3B8') + '"></span>' +
-              '<span class="cmis-gnode-txt"><b>' + escHtml(gTitleStr) + '</b><span>' + escHtml(gSubStr) + '</span></span></button>'
-            );
-            bezierExportNodes.push({ x: gx, y: gy, w: cardW, h: NH, dot: CMIS_ST_COLOR[gSt] || '#94A3B8', title: gTitleStr, sub: gSubStr });
+          col2CentersY.forEach(function (c2) {
+            E[edgeBucket(c2.st)] += hBez(col1X + col1W, rootCenterY, col2X, c2.cy);
           });
-          curGraphY = gStartY + Math.ceil(gTot / maxCols) * 74 + 24;
-        });
-        flushLeafBatch();
-        const H = Math.max(240, curGraphY + 8);
+        } else {
+          // Dự phòng màn hình di động hẹp (< 640px): xếp gọn theo tầng rõ ràng với vBez
+          const cardW = W - 28;
+          const rootX = 14;
+          const rootTopY = 14;
+          const rootCx = Math.round(W / 2);
+          nodesHtml.push(
+            '<div class="cmis-gnode is-root has-illu" style="left:' + rootX + 'px;top:' + rootTopY + 'px;width:' + cardW + 'px">' +
+            cmisIlluImgHtml('server-cloud', 'is-gnode') +
+            '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[rootSt] || '#94A3B8') + '"></span>' +
+            '<span class="cmis-gnode-txt"><b>' + escHtml(rootTitleStr) + '</b><span>' + escHtml(rootSubStr) + '</span></span></div>'
+          );
+          let curY = rootTopY + NH + 28;
+          rawItems.forEach(function (item) {
+            const k = item.k;
+            const kSt = stOfNode(k);
+            const kKind = k.isVirtualUnassigned ? 'UN' : (k._graphKind || 'B');
+            E[edgeBucket(kSt)] += vBez(rootCx, rootTopY + NH, rootCx, curY);
+            nodesHtml.push(
+              '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(kKind) + '" data-gid="' + escHtml(k.id) + '" style="left:14px;top:' + curY + 'px;width:' + cardW + 'px">' +
+              cmisIlluImgHtml(illuForGraphNode(k), 'is-gnode') +
+              '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span>' +
+              '<span class="cmis-gnode-txt"><b>' + escHtml(k.name) + '</b><span>' + escHtml(subOfNode(k, item.extraCount)) + '</span></span></button>'
+            );
+            curY += NH + 14;
+          });
+          H = Math.max(220, curY + 8);
+        }
 
         const curGraphTitle = titles[(orgRootMode || zoneRootMode) ? 0 : level];
+        const treeStyle = S.diagramTreeStyle || 'both'; // both | interactive | svg
+        const defaultDepth = curSchool ? 5 : (curWard ? 5 : (curProv ? 4 : 3));
+        const curDepth = Number(S.dtreeDepth) || defaultDepth;
+
         rightPane.innerHTML =
           '<div class="panel">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">' +
-              '<div><h3 class="panel-title">' + escHtml(curGraphTitle) + '</h3><p class="panel-sub">Nhấp vào nút để đi xuống cấp dưới — chọn Phân hiệu hoặc TV Box để xem Sơ đồ dây mạng LAN SVG, Bản đồ &amp; Điều khiển Box</p></div>' +
-              '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-                (level > 0 ? '<button type="button" class="btn btn-sm btn-outline" id="btnGraphUpLevel">↑ Lên 1 cấp</button>' : '') +
+            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
+              '<div>' +
+                '<h3 class="panel-title">' + escHtml(curGraphTitle) + '</h3>' +
+                '<p class="panel-sub">Cấu trúc nhánh cây phân tán chuẩn 6 cấp độ — nhìn rõ từng cấp (Tỉnh › Xã › Trường › Phân hiệu/Switch › TV Box) và điều khiển trực tiếp ngay trên nhánh</p>' +
+              '</div>' +
+              '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">' +
+                (level > 0 ? '<button type="button" class="btn btn-sm btn-secondary" id="btnGraphUpLevel">← Lên 1 cấp</button>' : '') +
+                '<div class="box-mode-switch" role="tablist" aria-label="Kiểu hiển thị Sơ đồ nhánh cây">' +
+                  '<button type="button" class="box-mode-btn' + (treeStyle === 'both' ? ' is-active' : '') + '" data-dt-style="both">Sơ đồ 3 Cột + Cây Điều Khiển</button>' +
+                  '<button type="button" class="box-mode-btn' + (treeStyle === 'interactive' ? ' is-active' : '') + '" data-dt-style="interactive">Chỉ Cây 6 Cấp</button>' +
+                  '<button type="button" class="box-mode-btn' + (treeStyle === 'svg' ? ' is-active' : '') + '" data-dt-style="svg">Chỉ Đồ họa 3 Cột</button>' +
+                '</div>' +
                 '<button type="button" class="btn btn-sm btn-outline" id="btnGraphWiringIllu">Hình đấu nối chuẩn</button>' +
                 '<button type="button" class="btn btn-sm btn-outline" id="btnGraphExportSvg">Tải sơ đồ (.svg)</button>' +
-                '<div class="box-mode-switch">' +
-                  [80, 100, 115].map(function (z) {
-                    return '<button type="button" class="box-mode-btn' + (zoomVal === z ? ' is-active' : '') + '" data-graph-zoom="' + z + '">' + z + '%</button>';
-                  }).join('') +
-                '</div>' +
                 (canUserMinRole('operator') ? '<button type="button" class="btn btn-sm btn-secondary" id="btnGraphBatchScope">Điều khiển nhánh này</button>' : '') +
               '</div>' +
             '</div>' +
-            '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:0.74rem;color:var(--text-muted);margin-bottom:8px">' +
-              '<span><i style="display:inline-block;width:14px;height:3px;background:#16A34A;vertical-align:middle;margin-right:4px"></i>Bình thường</span>' +
-              '<span><i style="display:inline-block;width:14px;height:3px;background:#D97706;vertical-align:middle;margin-right:4px"></i>Cảnh báo</span>' +
-              '<span><i style="display:inline-block;width:14px;height:3px;background:repeating-linear-gradient(90deg,#DC2626 0 5px,transparent 5px 8px);vertical-align:middle;margin-right:4px"></i>Mất kết nối</span>' +
-              '<span><i style="display:inline-block;width:14px;height:3px;background:#9CA3AF;vertical-align:middle;margin-right:4px"></i>Bảo trì / Trống</span>' +
+
+            '<div id="uxTreeTierControlStrip" class="ux-tier-ctrl-strip">' +
+              '<div class="ux-tier-legend-chain" aria-label="Thứ tự 6 cấp độ nhánh cây">' +
+                '<span class="ux-tier-pill is-t0">Cấp 0: Web Tổng</span>' +
+                '<span class="ux-tier-arr">→</span>' +
+                '<span class="ux-tier-pill is-t1">Cấp 1: Tỉnh / Vùng</span>' +
+                '<span class="ux-tier-arr">→</span>' +
+                '<span class="ux-tier-pill is-t2">Cấp 2: Xã / Phường</span>' +
+                '<span class="ux-tier-arr">→</span>' +
+                '<span class="ux-tier-pill is-t3">Cấp 3: Trường</span>' +
+                '<span class="ux-tier-arr">→</span>' +
+                '<span class="ux-tier-pill is-t4">Cấp 4: Phân hiệu &amp; Switch</span>' +
+                '<span class="ux-tier-arr">→</span>' +
+                '<span class="ux-tier-pill is-t5">Cấp 5: TV Box &amp; Máy quét</span>' +
+              '</div>' +
+              '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">' +
+                '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+                  '<span class="label" style="margin:0;font-size:0.74rem">Trục phân nhánh:</span>' +
+                  '<div class="box-mode-switch">' +
+                    '<button type="button" class="box-mode-btn' + (mapAxis === 'GEO' ? ' is-active' : '') + '" data-dt-axis="GEO">Tỉnh › Xã › Trường › PH</button>' +
+                    '<button type="button" class="box-mode-btn' + (mapAxis === 'ZONE' ? ' is-active' : '') + '" data-dt-axis="ZONE">Theo Vùng quản lý</button>' +
+                    '<button type="button" class="box-mode-btn' + (mapAxis === 'ORG' ? ' is-active' : '') + '" data-dt-axis="ORG">Theo Trường học</button>' +
+                  '</div>' +
+                '</div>' +
+                '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">' +
+                  '<span class="label" style="margin:0;font-size:0.74rem">Mở đến cấp độ:</span>' +
+                  '<button type="button" class="filter-chip' + (curDepth === 1 ? ' is-active' : '') + '" data-dt-depth="1">Cấp 1 (Tỉnh)</button>' +
+                  '<button type="button" class="filter-chip' + (curDepth === 2 ? ' is-active' : '') + '" data-dt-depth="2">Cấp 2 (+Xã)</button>' +
+                  '<button type="button" class="filter-chip' + (curDepth === 3 ? ' is-active' : '') + '" data-dt-depth="3">Cấp 3 (+Trường)</button>' +
+                  '<button type="button" class="filter-chip' + (curDepth === 4 ? ' is-active' : '') + '" data-dt-depth="4">Cấp 4 (+PH &amp; Switch)</button>' +
+                  '<button type="button" class="filter-chip' + (curDepth === 5 ? ' is-active' : '') + '" data-dt-depth="5">Cấp 5 (+TV Box)</button>' +
+                '</div>' +
+              '</div>' +
             '</div>' +
-            '<div class="cmis-graph-wrap"><div class="cmis-graph" style="width:' + W + 'px;height:' + H + 'px;zoom:' + (zoomVal / 100) + '">' +
-              '<svg width="' + W + '" height="' + H + '" style="position:absolute;inset:0" aria-hidden="true">' +
-                '<path d="' + E.ok + '" fill="none" stroke="#16A34A" stroke-width="2.2" opacity="0.82"/>' +
-                '<path d="' + E.maint + '" fill="none" stroke="#9CA3AF" stroke-width="2"/>' +
-                '<path d="' + E.warn + '" fill="none" stroke="#D97706" stroke-width="2.5"/>' +
-                '<path d="' + E.down + '" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="6 5"/>' +
-              '</svg>' +
-              nodesHtml.join('') +
-            '</div></div>' +
-            buildPagerHtml('graphPg', gPage, gTotalPages, (gPage - 1) * gPerPage + 1, Math.min(sortedChildren.length, gPage * gPerPage), sortedChildren.length, 'đơn vị nhánh') +
+
+            (treeStyle !== 'interactive'
+              ? ('<div id="uxTieredSvgTreeSection" style="margin-bottom:' + (treeStyle === 'both' ? '14px' : '0') + '">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">' +
+                    '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:0.74rem;color:var(--text-muted)">' +
+                      '<span><i style="display:inline-block;width:14px;height:3px;background:#16A34A;vertical-align:middle;margin-right:4px"></i>Nhánh thông suốt</span>' +
+                      '<span><i style="display:inline-block;width:14px;height:3px;background:#D97706;vertical-align:middle;margin-right:4px"></i>Có cảnh báo</span>' +
+                      '<span><i style="display:inline-block;width:14px;height:3px;background:repeating-linear-gradient(90deg,#DC2626 0 5px,transparent 5px 8px);vertical-align:middle;margin-right:4px"></i>Mất kết nối</span>' +
+                      '<span><i style="display:inline-block;width:14px;height:3px;background:#9CA3AF;vertical-align:middle;margin-right:4px"></i>Bảo trì / Trống</span>' +
+                    '</div>' +
+                    '<div class="box-mode-switch">' +
+                      [85, 100, 115].map(function (z) {
+                        return '<button type="button" class="box-mode-btn' + (zoomVal === z ? ' is-active' : '') + '" data-graph-zoom="' + z + '">' + z + '%</button>';
+                      }).join('') +
+                    '</div>' +
+                  '</div>' +
+                  '<div class="cmis-graph-wrap"><div class="cmis-graph" style="width:' + W + 'px;height:' + H + 'px;zoom:' + (zoomVal / 100) + '">' +
+                    '<svg width="' + W + '" height="' + H + '" style="position:absolute;inset:0" aria-hidden="true">' +
+                      '<path d="' + E.ok + '" fill="none" stroke="#16A34A" stroke-width="2.2" opacity="0.86"/>' +
+                      '<path d="' + E.maint + '" fill="none" stroke="#9CA3AF" stroke-width="2"/>' +
+                      '<path d="' + E.warn + '" fill="none" stroke="#D97706" stroke-width="2.5"/>' +
+                      '<path d="' + E.down + '" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="6 5"/>' +
+                    '</svg>' +
+                    nodesHtml.join('') +
+                  '</div></div>' +
+                  buildPagerHtml('graphPg', gPage, gTotalPages, (gPage - 1) * gPerPage + 1, Math.min(sortedChildren.length, gPage * gPerPage), sortedChildren.length, 'nhánh cha') +
+                '</div>')
+              : '') +
+
+            (treeStyle !== 'svg'
+              ? buildDistributedMultiTierControlTreeHtml(U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit)
+              : '') +
           '</div>';
+
+        bindDistributedMultiTierControlTreeEvents(rightPane, U);
 
         rightPane.querySelectorAll('[data-graph-zoom]').forEach(function (b) {
           b.onclick = function () { S.zoomPct = Number(b.getAttribute('data-graph-zoom')) || 100; renderCmisMapTab(); };

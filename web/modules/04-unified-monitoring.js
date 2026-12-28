@@ -26,8 +26,8 @@
         '<div class="ux-subbar-title">' +
           '<h1>Giám sát hệ thống</h1>' +
           '<div class="ux-tabs" role="tablist" aria-label="Chế độ xem Giám sát">' +
-            '<button type="button" role="tab" class="ux-tab-btn is-active" data-mon-view="geo">Bản đồ &amp; Sơ đồ cây</button>' +
-            '<button type="button" role="tab" class="ux-tab-btn" data-mon-view="lan">Sơ đồ LAN &amp; Ma trận</button>' +
+            '<button type="button" role="tab" class="ux-tab-btn is-active" data-mon-view="geo">1. Sơ đồ Nhánh Cây Phân Tán (6 Cấp &amp; Bản đồ)</button>' +
+            '<button type="button" role="tab" class="ux-tab-btn" data-mon-view="lan">2. Sơ đồ Đấu nối Switch LAN &amp; Ma trận</button>' +
             '<button type="button" role="tab" class="ux-tab-btn" data-mon-view="wall">Màn hình trực tiếp (TV Wall)</button>' +
           '</div>' +
         '</div>' +
@@ -489,6 +489,16 @@
       if (sc.health !== undefined) UX.monFilter.health = sc.health;
       if (sc.q !== undefined) UX.monFilter.q = sc.q;
       UX.navigate('monitoring', { monitoringView: sc.view || 'geo' });
+    },
+    syncFromMapState: function () {
+      if (!core || !core.state || !core.state.cmisMap) return;
+      const cm = core.state.cmisMap;
+      UX.monFilter.zone = cm.zoneFilter || '';
+      UX.monFilter.prov = cm.p || '';
+      UX.monFilter.ward = cm.w || '';
+      UX.monFilter.school = cm.s || '';
+      UX.monFilter.branch = (cm.b && cm.b !== '__UNASSIGNED__') ? cm.b : '';
+      populateFilterSelects();
     },
     onRenderAll: function () {
       if (UX.activePillar === 'monitoring') {

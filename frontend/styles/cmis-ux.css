@@ -7194,3 +7194,449 @@ html.cmis-ux-v4 .is-reboot-locked {
   opacity: 0.9;
 }
 
+/* ==================== 39. CMIS v6.0.8 — DISTRIBUTED MULTI-TIER BRANCHING TREE DIAGRAM & PER-LEVEL DIRECT CONTROLS ==================== */
+
+/* 1. Khử tiêu đề / thanh lọc cũ trùng lặp bên trong #main-tab-map để Sơ đồ Nhánh Cây Phân Tán lên ngay đầu trang */
+html.cmis-ux-v4 #main-tab-map > .cmis-page-head,
+html.cmis-ux-v4 #main-tab-map > .cmis-filters-bar,
+html.cmis-ux-v4 #topoFullShell > .cmis-page-head,
+html.cmis-ux-v4 #matrixDiagShell > .cmis-page-head,
+html.cmis-ux-v4 #archDiagShell > .cmis-page-head,
+html.cmis-ux-v4 #cmisMapTree {
+  display: none !important;
+}
+
+/* 2. Thanh Thước Đo 6 Cấp Độ & Chọn Độ Sâu Nhánh */
+html.cmis-ux-v4 .ux-tier-ctrl-strip {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+html.cmis-ux-v4 .ux-tier-legend-chain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+html.cmis-ux-v4 .ux-tier-arr {
+  color: var(--text-muted);
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+
+html.cmis-ux-v4 .ux-tier-pill,
+html.cmis-ux-v4 .ux-gnode-tier {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+html.cmis-ux-v4 .ux-gnode-tier {
+  padding: 1px 5px;
+  font-size: 0.6rem;
+  margin-right: 3px;
+  vertical-align: middle;
+}
+
+html.cmis-ux-v4 .ux-tier-pill.is-t0,
+html.cmis-ux-v4 .ux-gnode-tier.is-t0 {
+  background: #1e293b;
+  color: #ffffff;
+}
+
+html.cmis-ux-v4 .ux-tier-pill.is-t1,
+html.cmis-ux-v4 .ux-gnode-tier.is-t1 {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+}
+
+html.cmis-ux-v4 .ux-tier-pill.is-t2,
+html.cmis-ux-v4 .ux-gnode-tier.is-t2 {
+  background: #ccfbf1;
+  color: #0f766e;
+  border-color: #5eead4;
+}
+
+html.cmis-ux-v4 .ux-tier-pill.is-t3,
+html.cmis-ux-v4 .ux-gnode-tier.is-t3 {
+  background: #ede9fe;
+  color: #6d28d9;
+  border-color: #c4b5fd;
+}
+
+html.cmis-ux-v4 .ux-tier-pill.is-t4,
+html.cmis-ux-v4 .ux-gnode-tier.is-t4 {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #86efac;
+}
+
+html.cmis-ux-v4 .ux-tier-pill.is-t5,
+html.cmis-ux-v4 .ux-gnode-tier.is-t5 {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #fcd34d;
+}
+
+html.cmis-ux-v4 .ux-tier-pill.is-t-unassigned,
+html.cmis-ux-v4 .ux-gnode-tier.is-t-unassigned {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: var(--warn-border);
+}
+
+/* 3. Nhãn Cột Tầng trên Sơ đồ Đồ họa 3 Cột Phân Tán (.ux-gcol-hdr) */
+html.cmis-ux-v4 .ux-gcol-hdr {
+  position: absolute;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 4. Cây Nhánh Phân Tán Đa Cấp Điều Khiển Trực Tiếp (#uxDistributedControlTree) */
+html.cmis-ux-v4 .ux-dtree-shell {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+html.cmis-ux-v4 .ux-dtree-root-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--surface-2) 0%, var(--surface) 100%);
+  border: 2px solid var(--primary);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
+}
+
+/* Đường trục thân cây chính & các nhánh rẽ vuông góc chuẩn sơ đồ phân tán (├─ / └─) */
+html.cmis-ux-v4 .ux-dtree-trunk,
+html.cmis-ux-v4 .ux-dtree-children {
+  position: relative;
+  margin-left: 18px;
+  padding-left: 24px;
+}
+
+html.cmis-ux-v4 .ux-dtree-trunk::before,
+html.cmis-ux-v4 .ux-dtree-children::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 18px;
+  width: 2px;
+  background: var(--border-strong, #94a3b8);
+  border-radius: 2px;
+}
+
+html.cmis-ux-v4 .ux-dtree-item {
+  position: relative;
+  padding-top: 8px;
+}
+
+/* Tay đòn nhánh ngang nối từ trục dọc cha sang từng nút con */
+html.cmis-ux-v4 .ux-dtree-item::before {
+  content: "";
+  position: absolute;
+  left: -24px;
+  top: 26px;
+  width: 22px;
+  height: 2px;
+  background: var(--border-strong, #94a3b8);
+}
+
+/* Khử phần dây thừa bên dưới nút con cuối cùng để tạo góc rẽ └─ chuẩn xác */
+html.cmis-ux-v4 .ux-dtree-item:last-child::after {
+  content: "";
+  position: absolute;
+  left: -25px;
+  top: 28px;
+  bottom: 0;
+  width: 4px;
+  background: var(--surface);
+}
+
+html.cmis-ux-v4 .ux-dtree-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+html.cmis-ux-v4 .ux-dtree-node:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+html.cmis-ux-v4 .ux-dtree-node.is-ok {
+  border-left-color: #16a34a;
+}
+
+html.cmis-ux-v4 .ux-dtree-node.is-warn {
+  border-left-color: #d97706;
+  background: rgba(245, 158, 11, 0.04);
+}
+
+html.cmis-ux-v4 .ux-dtree-node.is-down {
+  border-left-color: #dc2626;
+  background: rgba(220, 38, 38, 0.04);
+}
+
+html.cmis-ux-v4 .ux-dtree-toggle {
+  width: 24px;
+  height: 24px;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  padding: 0 !important;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html.cmis-ux-v4 .ux-dtree-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 220px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+html.cmis-ux-v4 .ux-dtree-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+html.cmis-ux-v4 .ux-dtree-mini-bar {
+  display: inline-block;
+  width: 48px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+html.cmis-ux-v4 .ux-dtree-mini-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+html.cmis-ux-v4 .ux-dtree-ratio {
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+html.cmis-ux-v4 .ux-dtree-inline-lan {
+  margin: 8px 0 4px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px dashed var(--primary);
+}
+
+/* 5. Cấp 5: Lưới Nhánh Lá Phân Tán Đa Cột cho TV Box & Máy Quét dưới mỗi Switch / Phân hiệu */
+html.cmis-ux-v4 .ux-dtree-children.is-leaf-tier {
+  padding-top: 8px;
+}
+
+html.cmis-ux-v4 .ux-dtree-box-fan {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  gap: 10px;
+  position: relative;
+}
+
+html.cmis-ux-v4 .ux-dtree-box-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top-width: 3px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+html.cmis-ux-v4 .ux-dtree-box-card.is-ok {
+  border-top-color: #16a34a;
+}
+
+html.cmis-ux-v4 .ux-dtree-box-card.is-warn {
+  border-top-color: #d97706;
+}
+
+html.cmis-ux-v4 .ux-dtree-box-card.is-down {
+  border-top-color: #dc2626;
+  background: rgba(220, 38, 38, 0.03);
+}
+
+html.cmis-ux-v4 .ux-dtree-box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+html.cmis-ux-v4 .ux-dtree-box-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+html.cmis-ux-v4 .ux-dtree-box-net {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+html.cmis-ux-v4 .ux-dtree-scanners {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+html.cmis-ux-v4 .ux-dtree-scan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+html.cmis-ux-v4 .ux-dtree-scan-chip.is-on .ux-dtree-sdot {
+  background: #16a34a;
+}
+
+html.cmis-ux-v4 .ux-dtree-scan-chip.is-off {
+  border-color: var(--err-border);
+  color: var(--err-text);
+  background: var(--err-bg);
+}
+
+html.cmis-ux-v4 .ux-dtree-scan-chip.is-off .ux-dtree-sdot {
+  background: #dc2626;
+}
+
+html.cmis-ux-v4 .ux-dtree-sdot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+html.cmis-ux-v4 .ux-dtree-box-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+html.cmis-ux-v4 .ux-dtree-empty-leaf {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+html.cmis-ux-v4[data-theme="dark"] .ux-tier-pill.is-t0,
+html.cmis-ux-v4[data-theme="dark"] .ux-gnode-tier.is-t0 {
+  background: #334155;
+  color: #f8fafc;
+}
+html.cmis-ux-v4[data-theme="dark"] .ux-tier-pill.is-t1,
+html.cmis-ux-v4[data-theme="dark"] .ux-gnode-tier.is-t1 {
+  background: rgba(37, 99, 235, 0.24);
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.35);
+}
+html.cmis-ux-v4[data-theme="dark"] .ux-tier-pill.is-t2,
+html.cmis-ux-v4[data-theme="dark"] .ux-gnode-tier.is-t2 {
+  background: rgba(20, 184, 166, 0.22);
+  color: #5eead4;
+  border-color: rgba(94, 234, 212, 0.35);
+}
+html.cmis-ux-v4[data-theme="dark"] .ux-tier-pill.is-t3,
+html.cmis-ux-v4[data-theme="dark"] .ux-gnode-tier.is-t3 {
+  background: rgba(139, 92, 246, 0.24);
+  color: #c4b5fd;
+  border-color: rgba(196, 181, 253, 0.35);
+}
+html.cmis-ux-v4[data-theme="dark"] .ux-tier-pill.is-t4,
+html.cmis-ux-v4[data-theme="dark"] .ux-gnode-tier.is-t4 {
+  background: rgba(34, 197, 94, 0.22);
+  color: #86efac;
+  border-color: rgba(134, 239, 172, 0.35);
+}
+html.cmis-ux-v4[data-theme="dark"] .ux-tier-pill.is-t5,
+html.cmis-ux-v4[data-theme="dark"] .ux-gnode-tier.is-t5 {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.35);
+}
+
+
+

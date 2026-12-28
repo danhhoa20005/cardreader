@@ -1,42 +1,42 @@
 {
-  "version": "6.0.7",
+  "version": "6.0.8",
   "primaryDomain": "cmis.io.vn",
   "branch": "server-stable",
   "repo": "danhhoa20005/cardreader",
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server-stable/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server-stable/cardreader-central-server.js",
-  "sha256": "ce3ba3a3c922b71f15a9e5dd002b5d63dd321ccfb7ae6cf7b9341b00e19c53c8",
+  "sha256": "714df9b6d73731d324040d829d7ab482b9ff4576af6024b9bd719e34378a37d4",
   "notes": "v5.5.2: Khoa cung cong BAT HET 100% yeu cau he thong (Tro nang TV Box + Thay the Giao dien He thong / He dieu hanh TV + Pin 24/7 + OTA + Thong bao) thi moi hien thi trang Dang nhap va moi cho phep Dang nhap tren CardReader v3.3.2, Paluzz v3.3.2, cong :8686/:8080 va Web Tong CMIS v5.5.2.",
-  "releasedAt": "2026-12-28T16:33:36.795Z",
+  "releasedAt": "2026-12-28T16:45:05.818Z",
   "productFileCount": 51,
-  "productSha256": "27bae009b04be7e5029ea2b956dc9d251697b38316689988bc71fecb1564ee83",
+  "productSha256": "4ea9e66a3ba617e96155b7fbbc601079745fe0b22c54f9103006f1c0014732c3",
   "productFiles": [
     {
       "path": "cardreader-central-server.js",
-      "sha256": "ce3ba3a3c922b71f15a9e5dd002b5d63dd321ccfb7ae6cf7b9341b00e19c53c8",
-      "gitBlobSha": "5959b1ef9d3764c4eb102e2a55038f0e4780d6b9",
-      "size": 2984415,
+      "sha256": "714df9b6d73731d324040d829d7ab482b9ff4576af6024b9bd719e34378a37d4",
+      "gitBlobSha": "5961887af519ddfdc324850dee3467d769035aee",
+      "size": 3033065,
       "executable": true
     },
     {
       "path": "package.json",
-      "sha256": "bf1e3089ebbe3897605ad9edd01551eafcbd4069b7c7e0b2583abbb716f4b4eb",
-      "gitBlobSha": "efddf79a532f2f7d3e944617a1cc58c48fc44deb",
-      "size": 1694,
+      "sha256": "ca9a427c236de67f09cb16ea7dc95174dd5dc422ab617e50b0f2b3898e706c83",
+      "gitBlobSha": "cc4dfdcb0a542c465f97bf95fc4cc90b49387423",
+      "size": 1689,
       "executable": false
     },
     {
       "path": "README.md",
-      "sha256": "cd67a420bb6263774e44c9ff850d25b6a440fc9e1f86476c7150bee0f0d42278",
-      "gitBlobSha": "9b589d9717873b145b7e8848a7b6f67b7d3bbec5",
+      "sha256": "d4cffa92ca6bcdc4ed6802121dadf2f5b5861f8e0af11da835c9b573dd18c165",
+      "gitBlobSha": "8497ab874aecf1026c071fa3e114da15bf095028",
       "size": 9346,
       "executable": false
     },
     {
       "path": "ARCHITECTURE.md",
-      "sha256": "373f1683c3bfdb79dc12742d9ef67005609b11aab811b5ed6b0061841c11e65c",
-      "gitBlobSha": "e9a34696ac61354d680e49e6c8b06b7384628e88",
+      "sha256": "74dfae01dde6aaf0f1dfae557d611ead46bea98d1de9671d59a42843a7c1dbe4",
+      "gitBlobSha": "3a8357bb0a420f3bbe5c6e07e4d6e33e709457c4",
       "size": 9431,
       "executable": false
     },
@@ -105,15 +105,15 @@
     },
     {
       "path": "frontend/index.html",
-      "sha256": "24f66d443d237d178fef3fd572ab77117e319909a1a4cdceb572506c930da587",
-      "gitBlobSha": "f1368b104b536b02caf5a764517dd407cb8a0a30",
+      "sha256": "763df947caabec038379131bfdc6c1f6df339ec8af0ae9d6432b05a5920446b1",
+      "gitBlobSha": "762bc0cffa2aa50d82d0cbf8849917f71d28a723",
       "size": 104346,
       "executable": false
     },
     {
       "path": "frontend/design-system/tokens.json",
-      "sha256": "ac7213dc4d75c32a355574ff3a0c621803ec5f7d7efdd96664a8757751495b2a",
-      "gitBlobSha": "67f58ba54acb3684870334ac07a6082724b448ec",
+      "sha256": "e04f25de8e5b41aea568279162ef25d619cf3738f01aafc586330de6ea3440a5",
+      "gitBlobSha": "d4d17d81bcfbf27988a8c449db71387e18924686",
       "size": 5931,
       "executable": false
     },
@@ -133,22 +133,22 @@
     },
     {
       "path": "frontend/styles/cmis-ux.css",
-      "sha256": "0243b6e439203ff17fedb65f18ee9490121ad4ef68bcd24ddc364b0822287d76",
-      "gitBlobSha": "b501ac0bf85cb7a7dcfd23d29c8db8d48e55f41d",
-      "size": 176470,
+      "sha256": "04fb77cc2f9ae783fc229edd69488df5dcfb936ab64dfd59d3b86c392cc288e4",
+      "gitBlobSha": "138d9203768ae8622828ecd7ba119237dc1c4417",
+      "size": 186971,
       "executable": false
     },
     {
       "path": "frontend/core/portal-core.js",
-      "sha256": "0e1b60005f2c24896d9629bd580412b83f46b86f71541066adec8f3cf4727268",
-      "gitBlobSha": "c44ee20c8bccd2484862bf43266b313a18cb66dc",
-      "size": 1190187,
+      "sha256": "32a417efb277e1aebb79fdadf4c7dac8c4e8fada92351b56da150151cdc4c214",
+      "gitBlobSha": "2d1e8858f596e59516c85dbd11ef7735de234a37",
+      "size": 1229024,
       "executable": false
     },
     {
       "path": "frontend/modules/01-ia-router.js",
-      "sha256": "136adaab14f4f1767549b37f95650255ff69d00d1694768dd014ab51df4e5f6f",
-      "gitBlobSha": "06e83baaf9b4e7514e31a2bf874649300415fee1",
+      "sha256": "6fd46529b274979a817f6be15655cf2b1708ef5d7de05eddb87e0d70d110629a",
+      "gitBlobSha": "46aaa63b045cdde9de85c6a2f684f1afeac3a2a5",
       "size": 126281,
       "executable": false
     },
@@ -168,9 +168,9 @@
     },
     {
       "path": "frontend/modules/04-unified-monitoring.js",
-      "sha256": "57ce64fc0e0135de80c8e731c356e9b4c7b256d6342db18262e6697ad200deb5",
-      "gitBlobSha": "cc898e8fd901c258305438a776c875a3806d6995",
-      "size": 26598,
+      "sha256": "a71781f76c8405b22aa602d86c0f445ab515e08e2e2fa1ec5ab1d71e937a217f",
+      "gitBlobSha": "04b816e29d5bc1a0158c96731e4051f8656cae35",
+      "size": 27066,
       "executable": false
     },
     {
@@ -280,15 +280,15 @@
     },
     {
       "path": "web/styles/cmis-ux.css",
-      "sha256": "0243b6e439203ff17fedb65f18ee9490121ad4ef68bcd24ddc364b0822287d76",
-      "gitBlobSha": "b501ac0bf85cb7a7dcfd23d29c8db8d48e55f41d",
-      "size": 176470,
+      "sha256": "04fb77cc2f9ae783fc229edd69488df5dcfb936ab64dfd59d3b86c392cc288e4",
+      "gitBlobSha": "138d9203768ae8622828ecd7ba119237dc1c4417",
+      "size": 186971,
       "executable": false
     },
     {
       "path": "web/modules/01-ia-router.js",
-      "sha256": "136adaab14f4f1767549b37f95650255ff69d00d1694768dd014ab51df4e5f6f",
-      "gitBlobSha": "06e83baaf9b4e7514e31a2bf874649300415fee1",
+      "sha256": "6fd46529b274979a817f6be15655cf2b1708ef5d7de05eddb87e0d70d110629a",
+      "gitBlobSha": "46aaa63b045cdde9de85c6a2f684f1afeac3a2a5",
       "size": 126281,
       "executable": false
     },
@@ -308,9 +308,9 @@
     },
     {
       "path": "web/modules/04-unified-monitoring.js",
-      "sha256": "57ce64fc0e0135de80c8e731c356e9b4c7b256d6342db18262e6697ad200deb5",
-      "gitBlobSha": "cc898e8fd901c258305438a776c875a3806d6995",
-      "size": 26598,
+      "sha256": "a71781f76c8405b22aa602d86c0f445ab515e08e2e2fa1ec5ab1d71e937a217f",
+      "gitBlobSha": "04b816e29d5bc1a0158c96731e4051f8656cae35",
+      "size": 27066,
       "executable": false
     },
     {
