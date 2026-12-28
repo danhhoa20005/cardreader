@@ -76,12 +76,12 @@
         mainTab: 'overview',
         fleetSubMode: 'CONSOLE',
         fleetPage: 1,
-        fleetPerPage: 50,
+        fleetPerPage: 100,
         fleetProvinceFilter: '',
         fleetZoneFilter: '',
         fleetWardFilter: '',
         fleetBranchFilter: '',
-        cmisDevicesTable: { status: '', zone: '', prov: '', ward: '', school: '', branch: '', cat: 'ALL', q: '', page: 1, perPage: 50 },
+        cmisDevicesTable: { status: '', zone: '', prov: '', ward: '', school: '', branch: '', cat: 'ALL', q: '', page: 1, perPage: 100 },
         drawerDeviceKey: '',
         drawerCommands: [],
         drawerPollTimer: null,
@@ -2377,7 +2377,14 @@
               ? ('Setup trọn gói ' + fmtNumVi(targetDevs.length) + ' TV Box đã chọn')
               : ('Setup trọn gói · ID ' + escHtml(getDevShortId(primaryDev)) + ' (' + escHtml(primaryDev.name || primaryDev.deviceName) + ')'));
 
-        const pendingForQuickPick = allDevs.filter(function (d) { return !d.branchId || isDeviceNeedsSetup(d); }).slice(0, 24);
+        const pendingPickerDevs = allDevs.filter(function (d) { return !d.branchId || isDeviceNeedsSetup(d); });
+        const configuredPickerDevs = allDevs.filter(function (d) { return Boolean(d.branchId && !isDeviceNeedsSetup(d)); });
+        const orderedPickerDevs = pendingPickerDevs.concat(configuredPickerDevs);
+        if (primaryDev && !orderedPickerDevs.some(function (d) { return d.deviceId === primaryDev.deviceId; })) {
+          orderedPickerDevs.unshift(primaryDev);
+        }
+        const qsuCurIdx = primaryDev ? orderedPickerDevs.findIndex(function (d) { return d.deviceId === primaryDev.deviceId; }) : -1;
+        const pendingForQuickPick = pendingPickerDevs.slice(0, 60);
         const existingHasPass = Boolean(primaryDev && primaryDev.config && primaryDev.config.hasPassword);
         const reqStar = '';
 
@@ -2392,13 +2399,51 @@
         const stepAccountDone = Boolean(qState.username && qState.username.trim());
         const setupStepsDoneCnt = (step1Done ? 1 : 0) + (stepUnitDone ? 1 : 0) + (stepIdentityDone ? 1 : 0) + (stepAccountDone ? 1 : 0);
 
+        const formatQsuOptionLabel = function (d) {
+          const hw = describeBoxHardware(d);
+          const stTxt = d.maintenance ? 'BẢO TRÌ' : (d.online ? 'ON' : 'OFF');
+          const ipTxt = d.lanIp || (d.lastDisconnectSnapshot && d.lastDisconnectSnapshot.boxIp) || '';
+          const unitTxt = d.branchId ? ([d.schoolName, d.branchName].filter(Boolean).join(' › ')) : 'Chưa gán đơn vị';
+          return '[' + stTxt + '] ID ' + getDevShortId(d) + ' · ' + (d.name || d.deviceName || 'TV Box') +
+            ' (' + hw.swLabel + (ipTxt ? ' · IP ' + ipTxt : '') + ' · ' + unitTxt + ')';
+        };
+
+        const primaryInspectHtml = (!isMulti && !isAddNew && primaryDev)
+          ? (function () {
+              const pHw = describeBoxHardware(primaryDev);
+              const pSnap = primaryDev.lastDisconnectSnapshot || null;
+              const pBoxIp = primaryDev.online ? (primaryDev.lanIp || primaryDev.ip || '—') : ((pSnap && pSnap.boxIp) || primaryDev.lanIp || '—');
+              const pSwIp = primaryDev.online ? (primaryDev.switchIp || '—') : ((pSnap && pSnap.switchIp) || primaryDev.switchIp || '—');
+              const pUnit = primaryDev.branchId
+                ? ([primaryDev.schoolName, primaryDev.branchName].filter(Boolean).join(' › '))
+                : 'Chưa gán Trường / Phân hiệu';
+              const pAcct = (primaryDev.config && primaryDev.config.username) || primaryDev.loggedInUser || 'Chưa nạp tài khoản';
+              return '<div class="ux-qsu-inspect-card" id="qsuSelectedMachineInspectCard">' +
+                '<div class="ux-qsu-inspect-head">' +
+                  '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0">' +
+                    '<span class="id-pill">ID ' + escHtml(getDevShortId(primaryDev)) + '</span>' +
+                    '<b style="font-size:0.88rem">Kiểm tra máy đang chọn: ' + escHtml(primaryDev.name || primaryDev.deviceName || 'TV Box') + '</b>' +
+                    cmisStatusTag(primaryDev.maintenance ? 'maint' : (primaryDev.online ? 'ok' : 'down'), primaryDev.maintenance ? 'Bảo trì' : (primaryDev.online ? 'Đang bật (ON)' : 'Mất kết nối (OFF)')) +
+                  '</div>' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnQsuJumpInspectDetail">Mở bàn Kiểm tra &amp; Điều khiển ›</button>' +
+                '</div>' +
+                '<div class="ux-qsu-inspect-grid">' +
+                  '<div class="ux-qsu-inspect-cell"><span>Ứng dụng &amp; Bản APK</span><b>' + escHtml(pHw.swLabel) + '</b><small class="mono">Phiên bản v' + escHtml(primaryDev.appVersion || primaryDev.versionName || '1.0') + '</small></div>' +
+                  '<div class="ux-qsu-inspect-cell"><span>Mạng LAN (Box / Switch)</span><b class="mono">Box: ' + escHtml(pBoxIp) + '</b><small class="mono">Switch: ' + escHtml(pSwIp) + '</small></div>' +
+                  '<div class="ux-qsu-inspect-cell"><span>Định danh phần cứng</span><b class="mono">' + escHtml(primaryDev.mac || 'Chưa rõ MAC') + '</b><small class="mono">' + escHtml(primaryDev.pairingCode ? ('Mã ghép TV: ' + primaryDev.pairingCode) : ('Mã cứng: ' + (primaryDev.hwBoxId || primaryDev.deviceId))) + '</small></div>' +
+                  '<div class="ux-qsu-inspect-cell"><span>Đơn vị &amp; Tài khoản hiện tại</span><b>' + escHtml(pUnit) + '</b><small>TK: ' + escHtml(pAcct) + '</small></div>' +
+                '</div>' +
+              '</div>';
+            })()
+          : '';
+
         const card = openCmisModal(
           '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
             '<div style="display:flex;align-items:center;gap:11px;flex:1 1 280px;min-width:min(100%,240px);max-width:100%">' +
               '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Setup TV Box" class="cmis-illu is-sm">' +
               '<div style="flex:1 1 180px;min-width:0;overflow:hidden">' +
                 '<h2 class="panel-title" style="font-size:1.1rem">' + titleHtml + '</h2>' +
-                '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Cấu hình trực tiếp từ xa xuống App trên TV Box — đơn giản, không khóa quyền bắt buộc</div>' +
+                '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Chọn từng máy rõ ràng để kiểm tra thông số thực tế và cấu hình trực tiếp từ xa xuống TV Box</div>' +
               '</div>' +
             '</div>' +
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%">' +
@@ -2408,19 +2453,35 @@
           '</div>' +
 
           '<form id="cmisQuickSetupForm" novalidate>' +
-            ((!isMulti && !isAddNew && (options.prefillBranchId || pendingForQuickPick.length > 1))
-              ? ('<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 11px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:10px">' +
-                  '<span class="label" style="margin:0;white-space:nowrap">TV Box đang chọn:</span>' +
-                  '<select id="qsuSwitchTargetDevSel" class="input" style="flex:1;min-width:200px;min-height:32px;padding:3px 8px;font-size:0.78rem;font-weight:700">' +
-                    ([primaryDev].concat(pendingForQuickPick.filter(function (d) { return !primaryDev || d.deviceId !== primaryDev.deviceId; }))).filter(Boolean).map(function (d) {
-                      const hw = describeBoxHardware(d);
-                      return '<option value="' + escHtml(d.deviceId) + '"' + (primaryDev && d.deviceId === primaryDev.deviceId ? ' selected' : '') + '>' +
-                        'ID ' + escHtml(getDevShortId(d)) + ' · ' + escHtml(d.name || d.deviceName) + ' (' + escHtml(hw.swLabel) + (d.lanIp ? ' · ' + escHtml(d.lanIp) : '') + (d.branchId ? '' : ' · Chưa gán') + ')' +
-                      '</option>';
-                    }).join('') +
+            ((!isMulti && !isAddNew && primaryDev)
+              ? ('<div class="ux-qsu-machine-bar">' +
+                  '<span class="ux-picker-lbl">Chọn máy Setup:</span>' +
+                  (orderedPickerDevs.length > 1
+                    ? '<button type="button" class="dev-mini-btn" id="btnQsuPrevDev" title="Chuyển sang TV Box trước đó">‹ Máy trước</button>'
+                    : '') +
+                  '<select id="qsuSwitchTargetDevSel" class="input ux-qsu-target-sel" aria-label="Chọn từng TV Box để kiểm tra và setup">' +
+                    (pendingPickerDevs.length
+                      ? ('<optgroup label="Máy mới / Chưa cài xong (' + pendingPickerDevs.length + ' máy)">' +
+                          pendingPickerDevs.slice(0, 120).map(function (d) {
+                            return '<option value="' + escHtml(d.deviceId) + '"' + (primaryDev && d.deviceId === primaryDev.deviceId ? ' selected' : '') + '>' + escHtml(formatQsuOptionLabel(d)) + '</option>';
+                          }).join('') +
+                        '</optgroup>')
+                      : '') +
+                    (configuredPickerDevs.length
+                      ? ('<optgroup label="Máy đã cài / Đang vận hành (' + configuredPickerDevs.length + ' máy)">' +
+                          configuredPickerDevs.slice(0, 180).map(function (d) {
+                            return '<option value="' + escHtml(d.deviceId) + '"' + (primaryDev && d.deviceId === primaryDev.deviceId ? ' selected' : '') + '>' + escHtml(formatQsuOptionLabel(d)) + '</option>';
+                          }).join('') +
+                        '</optgroup>')
+                      : '') +
                     '<option value="__ADD_NEW__">+ Tạo sẵn Box mới theo Địa chỉ MAC / Mã 6 số...</option>' +
                   '</select>' +
-                '</div>')
+                  (orderedPickerDevs.length > 1
+                    ? ('<span class="ux-picker-pos mono">Máy ' + (qsuCurIdx >= 0 ? (qsuCurIdx + 1) : 1) + '/' + orderedPickerDevs.length + '</span>' +
+                       '<button type="button" class="dev-mini-btn" id="btnQsuNextDev" title="Chuyển sang TV Box kế tiếp">Máy tiếp ›</button>')
+                    : '') +
+                '</div>' +
+                primaryInspectHtml)
               : '') +
             (isAddNew
               ? ('<div class="panel" style="padding:10px 12px;background:var(--surface-2);margin-bottom:10px">' +
@@ -2441,15 +2502,36 @@
                     const matchedPending = pendingForQuickPick.filter(function (pd) {
                       return isPaluzzBox(pd) === (qState.deviceCategory === 'PALUZZ_BOX');
                     });
-                    if (!matchedPending.length) return '';
-                    return '<div style="margin-bottom:8px">' +
-                      '<span class="label" style="margin-bottom:4px;display:block">Chọn nhanh Box đang chạy ' + (qState.deviceCategory === 'PALUZZ_BOX' ? 'Ứng dụng 2 (PM Chấm công)' : 'Ứng dụng 1 (PM Quẹt thẻ)') + ' chờ Setup (' + matchedPending.length + ' máy):</span>' +
-                      '<div class="chip-strip" style="margin:0;max-height:78px;overflow-y:auto">' +
-                        matchedPending.slice(0, 12).map(function (pd) {
-                          const hw = describeBoxHardware(pd);
-                          return '<button type="button" class="filter-chip" data-qsu-pick-dev="' + escHtml(pd.deviceId) + '" style="font-size:0.73rem;padding:3px 8px">' +
-                            '<span class="dot' + (pd.online ? '' : ' is-off') + '" style="width:6px;height:6px"></span> ' +
-                            '<b>ID ' + escHtml(getDevShortId(pd)) + '</b> · ' + escHtml(pd.name || pd.deviceName) + ' (' + escHtml(hw.swLabel) + ')' +
+                    const matchedActive = configuredPickerDevs.filter(function (pd) {
+                      return isPaluzzBox(pd) === (qState.deviceCategory === 'PALUZZ_BOX');
+                    });
+                    const pickPool = matchedPending.length ? matchedPending : matchedActive;
+                    if (!pickPool.length) return '';
+                    const isPendingPool = matchedPending.length > 0;
+                    return '<div style="margin-bottom:10px">' +
+                      '<span class="label" style="margin-bottom:6px;display:block">' +
+                        (isPendingPool
+                          ? ('Chọn từng máy đang chạy ' + (qState.deviceCategory === 'PALUZZ_BOX' ? 'Ứng dụng 2 (PM Chấm công)' : 'Ứng dụng 1 (PM Quẹt thẻ)') + ' chờ Setup (' + matchedPending.length + ' máy):')
+                          : ('0 máy mới chờ gán — hoặc bấm chọn 1 máy đang vận hành bên dưới để kiểm tra / đổi cấu hình (' + matchedActive.length + ' máy):')) +
+                      '</span>' +
+                      '<div class="ux-qsu-pick-grid" id="qsuPendingPickGrid">' +
+                        pickPool.slice(0, 30).map(function (pd) {
+                          const pIp = pd.lanIp || (pd.lastDisconnectSnapshot && pd.lastDisconnectSnapshot.boxIp) || 'Chưa rõ IP';
+                          const pUnit = pd.branchId ? ([pd.schoolName, pd.branchName].filter(Boolean).join(' › ')) : 'Chưa gán đơn vị';
+                          return '<button type="button" class="ux-qsu-pick-card" data-qsu-pick-dev="' + escHtml(pd.deviceId) + '">' +
+                            '<div class="ux-qsu-pick-top">' +
+                              '<div class="ux-qsu-pick-lead">' +
+                                '<span class="dot' + (pd.online ? '' : ' is-off') + '"></span>' +
+                                '<span class="id-pill">ID ' + escHtml(getDevShortId(pd)) + '</span>' +
+                                '<b>' + escHtml(pd.name || pd.deviceName || 'TV Box') + '</b>' +
+                              '</div>' +
+                              '<span class="ux-qsu-pick-cta">Chọn máy ›</span>' +
+                            '</div>' +
+                            '<div class="ux-qsu-pick-sub mono">' +
+                              (pd.online ? 'ON' : 'OFF') + ' · IP ' + escHtml(pIp) +
+                              (pd.mac ? (' · MAC ' + escHtml(pd.mac)) : '') +
+                              (pd.pairingCode ? (' · Ghép ' + escHtml(pd.pairingCode)) : (' · ' + escHtml(pUnit))) +
+                            '</div>' +
                           '</button>';
                         }).join('') +
                       '</div>' +
@@ -2740,7 +2822,7 @@
               '</button>' +
             '</div>' +
           '</form>',
-          700
+          900
         );
         if (!card) return;
 
@@ -2771,9 +2853,43 @@
           }
         };
 
+        const switchQsuToPickedDevice = function (picked) {
+          if (!picked) return;
+          syncFormFieldsIntoQState();
+          const keepPrefill = !picked.branchId || Boolean(options.prefillBranchId);
+          openQuickSetupModal({
+            dev: picked,
+            prefillProvId: keepPrefill ? qState.p : '',
+            prefillWardId: keepPrefill ? qState.w : '',
+            prefillSchoolId: keepPrefill ? qState.s : '',
+            prefillBranchId: options.prefillBranchId || (keepPrefill ? qState.b : '')
+          });
+        };
+
         $('btnQsuCloseTop').onclick = closeCmisModal;
         $('btnQsuCancel').onclick = closeCmisModal;
         $('btnQsuSwitchExcel').onclick = function () { openBulkExcelSetupModal(); };
+        if ($('btnQsuJumpInspectDetail') && primaryDev) {
+          $('btnQsuJumpInspectDetail').onclick = function () {
+            closeCmisModal();
+            if (window.__CMIS_UX__ && !window.__CMIS_UX_LEGACY__) {
+              window.__CMIS_UX__.deviceDetailTab = 'control';
+            }
+            jumpToFleetDevice(primaryDev.deviceId);
+          };
+        }
+        if ($('btnQsuPrevDev') && orderedPickerDevs.length > 1) {
+          $('btnQsuPrevDev').onclick = function () {
+            const nextIdx = ((qsuCurIdx >= 0 ? qsuCurIdx : 0) - 1 + orderedPickerDevs.length) % orderedPickerDevs.length;
+            switchQsuToPickedDevice(orderedPickerDevs[nextIdx]);
+          };
+        }
+        if ($('btnQsuNextDev') && orderedPickerDevs.length > 1) {
+          $('btnQsuNextDev').onclick = function () {
+            const nextIdx = ((qsuCurIdx >= 0 ? qsuCurIdx : 0) + 1) % orderedPickerDevs.length;
+            switchQsuToPickedDevice(orderedPickerDevs[nextIdx]);
+          };
+        }
         if ($('btnQsuTriggerTvA11y') && primaryDev) {
           $('btnQsuTriggerTvA11y').onclick = async function () {
             const r = await api('POST', '/api/admin/batch', {
@@ -2787,17 +2903,8 @@
         }
         card.querySelectorAll('[data-qsu-pick-dev]').forEach(function (chip) {
           chip.onclick = function () {
-            syncFormFieldsIntoQState();
             const picked = allDevs.find(function (d) { return d.deviceId === chip.getAttribute('data-qsu-pick-dev'); });
-            if (picked) {
-              openQuickSetupModal({
-                dev: picked,
-                prefillProvId: qState.p,
-                prefillWardId: qState.w,
-                prefillSchoolId: qState.s,
-                prefillBranchId: qState.b
-              });
-            }
+            if (picked) switchQsuToPickedDevice(picked);
           };
         });
         if ($('qsuSwitchTargetDevSel')) {
@@ -2815,15 +2922,7 @@
               return;
             }
             const picked = allDevs.find(function (d) { return d.deviceId === val; });
-            if (picked) {
-              openQuickSetupModal({
-                dev: picked,
-                prefillProvId: qState.p,
-                prefillWardId: qState.w,
-                prefillSchoolId: qState.s,
-                prefillBranchId: qState.b
-              });
-            }
+            if (picked) switchQsuToPickedDevice(picked);
           };
         }
         if ($('qsuCatSelect')) {
@@ -4102,8 +4201,8 @@
 
         if (!wrap.querySelector('#cmisDevTblShell')) {
           wrap.innerHTML =
-            '<div id="cmisDevTblShell" class="panel" style="padding:0;overflow:hidden">' +
-              '<div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:9px">' +
+            '<div id="cmisDevTblShell" class="panel" style="padding:0;overflow:visible">' +
+              '<div class="ux-legacy-dtbl-filters" style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:9px">' +
                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
                   '<div id="cmisDevTblChips" class="chip-strip" style="margin:0"></div>' +
                   '<input id="cmisDevTblQ" class="input" style="width:260px;min-height:34px;font-size:0.8rem" placeholder="Tìm ID (1..500), tên Box, xã, trường, phân hiệu, IP...">' +
@@ -4174,7 +4273,7 @@
         });
 
         const buildAppTableHtml = function (rowsList, isPzApp) {
-          const specHead = isPzApp ? '<th>Trực 24/7 &amp; Máy Mặt/VT LAN</th>' : '<th>Chế độ Kiosk &amp; Đầu đọc USB</th>';
+          const specHead = isPzApp ? '<th>Ứng dụng &amp; Máy Mặt/VT LAN</th>' : '<th>Ứng dụng &amp; Đầu đọc USB</th>';
           const tblId = isPzApp ? 'cmisDevTblPaluzz' : 'cmisDevTblCardReader';
           const appHeaderTitle = isPzApp
             ? 'Ứng dụng 2 · PM Chấm công (Paluzz :8080 — Máy Khuôn mặt &amp; Vân tay LAN)'
@@ -4186,35 +4285,51 @@
                 '<b>' + fmtNumVi(rowsList.length) + ' thiết bị trên trang</b>' +
               '</div>' +
             '</div>' +
-            '<div style="overflow-x:auto"><table id="' + tblId + '" class="cmis-tbl"><thead><tr>' +
-              '<th>Mã ID &amp; Tên Box</th>' + specHead + '<th>MAC / IP LAN</th><th>Phân hiệu &amp; Địa bàn</th><th>Trạng thái</th><th>Phiên bản</th><th>Tín hiệu cuối</th><th style="text-align:right">Thao tác</th>' +
+            '<div class="ux-tbl-fit"><table id="' + tblId + '" class="cmis-tbl"><thead><tr>' +
+              '<th>Mã ID &amp; Tên Box</th>' + specHead + '<th>Mạng LAN &amp; MAC</th><th>Phân hiệu &amp; Địa bàn</th><th>Trạng thái &amp; Tín hiệu</th><th style="text-align:right">Thao tác</th>' +
             '</tr></thead><tbody>' +
             rowsList.map(function (d) {
               const unitMain = d.branchId ? (d.schoolName + ' › ' + d.branchName) : (d.schoolGroup || 'Chưa gán phân hiệu');
               const unitSub = d.branchId ? ([d.wardName, d.provinceName].filter(Boolean).join(', ')) : 'Chờ gán 4 cấp';
+              const verTxt = 'v' + (d.appVersion || d.versionName || '—');
               const specCell = isPzApp
-                ? ('<div><span class="sw-pill sw-bio">' + (d.online ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Tạm dừng trực') : 'PM Chấm công') + '</span>' +
-                   '<div class="panel-sub" style="font-size:0.72rem;margin-top:2px">Máy LAN: <b>' + (d.fkTerminalsConnected || d.scanOk || 0) + '/' + (d.fkTerminalsTotal || d.scanTotal || 0) + '</b> · Nay: ' + fmtNumVi(d.totalCheckInsToday || 0) + '</div></div>')
-                : ('<div><span class="sw-pill sw-card">PM Quẹt thẻ</span>' +
-                   '<div class="panel-sub" style="font-size:0.72rem;margin-top:2px">Đầu đọc USB: <b>' + (d.usbScannersCount || d.scanOk || 0) + '</b>' + ((d.offlinePendingCards || 0) > 0 ? (' · Chờ bù: ' + d.offlinePendingCards) : '') + '</div></div>');
+                ? ('<div><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><span class="sw-pill sw-bio">' + (d.online ? (d.attendanceRunning ? 'Đang trực 24/7' : 'Tạm dừng trực') : 'PM Chấm công') + '</span><span class="mono panel-sub" style="font-size:0.72rem">' + escHtml(verTxt) + '</span></div>' +
+                   '<div class="panel-sub" style="font-size:0.72rem;margin-top:3px">Máy LAN: <b>' + (d.fkTerminalsConnected || d.scanOk || 0) + '/' + (d.fkTerminalsTotal || d.scanTotal || 0) + '</b> · Nay: ' + fmtNumVi(d.totalCheckInsToday || 0) + '</div></div>')
+                : ('<div><div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap"><span class="sw-pill sw-card">PM Quẹt thẻ</span><span class="mono panel-sub" style="font-size:0.72rem">' + escHtml(verTxt) + '</span></div>' +
+                   '<div class="panel-sub" style="font-size:0.72rem;margin-top:3px">Đầu đọc USB: <b>' + (d.usbScannersCount || d.scanOk || 0) + '</b>' + ((d.offlinePendingCards || 0) > 0 ? (' · Chờ bù: ' + d.offlinePendingCards) : '') + '</div></div>');
               return '<tr class="is-clickable" data-dtbl-drawer="' + escHtml(d.key) + '" data-ux-row-dev-id="' + escHtml(d.deviceId) + '">' +
-                '<td><div><div style="display:flex;align-items:center;gap:6px"><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span><b>' + escHtml(d.name || d.deviceName) + '</b></div>' +
-                  '<div class="panel-sub" style="font-size:0.72rem">' + escHtml(d.location || '') + '</div></div></td>' +
+                '<td><div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span><b>' + escHtml(d.name || d.deviceName) + '</b></div>' +
+                  (d.location ? ('<div class="panel-sub" style="font-size:0.72rem;margin-top:2px">' + escHtml(d.location) + '</div>') : '') + '</div></td>' +
                 '<td>' + specCell + '</td>' +
-                '<td class="mono" style="font-size:0.76rem">' + escHtml(d.mac) + (d.duplicateMac ? ' <span class="tag tag-err" style="font-size:0.65rem">Trùng</span>' : '') +
-                  '<div class="panel-sub mono" style="font-size:0.71rem">' + escHtml(d.ip || d.lanIp || '—') + '</div></td>' +
+                '<td class="mono" style="font-size:0.76rem"><div><b>' + escHtml(d.ip || d.lanIp || '—') + '</b></div>' +
+                  '<div class="panel-sub mono" style="font-size:0.71rem">' + escHtml(d.mac) + (d.duplicateMac ? ' <span class="tag tag-err" style="font-size:0.65rem">Trùng</span>' : '') + '</div></td>' +
                 '<td><b>' + escHtml(unitMain) + '</b><div class="panel-sub" style="font-size:0.72rem">' + escHtml(unitSub) + '</div></td>' +
                 '<td>' + cmisStatusTag(d.status) +
                   (!d.accessibilityEnabled ? ' <div style="margin-top:3px"><span class="tag tag-err" style="font-size:0.66rem;padding:1px 6px">Chưa bật Trợ năng</span></div>' : '') +
+                  '<div class="panel-sub" style="font-size:0.72rem;margin-top:2px">' + escHtml(cmisAgo(d.lastSeenMs)) + '</div>' +
                 '</td>' +
-                '<td class="mono" style="font-size:0.76rem">v' + escHtml(d.appVersion || d.versionName || '—') + '</td>' +
-                '<td style="white-space:nowrap;font-size:0.76rem">' + escHtml(cmisAgo(d.lastSeenMs)) + '</td>' +
-                '<td style="text-align:right;white-space:nowrap" data-stop-row="1">' +
-                  (canUserMinRole('operator') ? ('<button type="button" class="btn btn-sm btn-primary" data-quick-setup="' + escHtml(d.key) + '">Setup</button> ') : '') +
-                  '<button type="button" class="btn btn-sm btn-secondary" data-dtbl-open-dw="' + escHtml(d.key) + '">Ngăn điều khiển</button> ' +
-                  '<button type="button" class="btn btn-sm btn-outline" data-dtbl-open-lh="' + escHtml(d.deviceId) + '">Localhost 1:1</button>' +
-                  (d.branchId ? (' <button type="button" class="btn btn-sm btn-outline" data-dtbl-map="' + escHtml(d.branchId) + '" data-dtbl-box="' + escHtml(d.key) + '">Sơ đồ</button>') : '') +
-                '</td></tr>';
+                '<td style="text-align:right" data-stop-row="1"><div style="display:inline-flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;align-items:center">' +
+                  (canUserMinRole('operator') ? ('<button type="button" class="btn btn-sm btn-primary" data-quick-setup="' + escHtml(d.key) + '">Setup</button>') : '') +
+                  '<button type="button" class="btn btn-sm btn-secondary" data-dtbl-open-dw="' + escHtml(d.key) + '">Điều khiển</button>' +
+                  '<details class="ux-drop is-right">' +
+                    '<summary class="btn btn-sm btn-outline">Tác vụ ▾</summary>' +
+                    '<div class="ux-drop-menu" style="min-width:225px">' +
+                      '<button type="button" class="ux-drop-item" data-dtbl-open-lh="' + escHtml(d.deviceId) + '">Mở Giao diện gốc 1:1</button>' +
+                      '<button type="button" class="ux-drop-item" data-dtbl-iphist="' + escHtml(d.deviceId) + '">Xem Lịch sử kết nối IP</button>' +
+                      (d.branchId ? ('<button type="button" class="ux-drop-item" data-dtbl-map="' + escHtml(d.branchId) + '" data-dtbl-box="' + escHtml(d.key) + '">Mở trên Sơ đồ kết nối</button>') : '') +
+                      (canUserMinRole('operator')
+                        ? ('<div class="ux-drop-sep"></div>' +
+                           '<button type="button" class="ux-drop-item" data-dtbl-qcmd="' + (isPzApp ? 'start_attendance' : 'open_attendance') + '" data-dtbl-dev="' + escHtml(d.key) + '">' + (isPzApp ? 'Bắt đầu trực 24/7' : 'Mở đón trả trên TV') + '</button>' +
+                           '<button type="button" class="ux-drop-item" data-dtbl-qcmd="' + (isPzApp ? 'scan_lan' : 'reload') + '" data-dtbl-dev="' + escHtml(d.key) + '">' + (isPzApp ? 'Tìm máy chấm công LAN' : 'Tải lại trang Web') + '</button>' +
+                           '<button type="button" class="ux-drop-item" data-dtbl-qcmd="sync_offline_now" data-dtbl-dev="' + escHtml(d.key) + '">Đẩy bù dữ liệu Offline</button>' +
+                           '<button type="button" class="ux-drop-item" data-dtbl-qcmd="install_update" data-dtbl-dev="' + escHtml(d.key) + '">Cập nhật APK mới nhất</button>' +
+                           '<div class="ux-drop-sep"></div>' +
+                           '<button type="button" class="ux-drop-item is-danger" data-dtbl-qcmd="reset_app" data-dtbl-dev="' + escHtml(d.key) + '">Mở lại phần mềm</button>' +
+                           '<button type="button" class="ux-drop-item is-danger" data-dtbl-reboot="' + escHtml(d.deviceId) + '">Khởi động lại nguồn Box</button>')
+                        : '') +
+                    '</div>' +
+                  '</details>' +
+                '</div></td></tr>';
             }).join('') +
             '</tbody></table></div></div>';
         };
@@ -4269,6 +4384,48 @@
               if ($('main-tab-map')) $('main-tab-map').innerHTML = '';
               switchMainTab('map');
             }
+          };
+        });
+        wrap.querySelectorAll('[data-dtbl-iphist]').forEach(function (btn) {
+          btn.onclick = function () {
+            const dv = findDeviceFast(btn.getAttribute('data-dtbl-iphist'));
+            const drop = btn.closest('details.ux-drop');
+            if (drop) drop.open = false;
+            if (dv && window.__CMIS_UX__ && window.__CMIS_UX__.openConnectionHistory) {
+              window.__CMIS_UX__.openConnectionHistory(dv);
+            }
+          };
+        });
+        wrap.querySelectorAll('[data-dtbl-qcmd]').forEach(function (btn) {
+          btn.onclick = async function () {
+            const act = btn.getAttribute('data-dtbl-qcmd') || '';
+            const dKey = btn.getAttribute('data-dtbl-dev') || '';
+            const drop = btn.closest('details.ux-drop');
+            if (drop) drop.open = false;
+            if (!act || !dKey) return;
+            if (act === 'reset_app') {
+              const dv = findDeviceFast(dKey);
+              const ok = await openDangerConfirmModal({
+                title: 'Mở lại tiến trình phần mềm trên TV Box',
+                targetLabel: dv ? ('ID ' + getDevShortId(dv) + ' · ' + (dv.name || dv.deviceName)) : dKey,
+                consequences: ['Phần mềm trên TV Box sẽ làm mới tiến trình và giữ nguyên Trợ năng.'],
+                confirmLabel: 'Mở lại phần mềm'
+              });
+              if (!ok) return;
+            }
+            const r = await api('POST', '/api/devices/' + encodeURIComponent(dKey) + '/commands', { action: act });
+            if (r) {
+              toast(r.message || 'Đã gửi lệnh xuống TV Box.');
+              refreshOverview();
+            }
+          };
+        });
+        wrap.querySelectorAll('[data-dtbl-reboot]').forEach(function (btn) {
+          btn.onclick = function () {
+            const dv = findDeviceFast(btn.getAttribute('data-dtbl-reboot'));
+            const drop = btn.closest('details.ux-drop');
+            if (drop) drop.open = false;
+            if (dv) openBoxSystemResetModal(dv);
           };
         });
       }
@@ -5037,20 +5194,28 @@
         const idTag = document.createElement('span');
         idTag.className = 'id-pill';
         idTag.textContent = 'ID ' + getDevShortId(d);
-        const nameTxt = document.createElement('span');
-        nameTxt.className = 'dev-name-txt';
-        nameTxt.textContent = d.deviceName;
-        nameTxt.title = 'ID ' + getDevShortId(d) + ' · ' + d.deviceName;
         nameWrap.appendChild(dot);
         nameWrap.appendChild(idTag);
-        nameWrap.appendChild(nameTxt);
+
+        const szCard = describeDeviceSetupZone(d);
+        if (!szCard.isFullySetup) {
+          const unsetupTag = document.createElement('span');
+          unsetupTag.className = 'tag ' + szCard.badgeCls;
+          unsetupTag.textContent = szCard.isBlankNew ? 'Máy mới' : szCard.shortBadge;
+          unsetupTag.title = szCard.detailLabel;
+          nameWrap.appendChild(unsetupTag);
+        } else {
+          const doneTag = document.createElement('span');
+          doneTag.className = 'tag tag-ok';
+          doneTag.textContent = 'Đã cài';
+          nameWrap.appendChild(doneTag);
+        }
 
         const actionWrap = document.createElement('div');
         actionWrap.style.display = 'flex';
         actionWrap.style.gap = '4px';
         actionWrap.style.flexShrink = '0';
 
-        const szCard = describeDeviceSetupZone(d);
         if (canUserMinRole('operator')) {
           const setupBtn = document.createElement('button');
           setupBtn.type = 'button';
@@ -5069,59 +5234,36 @@
         top.appendChild(nameWrap);
         top.appendChild(actionWrap);
 
-        const badgeRow = document.createElement('div');
-        badgeRow.style.display = 'flex';
-        badgeRow.style.alignItems = 'center';
-        badgeRow.style.gap = '6px';
-        badgeRow.style.flexWrap = 'wrap';
-        badgeRow.style.marginTop = '4px';
-
-        const swBadge = document.createElement('span');
-        swBadge.className = hw.swClass;
-        swBadge.textContent = hw.swLabel;
-        badgeRow.appendChild(swBadge);
-
-        if (!szCard.isFullySetup) {
-          const unsetupTag = document.createElement('span');
-          unsetupTag.className = 'tag ' + szCard.badgeCls;
-          unsetupTag.style.fontSize = '0.67rem';
-          unsetupTag.style.padding = '1px 6px';
-          unsetupTag.textContent = szCard.shortBadge;
-          unsetupTag.title = szCard.detailLabel;
-          badgeRow.appendChild(unsetupTag);
-        } else {
-          const doneTag = document.createElement('span');
-          doneTag.className = 'tag tag-ok';
-          doneTag.style.fontSize = '0.67rem';
-          doneTag.style.padding = '1px 6px';
-          doneTag.textContent = 'Đã cài xong';
-          badgeRow.appendChild(doneTag);
-        }
-
-        if (!d.accessibilityEnabled && !szCard.isBlankNew && szCard.stage !== 'MISSING_PERMS') {
-          const a11yTag = document.createElement('span');
-          a11yTag.className = 'tag tag-err';
-          a11yTag.style.fontSize = '0.67rem';
-          a11yTag.style.padding = '1px 6px';
-          a11yTag.textContent = 'Chưa Trợ năng';
-          badgeRow.appendChild(a11yTag);
-        }
+        const titleRow = document.createElement('div');
+        titleRow.className = 'dev-title-row';
+        const nameTxt = document.createElement('span');
+        nameTxt.className = 'dev-name-txt';
+        nameTxt.textContent = d.deviceName;
+        nameTxt.title = 'ID ' + getDevShortId(d) + ' · ' + d.deviceName + ' (' + hw.swLabel + ')';
+        titleRow.appendChild(nameTxt);
 
         const grpTxt = d.branchId
           ? ((d.schoolName ? (d.schoolName + (d.branchName && d.branchName !== 'Cơ sở chính' ? (' › ' + d.branchName) : '')) : d.schoolGroup) || 'Đã gán')
-          : ((d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại') ? d.schoolGroup : 'Chưa gán trường');
+          : ((d.schoolGroup && d.schoolGroup !== 'Chưa đặt nhóm phân loại') ? d.schoolGroup : ('Chưa gán trường' + (d.pairingCode ? (' · Ghép ' + d.pairingCode) : '')));
+
+        const inspectRow = document.createElement('div');
+        inspectRow.className = 'dev-inspect-row';
+        const ipSpan = document.createElement('span');
+        ipSpan.className = 'dev-inspect-ip' + (d.online ? '' : ' is-off');
+        const snapIp = d.lastDisconnectSnapshot && d.lastDisconnectSnapshot.boxIp;
+        ipSpan.textContent = d.online
+          ? ('ON · IP ' + (d.lanIp || d.ip || '—'))
+          : ('OFF · ' + (snapIp ? ('Trước rớt ' + snapIp) : (d.lanIp ? ('IP ' + d.lanIp) : 'Ngoại tuyến')));
         const grpSpan = document.createElement('span');
-        grpSpan.className = 'dev-meta';
-        grpSpan.style.overflow = 'hidden';
-        grpSpan.style.textOverflow = 'ellipsis';
-        grpSpan.style.whiteSpace = 'nowrap';
-        grpSpan.style.flex = '1';
-        grpSpan.style.minWidth = '0';
+        grpSpan.className = 'dev-meta dev-inspect-unit';
         grpSpan.textContent = grpTxt;
-        badgeRow.appendChild(grpSpan);
+        grpSpan.title = grpTxt;
+        inspectRow.appendChild(ipSpan);
+        inspectRow.appendChild(grpSpan);
 
         card.appendChild(top);
-        card.appendChild(badgeRow);
+        card.appendChild(titleRow);
+        card.appendChild(inspectRow);
         card.addEventListener('click', function () {
           selectDevice(d.deviceId);
         });
@@ -5304,18 +5446,35 @@
 
         const renderSidebarPager = function (curPg, totPgs, totCount, unitWord) {
           if (!pagerBar) return;
-          if (totPgs <= 1) {
+          if (totCount <= 50 && totPgs <= 1) {
             pagerBar.hidden = true;
             pagerBar.innerHTML = '';
             return;
           }
           pagerBar.hidden = false;
+          const curPer = Number(state.fleetPerPage) || 100;
           pagerBar.innerHTML =
             '<span class="panel-sub" style="font-size:0.72rem">Trang <b>' + curPg + '/' + totPgs + '</b> (' + fmtNumVi(totCount) + ' ' + escHtml(unitWord) + ')</span>' +
-            '<div style="display:flex;gap:4px">' +
-              '<button type="button" class="dev-mini-btn" data-fl-pg="prev"' + (curPg <= 1 ? ' disabled' : '') + '>‹ Trước</button>' +
-              '<button type="button" class="dev-mini-btn" data-fl-pg="next"' + (curPg >= totPgs ? ' disabled' : '') + '>Sau ›</button>' +
+            '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">' +
+              '<select id="fleetPerPageSel" class="input" style="width:auto;min-height:28px;padding:2px 7px;font-size:0.72rem" aria-label="Số mục mỗi trang">' +
+                '<option value="50"' + (curPer === 50 ? ' selected' : '') + '>50/trang</option>' +
+                '<option value="100"' + (curPer === 100 ? ' selected' : '') + '>100/trang</option>' +
+                '<option value="500"' + (curPer >= 500 ? ' selected' : '') + '>Tất cả (500)</option>' +
+              '</select>' +
+              (totPgs > 1
+                ? ('<button type="button" class="dev-mini-btn" data-fl-pg="prev"' + (curPg <= 1 ? ' disabled' : '') + '>‹ Trước</button>' +
+                   '<button type="button" class="dev-mini-btn" data-fl-pg="next"' + (curPg >= totPgs ? ' disabled' : '') + '>Sau ›</button>')
+                : '') +
             '</div>';
+          const perSel = pagerBar.querySelector('#fleetPerPageSel');
+          if (perSel) {
+            perSel.onchange = function () {
+              state.fleetPerPage = Number(perSel.value) || 100;
+              state.fleetPage = 1;
+              state.renderSigs['deviceList'] = '';
+              renderDeviceList(devices);
+            };
+          }
           pagerBar.querySelectorAll('[data-fl-pg]').forEach(function (btn) {
             btn.onclick = function () {
               const dir = btn.getAttribute('data-fl-pg');
@@ -5512,7 +5671,7 @@
           return;
         }
 
-        const autoCollapseLarge = filtered.length > 45 && q.length === 0;
+        const autoCollapseLarge = filtered.length > 250 && q.length === 0;
         const isBucketCollapsed = function (collapseKey, itemsInBucket) {
           if (Object.prototype.hasOwnProperty.call(state.collapsedGroups, collapseKey)) {
             return Boolean(state.collapsedGroups[collapseKey]);
@@ -8145,6 +8304,7 @@
       }
 
       function renderCmisOverviewTab() {
+        if (window.__CMIS_UX__ && !window.__CMIS_UX_LEGACY__) return;
         const el = $('main-tab-overview');
         const ov = state.overview;
         if (!el || !ov) return;
@@ -8912,32 +9072,47 @@
         const MAX_SVG_BOXES = 18;
         const svgDevs = siteDevs.slice(0, MAX_SVG_BOXES);
         const overflowCount = Math.max(0, siteDevs.length - svgDevs.length);
-        const SLOT_W = 192;
-        const BOX_W = 180;
-        const SCAN_W = 176;
+        const MAX_SLOTS_PER_ROW = 4;
+        const SLOT_W = 180;
+        const BOX_W = 170;
+        const SCAN_W = 166;
         const HUB_W = 244;
         const NH = 64;
-        const padX = 18;
+        const padX = 16;
 
         const devItems = svgDevs.map(function (d) {
           const leaves = collectUnifiedScannerLeaves(d).slice(0, 8);
-          return { d: d, leaves: leaves, span: Math.max(1, leaves.length) };
+          const effSpan = Math.min(MAX_SLOTS_PER_ROW, Math.max(1, leaves.length));
+          const leafRows = leaves.length > 0 ? Math.ceil(leaves.length / MAX_SLOTS_PER_ROW) : 0;
+          return { d: d, leaves: leaves, span: effSpan, leafRows: leafRows };
         });
 
-        let totalSlots = 0;
+        // Chia thành các băng ngang xếp chồng TỪ TRÊN XUỐNG DƯỚI (tối đa 4 cột / băng <= 752px, 0 kéo ngang trái-phải)
+        const bands = [];
+        let curBand = { items: [], totalSlots: 0, maxLeafRows: 0 };
         devItems.forEach(function (it) {
-          it.startSlot = totalSlots;
-          totalSlots += it.span;
+          if (curBand.items.length > 0 && (curBand.totalSlots + it.span) > MAX_SLOTS_PER_ROW) {
+            bands.push(curBand);
+            curBand = { items: [], totalSlots: 0, maxLeafRows: 0 };
+          }
+          it.startSlot = curBand.totalSlots;
+          curBand.totalSlots += it.span;
+          if (it.leafRows > curBand.maxLeafRows) curBand.maxLeafRows = it.leafRows;
+          curBand.items.push(it);
         });
+        if (curBand.items.length > 0) bands.push(curBand);
 
-        const hasAnyLeaves = devItems.some(function (it) { return it.leaves.length > 0; });
-        const TW = Math.max(500, padX * 2 + totalSlots * SLOT_W);
-        const TH = hasAnyLeaves ? 392 : 286;
+        const maxBandSlots = bands.reduce(function (mx, b) { return Math.max(mx, b.totalSlots); }, 2);
+        const TW = Math.max(460, padX * 2 + maxBandSlots * SLOT_W);
         const midX = Math.round(TW / 2);
         const yModem = 12;
-        const ySwitch = 108;
-        const yBox = 208;
-        const yScan = 312;
+        const ySwitch = 104;
+        let curBandY = 198;
+        bands.forEach(function (b) {
+          b.yBox = curBandY;
+          curBandY += (b.maxLeafRows > 0) ? (96 + b.maxLeafRows * 82 + 22) : 92;
+        });
+        const TH = Math.max(280, curBandY + 4);
 
         const E = { lan: '', ok: '', warn: '', down: '' };
         const nodes = [];
@@ -8986,72 +9161,81 @@
         exportNodes.push({ x: midX - Math.round(HUB_W / 2), y: ySwitch, w: HUB_W, h: NH, dot: uplinkDot, title: switchHeaderTitle, sub: siteDevs.length + ' Box · ' + okScans + '/' + totalScans + ' máy quét' });
         E[uplinkBucket] += 'M' + midX + ' ' + (yModem + NH) + ' L' + midX + ' ' + ySwitch + ' ';
 
-        // Tầng 3: TV Box (ON xanh / OFF đỏ rõ ràng kèm IP Box & IP trước khi mất kết nối)
-        devItems.forEach(function (it) {
-          const d = it.d;
-          const isPz = isPaluzzBox(d);
-          const sid = getDevShortId(d);
-          const boxCx = Math.round(padX + (it.startSlot + it.span / 2) * SLOT_W);
-          const badLeaf = it.leaves.some(function (l) { return l.online === false; });
-          const boxBucket = d.maintenance
-            ? 'lan'
-            : (!d.online ? 'down' : ((badLeaf || (isPz && !d.attendanceRunning)) ? 'warn' : 'ok'));
-          const boxDot = boxBucket === 'down' ? '#DC2626' : (boxBucket === 'warn' ? '#D97706' : (boxBucket === 'ok' ? '#16A34A' : '#94A3B8'));
-          const shortTitle = String(d.name || d.deviceName || 'TV Box').replace(/^BOX-/, '');
-          const resetTr = d.resetTracker;
-          const lastBoxIp = (d.lastDisconnectSnapshot && d.lastDisconnectSnapshot.boxIp) || d.lanIp || '';
-          const subLine = (resetTr && resetTr.state === 'rebooting')
-            ? 'Đang khởi động lại...'
-            : (!d.online
-                ? ('OFF · ' + (lastBoxIp ? ('IP cũ ' + lastBoxIp) : cmisAgo(d.lastSeenMs)))
-                : ('ON · ' + (d.lanIp ? (d.lanIp + ' · ') : '') + (isPz ? (d.attendanceRunning ? 'Trực 24/7' : 'Tạm dừng') : 'Đang bật')));
+        // Tầng 3+: Các băng TV Box & Máy quét xếp chồng từ trên xuống dưới (vừa khít màn hình máy tính, 0 kéo ngang)
+        bands.forEach(function (band) {
+          const yBox = band.yBox;
+          const bandOffsetX = Math.round((TW - band.totalSlots * SLOT_W) / 2);
+          band.items.forEach(function (it) {
+            const d = it.d;
+            const isPz = isPaluzzBox(d);
+            const sid = getDevShortId(d);
+            const boxCx = Math.round(bandOffsetX + (it.startSlot + it.span / 2) * SLOT_W);
+            const badLeaf = it.leaves.some(function (l) { return l.online === false; });
+            const boxBucket = d.maintenance
+              ? 'lan'
+              : (!d.online ? 'down' : ((badLeaf || (isPz && !d.attendanceRunning)) ? 'warn' : 'ok'));
+            const boxDot = boxBucket === 'down' ? '#DC2626' : (boxBucket === 'warn' ? '#D97706' : (boxBucket === 'ok' ? '#16A34A' : '#94A3B8'));
+            const shortTitle = String(d.name || d.deviceName || 'TV Box').replace(/^BOX-/, '');
+            const resetTr = d.resetTracker;
+            const lastBoxIp = (d.lastDisconnectSnapshot && d.lastDisconnectSnapshot.boxIp) || d.lanIp || '';
+            const subLine = (resetTr && resetTr.state === 'rebooting')
+              ? 'Đang khởi động lại...'
+              : (!d.online
+                  ? ('OFF · ' + (lastBoxIp ? ('IP cũ ' + lastBoxIp) : cmisAgo(d.lastSeenMs)))
+                  : ('ON · ' + (d.lanIp ? (d.lanIp + ' · ') : '') + (isPz ? (d.attendanceRunning ? 'Trực 24/7' : 'Tạm dừng') : 'Đang bật')));
 
-          E[boxBucket] += 'M' + midX + ' ' + (ySwitch + NH) + ' C' + midX + ' ' + (ySwitch + NH + 20) + ' ' + boxCx + ' ' + (yBox - 22) + ' ' + boxCx + ' ' + yBox + ' ';
+            E[boxBucket] += 'M' + midX + ' ' + (ySwitch + NH) + ' C' + midX + ' ' + (ySwitch + NH + 24) + ' ' + boxCx + ' ' + (yBox - 24) + ' ' + boxCx + ' ' + yBox + ' ';
 
-          const shotStamp = Number(d.screenshotCapturedAtMs || (d.lastScreenshot && d.lastScreenshot.atMs) || 0);
-          const boxThumbHtml = (d.online && d.hasScreenshot && shotStamp > 0)
-            ? ('<img class="cmis-illu is-node is-shot" src="/api/devices/' + encodeURIComponent(d.key || d.deviceId) + '/screenshot?cachedOnly=1&amp;t=' + shotStamp + '" alt="">')
-            : cmisIlluImgHtml('tvbox-kiosk', 'is-node');
-
-          nodes.push(
-            '<button type="button" class="cmis-tnode is-box has-illu' + (!d.online ? ' is-off' : (boxBucket === 'warn' ? ' is-warn' : '')) + '" data-svg-drawer="' + escHtml(d.key) + '" title="Nhấp để mở Ngăn điều khiển ' + escHtml(d.name || d.deviceName) + '" style="left:' + (boxCx - Math.round(BOX_W / 2)) + 'px;top:' + yBox + 'px;width:' + BOX_W + 'px;min-height:' + NH + 'px">' +
-              boxThumbHtml +
-              '<div style="min-width:0;flex:1">' +
-                '<div style="display:flex;align-items:center;gap:4px;margin-bottom:1px">' +
-                  '<span class="dot" style="width:7px;height:7px;border-radius:50%;flex-shrink:0;background:' + boxDot + '"></span>' +
-                  '<span class="id-pill" style="font-size:0.61rem;padding:0 5px">ID ' + escHtml(sid) + '</span>' +
-                  '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '" style="font-size:0.59rem;padding:0 4px">' + (isPz ? 'CC' : 'QT') + '</span>' +
-                '</div>' +
-                '<b>' + escHtml(shortTitle) + '</b>' +
-                '<span>' + escHtml(subLine) + '</span>' +
-              '</div>' +
-            '</button>'
-          );
-          exportNodes.push({ x: boxCx - Math.round(BOX_W / 2), y: yBox, w: BOX_W, h: NH, dot: boxDot, title: '[ID ' + sid + '] ' + shortTitle, sub: subLine });
-
-          // Tầng 4: Máy quét con trực thuộc từng TV Box (kèm hình minh họa Đầu đọc RFID USB / Máy Khuôn mặt Vân tay)
-          it.leaves.forEach(function (lf, idx) {
-            const leafCx = Math.round(padX + (it.startSlot + idx + 0.5) * SLOT_W);
-            const lfBucket = !d.online ? 'down' : (lf.online === false ? 'down' : (lf.online === true ? 'ok' : 'lan'));
-            const lfDot = lfBucket === 'down' ? '#DC2626' : (lfBucket === 'ok' ? '#16A34A' : '#94A3B8');
-            E[lfBucket] += 'M' + boxCx + ' ' + (yBox + NH) + ' C' + boxCx + ' ' + (yBox + NH + 20) + ' ' + leafCx + ' ' + (yScan - 20) + ' ' + leafCx + ' ' + yScan + ' ';
-            const leafIllu = lf.kind === 'USB' ? 'scanner-usb-rfid' : 'scanner-face-fp';
+            const shotStamp = Number(d.screenshotCapturedAtMs || (d.lastScreenshot && d.lastScreenshot.atMs) || 0);
+            const boxThumbHtml = (d.online && d.hasScreenshot && shotStamp > 0)
+              ? ('<img class="cmis-illu is-node is-shot" src="/api/devices/' + encodeURIComponent(d.key || d.deviceId) + '/screenshot?cachedOnly=1&amp;t=' + shotStamp + '" alt="">')
+              : cmisIlluImgHtml('tvbox-kiosk', 'is-node');
 
             nodes.push(
-              '<div class="cmis-tnode has-illu' + (lfBucket === 'down' ? ' is-off' : '') + '" style="left:' + (leafCx - Math.round(SCAN_W / 2)) + 'px;top:' + yScan + 'px;width:' + SCAN_W + 'px;min-height:' + NH + 'px">' +
-                cmisIlluImgHtml(leafIllu, 'is-node') +
+              '<button type="button" class="cmis-tnode is-box has-illu' + (!d.online ? ' is-off' : (boxBucket === 'warn' ? ' is-warn' : '')) + '" data-svg-drawer="' + escHtml(d.key) + '" title="Nhấp để mở Ngăn điều khiển ' + escHtml(d.name || d.deviceName) + '" style="left:' + (boxCx - Math.round(BOX_W / 2)) + 'px;top:' + yBox + 'px;width:' + BOX_W + 'px;min-height:' + NH + 'px">' +
+                boxThumbHtml +
                 '<div style="min-width:0;flex:1">' +
                   '<div style="display:flex;align-items:center;gap:4px;margin-bottom:1px">' +
-                    '<span class="dot" style="width:7px;height:7px;border-radius:50%;flex-shrink:0;background:' + lfDot + '"></span>' +
-                    '<span class="mono" style="font-size:0.63rem;font-weight:800;color:var(--primary)">' + escHtml(lf.subCode) + '</span>' +
-                    '<span class="' + lf.pillCls + '" style="font-size:0.58rem;padding:0 4px">' + escHtml(lf.pillTxt) + '</span>' +
+                    '<span class="dot" style="width:7px;height:7px;border-radius:50%;flex-shrink:0;background:' + boxDot + '"></span>' +
+                    '<span class="id-pill" style="font-size:0.61rem;padding:0 5px">ID ' + escHtml(sid) + '</span>' +
+                    '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '" style="font-size:0.59rem;padding:0 4px">' + (isPz ? 'CC' : 'QT') + '</span>' +
                   '</div>' +
-                  '<b title="' + escHtml(lf.name) + '">' + escHtml(lf.name) + '</b>' +
-                  '<span class="mono">' + escHtml(lf.addr || (lf.kind === 'USB' ? 'Cổng USB HID' : 'Mạng LAN')) + '</span>' +
+                  '<b>' + escHtml(shortTitle) + '</b>' +
+                  '<span>' + escHtml(subLine) + '</span>' +
                 '</div>' +
-              '</div>'
+              '</button>'
             );
-            exportNodes.push({ x: leafCx - Math.round(SCAN_W / 2), y: yScan, w: SCAN_W, h: NH, dot: lfDot, title: lf.subCode + ' · ' + lf.name, sub: lf.addr || (lf.kind === 'USB' ? 'Cổng USB HID' : 'Mạng LAN') });
+            exportNodes.push({ x: boxCx - Math.round(BOX_W / 2), y: yBox, w: BOX_W, h: NH, dot: boxDot, title: '[ID ' + sid + '] ' + shortTitle, sub: subLine });
+
+            // Tầng 4: Máy quét con trực thuộc từng TV Box (tự xuống hàng dọc nếu > 4 máy quét)
+            it.leaves.forEach(function (lf, idx) {
+              const subRow = Math.floor(idx / MAX_SLOTS_PER_ROW);
+              const colInRow = idx % MAX_SLOTS_PER_ROW;
+              const colsInThisRow = Math.min(MAX_SLOTS_PER_ROW, it.leaves.length - subRow * MAX_SLOTS_PER_ROW);
+              const subRowStartX = boxCx - (colsInThisRow * SLOT_W) / 2;
+              const leafCx = Math.round(subRowStartX + (colInRow + 0.5) * SLOT_W);
+              const yScan = yBox + 96 + subRow * 82;
+              const lfBucket = !d.online ? 'down' : (lf.online === false ? 'down' : (lf.online === true ? 'ok' : 'lan'));
+              const lfDot = lfBucket === 'down' ? '#DC2626' : (lfBucket === 'ok' ? '#16A34A' : '#94A3B8');
+              E[lfBucket] += 'M' + boxCx + ' ' + (yBox + NH) + ' C' + boxCx + ' ' + (yBox + NH + 18) + ' ' + leafCx + ' ' + (yScan - 18) + ' ' + leafCx + ' ' + yScan + ' ';
+              const leafIllu = lf.kind === 'USB' ? 'scanner-usb-rfid' : 'scanner-face-fp';
+
+              nodes.push(
+                '<div class="cmis-tnode has-illu' + (lfBucket === 'down' ? ' is-off' : '') + '" style="left:' + (leafCx - Math.round(SCAN_W / 2)) + 'px;top:' + yScan + 'px;width:' + SCAN_W + 'px;min-height:' + NH + 'px">' +
+                  cmisIlluImgHtml(leafIllu, 'is-node') +
+                  '<div style="min-width:0;flex:1">' +
+                    '<div style="display:flex;align-items:center;gap:4px;margin-bottom:1px">' +
+                      '<span class="dot" style="width:7px;height:7px;border-radius:50%;flex-shrink:0;background:' + lfDot + '"></span>' +
+                      '<span class="mono" style="font-size:0.63rem;font-weight:800;color:var(--primary)">' + escHtml(lf.subCode) + '</span>' +
+                      '<span class="' + lf.pillCls + '" style="font-size:0.58rem;padding:0 4px">' + escHtml(lf.pillTxt) + '</span>' +
+                    '</div>' +
+                    '<b title="' + escHtml(lf.name) + '">' + escHtml(lf.name) + '</b>' +
+                    '<span class="mono">' + escHtml(lf.addr || (lf.kind === 'USB' ? 'Cổng USB HID' : 'Mạng LAN')) + '</span>' +
+                  '</div>' +
+                '</div>'
+              );
+              exportNodes.push({ x: leafCx - Math.round(SCAN_W / 2), y: yScan, w: SCAN_W, h: NH, dot: lfDot, title: lf.subCode + ' · ' + lf.name, sub: lf.addr || (lf.kind === 'USB' ? 'Cổng USB HID' : 'Mạng LAN') });
+            });
           });
         });
 
@@ -9540,7 +9724,7 @@
               '<h3 class="panel-title" style="margin-bottom:6px">Sơ đồ Chu trình Điều khiển 2 chiều &amp; Tự phục hồi 24/7</h3>' +
               '<p class="panel-sub" style="margin-bottom:12px">Mọi lệnh từ Web Tổng đều có cơ chế xác nhận 2 chiều (ACK), tự xếp hàng đợi khi Box mất mạng và xác thực phần cứng bằng bootId khi khởi động lại nguồn.</p>' +
               '<div class="cmis-topo-scroll" style="padding:14px">' +
-                '<svg viewBox="0 0 980 170" style="width:100%;min-width:760px;height:auto;display:block" aria-label="Sơ đồ luồng điều khiển 2 chiều">' +
+                '<svg viewBox="0 0 980 170" style="width:100%;max-width:100%;height:auto;display:block" aria-label="Sơ đồ luồng điều khiển 2 chiều">' +
                   '<defs><marker id="arwBl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/></marker><marker id="arwGr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/></marker></defs>' +
                   '<rect x="14" y="28" width="205" height="112" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2"/>' +
                   '<text x="116" y="60" fill="#0F172A" font-size="13" font-weight="700" text-anchor="middle">Quản trị viên / KTV Vùng</text>' +
@@ -10612,17 +10796,15 @@
                 : ((snap && snap.reason) || 'Đang mất kết nối — kiểm tra nguồn Box / cáp Switch'))
             : (snap && snap.atMs ? ('Lần rớt trước chạy ' + Math.max(1, Math.round((snap.durationSec || 0) / 60)) + ' phút') : 'Kết nối thông suốt 24/7');
           return '<tr>' +
-            '<td style="white-space:nowrap"><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <b>' + escHtml(d.name || d.deviceName || 'TV Box') + '</b></td>' +
-            '<td style="white-space:nowrap">' + (d.online ? cmisStatusTag('ok', 'ON') : cmisStatusTag('down', 'OFF')) + '</td>' +
-            '<td class="mono" style="white-space:nowrap"><b>' + escHtml(boxIp) + '</b></td>' +
-            '<td class="mono" style="white-space:nowrap"><b>' + escHtml(swIp) + '</b>' + (swMac ? ('<div class="panel-sub" style="font-size:0.69rem">' + escHtml(swMac) + '</div>') : '') + '</td>' +
-            '<td class="mono" style="white-space:nowrap;font-size:0.75rem">' + escHtml(wanIp) + '</td>' +
-            '<td style="white-space:nowrap;font-size:0.76rem">' + escHtml(lastDropTxt) + '</td>' +
+            '<td><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <b>' + escHtml(d.name || d.deviceName || 'TV Box') + '</b></td>' +
+            '<td>' + (d.online ? cmisStatusTag('ok', 'ON') : cmisStatusTag('down', 'OFF')) + '</td>' +
+            '<td class="mono"><div>Box: <b>' + escHtml(boxIp) + '</b></div><div class="panel-sub">Switch: <b>' + escHtml(swIp) + '</b>' + (swMac ? (' · ' + escHtml(swMac)) : '') + '</div></td>' +
+            '<td style="font-size:0.76rem"><div class="mono">WAN: ' + escHtml(wanIp) + '</div><div class="panel-sub">' + escHtml(lastDropTxt) + '</div></td>' +
             '<td style="font-size:0.76rem;' + (swClusterOff >= 2 ? 'color:var(--err-text);font-weight:700' : '') + '">' + escHtml(noteTxt) + '</td>' +
-            '<td style="text-align:right;white-space:nowrap">' +
-              '<button type="button" class="btn btn-sm btn-outline" data-conn-hist-dev="' + escHtml(d.deviceId) + '">Lịch sử IP</button> ' +
+            '<td style="text-align:right"><div style="display:inline-flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">' +
+              '<button type="button" class="btn btn-sm btn-outline" data-conn-hist-dev="' + escHtml(d.deviceId) + '">Lịch sử IP</button>' +
               '<button type="button" class="dev-mini-btn" data-br-drawer="' + escHtml(d.key) + '">Điều khiển</button>' +
-            '</td>' +
+            '</div></td>' +
           '</tr>';
         }).join('');
         return '<div class="panel" style="margin-top:12px" id="cmisPreDisconnectHistCard">' +
@@ -10632,8 +10814,8 @@
               '<span class="panel-sub">Phạm vi: ' + escHtml(scopeTitle || 'Đang chọn') + ' — lưu vết IP Box và IP Switch ngay trước thời điểm rớt kết nối</span>' +
             '</div>' +
           '</div>' +
-          '<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr>' +
-            '<th>Thiết bị</th><th>ON/OFF</th><th>IP Box (Trước rớt)</th><th>IP Switch / Gateway</th><th>IP WAN</th><th>Mốc rớt gần nhất</th><th>Chẩn đoán đường truyền</th><th style="text-align:right">Tra cứu</th>' +
+          '<div class="ux-tbl-fit"><table class="cmis-tbl"><thead><tr>' +
+            '<th>Thiết bị</th><th>ON/OFF</th><th>IP Box &amp; IP Switch (Trước rớt)</th><th>IP WAN &amp; Mốc rớt</th><th>Chẩn đoán đường truyền</th><th style="text-align:right">Tra cứu</th>' +
           '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '</div>';
       }
@@ -11004,27 +11186,31 @@
         S.graphPage = gPage;
         const pageChildren = sortedChildren.slice((gPage - 1) * gPerPage, gPage * gPerPage);
 
-        const measuredPaneW = Math.floor((rightPane.getBoundingClientRect && rightPane.getBoundingClientRect().width) || rightPane.clientWidth || Math.max(720, window.innerWidth - 360));
-        const W = Math.max(660, measuredPaneW - 32);
-        const ROW = 72, NH = 60, topPad = 28;
+        const zoomVal = Math.max(70, Math.min(130, Number(S.zoomPct) || 100));
+        const measuredPaneW = Math.floor((rightPane.getBoundingClientRect && rightPane.getBoundingClientRect().width) || rightPane.clientWidth || Math.max(720, window.innerWidth - 320));
+        const maxFitGraphW = Math.max(320, measuredPaneW - 36);
+        const W = Math.max(320, Math.floor(maxFitGraphW / (zoomVal / 100)));
+        const NH = 60;
         const hasThirdCol = (level > 0) || useThreeColsAtLv0;
-        const cols = !hasThirdCol ? [18, Math.round(W * 0.37)] : [12, Math.round(W * 0.34), Math.round(W * 0.68)];
-        const NW = !hasThirdCol ? [Math.round(W * 0.29), Math.round(W * 0.59)] : [Math.round(W * 0.28), Math.round(W * 0.285), Math.round(W * 0.305)];
-        let rowIdx = 0;
-        const placed = pageChildren.map(function (k) {
-          const g = hasThirdCol ? grandResolved(k).slice(0, 12) : [];
-          const ys = g.map(function () { return topPad + (rowIdx++) * ROW + NH / 2; });
-          if (!ys.length) ys.push(topPad + (rowIdx++) * ROW + NH / 2);
-          const avgY = ys.reduce(function (a, b) { return a + b; }, 0) / ys.length;
-          return { k: k, g: g, ys: ys, y: avgY };
+        const maxCols = W >= 840 ? 3 : (W >= 540 ? 2 : 1);
+        const padSide = 14;
+        const gapX = 14;
+        const availW = Math.max(260, W - padSide * 2);
+        const cardW = Math.floor((availW - gapX * (maxCols - 1)) / maxCols);
+        const rootW = Math.min(380, availW);
+        const rootX = Math.round((W - rootW) / 2);
+        const rootTopY = 16;
+        const rootBottomY = rootTopY + NH;
+        const rootCx = Math.round(W / 2);
+
+        const rawItems = pageChildren.map(function (k) {
+          return { k: k, g: hasThirdCol ? grandResolved(k).slice(0, 12) : [] };
         });
-        const H = Math.max(300, topPad * 2 + rowIdx * ROW);
-        const rootY = placed.reduce(function (a, b) { return a + b.y; }, 0) / placed.length;
 
         const E = { ok: '', warn: '', down: '', maint: '' };
-        const bez = function (x1, y1, x2, y2) {
-          const m = Math.round((x1 + x2) / 2);
-          return 'M' + x1 + ' ' + y1 + ' C' + m + ' ' + y1 + ' ' + m + ' ' + y2 + ' ' + x2 + ' ' + y2 + ' ';
+        const vBez = function (x1, y1, x2, y2) {
+          const my = Math.round((y1 + y2) / 2);
+          return 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + my + ' ' + x2 + ' ' + my + ' ' + x2 + ' ' + y2 + ' ';
         };
         const edgeBucket = function (stKey) {
           return (stKey === 'down' || stKey === 'warn' || stKey === 'ok') ? stKey : 'maint';
@@ -11080,16 +11266,58 @@
         const rootTitleStr = focus ? focus.name : 'Máy chủ Web Tổng CMIS';
         const rootSubStr = focus ? ((focus.stats.branches || 0) + ' phân hiệu · Box ' + (focus.stats.boxOn || 0) + '/' + (focus.stats.boxTotal || 0)) : (U.provinces.length + ' tỉnh/thành · Box ' + onBoxesRoot + '/' + totalBoxesRoot);
 
+        // Tầng 1 (Trên cùng): Nút gốc đặt giữa đỉnh sơ đồ, kết nối thẳng TỪ TRÊN XUỐNG DƯỚI
         nodesHtml.push(
-          '<div class="cmis-gnode is-root has-illu" style="left:' + cols[0] + 'px;top:' + Math.round(rootY - NH / 2) + 'px;width:' + NW[0] + 'px">' +
+          '<div class="cmis-gnode is-root has-illu" style="left:' + rootX + 'px;top:' + rootTopY + 'px;width:' + rootW + 'px">' +
           cmisIlluImgHtml(focus ? (curSchool ? 'unit-school-campus' : 'unit-zone-province') : 'server-cloud', 'is-gnode') +
           '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[rootSt] || '#94A3B8') + '"></span>' +
           '<span class="cmis-gnode-txt"><b>' + escHtml(rootTitleStr) + '</b>' +
           '<span>' + escHtml(rootSubStr) + '</span></span></div>'
         );
-        bezierExportNodes.push({ x: cols[0], y: Math.round(rootY - NH / 2), w: NW[0], h: NH, dot: CMIS_ST_COLOR[rootSt] || '#2563EB', title: rootTitleStr, sub: rootSubStr });
+        bezierExportNodes.push({ x: rootX, y: rootTopY, w: rootW, h: NH, dot: CMIS_ST_COLOR[rootSt] || '#2563EB', title: rootTitleStr, sub: rootSubStr });
 
-        placed.forEach(function (item) {
+        let curGraphY = rootBottomY + 36;
+        let leafBatch = [];
+        const flushLeafBatch = function () {
+          if (!leafBatch.length) return;
+          const totalBatch = leafBatch.length;
+          leafBatch.forEach(function (entry, bIdx) {
+            const k = entry.k;
+            const r = Math.floor(bIdx / maxCols);
+            const c = bIdx % maxCols;
+            const colsHere = Math.min(maxCols, totalBatch - r * maxCols);
+            const rowW = colsHere * cardW + (colsHere - 1) * gapX;
+            const rowStartX = Math.round((W - rowW) / 2);
+            const kx = rowStartX + c * (cardW + gapX);
+            const ky = curGraphY + r * 76;
+            const kSt = stOfNode(k);
+            const kBoxTot = (k.stats && k.stats.boxTotal) || 0;
+            const kBoxOn = (k.stats && k.stats.boxOn) || 0;
+            const kPct = kBoxTot > 0 ? Math.round((kBoxOn / kBoxTot) * 100) : 0;
+            const barHtml = level === 0
+              ? ('<span class="cmis-bar" style="margin-top:4px;height:4px;display:block"><span style="display:block;height:100%;width:' + kPct + '%;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span></span>')
+              : '';
+            const kKind = k.isVirtualUnassigned ? 'UN' : (k._graphKind || 'B');
+            const kSubStr = subOfNode(k);
+            E[edgeBucket(kSt)] += vBez(rootCx, rootBottomY, Math.round(kx + cardW / 2), ky);
+            nodesHtml.push(
+              '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(kKind) + '" data-gid="' + escHtml(k.id) + '" style="left:' + kx + 'px;top:' + ky + 'px;width:' + cardW + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
+              cmisIlluImgHtml(illuForGraphNode(k), 'is-gnode') +
+              '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span>' +
+              '<span class="cmis-gnode-txt"><b>' + escHtml(k.name) + '</b><span>' + escHtml(kSubStr) + '</span>' + barHtml + '</span></button>'
+            );
+            bezierExportNodes.push({ x: kx, y: ky, w: cardW, h: NH, dot: CMIS_ST_COLOR[kSt] || '#94A3B8', title: k.name, sub: kSubStr });
+          });
+          curGraphY += Math.ceil(totalBatch / maxCols) * 76 + 18;
+          leafBatch = [];
+        };
+
+        rawItems.forEach(function (item) {
+          if (!item.g.length) {
+            leafBatch.push(item);
+            return;
+          }
+          flushLeafBatch();
           const k = item.k;
           const kSt = stOfNode(k);
           const kBoxTot = (k.stats && k.stats.boxTotal) || 0;
@@ -11099,34 +11327,50 @@
             ? ('<span class="cmis-bar" style="margin-top:4px;height:4px;display:block"><span style="display:block;height:100%;width:' + kPct + '%;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span></span>')
             : '';
           const kKind = k.isVirtualUnassigned ? 'UN' : (k._graphKind || 'B');
-          E[edgeBucket(kSt)] += bez(cols[0] + NW[0], Math.round(rootY), cols[1], Math.round(item.y));
           const kSubStr = subOfNode(k);
+          const kW = Math.min(390, availW);
+          const kx = Math.round((W - kW) / 2);
+          const ky = curGraphY;
+          const kCx = Math.round(W / 2);
+          E[edgeBucket(kSt)] += vBez(rootCx, rootBottomY, kCx, ky);
           nodesHtml.push(
-            '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(kKind) + '" data-gid="' + escHtml(k.id) + '" style="left:' + cols[1] + 'px;top:' + Math.round(item.y - NH / 2) + 'px;width:' + NW[1] + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
+            '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(kKind) + '" data-gid="' + escHtml(k.id) + '" style="left:' + kx + 'px;top:' + ky + 'px;width:' + kW + 'px;' + ((kSt === 'down' || kSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
             cmisIlluImgHtml(illuForGraphNode(k), 'is-gnode') +
             '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[kSt] || '#94A3B8') + '"></span>' +
             '<span class="cmis-gnode-txt"><b>' + escHtml(k.name) + '</b><span>' + escHtml(kSubStr) + '</span>' + barHtml + '</span></button>'
           );
-          bezierExportNodes.push({ x: cols[1], y: Math.round(item.y - NH / 2), w: NW[1], h: NH, dot: CMIS_ST_COLOR[kSt] || '#94A3B8', title: k.name, sub: kSubStr });
+          bezierExportNodes.push({ x: kx, y: ky, w: kW, h: NH, dot: CMIS_ST_COLOR[kSt] || '#94A3B8', title: k.name, sub: kSubStr });
+
+          const gStartY = ky + NH + 28;
+          const gTot = item.g.length;
           item.g.forEach(function (gn, j) {
+            const gr = Math.floor(j / maxCols);
+            const gc = j % maxCols;
+            const gColsHere = Math.min(maxCols, gTot - gr * maxCols);
+            const gRowW = gColsHere * cardW + (gColsHere - 1) * gapX;
+            const gRowStartX = Math.round((W - gRowW) / 2);
+            const gx = gRowStartX + gc * (cardW + gapX);
+            const gy = gStartY + gr * 74;
             const gSt = stOfNode(gn);
-            E[edgeBucket(gSt)] += bez(cols[1] + NW[1], Math.round(item.y), cols[2], Math.round(item.ys[j]));
+            E[edgeBucket(gSt)] += vBez(kCx, ky + NH, Math.round(gx + cardW / 2), gy);
             const isBox = gn.deviceId !== undefined;
             const targetGid = isBox ? (gn.branchId || '__UNASSIGNED__') : gn.id;
             const gKind = isBox ? 'B' : (gn._graphKind || 'B');
             const gTitleStr = (isBox ? ('[ID ' + getDevShortId(gn) + '] ') : '') + (gn.name || gn.deviceName || gn.mac);
             const gSubStr = subOfNode(gn);
             nodesHtml.push(
-              '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(gKind) + '" data-gp="' + escHtml(kKind === 'P' && !isBox ? k.id : S.p) + '" data-gid="' + escHtml(targetGid) + '" data-gbox="' + escHtml(isBox ? gn.deviceId : '') + '" style="left:' + cols[2] + 'px;top:' + Math.round(item.ys[j] - NH / 2) + 'px;width:' + NW[2] + 'px;' + ((gSt === 'down' || gSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[gSt]) : '') + '">' +
+              '<button type="button" class="cmis-gnode has-illu" data-gkind="' + escHtml(gKind) + '" data-gp="' + escHtml(kKind === 'P' && !isBox ? k.id : S.p) + '" data-gid="' + escHtml(targetGid) + '" data-gbox="' + escHtml(isBox ? gn.deviceId : '') + '" style="left:' + gx + 'px;top:' + gy + 'px;width:' + cardW + 'px;' + ((gSt === 'down' || gSt === 'warn') ? ('border-color:' + CMIS_ST_COLOR[kSt]) : '') + '">' +
               cmisIlluImgHtml(illuForGraphNode(gn), 'is-gnode') +
               '<span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + (CMIS_ST_COLOR[gSt] || '#94A3B8') + '"></span>' +
               '<span class="cmis-gnode-txt"><b>' + escHtml(gTitleStr) + '</b><span>' + escHtml(gSubStr) + '</span></span></button>'
             );
-            bezierExportNodes.push({ x: cols[2], y: Math.round(item.ys[j] - NH / 2), w: NW[2], h: NH, dot: CMIS_ST_COLOR[gSt] || '#94A3B8', title: gTitleStr, sub: gSubStr });
+            bezierExportNodes.push({ x: gx, y: gy, w: cardW, h: NH, dot: CMIS_ST_COLOR[gSt] || '#94A3B8', title: gTitleStr, sub: gSubStr });
           });
+          curGraphY = gStartY + Math.ceil(gTot / maxCols) * 74 + 24;
         });
+        flushLeafBatch();
+        const H = Math.max(240, curGraphY + 8);
 
-        const zoomVal = Math.max(70, Math.min(130, Number(S.zoomPct) || 100));
         const curGraphTitle = titles[(orgRootMode || zoneRootMode) ? 0 : level];
         rightPane.innerHTML =
           '<div class="panel">' +
@@ -12730,22 +12974,34 @@
             ? assigned.find(function (x) { return x.mac === activeDev.mac && x.key !== activeDev.key && isPaluzzBox(x) === isPaluzzBox(activeDev); })
             : null;
 
+          const activePendIdx = activeDev ? filteredPending.findIndex(function (x) { return x.key === activeDev.key; }) : -1;
           const rightHeaderHtml = isBulkAssignMode
             ? ('<div style="padding:10px 12px;border-radius:10px;background:var(--info-bg);border:1px solid var(--info-border);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
                  '<div><b style="color:var(--info-text);font-size:0.92rem">Đang chọn gán hàng loạt ' + fmtNumVi(S.multiKeys.size) + ' TV Box</b>' +
                  '<div class="panel-sub" style="font-size:0.74rem">Hệ thống sẽ tự đánh mã thứ tự liên tiếp (01, 02...) và đồng bộ tên xuống từng Box.</div></div>' +
                  '<button type="button" class="btn btn-sm btn-outline" id="btnAsgClearMulti">Chế độ 1 Box</button>' +
                '</div>')
-            : ('<div style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-                 '<div>' +
-                   '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">' +
-                     '<span class="id-pill">ID ' + escHtml(getDevShortId(activeDev)) + '</span>' +
-                     '<span class="' + describeBoxHardware(activeDev).swClass + '">' + escHtml(describeBoxHardware(activeDev).swLabel) + '</span>' +
-                     '<span class="mono panel-sub" style="font-size:0.74rem">' + escHtml(activeDev.mac) + '</span>' +
+            : ('<div style="padding:10px 12px;border-radius:10px;background:var(--primary-soft);border:1.5px solid rgba(37,99,235,0.32);margin-bottom:12px;display:flex;flex-direction:column;gap:8px">' +
+                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+                   '<div style="min-width:0;flex:1">' +
+                     '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">' +
+                       '<span class="id-pill">ID ' + escHtml(getDevShortId(activeDev)) + '</span>' +
+                       '<span class="' + describeBoxHardware(activeDev).swClass + '">' + escHtml(describeBoxHardware(activeDev).swLabel) + '</span>' +
+                       cmisStatusTag(activeDev.online ? 'ok' : 'down', activeDev.online ? 'ON · Đang bật' : 'OFF · Ngoại tuyến') +
+                     '</div>' +
+                     '<b style="font-size:1.02rem;display:block">' + escHtml(activeDev.deviceName) + '</b>' +
+                     '<div class="mono panel-sub" style="font-size:0.76rem;margin-top:2px">MAC: ' + escHtml(activeDev.mac || '—') + ' · IP LAN: <b>' + escHtml(activeDev.lanIp || '—') + '</b>' + (activeDev.pairingCode ? (' · Ghép: <b>' + escHtml(activeDev.pairingCode) + '</b>') : '') + '</div>' +
                    '</div>' +
-                   '<b style="font-size:0.98rem">' + escHtml(activeDev.deviceName) + '</b>' +
+                   '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+                     (filteredPending.length > 1
+                       ? ('<button type="button" class="dev-mini-btn" id="btnAsgPrevPending" title="Chuyển sang máy chờ gán trước đó">‹ Máy trước</button>' +
+                          '<span class="ux-picker-pos mono">Máy ' + (activePendIdx >= 0 ? (activePendIdx + 1) : 1) + '/' + filteredPending.length + '</span>' +
+                          '<button type="button" class="dev-mini-btn" id="btnAsgNextPending" title="Chuyển sang máy chờ gán kế tiếp">Máy tiếp ›</button>')
+                       : '') +
+                     '<button type="button" class="btn btn-sm btn-secondary" data-quick-setup="' + escHtml(activeDev.key) + '">Popup Setup</button>' +
+                     '<button type="button" class="btn btn-sm btn-outline" data-dev-detail="' + escHtml(activeDev.deviceId) + '">Kiểm tra máy</button>' +
+                   '</div>' +
                  '</div>' +
-                 '<button type="button" class="btn btn-sm btn-outline" data-dev-detail="' + escHtml(activeDev.deviceId) + '">Xem chi tiết</button>' +
                '</div>');
 
           const rightFormHtml = (!activeDev && !isBulkAssignMode)
@@ -12944,7 +13200,7 @@
 
           const allPageChecked = pagePending.length > 0 && pagePending.every(function (x) { return S.multiKeys.has(x.key); });
           bodyHtml =
-            '<div class="cmis-grid-3-1" style="grid-template-columns:minmax(0,1.35fr) minmax(380px,1.05fr);align-items:start">' +
+            '<div class="cmis-grid-3-1" style="grid-template-columns:minmax(0,1fr);gap:14px;align-items:stretch">' +
               '<div class="panel">' +
                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
                   '<div><h3 class="panel-title">Box mới tự báo về — chờ gán (' + fmtNumVi(filteredPending.length) + '/' + fmtNumVi(pending.length) + ')</h3>' +
@@ -12974,12 +13230,12 @@
                        return '<tr class="is-clickable' + (isRowSel ? ' is-selected' : '') + '" data-pend-key="' + escHtml(x.key) + '">' +
                          '<td data-stop-row="1"><input type="checkbox" data-pend-chk="' + escHtml(x.key) + '"' + (isMulti ? ' checked' : '') + '></td>' +
                          '<td><span class="id-pill">ID ' + escHtml(getDevShortId(x)) + '</span><div class="mono panel-sub" style="font-size:0.71rem;margin-top:2px">' + escHtml(x.mac) + '</div></td>' +
-                         '<td><b>' + escHtml(x.deviceName) + '</b><div style="margin-top:2px"><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span>' + (x.schoolGroup && x.schoolGroup !== 'Chưa đặt nhóm phân loại' ? (' <span class="panel-sub" style="font-size:0.72rem">· ' + escHtml(x.schoolGroup) + '</span>') : '') + '</div></td>' +
-                         '<td class="mono" style="font-size:0.75rem">' + escHtml(x.lanIp || '—') + '<div class="panel-sub mono" style="font-size:0.7rem">' + escHtml(x.publicIp || '') + '</div></td>' +
-                         '<td style="font-size:0.77rem">' + (x.scanTotal ? ('<b>' + x.scanTotal + ' máy</b>') : '<span class="panel-sub">—</span>') + '</td>' +
+                         '<td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>' + escHtml(x.deviceName) + '</b>' + (!isBulkAssignMode && isRowSel ? '<span class="tag tag-info" style="font-size:0.68rem">ĐANG CHỌN</span>' : '') + '</div><div style="margin-top:3px"><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span>' + (x.schoolGroup && x.schoolGroup !== 'Chưa đặt nhóm phân loại' ? (' <span class="panel-sub" style="font-size:0.72rem">· ' + escHtml(x.schoolGroup) + '</span>') : '') + '</div></td>' +
+                         '<td class="mono" style="font-size:0.78rem"><b>' + escHtml(x.lanIp || '—') + '</b><div class="panel-sub mono" style="font-size:0.71rem">' + escHtml(x.publicIp || '') + '</div></td>' +
+                         '<td style="font-size:0.78rem">' + (x.scanTotal ? ('<b>' + x.scanTotal + ' máy</b>') : '<span class="panel-sub">—</span>') + '</td>' +
                          '<td style="text-align:right;white-space:nowrap">' +
-                           '<button type="button" class="dev-mini-btn" style="color:var(--primary);font-weight:700" data-quick-setup="' + escHtml(x.key) + '">Setup</button> ' +
-                           '<button type="button" class="dev-mini-btn" data-dev-detail="' + escHtml(x.deviceId) + '">Xem</button>' +
+                           '<button type="button" class="btn btn-sm btn-primary" data-quick-setup="' + escHtml(x.key) + '">Setup</button> ' +
+                           '<button type="button" class="dev-mini-btn" data-dev-detail="' + escHtml(x.deviceId) + '">Kiểm tra</button>' +
                          '</td></tr>';
                      }).join('') + '</tbody></table></div>' +
                      buildPagerHtml('pendPg', curPendPg, totPendPgs, pendStart + 1, Math.min(filteredPending.length, pendStart + perPage), filteredPending.length, 'Box chờ gán'))
@@ -13108,6 +13364,20 @@
           el.querySelectorAll('[data-stop-row]').forEach(function (td) {
             td.onclick = function (ev) { ev.stopPropagation(); };
           });
+          const stepPendingDevice = function (delta) {
+            if (!filteredPendingNow.length) return;
+            const curI = filteredPendingNow.findIndex(function (x) { return x.key === S.selKey; });
+            const nextI = ((curI >= 0 ? curI : 0) + delta + filteredPendingNow.length) % filteredPendingNow.length;
+            const picked = filteredPendingNow[nextI];
+            if (picked) {
+              S.moving = null;
+              S.pendPage = Math.floor(nextI / perPage) + 1;
+              pickBox(picked);
+              renderCmisAssignTab(true);
+            }
+          };
+          if ($('btnAsgPrevPending')) $('btnAsgPrevPending').onclick = function () { stepPendingDevice(-1); };
+          if ($('btnAsgNextPending')) $('btnAsgNextPending').onclick = function () { stepPendingDevice(1); };
         }
 
         el.querySelectorAll('[data-pend-key]').forEach(function (row) {
@@ -14073,10 +14343,15 @@
           const parentScBrsCnt = selSchool ? (branchesBySchool.get(selSchool.id) || []).length : 0;
           unitTitle = (selSchool ? (selSchool.name + ' › ') : '') + selBranch.name;
           unitLevelBadge = '<span class="std-tree-lvl-badge std-lvl-branch">Phân hiệu · Điểm trường</span>';
+          const areaBase = [selWard && selWard.name, selProv && selProv.name].filter(Boolean).join(', ');
+          const rawAddr = String(selBranch.address || '').trim();
+          const cleanAddr = (rawAddr && (!areaBase || !rawAddr.toLowerCase().includes(areaBase.toLowerCase())) && (!selSchool || rawAddr.toLowerCase() !== String(selSchool.name || '').trim().toLowerCase()))
+            ? rawAddr
+            : '';
           unitMetaLine = [
-            [selWard && selWard.name, selProv && selProv.name].filter(Boolean).join(', '),
+            areaBase,
             selBranch.code ? ('Mã: ' + selBranch.code) : '',
-            selBranch.address || '',
+            cleanAddr,
             selBranch.contact ? ('LH: ' + selBranch.contact) : '',
             hasBranchExactGps(selBranch) ? ('GPS chuẩn: ' + Number(selBranch.lat).toFixed(5) + ', ' + Number(selBranch.lng).toFixed(5)) : 'Chưa ghim tọa độ GPS chuẩn'
           ].filter(Boolean).join(' · ');
@@ -18109,6 +18384,39 @@
             }
           });
         });
+
+        if ($('remoteNavigateUrlForm')) {
+          $('remoteNavigateUrlForm').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            const rawUrl = $('remoteNavigateUrlInput') ? $('remoteNavigateUrlInput').value.trim() : '';
+            if (!rawUrl) return;
+            sendDeviceCommand('action', { action: 'navigate', payload: { url: rawUrl, route: rawUrl } });
+            $('remoteNavigateUrlInput').value = '';
+          });
+        }
+
+        if ($('remoteSimulateCardForm')) {
+          $('remoteSimulateCardForm').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            const codeInp = $('remoteSimulateCardInput');
+            const cardCode = (codeInp && codeInp.value.trim()) || '0012894512';
+            sendDeviceCommand('action', { action: 'card_scan', payload: { cardCode: cardCode } });
+          });
+        }
+
+        if ($('btnTvHardRebootNow')) {
+          $('btnTvHardRebootNow').addEventListener('click', function () {
+            const dev = getSelectedDevice();
+            if (dev) openBoxSystemResetModal(dev);
+          });
+        }
+
+        if ($('btnCcHardRebootNow')) {
+          $('btnCcHardRebootNow').addEventListener('click', function () {
+            const dev = getSelectedDevice();
+            if (dev) openBoxSystemResetModal(dev);
+          });
+        }
 
         if ($('remoteTextForm')) {
           $('remoteTextForm').addEventListener('submit', function (ev) {

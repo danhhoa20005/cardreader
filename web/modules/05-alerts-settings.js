@@ -532,12 +532,18 @@
     ensureAlertsHeaderDom();
     const t = (subTab === 'commands' || subTab === 'events') ? subTab : 'diagnostics';
     UX.alertsSubTab = t;
+    UX.activeNavRoute = t === 'commands' ? 'commands' : 'alerts';
+    document.documentElement.setAttribute('data-ux-route', UX.activeNavRoute);
 
     const hdr = document.getElementById('uxAlertsHeader');
     const alSec = document.getElementById('main-tab-alerts');
     const cmdSec = document.getElementById('main-tab-commands');
     const evPane = document.getElementById('uxSystemEventsPane');
-    if (hdr) hdr.hidden = false;
+    if (hdr) {
+      hdr.hidden = false;
+      const h1 = hdr.querySelector('.ux-subbar-title h1');
+      if (h1) h1.textContent = t === 'commands' ? 'Nhật ký lệnh điều khiển từ xa' : 'Trung tâm Cảnh báo & Chẩn đoán';
+    }
     hdr.querySelectorAll('[data-alerts-sub]').forEach(function (b) {
       b.classList.toggle('is-active', b.getAttribute('data-alerts-sub') === t);
     });
@@ -1573,6 +1579,8 @@
     let target = ['profile', 'system', 'users', 'security'].includes(subTab) ? subTab : (isAdm ? 'system' : 'profile');
     if (target !== 'profile' && !isAdm) target = 'profile';
     UX.settingsSubTab = target;
+    UX.activeNavRoute = target === 'users' ? 'users' : 'settings';
+    document.documentElement.setAttribute('data-ux-route', UX.activeNavRoute);
 
     const hdr = document.getElementById('uxSettingsHeader');
     const profEl = document.getElementById('uxPersonalProfilePane');
@@ -1589,7 +1597,11 @@
       }
     }
 
-    if (hdr) hdr.hidden = false;
+    if (hdr) {
+      hdr.hidden = false;
+      const h1 = hdr.querySelector('.ux-subbar-title h1');
+      if (h1) h1.textContent = target === 'users' ? 'Người dùng & Phân quyền theo Khu vực' : 'Cài đặt hệ thống & Tài khoản';
+    }
     hdr.querySelectorAll('[data-settings-sub]').forEach(function (b) {
       b.classList.toggle('is-active', b.getAttribute('data-settings-sub') === target);
     });

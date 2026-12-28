@@ -6300,3 +6300,721 @@ html.cmis-ux-v4 .cmis-kpi-box.ux-noc-kpi .kpi-label {
   font-weight: 700 !important;
   line-height: 1.3 !important;
 }
+
+/* ==================== 34. CMIS v6.0.2 ERGONOMIC SINGLE-DEVICE PICKER, INSPECTION & QUICK SETUP WORKSPACE ==================== */
+/* 34.1 Mo rong hop thoai Modal (+ Setup Box len toi 920px) & chong ep dau khung Don vi tren khung hep */
+html.cmis-ux-v4 .modal-card {
+  max-width: min(920px, calc(100vw - 24px));
+}
+@container unitdet (max-width: 680px) {
+  .ut-inspector-head {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .ut-inspector-lead {
+    flex: 1 1 auto !important;
+    width: 100%;
+  }
+  .ut-inspector-actions {
+    width: 100%;
+  }
+}
+@container rgdet (max-width: 680px) {
+  .ut-inspector-head {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+}
+
+/* 34.2 Mo rong Cot chon tung may ben trai (.fleet-layout) de ten TV Box, IP, trang thai va nut Setup hien thi ro rang, khong bi bop nghet */
+@media (min-width: 1366px) {
+  html.cmis-ux-v4 .fleet-layout {
+    grid-template-columns: minmax(384px, 436px) minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+@media (min-width: 1081px) and (max-width: 1365px) {
+  html.cmis-ux-v4 .fleet-layout {
+    grid-template-columns: minmax(344px, 388px) minmax(0, 1fr);
+    gap: 14px;
+  }
+}
+@media (max-width: 1080px) {
+  html.cmis-ux-v4 .fleet-sidebar {
+    max-height: 460px;
+  }
+}
+html.cmis-ux-v4 .fleet-sidebar {
+  padding: 10px 11px !important;
+}
+html.cmis-ux-v4 .fleet-sidebar .ux-fleet-zone-sec {
+  padding: 6px 7px !important;
+}
+html.cmis-ux-v4 .fleet-sidebar .ux-fleet-app-lane {
+  padding: 5px 6px !important;
+}
+html.cmis-ux-v4 #deviceListContainer .std-tree-children,
+html.cmis-ux-v4 #deviceListContainer [style*="padding-left"] {
+  padding-left: 4px !important;
+  margin-left: 0 !important;
+}
+
+/* 34.3 The chon tung TV Box (.dev-item) rong thoang 3 tang thong tin, ten Box co dong rieng 100% chieu ngang khong bao gio bi ep cut */
+html.cmis-ux-v4 .dev-item {
+  padding: 10px 12px !important;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  border-radius: 10px !important;
+  border-width: 1.5px;
+  cursor: pointer;
+}
+html.cmis-ux-v4 .dev-item.is-active {
+  border: 2px solid var(--primary) !important;
+  background: var(--primary-soft) !important;
+  box-shadow: inset 4px 0 0 var(--primary), 0 4px 14px rgba(37, 99, 235, 0.12) !important;
+}
+html.cmis-ux-v4 .dev-item .dev-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+html.cmis-ux-v4 .dev-item .dev-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+}
+html.cmis-ux-v4 .dev-item .dev-name .tag {
+  min-width: 0 !important;
+  padding: 0 6px !important;
+  height: 22px !important;
+  min-height: 22px !important;
+}
+html.cmis-ux-v4 .dev-item .dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+html.cmis-ux-v4 .dev-item .dev-title-row {
+  width: 100%;
+  min-width: 0;
+  display: block;
+}
+html.cmis-ux-v4 .dev-item .dev-name-txt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  width: 100%;
+  font-size: 14.5px !important;
+  font-weight: 800;
+  line-height: 1.32;
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+html.cmis-ux-v4 .dev-item .dev-mini-btn,
+html.cmis-ux-v4 .ux-fleet-zone-head .dev-mini-btn,
+html.cmis-ux-v4 table.cmis-tbl td .dev-mini-btn {
+  min-width: 72px !important;
+  width: auto !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 11px !important;
+  font-size: 13px !important;
+  font-weight: 700;
+}
+html.cmis-ux-v4 table.cmis-tbl td .btn-sm {
+  min-width: 82px !important;
+  width: auto !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 11px !important;
+}
+html.cmis-ux-v4 .dev-inspect-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 5px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border);
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  min-width: 0;
+}
+html.cmis-ux-v4 .dev-inspect-ip {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+html.cmis-ux-v4 .dev-inspect-ip.is-off {
+  color: var(--err-text);
+}
+html.cmis-ux-v4 .dev-inspect-unit {
+  flex: 1 1 120px;
+  min-width: 0;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 34.4 O tich chon may (Checkbox) & Dong bang thiet bi to ro, de bam chinh xac */
+html.cmis-ux-v4 .ux-dev-chk-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 3px;
+  margin-right: 1px;
+  border-radius: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+html.cmis-ux-v4 .ux-dev-chk-wrap:hover {
+  background: rgba(37, 99, 235, 0.1);
+}
+html.cmis-ux-v4 .ux-dev-chk,
+html.cmis-ux-v4 input[type="checkbox"][data-pend-chk],
+html.cmis-ux-v4 #chkPendPageAll,
+html.cmis-ux-v4 input[type="checkbox"][data-ux-tbl-chk],
+html.cmis-ux-v4 #chkUxTblAll {
+  width: 19px;
+  height: 19px;
+  cursor: pointer;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+html.cmis-ux-v4 table.cmis-tbl td {
+  padding: 11px 12px;
+  vertical-align: middle;
+}
+html.cmis-ux-v4 table.cmis-tbl tbody tr.is-clickable:hover {
+  background: var(--surface-hover);
+}
+html.cmis-ux-v4 table.cmis-tbl tbody tr.is-selected {
+  background: var(--primary-soft) !important;
+  box-shadow: inset 4px 0 0 var(--primary);
+}
+
+/* 34.5 Thanh chon & chuyen nhanh tung TV Box 1 hang gon ngay dau Khung Kiem tra Thiet bi (#uxDevQuickSummaryStrip) */
+html.cmis-ux-v4 .ux-single-dev-picker {
+  width: 100%;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 9px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  box-sizing: border-box;
+}
+html.cmis-ux-v4 .ux-single-dev-picker-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 280px;
+  min-width: min(100%, 240px);
+  flex-wrap: nowrap;
+}
+html.cmis-ux-v4 .ux-picker-lbl {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+  white-space: nowrap;
+}
+html.cmis-ux-v4 .ux-strip-jump-sel {
+  flex: 1 1 160px;
+  min-width: 0;
+  width: 100%;
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  padding: 0 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  border-color: var(--primary) !important;
+  background-color: var(--surface);
+}
+html.cmis-ux-v4 .ux-picker-pos {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+html.cmis-ux-v4 .ux-single-dev-picker-nav .dev-mini-btn {
+  min-width: 66px !important;
+  width: auto !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 10px !important;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+html.cmis-ux-v4 .ux-single-dev-picker-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+html.cmis-ux-v4 .ux-single-dev-picker-acts .dev-mini-btn {
+  min-width: 82px !important;
+  width: auto !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 10px !important;
+  font-weight: 700;
+}
+html.cmis-ux-v4 #btnUxStripPrimarySetup {
+  min-width: 126px !important;
+  width: auto !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 13px !important;
+  font-weight: 800;
+}
+@media (max-width: 640px) {
+  html.cmis-ux-v4 .ux-single-dev-picker-nav,
+  html.cmis-ux-v4 .ux-single-dev-picker-acts {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+}
+
+/* 34.6 Thanh chon tung may, Bang kiem tra nhanh & Luoi the chon may rong ro trong Hop thoai + Setup Box */
+.ux-qsu-machine-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  border: 1.5px solid rgba(37, 99, 235, 0.34);
+  margin-bottom: 10px;
+}
+.ux-qsu-machine-bar .ux-qsu-target-sel {
+  flex: 1 1 260px;
+  min-width: min(100%, 220px);
+  font-weight: 700 !important;
+}
+.ux-qsu-inspect-card {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  margin-bottom: 11px;
+}
+.ux-qsu-inspect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ux-qsu-inspect-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 780px) {
+  .ux-qsu-inspect-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .ux-qsu-inspect-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-qsu-inspect-cell {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ux-qsu-inspect-cell > span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.ux-qsu-inspect-cell > b {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ux-qsu-inspect-cell > small {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ux-qsu-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 248px;
+  overflow-y: auto;
+  padding: 2px;
+}
+@media (max-width: 640px) {
+  .ux-qsu-pick-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-qsu-pick-card {
+  appearance: none;
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  box-sizing: border-box;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+.ux-qsu-pick-card:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.12);
+}
+.ux-qsu-pick-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.ux-qsu-pick-lead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.ux-qsu-pick-lead b {
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ux-qsu-pick-cta {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ux-qsu-pick-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==================== 35. CMIS v6.0.3 DESKTOP-FIT TOP-TO-BOTTOM ARCHITECTURE & ZERO HORIZONTAL SCROLL ==================== */
+/* 35.1 Khoa chat 100% chieu ngang man hinh may tinh: KHONG keo tu trai sang phai o bat ky trang, bang hay so do nao */
+html.cmis-ux-v4,
+html.cmis-ux-v4 body,
+html.cmis-ux-v4 .cmis-shell,
+html.cmis-ux-v4 .cmis-main,
+html.cmis-ux-v4 #mainWorkspace {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* 35.2 Xep chong TU TREN XUONG DUOI (Top-to-Bottom) cho toan bo cac man hinh da khung tren May tinh */
+/* - 1. Tong quan: DS May moi (tren) -> Canh bao & Loi dang xay ra (duoi) */
+html.cmis-ux-v4 .ux-noc-dual-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 14px;
+}
+
+/* - 2. Quan ly thiet bi (Danh sach & Dieu khien): Buoc 1 Chon TV Box (tren, luoi 3 cot rong) -> Buoc 2 Kiem tra & Dieu khien / Setup (duoi, rong 100%) */
+html.cmis-ux-v4 .fleet-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 14px;
+  align-items: stretch;
+}
+html.cmis-ux-v4 .fleet-sidebar {
+  position: static !important;
+  top: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  width: 100%;
+}
+html.cmis-ux-v4 #deviceListContainer {
+  max-height: 350px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 3px;
+}
+html.cmis-ux-v4 .fleet-sidebar .ux-fleet-app-lane {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 9px;
+  align-items: stretch;
+  padding: 8px !important;
+}
+html.cmis-ux-v4 .fleet-sidebar .ux-fleet-app-lane > .ux-fleet-app-lane-head {
+  grid-column: 1 / -1;
+  margin-bottom: 2px;
+}
+html.cmis-ux-v4 .fleet-sidebar .group-items:not(.ux-fleet-zone-body) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 9px;
+  align-items: stretch;
+}
+html.cmis-ux-v4 .fleet-sidebar .group-items > .ux-fleet-app-lane {
+  grid-column: 1 / -1;
+}
+
+/* - Toan bo cac khung 2-3 cot con lai (Chi tiet Thiet bi, Gan Box, Chi tiet Vung, Nguoi dung, Bao mat, Ho so, Cai dat May chu): xep doc TU TREN XUONG DUOI */
+html.cmis-ux-v4 .detail-grid,
+html.cmis-ux-v4 .cmis-grid-3-1,
+html.cmis-ux-v4 .cmis-grid-2,
+html.cmis-ux-v4 .ux-app-lanes-grid.is-dual,
+html.cmis-ux-v4 .ux-dev-pane-grid,
+html.cmis-ux-v4 .ux-rg-grid,
+html.cmis-ux-v4 .ux-profile-grid,
+html.cmis-ux-v4 .ux-srv-grid-3 {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 14px;
+}
+
+/* - 3. Don vi & Khu vuc (Cay don vi / Bang 3 cot / Vung quan ly): Khung chon Don vi/Vung (tren) -> Khung Chi tiet & Bang TV Box (duoi, rong 100%) */
+html.cmis-ux-v4 .unit-explorer-split,
+html.cmis-ux-v4 .cmis-units-cols,
+html.cmis-ux-v4 .ux-rg-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 14px;
+}
+html.cmis-ux-v4 .unit-tree-panel {
+  position: static !important;
+  top: auto !important;
+  max-height: none !important;
+  width: 100%;
+}
+html.cmis-ux-v4 .unit-tree-panel .std-tree-scroll {
+  min-height: 140px !important;
+  max-height: 260px !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+html.cmis-ux-v4 .ux-rg-list {
+  position: static !important;
+  top: auto !important;
+  max-height: none !important;
+  width: 100%;
+}
+html.cmis-ux-v4 .ux-rg-items {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* - 4. So do ket noi (.cmis-map-layout): Khung chon nhanh don vi (tren) -> So do ket noi, Ban do & Lich su IP (duoi, rong 100%) */
+html.cmis-ux-v4 .cmis-map-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 14px;
+}
+html.cmis-ux-v4 .cmis-map-layout > aside,
+html.cmis-ux-v4 .cmis-map-layout > .cmis-tree-pane {
+  position: static !important;
+  max-height: 240px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  width: 100%;
+}
+
+/* 35.3 Triet tieu 100% keo ngang (overflow-x) tren moi Bang du lieu, Thanh Tab, Dai Chip & So do tren May tinh (>= 901px) */
+html.cmis-ux-v4 .ux-tabs,
+html.cmis-ux-v4 .ux-dev-tabs,
+html.cmis-ux-v4 .ux-ov-view-seg,
+html.cmis-ux-v4 .chip-strip,
+html.cmis-ux-v4 .diagram-mode-tabs {
+  flex-wrap: wrap !important;
+  height: auto !important;
+  min-height: var(--m3-ctrl-h);
+  max-height: none !important;
+  overflow-x: visible !important;
+  row-gap: 4px;
+}
+
+@media (min-width: 901px) {
+  html.cmis-ux-v4 div[style*="overflow-x:auto"],
+  html.cmis-ux-v4 div[style*="overflow-x: auto"],
+  html.cmis-ux-v4 .cmis-topo-scroll,
+  html.cmis-ux-v4 .cmis-graph-wrap {
+    overflow-x: hidden !important;
+    max-width: 100%;
+  }
+  html.cmis-ux-v4 table.cmis-tbl,
+  html.cmis-ux-v4 table.ux-cmd-mini-tbl {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto;
+  }
+  html.cmis-ux-v4 table.cmis-tbl th,
+  html.cmis-ux-v4 table.cmis-tbl td,
+  html.cmis-ux-v4 table.ux-cmd-mini-tbl th,
+  html.cmis-ux-v4 table.ux-cmd-mini-tbl td {
+    white-space: normal !important;
+    overflow-wrap: break-word;
+    word-break: normal;
+    min-width: 0;
+  }
+  html.cmis-ux-v4 table.cmis-tbl td .btn-sm,
+  html.cmis-ux-v4 table.cmis-tbl td .dev-mini-btn {
+    margin-top: 2px;
+    margin-bottom: 2px;
+  }
+}
+
+/* ==================== 36. CMIS v6.0.5 — FULL DEVICE CONTROLS VISIBILITY & ZERO CROSS-SCREEN DUPLICATION ==================== */
+/* 36.1 Chong cat mep menu dropdown / popover (.ux-drop & .cmis-more-menu) trong bang va the thiet bi */
+html.cmis-ux-v4 .ux-tbl-fit:has(details.ux-drop[open]),
+html.cmis-ux-v4 #cmisDevTblMount:has(details.ux-drop[open]),
+html.cmis-ux-v4 #cmisDevTblShell:has(details.ux-drop[open]),
+html.cmis-ux-v4 div[style*="overflow-x:auto"]:has(details.ux-drop[open]),
+html.cmis-ux-v4 div[style*="overflow-x: auto"]:has(details.ux-drop[open]),
+html.cmis-ux-v4 .panel:has(.cmis-more-menu:not([hidden])) {
+  overflow: visible !important;
+  position: relative;
+  z-index: 65;
+}
+
+/* 36.2 Hop nhat 1 Header Thiet bi duy nhat (#uxDevQuickSummaryStrip) — loai bo dong tieu de lap lai cua #detHeaderCard & khoi OTA/Log cu trong Tab 1 */
+html.cmis-ux-v4 .ux-legacy-only-block,
+html.cmis-ux-v4 .ux-legacy-dtbl-filters,
+html.cmis-ux-v4 #cmisOverviewMount,
+html.cmis-ux-v4 #detBoxStepWizardMount,
+html.cmis-ux-v4 #detHeaderCard > div:first-child {
+  display: none !important;
+}
+html.cmis-ux-v4 #detHeaderCard:not(:has(#detLocalhostAddrBar:not([hidden]), #detOrgMismatchBanner:not([hidden]))) {
+  display: none !important;
+}
+html.cmis-ux-v4 #detHeaderCard {
+  padding: 8px 12px !important;
+  margin-bottom: 10px !important;
+}
+html.cmis-ux-v4 #detHeaderCard #detLocalhostAddrBar {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+  border-top: none !important;
+}
+
+/* 36.3 Loai bo tieu de trang va thanh loc cu bi lap lai giua cac man hinh Menu doc lap */
+html.cmis-ux-v4 #cmisUnitsMount > .cmis-page-head,
+html.cmis-ux-v4 #main-tab-commands > .cmis-page-head,
+html.cmis-ux-v4 #main-tab-users > .cmis-page-head,
+html.cmis-ux-v4 #main-tab-wall > .panel:first-child h2.panel-title,
+html.cmis-ux-v4 #wallSearchInput,
+html.cmis-ux-v4 #wallProvSelect,
+html.cmis-ux-v4 #wallCatSelect,
+html.cmis-ux-v4 #wallGroupSelect {
+  display: none !important;
+}
+
+/* 36.4 Tach bach cac tuyen Menu doc lap: khong lap lai Tab con cua tuyen Menu khac */
+html.cmis-ux-v4[data-ux-route="devices"] #btnFleetSubModeAssign,
+html.cmis-ux-v4[data-ux-route="map"] #uxMonitoringHeader [data-mon-view="wall"],
+html.cmis-ux-v4[data-ux-route="wall"] #uxMonitoringHeader .ux-subbar .ux-tabs,
+html.cmis-ux-v4[data-ux-route="alerts"] #uxAlertsHeader [data-alerts-sub="commands"],
+html.cmis-ux-v4[data-ux-route="commands"] #uxAlertsHeader .ux-tabs,
+html.cmis-ux-v4[data-ux-route="settings"] #uxSettingsHeader [data-settings-sub="users"],
+html.cmis-ux-v4[data-ux-route="users"] #uxSettingsHeader .ux-tabs {
+  display: none !important;
+}
+
+/* 36.5 Khoi Tra cuu nhanh tren Tong quan (#uxOverviewFleetFold) & Chong ep cot chu 1 tu/dong tren Thanh tra Don vi (.ut-inspector-head) */
+html.cmis-ux-v4 details.ux-ov-fleet-fold > summary.ux-fold-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  user-select: none;
+}
+html.cmis-ux-v4 details.ux-ov-fleet-fold > summary.ux-fold-summary::-webkit-details-marker {
+  display: none;
+}
+html.cmis-ux-v4 details.ux-ov-fleet-fold[open] > .ux-fold-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+html.cmis-ux-v4 details.ux-ov-fleet-fold[open] .ux-fold-hint {
+  display: none;
+}
+html.cmis-ux-v4 .ut-inspector-head {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+}
+html.cmis-ux-v4 .ut-inspector-lead {
+  flex: 1 1 320px !important;
+  min-width: min(100%, 280px) !important;
+}
+html.cmis-ux-v4 .ut-inspector-copy {
+  flex: 1 1 210px !important;
+  min-width: 0 !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+}
+html.cmis-ux-v4 .ut-inspector-actions {
+  flex: 0 1 auto !important;
+  max-width: 100% !important;
+}

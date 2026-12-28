@@ -1159,12 +1159,14 @@
     const zones = getZones();
     let strip = document.getElementById('uxOverviewZoneStrip');
     if (!zones.length) { if (strip) strip.remove(); return; }
-    const anchor = ovSec.querySelector('.cmis-kpis-4');
-    if (!anchor) return;
-    if (!strip || strip.parentNode !== ovSec) {
-      strip = document.createElement('div');
-      strip.id = 'uxOverviewZoneStrip';
-      strip.className = 'panel ux-ov-zone-strip';
+    const anchor = ovSec.querySelector('#uxNocKpiRow') || ovSec.querySelector('.cmis-kpis-4');
+    if (!anchor || !anchor.parentNode) return;
+    if (!strip || strip.parentNode !== anchor.parentNode || strip.previousElementSibling !== anchor) {
+      if (!strip) {
+        strip = document.createElement('div');
+        strip.id = 'uxOverviewZoneStrip';
+        strip.className = 'panel ux-ov-zone-strip';
+      }
       anchor.insertAdjacentElement('afterend', strip);
     }
     const sorted = zones.slice().sort(function (a, b) {

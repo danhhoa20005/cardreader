@@ -418,13 +418,19 @@
     ensureMonitoringHeaderDom();
     const v = ['geo', 'lan', 'wall'].includes(viewMode) ? viewMode : 'geo';
     UX.monitoringView = v;
+    UX.activeNavRoute = v === 'wall' ? 'wall' : 'map';
+    document.documentElement.setAttribute('data-ux-route', UX.activeNavRoute);
 
     const hdr = document.getElementById('uxMonitoringHeader');
     const mapSec = document.getElementById('main-tab-map');
     const wallSec = document.getElementById('main-tab-wall');
     const lanSubWrap = document.getElementById('uxMonLanSubWrap');
 
-    if (hdr) hdr.hidden = false;
+    if (hdr) {
+      hdr.hidden = false;
+      const h1 = hdr.querySelector('.ux-subbar-title h1');
+      if (h1) h1.textContent = v === 'wall' ? 'Màn hình trực tiếp (TV Wall)' : 'Sơ đồ kết nối & Hạ tầng mạng';
+    }
     if (lanSubWrap) lanSubWrap.hidden = v !== 'lan';
 
     document.querySelectorAll('#uxMonitoringHeader [data-mon-view]').forEach(function (btn) {

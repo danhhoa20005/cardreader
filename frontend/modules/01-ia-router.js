@@ -36,7 +36,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '6.0.1',
+    version: '6.0.5',
     activePillar: 'overview',
     activeNavRoute: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
@@ -624,15 +624,13 @@
       return;
     }
 
-    if (!ovSec._legacyCleaned) {
-      ovSec._legacyCleaned = true;
-      const keepIds = new Set(['uxOverviewServerBar', 'uxOverviewCommandDeck']);
-      const children = Array.prototype.slice.call(ovSec.children || ovSec.childNodes || []);
-      for (let i = 0; i < children.length; i++) {
-        const ch = children[i];
-        if (ch && !keepIds.has(ch.id)) removeNodeSafe(ch);
-      }
+    const keepIds = new Set(['uxOverviewServerBar', 'uxOverviewCommandDeck', 'uxOverviewZoneStrip']);
+    const children = Array.prototype.slice.call(ovSec.children || ovSec.childNodes || []);
+    for (let i = 0; i < children.length; i++) {
+      const ch = children[i];
+      if (ch && !keepIds.has(ch.id)) removeNodeSafe(ch);
     }
+    ovSec._legacyCleaned = true;
     let ovDeck = document.getElementById('uxOverviewCommandDeck');
     if (!ovDeck) {
       ovDeck = document.createElement('div');
@@ -985,7 +983,7 @@
             const snap = d.lastDisconnectSnapshot || null;
             const boxIpTxt = d.online ? (d.lanIp || '—') : ((snap && snap.boxIp) || d.lanIp || '—');
             const swIpTxt = d.online ? (d.switchIp || '—') : ((snap && snap.switchIp) || d.switchIp || '—');
-            return '<tr>' +
+            return '<tr class="is-clickable" data-ov-new-row="' + esc(d.deviceId) + '" title="Nhấp vào dòng máy để mở Kiểm tra &amp; Setup ngay">' +
               '<td><span class="id-pill">ID ' + esc(sid) + '</span> <b>' + esc(d.name || d.deviceName || 'TV Box mới') + '</b>' +
                 '<div class="panel-sub mono" style="font-size:0.72rem">MAC: ' + esc(d.mac || '—') + (d.pairingCode ? (' · Ghép: ' + esc(d.pairingCode)) : '') + '</div></td>' +
               '<td><span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span> <span class="mono panel-sub">v' + esc(d.appVersion || '1.0') + '</span></td>' +
@@ -1037,13 +1035,13 @@
             ? core.cmisStatusTag('ok', isPz ? (d.attendanceRunning ? 'ON · Trực 24/7' : 'ON · Tạm dừng') : 'ON · Đang bật')
             : core.cmisStatusTag('down', 'OFF · ' + core.cmisAgo(d.lastSeenMs)));
       const scanTxt = d.scanTotal ? ('Quét ' + (d.scanOk || 0) + '/' + d.scanTotal) : (isPz ? '0 máy LAN' : 'USB sẵn sàng');
-      return '<tr data-ov-dev-row="' + esc(d.deviceId) + '">' +
-        '<td style="white-space:nowrap">' +
+      return '<tr class="is-clickable" data-ov-dev-row="' + esc(d.deviceId) + '" title="Nhấp vào dòng máy để mở Kiểm tra &amp; Điều khiển ngay">' +
+        '<td>' +
           '<span class="id-pill">ID ' + esc(sid) + '</span> ' +
           '<b>' + esc(d.name || d.deviceName || 'TV Box') + '</b>' +
           '<div class="panel-sub mono" style="font-size:0.71rem">' + esc([d.hwBoxId, d.mac].filter(Boolean).join(' · ')) + '</div>' +
         '</td>' +
-        '<td style="white-space:nowrap">' +
+        '<td>' +
           '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
           '<div class="panel-sub mono" style="font-size:0.72rem">v' + esc(d.appVersion || '1.0') + (d.loggedInUser || (d.config && d.config.username) ? (' · TK: ' + esc(d.loggedInUser || d.config.username)) : '') + '</div>' +
         '</td>' +
@@ -1057,12 +1055,12 @@
             (d.wardId ? (' › <button type="button" class="ux-inline-unit-link is-muted" data-noc-ward="' + esc(d.wardId) + '">' + esc(d.wardName || '') + '</button>') : '') +
           '</div>' +
         '</td>' +
-        '<td class="mono" style="font-size:0.75rem;white-space:nowrap">' +
+        '<td class="mono" style="font-size:0.75rem">' +
           '<div>' + (!d.online ? '<span style="color:var(--err-text);font-weight:700">Trước rớt:</span> ' : 'Box: ') + '<b>' + esc(boxIpTxt) + '</b></div>' +
           '<div class="panel-sub">Switch: <b>' + esc(swIpTxt) + '</b> · <button type="button" class="ux-inline-unit-link" data-ov-act="ip_hist" data-dev="' + esc(d.deviceId) + '">Lịch sử IP</button></div>' +
         '</td>' +
-        '<td style="white-space:nowrap">' + stTag + '<div class="panel-sub" style="font-size:0.72rem;margin-top:2px">' + esc(scanTxt) + '</div></td>' +
-        '<td style="text-align:right;white-space:nowrap">' +
+        '<td>' + stTag + '<div class="panel-sub" style="font-size:0.72rem;margin-top:2px">' + esc(scanTxt) + '</div></td>' +
+        '<td style="text-align:right">' +
           '<div style="display:inline-flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap">' +
             '<button type="button" class="btn btn-sm btn-primary" data-ov-act="control" data-dev="' + esc(d.deviceId) + '">Điều khiển</button>' +
             (canOp ? ('<button type="button" class="dev-mini-btn" data-ov-act="setup" data-dev="' + esc(d.deviceId) + '">Cấu hình</button>') : '') +
@@ -1110,7 +1108,6 @@
           '<p>Phạm vi: <b>' + esc(scopeTxt) + '</b> · Đang quan sát: <b>' + esc(curScopeLabel) + '</b> · Cập nhật thời gian thực</p>' +
         '</div>' +
         '<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">' +
-          (canOp ? '<button type="button" class="btn btn-sm btn-primary" id="btnNocQuickSetup">+ Setup Box</button>' : '') +
           (canOp ? '<button type="button" class="btn btn-sm btn-secondary" id="btnNocBulkExcel">Nhập Excel</button>' : '') +
           '<button type="button" class="btn btn-sm btn-outline" id="btnNocOpenTree">Sơ đồ kết nối</button>' +
           '<button type="button" class="btn btn-sm btn-outline" id="btnNocExportCsv">Xuất CSV</button>' +
@@ -1195,34 +1192,40 @@
         '</section>' +
       '</div>' +
 
-      // HÀNG 4: DS MÁY CŨ (ĐANG VẬN HÀNH — ĐỒNG BỘ THEO TỈNH / XÃ / TRƯỜNG / PHÂN HIỆU ĐANG CHỌN)
+      // HÀNG 4: TRA CỨU NHANH DS MÁY ĐANG VẬN HÀNH (THU GỌN MẶC ĐỊNH ĐỂ KHÔNG TRÙNG MÀN QUẢN LÝ THIẾT BỊ, TỰ BUNG KHI LỌC/BẤM KPI)
       '<section id="uxOverviewFleetDeck" class="panel">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:220px">' +
-            '<h3 class="panel-title" style="margin:0">Danh sách Máy cũ · Đang vận hành (' + num(filteredOldDevices.length) + '/' + num(scopedOldDevices.length) + ')</h3>' +
-            (hasDrill ? ('<span class="tag tag-info">Phạm vi: ' + esc(curScopeLabel) + '</span>') : '') +
+        '<details id="uxOverviewFleetFold" class="ux-ov-fleet-fold"' + ((hasDrill || Boolean(UX.ovDeckQuery) || UX.ovDeckFilter !== 'ALL' || UX.ovAppFilter !== 'ALL' || Boolean(UX.ovFleetExpanded)) ? ' open' : '') + '>' +
+          '<summary class="ux-fold-summary" style="padding:2px 0">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:220px">' +
+              '<h3 class="panel-title" style="margin:0">Tra cứu nhanh Máy đang vận hành (' + num(filteredOldDevices.length) + '/' + num(scopedOldDevices.length) + ')</h3>' +
+              '<span class="tag tag-info">Quẹt thẻ ' + num(cardOn) + '/' + num(cardTot) + ' · Chấm công ' + num(pzOn) + '/' + num(pzTot) + '</span>' +
+              (hasDrill ? ('<span class="tag tag-info">Phạm vi: ' + esc(curScopeLabel) + '</span>') : '') +
+            '</div>' +
+            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+              '<span class="ux-fold-hint">Bấm để mở bảng tra cứu nhanh ▾</span>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnOvOpenFullDevices">Mở Quản lý thiết bị →</button>' +
+            '</div>' +
+          '</summary>' +
+          '<div class="ux-fold-body">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
+              '<div class="chip-strip" style="margin:0">' +
+                '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ALL' ? ' is-active' : '') + '" data-ov-flt="ALL">Tất cả (' + num(scopedOldDevices.length) + ')</button>' +
+                '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ONLINE' ? ' is-active' : '') + '" data-ov-flt="ONLINE">Đang bật · ON (' + num(scopedOldDevices.filter(function (d) { return d.online; }).length) + ')</button>' +
+                '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'OFFLINE' ? ' is-active' : '') + '" data-ov-flt="OFFLINE">Mất kết nối · OFF (' + num(scopedOldDevices.filter(function (d) { return !d.online && !d.maintenance; }).length) + ')</button>' +
+                '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ALERT' ? ' is-active' : '') + '" data-ov-flt="ALERT">Có lỗi / Cảnh báo</button>' +
+              '</div>' +
+              '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">' +
+                '<input id="uxOvFleetSearch" type="search" class="input" style="min-height:34px;width:230px;font-size:0.8rem" placeholder="Tìm ID, tên Box, IP Box, IP Switch..." value="' + esc(UX.ovDeckQuery) + '">' +
+                '<div id="uxOvAppSplitBar" class="chip-strip" style="margin:0">' +
+                  '<button type="button" class="filter-chip' + (UX.ovAppFilter === 'ALL' ? ' is-active' : '') + '" data-ov-app="ALL">Cả 2 phần mềm</button>' +
+                  '<button type="button" class="filter-chip' + (UX.ovAppFilter === 'TV_BOX' ? ' is-active' : '') + '" data-ov-app="TV_BOX">PM Quẹt thẻ</button>' +
+                  '<button type="button" class="filter-chip' + (UX.ovAppFilter === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ov-app="PALUZZ_BOX">PM Chấm công</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            completedZoneHtml +
           '</div>' +
-          '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">' +
-            '<input id="uxOvFleetSearch" type="search" class="input" style="min-height:34px;width:230px;font-size:0.8rem" placeholder="Tìm ID, tên Box, IP Box, IP Switch..." value="' + esc(UX.ovDeckQuery) + '">' +
-            '<button type="button" class="btn btn-sm btn-outline" id="btnOvOpenFullDevices">Quản lý đầy đủ →</button>' +
-          '</div>' +
-        '</div>' +
-
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
-          '<div class="chip-strip" style="margin:0">' +
-            '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ALL' ? ' is-active' : '') + '" data-ov-flt="ALL">Tất cả (' + num(scopedOldDevices.length) + ')</button>' +
-            '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ONLINE' ? ' is-active' : '') + '" data-ov-flt="ONLINE">Đang bật · ON (' + num(scopedOldDevices.filter(function (d) { return d.online; }).length) + ')</button>' +
-            '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'OFFLINE' ? ' is-active' : '') + '" data-ov-flt="OFFLINE">Mất kết nối · OFF (' + num(scopedOldDevices.filter(function (d) { return !d.online && !d.maintenance; }).length) + ')</button>' +
-            '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ALERT' ? ' is-active' : '') + '" data-ov-flt="ALERT">Có lỗi / Cảnh báo</button>' +
-          '</div>' +
-          '<div id="uxOvAppSplitBar" class="chip-strip" style="margin:0">' +
-            '<button type="button" class="filter-chip' + (UX.ovAppFilter === 'ALL' ? ' is-active' : '') + '" data-ov-app="ALL">Cả 2 phần mềm</button>' +
-            '<button type="button" class="filter-chip' + (UX.ovAppFilter === 'TV_BOX' ? ' is-active' : '') + '" data-ov-app="TV_BOX">PM Quẹt thẻ</button>' +
-            '<button type="button" class="filter-chip' + (UX.ovAppFilter === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ov-app="PALUZZ_BOX">PM Chấm công</button>' +
-          '</div>' +
-        '</div>' +
-
-        completedZoneHtml +
+        '</details>' +
       '</section>';
 
     // Gắn sự kiện tương tác cho Tổng quan NOC
@@ -1280,9 +1283,15 @@
         if (c && c.scrollIntoView) c.scrollIntoView({ behavior: 'smooth', block: 'center' });
       };
     }
+    if (document.getElementById('uxOverviewFleetFold')) {
+      document.getElementById('uxOverviewFleetFold').ontoggle = function (ev) {
+        UX.ovFleetExpanded = Boolean(ev.target.open);
+      };
+    }
     if (document.getElementById('kpiCardOldBoxes')) {
       document.getElementById('kpiCardOldBoxes').onclick = function () {
         UX.ovDeckFilter = 'ALL';
+        UX.ovFleetExpanded = true;
         renderTelecomNocOverview(core, true);
         const c = document.getElementById('uxOverviewFleetDeck');
         if (c && c.scrollIntoView) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1291,6 +1300,7 @@
     if (document.getElementById('kpiCardStatus')) {
       document.getElementById('kpiCardStatus').onclick = function () {
         UX.ovDeckFilter = totalOff > 0 ? 'OFFLINE' : 'ONLINE';
+        UX.ovFleetExpanded = true;
         renderTelecomNocOverview(core, true);
         const c = document.getElementById('uxOverviewFleetDeck');
         if (c && c.scrollIntoView) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1486,6 +1496,28 @@
         } else if (act === 'ip_hist') {
           openConnectionHistoryModal(core, d);
         }
+      };
+    });
+
+    ovSec.querySelectorAll('[data-ov-new-row]').forEach(function (tr) {
+      tr.onclick = function (ev) {
+        if (ev && ev.target && ev.target.closest && ev.target.closest('button, a, input, select, label')) return;
+        const d = core.findDeviceFast(tr.getAttribute('data-ov-new-row'));
+        if (!d) return;
+        if (canOp) core.openQuickSetupModal({ dev: d });
+        else {
+          UX.deviceDetailTab = 'control';
+          core.jumpToFleetDevice(d.deviceId);
+        }
+      };
+    });
+    ovSec.querySelectorAll('[data-ov-dev-row]').forEach(function (tr) {
+      tr.onclick = function (ev) {
+        if (ev && ev.target && ev.target.closest && ev.target.closest('button, a, input, select, label')) return;
+        const d = core.findDeviceFast(tr.getAttribute('data-ov-dev-row'));
+        if (!d) return;
+        UX.deviceDetailTab = 'control';
+        core.jumpToFleetDevice(d.deviceId);
       };
     });
   }
@@ -1928,12 +1960,15 @@
       UX.devicesSubView = 'CONSOLE';
     } else if (mapped.devicesSubView) {
       UX.devicesSubView = mapped.devicesSubView;
+    } else if ((rawRoute === 'devices' || rawRoute === 'fleet') && !o.devicesSubView && UX.devicesSubView === 'ASSIGN') {
+      UX.devicesSubView = 'CONSOLE';
     }
     if (o.devicesSubView) {
       UX.devicesSubView = (o.devicesSubView === 'ASSIGN' && !canOp) ? 'CONSOLE' : o.devicesSubView;
     }
 
     if (mapped.monitoringView) UX.monitoringView = mapped.monitoringView;
+    else if (rawRoute === 'monitoring' && !o.monitoringView && UX.monitoringView === 'wall') UX.monitoringView = 'geo';
     if (o.monitoringView) UX.monitoringView = o.monitoringView;
 
     if (mapped.unitsSubView) UX.unitsSubView = mapped.unitsSubView;
@@ -1952,6 +1987,7 @@
       }
     } else if (targetPillar === 'settings') {
       if (!canAdm) UX.settingsSubTab = 'profile';
+      else if (rawRoute === 'settings' && !o.settingsSubTab && UX.settingsSubTab === 'users') UX.settingsSubTab = 'system';
       else if (!['profile', 'system', 'users', 'security'].includes(UX.settingsSubTab)) UX.settingsSubTab = 'system';
     }
     if (o.settingsSubTab) {
@@ -1968,6 +2004,7 @@
     UX.activePillar = targetPillar;
     UX.activeNavRoute = mapped.navRoute || targetPillar;
     document.documentElement.setAttribute('data-ux-pillar', targetPillar);
+    document.documentElement.setAttribute('data-ux-route', UX.activeNavRoute);
     core.toggleMobileSidebar(false);
     hideAllWorkspaceSections();
     syncSidebarCountsAndActiveState(core);

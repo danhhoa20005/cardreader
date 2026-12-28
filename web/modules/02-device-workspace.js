@@ -1054,12 +1054,6 @@
             '<button type="button" role="tab" class="ux-app-split-btn is-cardreader' + (curCat === 'TV_BOX' ? ' is-active' : '') + '" data-ux-dcat-tab="TV_BOX">Ứng dụng 1 · PM Quẹt thẻ (CardReader :8686) <span class="ux-app-split-cnt">' + num(cardOnCnt) + '/' + num(cardCnt) + '</span></button>' +
             '<button type="button" role="tab" class="ux-app-split-btn is-paluzz' + (curCat === 'PALUZZ_BOX' ? ' is-active' : '') + '" data-ux-dcat-tab="PALUZZ_BOX">Ứng dụng 2 · PM Chấm công (Paluzz :8080) <span class="ux-app-split-cnt">' + num(pzOnCnt) + '/' + num(pzCnt) + '</span></button>' +
           '</div>' +
-          (canOp
-            ? ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-                '<button type="button" class="btn btn-sm btn-outline" data-ux-setup-cat="TV_BOX">+ Setup PM Quẹt thẻ</button>' +
-                '<button type="button" class="btn btn-sm btn-outline" data-ux-setup-cat="PALUZZ_BOX">+ Setup PM Chấm công</button>' +
-              '</div>')
-            : '') +
         '</div>' +
         '<div class="ux-dev-qbar-top">' +
           '<div class="ux-dev-qbar-filters" style="flex:1 1 480px;min-width:0">' +
@@ -1569,15 +1563,49 @@
     if (strip._sig === sig) return;
     strip._sig = sig;
 
+    const jumpWindowStart = Math.max(0, (curIdx >= 0 ? curIdx : 0) - 150);
+    const jumpSlice = navPool.slice(jumpWindowStart, jumpWindowStart + 300);
+    if (curIdx >= 0 && !jumpSlice.some(function (x) { return x.deviceId === dev.deviceId; })) {
+      jumpSlice.unshift(dev);
+    }
+
     strip.innerHTML =
-      '<div class="ux-dev-qstrip-facts">' +
-        (hasNeighbors
-          ? ('<span class="ux-qfact-nav">' +
-              '<button type="button" class="dev-mini-btn" id="btnUxStripPrevDev" title="Chuyển sang TV Box trước đó trong danh sách đang lọc">‹ Trước</button>' +
-              '<span class="mono" style="font-size:0.72rem;font-weight:700;padding:0 3px">' + (curIdx + 1) + '/' + navPool.length + (isScopedPool ? ' lọc' : '') + '</span>' +
-              '<button type="button" class="dev-mini-btn" id="btnUxStripNextDev" title="Chuyển sang TV Box kế tiếp trong danh sách đang lọc">Tiếp ›</button>' +
-            '</span>')
+      '<div class="ux-single-dev-picker">' +
+        '<div class="ux-single-dev-picker-nav">' +
+          '<span class="id-pill">ID ' + esc(core.getDevShortId(dev)) + '</span>' +
+          '<span class="ux-app-kind-pill ' + (isPz ? 'is-paluzz' : 'is-cardreader') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
+          '<span class="tag ' + (dev.maintenance ? 'tag-warn' : (dev.online ? 'tag-ok' : 'tag-err')) + '">' + (dev.maintenance ? 'Bảo trì' : (dev.online ? 'Đang bật' : 'Mất tín hiệu')) + '</span>' +
+          (hasNeighbors
+            ? '<button type="button" class="dev-mini-btn" id="btnUxStripPrevDev" title="Chuyển sang TV Box trước đó trong danh sách đang lọc">‹ Trước</button>'
+            : '') +
+          '<select id="uxStripJumpDeviceSel" class="input ux-strip-jump-sel" aria-label="Chọn nhanh từng TV Box để kiểm tra và setup">' +
+            jumpSlice.map(function (item, idx) {
+              const absPos = jumpWindowStart + idx + 1;
+              const iSid = core.getDevShortId(item);
+              const iSt = item.maintenance ? 'BẢO TRÌ' : (item.online ? 'ON' : 'OFF');
+              const iIp = item.lanIp || item.ip || '';
+              const iUnit = item.branchId
+                ? ([item.schoolName, item.branchName].filter(Boolean).join(' › '))
+                : 'Chưa gán đơn vị';
+              return '<option value="' + esc(item.deviceId) + '"' + (item.deviceId === dev.deviceId ? ' selected' : '') + '>' +
+                '(' + absPos + '/' + navPool.length + (isScopedPool ? ' lọc' : '') + ') [' + iSt + '] ID ' + esc(iSid) + ' · ' + esc(item.name || item.deviceName || 'TV Box') +
+                (iIp ? (' · IP ' + esc(iIp)) : '') + ' · ' + esc(iUnit) +
+              '</option>';
+            }).join('') +
+          '</select>' +
+          (hasNeighbors
+            ? '<button type="button" class="dev-mini-btn" id="btnUxStripNextDev" title="Chuyển sang TV Box kế tiếp trong danh sách đang lọc">Tiếp ›</button>'
+            : '') +
+        '</div>' +
+        (canOp
+          ? ('<div class="ux-single-dev-picker-acts">' +
+              '<button type="button" class="btn btn-sm btn-primary" id="btnUxStripPrimarySetup">' + (dev.branchId ? 'Setup máy này' : '+ Gán &amp; Setup máy này') + '</button>' +
+              '<button type="button" class="dev-mini-btn" id="btnUxStripNewBoxMac" title="Setup máy mới hoặc khai báo theo MAC / Mã 6 số">+ Máy khác</button>' +
+            '</div>')
           : '') +
+      '</div>' +
+      '<div class="ux-dev-qstrip-facts">' +
+        '<span class="ux-qfact"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +
         '<span class="ux-qfact"><span>Mạng LAN:</span><b class="mono">Box ' + esc(dev.lanIp || '—') + (dev.switchIp ? (' · Sw ' + esc(dev.switchIp)) : '') + '</b></span>' +
         '<span class="ux-qfact"><span>Bản APK:</span><b class="mono">v' + esc(dev.appVersion || dev.versionName || '1.0') + '</b></span>' +
         (!a11yOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripEnableA11y" title="Tùy chọn mở cài đặt Trợ năng trên TV">Trợ năng TV</button>' : '') +
@@ -1589,13 +1617,12 @@
           : '') +
         (hasClockDrift ? ('<span class="tag tag-warn">Lệch giờ ' + Math.round(Math.abs(driftSec) / 60) + 'p</span>') : '') +
         (hasLowStorage ? ('<span class="tag tag-warn">Bộ nhớ còn ' + freeMb + ' MB</span>') : '') +
-        '<span class="ux-qfact"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +
-        (dev.maintenance ? '<span class="tag tag-warn">Đang bảo trì</span>' : '') +
       '</div>' +
       '<div class="ux-dev-qstrip-btns">' +
         '<button type="button" class="dev-mini-btn" id="btnUxStripConnHist">Lịch sử IP</button>' +
         (canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripUpdateApk">Update APK</button>' : '') +
         ((dev.online || dev.hasScreenshot) ? '<button type="button" class="dev-mini-btn" id="btnUxStripViewScreen">Xem màn TV</button>' : '') +
+        (canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripRebootModal" style="color:var(--err-text);border-color:var(--err-border)">Reset</button>' : '') +
         '<details class="ux-drop is-right">' +
           '<summary class="dev-mini-btn">Chi tiết &amp; Tác vụ ▾</summary>' +
           '<div class="ux-drop-menu" style="min-width:265px">' +
@@ -1610,11 +1637,15 @@
             '<div class="ux-drop-sep"></div>' +
             (canOp
               ? ('<button type="button" class="ux-drop-item" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Cấu hình trực tiếp / Đổi đơn vị' : 'Gán đơn vị &amp; Cấu hình trực tiếp') + '</button>' +
+                 '<button type="button" class="ux-drop-item" id="btnUxStripRenameUnit">Đổi tên Box &amp; Phân nhóm nhanh</button>' +
                  (isPz ? '<button type="button" class="ux-drop-item" id="btnUxStripEnterKiosk">Bật màn Trực Kiosk 24/7 tối giản trên TV</button>' : '') +
                  (dev.branchId && core.openBranchGpsModal ? '<button type="button" class="ux-drop-item" id="btnUxStripBranchGps">Ghim / Xem vị trí Google Maps</button>' : '') +
                  '<button type="button" class="ux-drop-item" id="btnUxStripToggleMaint">' + (dev.maintenance ? 'Tắt chế độ Bảo trì' : 'Bật chế độ Bảo trì') + '</button>' +
                  ((dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false)
                    ? ('<a class="ux-drop-item" href="' + esc(boxPath) + '" target="_blank" rel="noopener">Mở tab Localhost riêng</a>')
+                   : '') +
+                 (core.canUserMinRole('admin')
+                   ? '<div class="ux-drop-sep"></div><button type="button" class="ux-drop-item is-danger" id="btnUxStripDeleteBox">Xóa Box khỏi hệ thống</button>'
                    : ''))
               : (dev.branchId && core.buildGoogleMapsSearchUrl
                   ? ('<a class="ux-drop-item" href="' + esc(core.buildGoogleMapsSearchUrl({ id: dev.branchId, name: dev.branchName, schoolName: dev.schoolName, wardName: dev.wardName, provinceName: dev.provinceName })) + '" target="_blank" rel="noopener">Mở vị trí trên Google Maps</a>')
@@ -1698,6 +1729,25 @@
         if (UX.openLiveTvLightbox) UX.openLiveTvLightbox(dev);
       };
     }
+    const btnStripReb = document.getElementById('btnUxStripRebootModal');
+    if (btnStripReb) {
+      btnStripReb.onclick = function () {
+        if (core.openBoxSystemResetModal) core.openBoxSystemResetModal(dev);
+      };
+    }
+    const btnStripRen = document.getElementById('btnUxStripRenameUnit');
+    if (btnStripRen) {
+      btnStripRen.onclick = function () {
+        if (core.openClassifyModal) core.openClassifyModal(dev);
+      };
+    }
+    const btnStripDel = document.getElementById('btnUxStripDeleteBox');
+    if (btnStripDel) {
+      btnStripDel.onclick = function () {
+        const delBtn = document.getElementById('btnDeleteDevice');
+        if (delBtn) delBtn.click();
+      };
+    }
     const btnMt = document.getElementById('btnUxStripToggleMaint');
     if (btnMt) {
       btnMt.onclick = async function () {
@@ -1716,6 +1766,27 @@
     if (btnQs) {
       btnQs.onclick = function () {
         core.openQuickSetupModal({ dev: dev });
+      };
+    }
+    const btnPrimaryQs = document.getElementById('btnUxStripPrimarySetup');
+    if (btnPrimaryQs) {
+      btnPrimaryQs.onclick = function () {
+        core.openQuickSetupModal({ dev: dev });
+      };
+    }
+    const btnNewBoxMac = document.getElementById('btnUxStripNewBoxMac');
+    if (btnNewBoxMac) {
+      btnNewBoxMac.onclick = function () {
+        core.openQuickSetupModal({ addNew: true });
+      };
+    }
+    const jumpSel = document.getElementById('uxStripJumpDeviceSel');
+    if (jumpSel) {
+      jumpSel.onchange = function (ev) {
+        const nextId = ev.target && ev.target.value;
+        if (nextId && nextId !== dev.deviceId && core.jumpToFleetDevice) {
+          core.jumpToFleetDevice(nextId);
+        }
       };
     }
     const jumpNeighbor = function (delta) {
@@ -2263,8 +2334,19 @@
                       '</div>')) +
                 '</div>' +
                 (!isPz
-                  ? ('<div class="field"><label class="label" for="uxCfgInlineContact">Đầu mối liên hệ tại trường (tùy chọn)</label>' +
-                      '<input id="uxCfgInlineContact" class="input" type="text" value="' + core.escHtml(dev.notes || '') + '" placeholder="VD: Phụ trách CNTT / Bảo vệ cổng">' +
+                  ? ('<div class="form-grid-2">' +
+                      '<div class="field"><label class="label" for="uxCfgInlineContact">Đầu mối liên hệ &amp; Ghi chú</label>' +
+                        '<input id="uxCfgInlineContact" class="input" type="text" value="' + core.escHtml(dev.notes || '') + '" placeholder="VD: Phụ trách CNTT / Bảo vệ cổng">' +
+                      '</div>' +
+                      '<div class="field"><label class="label" for="uxCfgNewPin">Mã PIN khóa cài đặt trên TV</label>' +
+                        '<input id="uxCfgNewPin" class="input mono" type="password" inputmode="numeric" maxlength="8" placeholder="Trống = giữ nguyên PIN">' +
+                      '</div>' +
+                    '</div>' +
+                    '<div class="field" style="margin-bottom:8px">' +
+                      '<label style="display:inline-flex;align-items:center;gap:6px;font-size:0.79rem;font-weight:700;cursor:pointer">' +
+                        '<input id="uxCfgWatchdog" type="checkbox"' + ((dev.config && dev.config.kioskWatchdogEnabled === false) ? '' : ' checked') + '>' +
+                        '<span>Tự khôi phục màn hình Kiosk 24/7 khi bị thoát ra ngoài</span>' +
+                      '</label>' +
                     '</div>')
                   : '') +
                 '<div id="uxCfgCrossSchoolAccWarn" hidden style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;font-weight:700;margin-bottom:8px;overflow-wrap:anywhere"></div>' +
@@ -2292,24 +2374,17 @@
                   '<input id="uxCfgMaintChk" type="checkbox"' + (dev.maintenance ? ' checked' : '') + '>' +
                   '<span>Bật chế độ Bảo trì (tạm ngưng cảnh báo mất tín hiệu khi đem sửa / nghỉ hè)</span>' +
                 '</label>' +
-                '<div class="form-grid-2">' +
-                  '<div class="field"><label class="label" for="uxCfgGateLocation">Vị trí cổng / Phòng lắp đặt</label>' +
-                    '<input id="uxCfgGateLocation" class="input" type="text" value="' + core.escHtml(dev.location || '') + '" placeholder="VD: Cổng chính số 1, Phòng bảo vệ nhà B">' +
-                  '</div>' +
-                  '<div class="field"><label class="label" for="uxCfgCustomTag">Nhãn phân loại nhanh</label>' +
-                    '<input id="uxCfgCustomTag" class="input" type="text" value="' + core.escHtml(dev.customTag || '') + '" placeholder="VD: Khối Tiểu học, Cổng phụ">' +
-                  '</div>' +
+                '<div class="field"><label class="label" for="uxCfgCustomTag">Nhãn phân loại nhanh (Cổng / Khối lớp)</label>' +
+                  '<input id="uxCfgCustomTag" class="input" type="text" value="' + core.escHtml(dev.customTag || '') + '" placeholder="VD: Khối Tiểu học, Cổng phụ">' +
                 '</div>' +
-                '<div class="field"><label class="label" for="uxCfgOpsNotes">Ghi chú kỹ thuật &amp; Đầu mối liên hệ tại trường</label>' +
-                  '<input id="uxCfgOpsNotes" class="input" type="text" value="' + core.escHtml(dev.notes || '') + '" placeholder="VD: Tủ mạng tầng 1 - Thầy Hùng CNTT 09xx...">' +
-                '</div>' +
-                '<button type="submit" class="btn btn-secondary btn-sm" style="width:100%">Lưu Vị trí, Bảo trì &amp; Ghi chú</button>' +
+                '<button type="submit" class="btn btn-secondary btn-sm" style="width:100%">Lưu chế độ Bảo trì &amp; Nhãn phân loại</button>' +
               '</form>' +
               '<div class="danger-zone-strip">' +
                 '<div class="danger-zone-title"><span>Thao tác nguy hiểm trên TV Box</span></div>' +
-                '<div class="btn-grid-2">' +
+                '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px">' +
+                  '<button type="button" class="btn btn-danger btn-sm" id="btnUxCfgFactoryResetApp">Khôi phục gốc cấu hình</button>' +
                   '<button type="button" class="btn btn-danger btn-sm" id="btnUxCfgReboot">Khởi động lại nguồn cứng</button>' +
-                  (canAdm ? '<button type="button" class="btn btn-danger btn-sm" id="btnUxCfgDelete">Xóa Box khỏi hệ thống</button>' : '<span></span>') +
+                  (canAdm ? '<button type="button" class="btn btn-danger btn-sm" id="btnUxCfgDelete">Xóa Box khỏi hệ thống</button>' : '') +
                 '</div>' +
               '</div>')
             : '') +
@@ -2395,7 +2470,7 @@
           }
         }
 
-        const qRes = await core.api('POST', '/api/admin/quick-setup', {
+        const qBody = {
           deviceKeys: [dev.key || dev.deviceId],
           requireComplete: false,
           strictFullSetup: false,
@@ -2403,19 +2478,29 @@
           name: dName,
           autoName: false,
           location: locVal,
-          notes: contactVal,
-          contactNote: contactVal,
           systemMode: sysVal,
           autoRouteAfterLogin: routeVal,
           username: userVal,
           password: passVal,
           autoStartNow: true
-        });
+        };
+        if (contactVal) {
+          qBody.notes = contactVal;
+          qBody.contactNote = contactVal;
+        }
+        const qRes = await core.api('POST', '/api/admin/quick-setup', qBody);
         if (qRes && qRes.ok) {
-          const gateInp = document.getElementById('uxCfgGateLocation');
-          if (gateInp) gateInp.value = locVal;
-          const noteInp = document.getElementById('uxCfgOpsNotes');
-          if (noteInp) noteInp.value = contactVal;
+          const pinVal = document.getElementById('uxCfgNewPin') ? document.getElementById('uxCfgNewPin').value.trim() : '';
+          const wdEl = document.getElementById('uxCfgWatchdog');
+          if (!isPz && (pinVal || wdEl)) {
+            const extraCfg = { keepExistingPassword: true, kioskWatchdogEnabled: wdEl ? Boolean(wdEl.checked) : true };
+            if (pinVal) extraCfg.adminPin = pinVal;
+            await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/config', extraCfg);
+          }
+          if (contactVal) {
+            const noteInp = document.getElementById('uxCfgOpsNotes');
+            if (noteInp) noteInp.value = contactVal;
+          }
           core.toast(qRes.message || 'Đã đẩy cấu hình trực tiếp xuống TV Box!');
           core.refreshOverview();
         }
@@ -2447,6 +2532,25 @@
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
       };
     }
+    if (document.getElementById('btnUxCfgFactoryResetApp')) {
+      document.getElementById('btnUxCfgFactoryResetApp').onclick = async function () {
+        const ok = await core.openDangerConfirmModal({
+          title: 'Khôi phục gốc cấu hình trường trên TV Box',
+          targetLabel: 'ID ' + core.getDevShortId(dev) + ' · ' + (dev.deviceName || dev.name || 'TV Box'),
+          consequences: [
+            'Xóa tài khoản trường và phiên đăng nhập hiện tại trên TV Box để cài lại trường mới sạch 100%.',
+            'Kết nối giữa TV Box và Server CMIS Web Tổng vẫn được giữ nguyên để tiếp tục điều khiển từ xa.'
+          ],
+          confirmLabel: 'Khôi phục gốc cấu hình'
+        });
+        if (!ok) return;
+        const r = await core.api('POST', '/api/devices/' + encodeURIComponent(dev.key || dev.deviceId) + '/commands', { action: 'factory_reset_app' });
+        if (r) {
+          core.toast(r.message || 'Đã gửi lệnh khôi phục gốc cấu hình trường xuống TV Box.');
+          core.refreshOverview();
+        }
+      };
+    }
     if (document.getElementById('btnUxCfgReboot')) {
       document.getElementById('btnUxCfgReboot').onclick = function () {
         core.openBoxSystemResetModal(dev);
@@ -2462,9 +2566,9 @@
       document.getElementById('uxDevMaintNotesForm').onsubmit = async function (ev) {
         ev.preventDefault();
         const nextMaint = Boolean(document.getElementById('uxCfgMaintChk') && document.getElementById('uxCfgMaintChk').checked);
-        const nextLoc = document.getElementById('uxCfgGateLocation') ? document.getElementById('uxCfgGateLocation').value.trim() : '';
+        const nextLoc = document.getElementById('uxCfgInlineLocation') ? document.getElementById('uxCfgInlineLocation').value.trim() : (dev.location || '');
         const nextTag = document.getElementById('uxCfgCustomTag') ? document.getElementById('uxCfgCustomTag').value.trim() : '';
-        const nextNotes = document.getElementById('uxCfgOpsNotes') ? document.getElementById('uxCfgOpsNotes').value.trim() : '';
+        const nextNotes = document.getElementById('uxCfgInlineContact') ? document.getElementById('uxCfgInlineContact').value.trim() : (dev.notes || '');
         const r = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/maintenance', {
           maintenance: nextMaint,
           location: nextLoc,
@@ -2472,7 +2576,7 @@
           notes: nextNotes
         });
         if (r) {
-          core.toast(r.message || 'Đã lưu Vị trí lắp đặt, Bảo trì & Ghi chú vận hành.');
+          core.toast(r.message || 'Đã lưu Bảo trì, Nhãn & Ghi chú vận hành.');
           await core.refreshOverview();
           renderConfigTab(getSelectedDeviceObj() || dev);
         }
@@ -2657,7 +2761,29 @@
       if (techPanel) techPanel.hidden = true;
       if (addrBar) addrBar.hidden = false;
       const canTunnel = Boolean(dev && dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false);
-      if (lhWrap) lhWrap.hidden = !canTunnel;
+      if (lhWrap) {
+        lhWrap.hidden = !canTunnel;
+        if (canTunnel && !document.getElementById('uxLhInlineActionBar')) {
+          const actBar = document.createElement('div');
+          actBar.id = 'uxLhInlineActionBar';
+          actBar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 12px;background:var(--surface-2);border-bottom:1px solid var(--border);font-size:0.78rem';
+          actBar.innerHTML =
+            '<span class="panel-sub">Đang kết nối trực tiếp Giao diện Localhost 1:1 của TV Box qua đường hầm bảo mật</span>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<button type="button" class="dev-mini-btn" id="btnUxLhReloadInline">Tải lại khung 1:1</button>' +
+              '<button type="button" class="dev-mini-btn" id="btnUxLhOpenNewTabInline">Mở tab riêng</button>' +
+            '</div>';
+          lhWrap.insertBefore(actBar, lhWrap.firstChild);
+          document.getElementById('btnUxLhReloadInline').onclick = function () {
+            const rb = document.getElementById('btnReloadLocalhostFrame');
+            if (rb) rb.click();
+          };
+          document.getElementById('btnUxLhOpenNewTabInline').onclick = function () {
+            const ob = document.getElementById('btnOpenFullPaluzzConsole');
+            if (ob) ob.click();
+          };
+        }
+      }
       renderLocalhostFallback(dev, !canTunnel);
       return;
     }
@@ -3108,15 +3234,20 @@
 
       if (mode === 'ASSIGN') {
         core.state.mainTab = 'assign';
+        UX.activeNavRoute = 'assign';
+        document.documentElement.setAttribute('data-ux-route', 'assign');
+        if (fleetSec) fleetSec.hidden = true;
         if (splitWrap) splitWrap.hidden = true;
         if (tableWrap) tableWrap.hidden = true;
         if (sitesWrap) sitesWrap.hidden = true;
         if (assignSec) assignSec.hidden = false;
-        renderDevicesQuickToolbar();
         core.renderCmisAssignTab();
       } else {
         core.state.mainTab = 'fleet';
+        UX.activeNavRoute = 'devices';
+        document.documentElement.setAttribute('data-ux-route', 'devices');
         core.state.fleetSubMode = mode === 'TABLE' ? 'TABLE' : 'CONSOLE';
+        if (fleetSec) fleetSec.hidden = false;
         if (assignSec) assignSec.hidden = true;
         if (splitWrap) splitWrap.hidden = mode !== 'CONSOLE';
         if (sitesWrap) sitesWrap.hidden = mode !== 'SITES';
