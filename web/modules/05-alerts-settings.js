@@ -314,19 +314,19 @@
     },
     ERR_SCANNER_OFFLINE: {
       title: 'Máy quét Khuôn mặt / Vân tay mất phản hồi trong mạng LAN',
-      hint: 'Bấm Dò & nối lại LAN cả nhóm để TV Box tự quét lại IP mới của máy Hikvision / FKAttend trong trường.',
+      hint: 'Mở kiểm tra từng TV Box và bấm Tìm máy LAN / Kết nối lại máy quét để dò IP mới của máy Hikvision / FKAttend trong trường.',
       batchCmd: 'reload_or_scan',
       batchLbl: 'Quét & Nối lại LAN cả nhóm'
     },
     ERR_PALUZZ_STOPPED: {
       title: 'TV Box đang tạm dừng chế độ trực chấm công 24/7',
-      hint: 'Bấm Bật trực 24/7 cả nhóm để kích hoạt thu nhận chấm công trở lại đồng loạt trong 1 chạm.',
+      hint: 'Mở kiểm tra từng TV Box và bấm Bắt đầu trực 24/7 để kích hoạt thu nhận chấm công trở lại.',
       batchCmd: 'start_or_open',
       batchLbl: 'Bật trực 24/7 cả nhóm'
     },
     ERR_BOX_LOGGED_OUT: {
       title: 'TV Box chưa đăng nhập tài khoản đơn vị',
-      hint: 'Mở cấu hình Box hoặc chọn nhóm máy để nạp tài khoản trường học từ xa.',
+      hint: 'Mở từng TV Box để nạp tài khoản trường học và đăng nhập lại từ xa.',
       batchCmd: '',
       batchLbl: ''
     },
@@ -344,19 +344,19 @@
     },
     ERR_PENDING_CARDS: {
       title: 'Tồn đọng dữ liệu quẹt thẻ / chấm công lưu tạm vượt ngưỡng',
-      hint: 'Bấm Đẩy bù dữ liệu cả nhóm để đồng bộ ngay toàn bộ lượt lưu tạm từ các TV Box đang trực tuyến lên Web.',
+      hint: 'Mở kiểm tra từng TV Box và bấm Đẩy bù dữ liệu Offline để đồng bộ lượt lưu tạm lên Web.',
       batchCmd: 'sync_offline',
       batchLbl: 'Đẩy bù dữ liệu cả nhóm'
     },
     ERR_DUP_MAC: {
       title: 'Xung đột trùng địa chỉ MAC giữa các bản ghi thiết bị',
-      hint: 'Mở mục Gán phân hiệu để hợp nhất hoặc thay thế bản ghi Box cũ.',
+      hint: 'Mở mục Gán & Setup từng Box để thay thế bản ghi Box cũ.',
       batchCmd: '',
       batchLbl: ''
     },
     ERR_BOX_OTA_FAIL: {
       title: 'Tải / cập nhật APK OTA thất bại giữa chừng',
-      hint: 'Bấm Cập nhật OTA lại cả nhóm khi đường truyền mạng tại trường đã ổn định.',
+      hint: 'Mở từng TV Box và bấm Cập nhật APK lại khi đường truyền mạng tại trường đã ổn định.',
       batchCmd: 'install_update',
       batchLbl: 'Thử cập nhật OTA cả nhóm'
     },
