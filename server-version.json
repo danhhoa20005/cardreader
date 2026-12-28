@@ -6,16 +6,16 @@
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server-stable/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server-stable/cardreader-central-server.js",
-  "sha256": "212fd6e3a3bfbc4a8176269cad0b96a589418fad372bccbbe4fcfa310afd3adf",
+  "sha256": "9b54f7afcf65bc70b412bcbfa23589c21a24ed649b7e2314101cb56191e51191",
   "notes": "v5.5.2: Khoa cung cong BAT HET 100% yeu cau he thong (Tro nang TV Box + Thay the Giao dien He thong / He dieu hanh TV + Pin 24/7 + OTA + Thong bao) thi moi hien thi trang Dang nhap va moi cho phep Dang nhap tren CardReader v3.3.2, Paluzz v3.3.2, cong :8686/:8080 va Web Tong CMIS v5.5.2.",
-  "releasedAt": "2026-12-28T17:19:18.933Z",
+  "releasedAt": "2026-12-28T17:26:28.102Z",
   "productFileCount": 51,
-  "productSha256": "0395232d5467d13fa191f828a230b1f2cab591fcc0236925fa2a57e5fc2f3501",
+  "productSha256": "67c43f84f5da23dc764e7b7b4a54f7820d51135f1b69f53a67cdc6765f0f8c69",
   "productFiles": [
     {
       "path": "cardreader-central-server.js",
-      "sha256": "212fd6e3a3bfbc4a8176269cad0b96a589418fad372bccbbe4fcfa310afd3adf",
-      "gitBlobSha": "a58181cc3c0421125ade0765f2267ca76a50f31b",
+      "sha256": "9b54f7afcf65bc70b412bcbfa23589c21a24ed649b7e2314101cb56191e51191",
+      "gitBlobSha": "9a7388f0ad22f643dbbe0af01095c985a5af9cd4",
       "size": 3069521,
       "executable": true
     },
@@ -105,8 +105,8 @@
     },
     {
       "path": "frontend/index.html",
-      "sha256": "ba102ddd6af427bbc384337b6deb65a7306fe7abc244546a69cbc9db45560c81",
-      "gitBlobSha": "387ea2fc53bf86173f32ec973f6cd32ee2a13ca7",
+      "sha256": "d70eb62fd6bf80cc0323f025272033134dd8763bb10e231a42a6268dca4c0d73",
+      "gitBlobSha": "ec3596bd913663f0ad1c395011aedd1fb394d6c5",
       "size": 110267,
       "executable": false
     },
@@ -140,8 +140,8 @@
     },
     {
       "path": "frontend/core/portal-core.js",
-      "sha256": "e9d79b96a2a333c69b75773ab4f4f9ce8932cf7fb8297920176125e83827782a",
-      "gitBlobSha": "84dbf64836f05dd3c98a62fbf03b1dac9f30d59b",
+      "sha256": "0a686f7b107b3789e0f6f140c17547ed1f394750a5fa6b6befa9353a2afb2e58",
+      "gitBlobSha": "5655dac7dbb3b9cd8cd57505db63826fe8463b8b",
       "size": 1240506,
       "executable": false
     },

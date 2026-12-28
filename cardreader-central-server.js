@@ -38567,49 +38567,6 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
           }
         }
 
-      async function deleteCmisSchoolOrBranchWithConfirm(kind, unitId, unitName, onDeleted) {
-        if (!unitId || (kind !== 'schools' && kind !== 'branches')) return false;
-        const ov = state.overview || {};
-        const U = (ov.cmisUnits) || {};
-        const allDevs = Array.isArray(ov.devices) ? ov.devices : [];
-        const isSchool = kind === 'schools';
-        const childBranches = isSchool
-          ? (Array.isArray(U.branches) ? U.branches.filter(function (b) { return b && b.schoolId === unitId; }) : [])
-          : [];
-        const affectedBrIds = new Set(isSchool ? childBranches.map(function (b) { return b.id; }) : [unitId]);
-        const affectedBoxes = allDevs.filter(function (d) { return d && d.branchId && affectedBrIds.has(d.branchId); });
-        const labelKind = isSchool ? 'Trường' : 'Phân hiệu';
-        const consequences = [
-          labelKind + ' "' + (unitName || unitId) + '" sẽ bị xóa khỏi danh mục tổ chức.'
-        ];
-        if (isSchool && childBranches.length > 0) {
-          consequences.push('Tự động xóa kèm ' + childBranches.length + ' phân hiệu trực thuộc của trường này.');
-        }
-        if (affectedBoxes.length > 0) {
-          consequences.push(affectedBoxes.length + ' TV Box đang gán tại đây sẽ được giữ nguyên dữ liệu và chuyển an toàn về mục "Chờ gán" để gán lại.');
-        } else {
-          consequences.push('Hiện chưa có TV Box nào gán vào ' + labelKind.toLowerCase() + ' này.');
-        }
-        const ok = await openDangerConfirmModal({
-          title: 'Xóa ' + labelKind + ' "' + (unitName || unitId) + '" tạo sai',
-          targetLabel: labelKind + ': ' + (unitName || unitId),
-          consequences: consequences,
-          checks: [
-            'Tôi xác nhận xóa ' + labelKind.toLowerCase() + ' "' + (unitName || unitId) + '" để tạo/chọn lại cho đúng.'
-          ],
-          confirmLabel: 'Xóa ' + labelKind + ' ngay'
-        });
-        if (!ok) return false;
-        const res = await api('DELETE', '/api/units/' + kind + '/' + encodeURIComponent(unitId) + '?cascade=1');
-        if (res && res.ok) {
-          toast(res.message || ('Đã xóa ' + labelKind + ' "' + (unitName || unitId) + '".'));
-          await refreshOverview();
-          if (typeof onDeleted === 'function') onDeleted(res);
-          return true;
-        }
-        return false;
-      }
-
         if ($('btnUnitModalDelete')) {
           $('btnUnitModalDelete').onclick = async function () {
             if (K.k === 'schools' || K.k === 'branches') {
@@ -38683,6 +38640,49 @@ const ADMIN_PORTAL_HTML = `<!DOCTYPE html>
             renderCmisUnitsTab(true);
           }
         };
+      }
+
+      async function deleteCmisSchoolOrBranchWithConfirm(kind, unitId, unitName, onDeleted) {
+        if (!unitId || (kind !== 'schools' && kind !== 'branches')) return false;
+        const ov = state.overview || {};
+        const U = (ov.cmisUnits) || {};
+        const allDevs = Array.isArray(ov.devices) ? ov.devices : [];
+        const isSchool = kind === 'schools';
+        const childBranches = isSchool
+          ? (Array.isArray(U.branches) ? U.branches.filter(function (b) { return b && b.schoolId === unitId; }) : [])
+          : [];
+        const affectedBrIds = new Set(isSchool ? childBranches.map(function (b) { return b.id; }) : [unitId]);
+        const affectedBoxes = allDevs.filter(function (d) { return d && d.branchId && affectedBrIds.has(d.branchId); });
+        const labelKind = isSchool ? 'Trường' : 'Phân hiệu';
+        const consequences = [
+          labelKind + ' "' + (unitName || unitId) + '" sẽ bị xóa khỏi danh mục tổ chức.'
+        ];
+        if (isSchool && childBranches.length > 0) {
+          consequences.push('Tự động xóa kèm ' + childBranches.length + ' phân hiệu trực thuộc của trường này.');
+        }
+        if (affectedBoxes.length > 0) {
+          consequences.push(affectedBoxes.length + ' TV Box đang gán tại đây sẽ được giữ nguyên dữ liệu và chuyển an toàn về mục "Chờ gán" để gán lại.');
+        } else {
+          consequences.push('Hiện chưa có TV Box nào gán vào ' + labelKind.toLowerCase() + ' này.');
+        }
+        const ok = await openDangerConfirmModal({
+          title: 'Xóa ' + labelKind + ' "' + (unitName || unitId) + '" tạo sai',
+          targetLabel: labelKind + ': ' + (unitName || unitId),
+          consequences: consequences,
+          checks: [
+            'Tôi xác nhận xóa ' + labelKind.toLowerCase() + ' "' + (unitName || unitId) + '" để tạo/chọn lại cho đúng.'
+          ],
+          confirmLabel: 'Xóa ' + labelKind + ' ngay'
+        });
+        if (!ok) return false;
+        const res = await api('DELETE', '/api/units/' + kind + '/' + encodeURIComponent(unitId) + '?cascade=1');
+        if (res && res.ok) {
+          toast(res.message || ('Đã xóa ' + labelKind + ' "' + (unitName || unitId) + '".'));
+          await refreshOverview();
+          if (typeof onDeleted === 'function') onDeleted(res);
+          return true;
+        }
+        return false;
       }
 
       // ----------------------------------------------------------------------

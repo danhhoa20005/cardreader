@@ -123,6 +123,8 @@ function httpReq(port, method, reqPath, bodyObj, token) {
     'openLiveTvLightboxModal phải preload ảnh chống 404 lúc 0ms và tự poll ở 700/1600/3000ms');
   assert.ok(coreJs.includes('btnAsgDeleteSchool') && coreJs.includes('btnAsgDeleteBranch') && coreJs.includes('btnQsuDeleteSchool') && coreJs.includes('btnQsuDeleteBranch'),
     'Bàn Gán & Setup Box và Popup Setup phải có nút Xóa trường & Xóa PH tạo sai');
+  assert.ok(coreJs.includes('      async function deleteCmisSchoolOrBranchWithConfirm(') && coreJs.indexOf('async function deleteCmisSchoolOrBranchWithConfirm(') > coreJs.indexOf("cleanupModal();\n            await refreshOverview();\n            renderCmisUnitsTab(true);\n          }\n        };\n      }"),
+    'deleteCmisSchoolOrBranchWithConfirm phải nằm ở phạm vi IIFE cấp cao nhất để window.__CMIS_CORE__ khởi tạo không lỗi ReferenceError');
   console.log('[PASS] 1/4 HTML/CSS/JS Menu Chức Năng, Tương phản Xanh-Đỏ, Sửa màn TV đen & Xóa Trường/PH verified');
 
   // 2. Kiểm chứng Runtime DOM Sandbox
