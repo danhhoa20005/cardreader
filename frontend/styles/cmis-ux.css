@@ -7638,5 +7638,392 @@ html.cmis-ux-v4[data-theme="dark"] .ux-gnode-tier.is-t5 {
   border-color: rgba(252, 211, 77, 0.35);
 }
 
+/* ==================== 40. CMIS v6.0.9 — MINIMAL 2-COLUMN LAPTOP COCKPIT, FUNCTIONAL MENUS, HIGH-CONTRAST STATUS BORDERS & ZERO STATIC DOC CLUTTER ==================== */
+
+/* 40.1 Chốt chặt thuộc tính [hidden] và tuyệt đối không cho lưới Điểm trường (#uxDevicesSitesMatrixWrap) rò rỉ đè lên Bàn điều khiển CONSOLE */
+html.cmis-ux-v4 [hidden],
+html.cmis-ux-v4 .ux-sites-matrix-wrap[hidden],
+html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] #uxDevicesSitesMatrixWrap,
+html.cmis-ux-v4[data-ux-dev-subview="TABLE"] #uxDevicesSitesMatrixWrap,
+html.cmis-ux-v4[data-ux-route="assign"] #uxDevicesSitesMatrixWrap {
+  display: none !important;
+}
+
+/* 40.2 Gỡ bỏ 100% các mục tài liệu tĩnh gây rối khỏi giao diện vận hành:
+ *  - Kiến trúc luồng 4 chặng (#archDiagShell, [data-mon-lan="arch"], [data-diag-mode="ARCH"])
+ *  - Quy chuẩn đấu nối 2D & Hình đấu nối chuẩn (.ux-sites-2d-bar, #btnUxDevBar2dStudio, #btnUxOpenSites2dStudio, #btnUtOpenWiringIllu, #btnGraphWiringIllu, [data-open-wiring-illu])
+ *  - Biên bản nghiệm thu 2D (.html) (#btnUxSitesBatchDossier2d, [data-site-act="dossier2d"], #btnUxHistDossier2d, #btnUxMonDossier2d, [data-rep-dossier], [data-ux-gsite-mode="DOSSIER"])
+ *  - Sơ đồ 3 chặng (#uxDevVisualPipeline)
+ *  - Các nút Tối ưu hóa Pin trên Android TV Box (HL2.0 Z3 không có quyền Pin)
+ */
+html.cmis-ux-v4 #uxDevVisualPipeline,
+html.cmis-ux-v4 #archDiagShell,
+html.cmis-ux-v4 [data-mon-lan="arch"],
+html.cmis-ux-v4 [data-diag-mode="ARCH"],
+html.cmis-ux-v4 .ux-sites-2d-bar,
+html.cmis-ux-v4 #btnUxDevBar2dStudio,
+html.cmis-ux-v4 #btnUxOpenSites2dStudio,
+html.cmis-ux-v4 #btnUxMonOpen2dStudio,
+html.cmis-ux-v4 #btnUxOnBoxOpen2dStudio,
+html.cmis-ux-v4 #btnGraphWiringIllu,
+html.cmis-ux-v4 #btnUtOpenWiringIllu,
+html.cmis-ux-v4 [data-open-wiring-illu],
+html.cmis-ux-v4 #btnUxSitesBatchDossier2d,
+html.cmis-ux-v4 [data-site-act="dossier2d"],
+html.cmis-ux-v4 #btnUxHistDossier2d,
+html.cmis-ux-v4 #btnUxMonDossier2d,
+html.cmis-ux-v4 #btnUxBulkDossier2d,
+html.cmis-ux-v4 #btnUxCompactDossier2d,
+html.cmis-ux-v4 #btnUxOnBoxDossier2d,
+html.cmis-ux-v4 [data-rep-dossier],
+html.cmis-ux-v4 [data-ux-gsite-mode="DOSSIER"],
+html.cmis-ux-v4 [data-ov-qa="dossier2d"],
+html.cmis-ux-v4 [data-ov-act="dossier2d"],
+html.cmis-ux-v4 #btnUxStripDisableBatteryOpt,
+html.cmis-ux-v4 #btnModalDisableBatteryFirst,
+html.cmis-ux-v4 [data-dev-action="open_battery_settings"],
+html.cmis-ux-v4 [data-cc-sys="open_battery_settings"] {
+  display: none !important;
+}
+
+/* 40.3 Tối giản thanh đầu trang Quản lý thiết bị ở chế độ CONSOLE để khung 2 cột vào thẳng tầm mắt trên Laptop */
+html.cmis-ux-v4 #main-tab-fleet > div:first-child {
+  margin-bottom: 8px !important;
+}
+
+html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] #uxDevicesQuickToolbar,
+html.cmis-ux-v4:not([data-ux-dev-subview]) #uxDevicesQuickToolbar {
+  padding: 7px 11px !important;
+  margin-bottom: 10px !important;
+}
+
+html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] #uxDevicesAppSplitBar,
+html.cmis-ux-v4:not([data-ux-dev-subview]) #uxDevicesAppSplitBar,
+html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] .fleet-sidebar #healthFilterBar,
+html.cmis-ux-v4:not([data-ux-dev-subview]) .fleet-sidebar #healthFilterBar,
+html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] .fleet-sidebar #fleetAdvFilterFold,
+html.cmis-ux-v4:not([data-ux-dev-subview]) .fleet-sidebar #fleetAdvFilterFold,
+html.cmis-ux-v4 #cmisDevDetailTabs #btnUxToggleAllDetailFolds {
+  display: none !important;
+}
+
+/* 40.4 Thanh Menu Chức năng phân chia rõ ràng trong Bàn điều khiển TV Box (hạn chế thu gọn accordion rối mắt) */
+html.cmis-ux-v4 .ux-func-menu-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  margin-bottom: 10px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+html.cmis-ux-v4 .ux-func-menu-btn {
+  appearance: none;
+  flex: 1 1 190px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.81rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html.cmis-ux-v4 .ux-func-menu-btn:hover {
+  color: var(--text);
+  background: rgba(37, 99, 235, 0.06);
+}
+
+html.cmis-ux-v4 .ux-func-menu-btn.is-active {
+  background: var(--surface);
+  color: var(--primary);
+  border-color: var(--primary);
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.14);
+}
+
+/* Các khối chức năng bên trong từng Menu con hiển thị mở sẵn rõ ràng, không dùng nút thu gọn làm khuất tầm nhìn */
+html.cmis-ux-v4 details.is-always-clear {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+html.cmis-ux-v4 details.is-always-clear > summary {
+  display: none !important;
+}
+
+/* 40.5 Bố cục Màn hình TV + 5 Nút Điều Khiển Chính cân đối, gọn gàng ngay trong 1 màn hình Laptop */
+html.cmis-ux-v4 .ux-cockpit-2col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+html.cmis-ux-v4 .ux-tv-screen-card,
+html.cmis-ux-v4 .ux-primary-ops-card {
+  padding: 12px !important;
+  margin-bottom: 0 !important;
+  display: flex;
+  flex-direction: column;
+}
+
+html.cmis-ux-v4 #remotePreviewBox,
+html.cmis-ux-v4 #ccPreviewBox {
+  aspect-ratio: 16 / 9;
+  max-height: clamp(200px, 34vh, 305px);
+  width: 100%;
+  border-radius: 10px;
+}
+
+html.cmis-ux-v4 .ux-primary-5btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+html.cmis-ux-v4 .ux-primary-5btns > .btn:first-child {
+  grid-column: 1 / -1;
+  min-height: 42px;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+html.cmis-ux-v4 .ux-ops-quick-jumps {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+html.cmis-ux-v4 .ux-ops-quick-jumps > .btn {
+  flex: 1 1 130px;
+}
+
+/* 40.6 Sắp xếp Card đa cột cân đối trên Màn hình Máy tính (>= 980px) — chấm dứt trãi dài từ trên xuống dưới, vẫn giữ 0% kéo ngang */
+@media (min-width: 980px) {
+  /* Quản lý thiết bị: Cột trái Danh sách Box gọn (300px) + Cột phải Màn hình TV & Menu Chức năng (ghim ngang tầm mắt) */
+  html.cmis-ux-v4 .fleet-layout {
+    grid-template-columns: 300px minmax(0, 1fr) !important;
+    gap: 12px !important;
+    align-items: start !important;
+  }
+
+  html.cmis-ux-v4 #deviceDetailPanel,
+  html.cmis-ux-v4 #emptySelectionPanel {
+    position: sticky;
+    top: 62px;
+    min-width: 0;
+  }
+
+  html.cmis-ux-v4 .fleet-sidebar {
+    padding: 10px !important;
+  }
+
+  html.cmis-ux-v4 .fleet-sidebar .ux-fleet-app-lane,
+  html.cmis-ux-v4 .fleet-sidebar .group-items:not(.ux-fleet-zone-body) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 7px !important;
+  }
+
+  /* Bên trong Bàn điều khiển TV Box: Màn hình TV bên trái + 5 nút chính bên phải; các Menu con & Tab 3/4 chia 2 cột cân đối */
+  html.cmis-ux-v4 .ux-cockpit-2col {
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr) !important;
+  }
+
+  html.cmis-ux-v4 .ux-func-2col,
+  html.cmis-ux-v4 .detail-grid,
+  html.cmis-ux-v4 .ux-dev-pane-grid,
+  html.cmis-ux-v4 .ux-noc-dual-grid,
+  html.cmis-ux-v4 .cmis-grid-2,
+  html.cmis-ux-v4 .ux-profile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    align-items: start;
+  }
+
+  /* Gán & Setup từng Box + Đơn vị & Khu vực: chia 2 cột gọn vừa khít màn hình Laptop */
+  html.cmis-ux-v4 #main-tab-assign .cmis-grid-3-1 {
+    grid-template-columns: minmax(310px, 380px) minmax(0, 1fr) !important;
+    gap: 12px !important;
+    align-items: start !important;
+  }
+
+  html.cmis-ux-v4 .unit-explorer-split {
+    grid-template-columns: 310px minmax(0, 1fr) !important;
+    gap: 12px !important;
+    align-items: start !important;
+  }
+
+  html.cmis-ux-v4 .ux-rg-layout {
+    grid-template-columns: 290px minmax(0, 1fr) !important;
+    gap: 12px !important;
+    align-items: start !important;
+  }
+}
+
+/* 40.7 Tối giản thẻ TV Box cột trái: chỉ hiện rõ 5 thông tin cốt lõi (Trạng thái · ID · Loại PM · Tên Box · Trường) */
+html.cmis-ux-v4 .fleet-sidebar .dev-item {
+  min-height: 0 !important;
+  padding: 8px 10px !important;
+  gap: 4px !important;
+  border-radius: 10px !important;
+}
+
+html.cmis-ux-v4 .fleet-sidebar .dev-row-top .tag,
+html.cmis-ux-v4 .fleet-sidebar .dev-inspect-ip {
+  display: none !important;
+}
+
+html.cmis-ux-v4 .fleet-sidebar .dev-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+html.cmis-ux-v4 .dev-sw-mini-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+html.cmis-ux-v4 .dev-sw-mini-pill.is-card {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  border: 1px solid rgba(37, 99, 235, 0.28);
+}
+
+html.cmis-ux-v4 .dev-sw-mini-pill.is-bio {
+  background: rgba(5, 150, 105, 0.13);
+  color: #047857;
+  border: 1px solid rgba(5, 150, 105, 0.3);
+}
+
+/* Thu gọn dải tóm tắt thiết bị đang chọn để nhường chỗ cho Màn hình TV */
+html.cmis-ux-v4 #uxDevQuickSummaryStrip {
+  padding: 8px 11px !important;
+  margin-bottom: 8px !important;
+  border-radius: 11px !important;
+}
+
+/* 40.8 TƯƠNG PHẢN CAO RÕ RỆT: MÁY ĐANG CHẠY = VIỀN XANH SÁNG · MÁY KHÔNG CHẠY = NỀN TỐI + VIỀN ĐỎ SÁNG */
+
+/* A. ĐANG CHẠY (ON / RUNNING) — Viền xanh lục bảo sáng rõ & ánh xanh nổi bật */
+html.cmis-ux-v4 .dev-item.is-box-running,
+html.cmis-ux-v4 #uxDevQuickSummaryStrip.is-box-running,
+html.cmis-ux-v4 .ux-dtree-box-card.is-ok,
+html.cmis-ux-v4 .ux-dtree-node.is-ok,
+html.cmis-ux-v4 .ux-site-card.is-healthy_100 {
+  border: 2px solid #16a34a !important;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25), 0 4px 12px rgba(22, 163, 74, 0.12) !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-running,
+html.cmis-ux-v4[data-theme="dark"] #uxDevQuickSummaryStrip.is-box-running,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-box-card.is-ok,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-node.is-ok {
+  border: 2px solid #22c55e !important;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.38), 0 4px 14px rgba(34, 197, 94, 0.18) !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-running .dot {
+  background: #22c55e !important;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28) !important;
+}
+
+html.cmis-ux-v4 #deviceDetailPanel.is-box-running #remotePreviewBox,
+html.cmis-ux-v4 #deviceDetailPanel.is-box-running #ccPreviewBox {
+  border: 2px solid #16a34a !important;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.24), 0 6px 16px rgba(22, 163, 74, 0.14) !important;
+}
+
+/* B. KHÔNG CHẠY / MẤT TÍN HIỆU (OFF / STOPPED) — Nền tối tương phản mạnh + Viền đỏ sáng rực */
+html.cmis-ux-v4 .dev-item.is-box-stopped,
+html.cmis-ux-v4 .ux-dtree-box-card.is-down,
+html.cmis-ux-v4 .ux-dtree-node.is-down,
+html.cmis-ux-v4 .ux-site-card.is-down_all {
+  background: linear-gradient(135deg, #1b1721 0%, #2b141c 100%) !important;
+  border: 2px solid #ff4d4f !important;
+  color: #f8fafc !important;
+  box-shadow: 0 0 0 1px rgba(255, 77, 79, 0.38), 0 5px 14px rgba(220, 38, 38, 0.24) !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-stopped .dev-name-txt,
+html.cmis-ux-v4 .dev-item.is-box-stopped b,
+html.cmis-ux-v4 .ux-dtree-box-card.is-down .ux-dtree-box-title,
+html.cmis-ux-v4 .ux-dtree-box-card.is-down b,
+html.cmis-ux-v4 .ux-dtree-node.is-down b,
+html.cmis-ux-v4 .ux-site-card.is-down_all .ux-site-title {
+  color: #ffffff !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-stopped .dev-meta,
+html.cmis-ux-v4 .dev-item.is-box-stopped .dev-inspect-unit,
+html.cmis-ux-v4 .ux-dtree-box-card.is-down .panel-sub,
+html.cmis-ux-v4 .ux-dtree-node.is-down .panel-sub,
+html.cmis-ux-v4 .ux-site-card.is-down_all .ux-site-area,
+html.cmis-ux-v4 .ux-site-card.is-down_all .panel-sub {
+  color: #fecdd3 !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-stopped .id-pill {
+  background: rgba(255, 77, 79, 0.22) !important;
+  color: #ffe4e6 !important;
+  border-color: rgba(255, 120, 117, 0.55) !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-stopped .dev-mini-btn,
+html.cmis-ux-v4 .ux-dtree-box-card.is-down .dev-mini-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-stopped .dev-sw-mini-pill.is-card {
+  background: rgba(96, 165, 250, 0.22) !important;
+  color: #bfdbfe !important;
+  border-color: rgba(147, 197, 253, 0.4) !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-stopped .dev-sw-mini-pill.is-bio {
+  background: rgba(52, 211, 153, 0.2) !important;
+  color: #a7f3d0 !important;
+  border-color: rgba(110, 231, 183, 0.4) !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-stopped .dot {
+  background: #ff4d4f !important;
+  box-shadow: 0 0 0 3px rgba(255, 77, 79, 0.34) !important;
+}
+
+html.cmis-ux-v4 #uxDevQuickSummaryStrip.is-box-stopped,
+html.cmis-ux-v4 #deviceDetailPanel.is-box-stopped #remotePreviewBox,
+html.cmis-ux-v4 #deviceDetailPanel.is-box-stopped #ccPreviewBox {
+  border: 2px solid #ff4d4f !important;
+  box-shadow: 0 0 0 1px rgba(255, 77, 79, 0.32), 0 5px 14px rgba(220, 38, 38, 0.18) !important;
+}
+
+/* Giữ chỉ báo rõ ràng cho chiếc TV Box đang được click chọn ở cột trái */
+html.cmis-ux-v4 .dev-item.is-active {
+  outline: 2.5px solid #2563eb !important;
+  outline-offset: 2px !important;
+}
+
+
 
 

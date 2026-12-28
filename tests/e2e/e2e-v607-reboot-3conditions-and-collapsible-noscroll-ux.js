@@ -169,12 +169,12 @@ function httpReq(port, method, reqPath, bodyObj, token) {
     const boxNoHome = bySeq.get(92);
     const boxNoBatt = bySeq.get(93);
 
-    assert.strictEqual(boxReady.rebootThreePillarsReady, true, 'Demo Box #001 must have all 3/3 reboot conditions satisfied');
+    assert.strictEqual(boxReady.rebootThreePillarsReady, true, 'Demo Box #001 must have 2/2 TV Box reboot conditions satisfied');
     assert.strictEqual(boxNoA11y.rebootThreePillarsReady, false, 'Demo Box #091 (missing A11y) must lock reboot');
     assert.strictEqual(boxNoHome.rebootThreePillarsReady, false, 'Demo Box #092 (missing Home Screen) must lock reboot');
-    assert.strictEqual(boxNoBatt.rebootThreePillarsReady, false, 'Demo Box #093 (missing Battery Unrestricted) must lock reboot');
+    assert.strictEqual(boxNoBatt.rebootThreePillarsReady, true, 'Demo Box #093 (TV Box without battery optimization UI) must NOT be locked by battery flag');
 
-    // Reboot on #091, #092, #093 MUST BE REJECTED (HTTP 409)
+    // Reboot on #091 & #092 MUST BE REJECTED (HTTP 409), while #093 (A11y + Home enabled) MUST SUCCEED
     const r91 = await httpReq(port, 'POST', `/api/admin/devices/${encodeURIComponent(boxNoA11y.deviceId)}/command`, {
       commandType: 'action',
       payload: { action: 'reboot_device', payload: {} }
@@ -190,27 +190,14 @@ function httpReq(port, method, reqPath, bodyObj, token) {
     assert.strictEqual(r92.status, 409);
     assert.ok(r92.json.missingPillars.includes('Cài làm Màn hình chính'));
 
-    const r93 = await httpReq(port, 'POST', `/api/devices/${encodeURIComponent(boxNoBatt.key)}/commands`, {
-      action: 'reboot_device'
-    }, demoTok);
-    assert.strictEqual(r93.status, 409);
-    assert.ok(r93.json.missingPillars.includes('Tắt tối ưu hóa Pin'));
-
-    // Remotely turn off battery optimization on #093 -> reboot unlocks!
-    const fixBatt = await httpReq(port, 'POST', `/api/devices/${encodeURIComponent(boxNoBatt.key)}/commands`, {
-      action: 'open_battery_settings'
-    }, demoTok);
-    assert.strictEqual(fixBatt.status, 200);
-    assert.strictEqual(fixBatt.json.ok, true);
-
     const r93Unlocked = await httpReq(port, 'POST', `/api/admin/devices/${encodeURIComponent(boxNoBatt.deviceId)}/command`, {
       commandType: 'action',
       payload: { action: 'reboot_device', payload: {} }
     }, demoTok);
-    assert.strictEqual(r93Unlocked.status, 200, 'After enabling the 3rd condition (Battery Unrestricted), reboot_device must succeed');
+    assert.strictEqual(r93Unlocked.status, 200, 'TV Box with A11y + Home enabled (no battery optimization needed on TV Box) must allow reboot_device');
     assert.strictEqual(r93Unlocked.json.ok, true);
 
-    // 3B. Real Production DB Sync Device Test
+    // 3B. Real Production DB Sync Device Test (HL2.0 Z3 profile)
     const admLogin = await httpReq(port, 'POST', '/api/auth/login', { username: 'admin', password: ADM_PW });
     const admTok = admLogin.json.token;
 
@@ -221,14 +208,14 @@ function httpReq(port, method, reqPath, bodyObj, token) {
       mac: 'AA:BB:60:70:00:01',
       hardware: {
         accessibilityEnabled: true,
-        isDefaultHomeLauncher: true,
+        isDefaultHomeLauncher: false,
         batteryOptimizationIgnored: false
       },
       status: {
-        deviceName: 'Box Chấm Công v3.5.4',
-        versionName: '3.5.4',
+        deviceName: 'Box Chấm Công v3.5.5',
+        versionName: '3.5.5',
         accessibilityEnabled: true,
-        isDefaultHomeLauncher: true,
+        isDefaultHomeLauncher: false,
         batteryOptimizationIgnored: false
       }
     });
@@ -239,7 +226,7 @@ function httpReq(port, method, reqPath, bodyObj, token) {
       commandType: 'chamcong',
       payload: { action: 'reboot_device', payload: {} }
     }, admTok);
-    assert.strictEqual(blockedReal.status, 409, 'Real synced box with batteryOptimizationIgnored=false must be blocked from reboot');
+    assert.strictEqual(blockedReal.status, 409, 'Real synced box missing Home Launcher must be blocked from reboot');
 
     await httpReq(port, 'POST', '/api/device/sync', {
       deviceId: 'real-box-v607-guard',
@@ -249,14 +236,14 @@ function httpReq(port, method, reqPath, bodyObj, token) {
       hardware: {
         accessibilityEnabled: true,
         isDefaultHomeLauncher: true,
-        batteryOptimizationIgnored: true
+        batteryOptimizationIgnored: false
       },
       status: {
-        deviceName: 'Box Chấm Công v3.5.4',
-        versionName: '3.5.4',
+        deviceName: 'Box Chấm Công v3.5.5',
+        versionName: '3.5.5',
         accessibilityEnabled: true,
         isDefaultHomeLauncher: true,
-        batteryOptimizationIgnored: true
+        batteryOptimizationIgnored: false
       }
     });
 
@@ -265,7 +252,7 @@ function httpReq(port, method, reqPath, bodyObj, token) {
       payload: { action: 'reboot_device', payload: {} },
       ttlMs: 30000
     }, admTok);
-    assert.strictEqual(allowedReal.status, 200, 'Real synced box with all 3 conditions true must allow reboot');
+    assert.strictEqual(allowedReal.status, 200, 'Real HL2.0 Z3 TV Box with A11y + Home enabled (batteryOptimizationIgnored=false) must allow reboot');
     console.log('[PASS] 3/4 Live Backend & Demo 100-Device Sandbox 3-Condition Reboot Guard verified');
   } finally {
     await new Promise((resolve) => {
@@ -286,7 +273,7 @@ function httpReq(port, method, reqPath, bodyObj, token) {
     const crRel = JSON.parse(fs.readFileSync(path.join(__env.CARDREADER_DIR, 'releases/version.json'), 'utf8'));
     assert.ok(crBridge.includes('evaluateThreePillarsForReboot') && crBridge.includes('openBatteryOptimizationSettings'));
     assert.ok(crCentral.includes('batteryOptimizationIgnored') && crCentral.includes('open_battery_settings'));
-    assert.strictEqual(crRel.versionCode, 30504);
+    assert.ok(crRel.versionCode >= 30504);
 
     const pzGradle = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/build.gradle.kts'), 'utf8');
     const pzCode = Number((pzGradle.match(/versionCode\s*=\s*(\d+)/) || [])[1] || 0);
@@ -296,7 +283,7 @@ function httpReq(port, method, reqPath, bodyObj, token) {
     const pzRel = JSON.parse(fs.readFileSync(path.join(__env.PALUZZ_DIR, 'releases/version.json'), 'utf8'));
     assert.ok(pzBridge.includes('evaluateThreePillarsForReboot') && pzBridge.includes('openBatteryOptimizationSettings'));
     assert.ok(pzCentral.includes('batteryOptimizationIgnored') && pzCentral.includes('open_battery_settings'));
-    assert.strictEqual(pzRel.versionCode, 30504);
+    assert.ok(pzRel.versionCode >= 30504);
     console.log('[PASS] 4/4 Cross-repo CardReader v3.5.4 & Paluzz v3.5.4 3-condition reboot contracts verified');
   }
 

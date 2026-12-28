@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "6.0.8",
+  "version": "6.0.9",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v6.0.8 — Standard Distributed Multi-Tier Branching Tree Diagram with Per-Level Direct Controls + 3-Condition Safe Reboot Lock + TV Box Ecosystem v3.5.4",
+  "description": "CMIS Web Tong Full-Stack Product v6.0.9 — Minimal 2-Column Functional Menu Cockpit + High-Contrast Running/Offline Borders + Instant Live TV Screen + School/Branch Delete + HL2.0 Z3 Android 15 Optimization v3.5.5",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

@@ -1424,9 +1424,81 @@
     }
   }
 
+  function bindControlFunctionalSubMenus() {
+    const detailPanel = document.getElementById('deviceDetailPanel');
+    if (!detailPanel || detailPanel._uxFuncMenuBound) return;
+    detailPanel._uxFuncMenuBound = true;
+
+    const switchTvFuncMenu = function (menuKey) {
+      const target = menuKey || 'live';
+      detailPanel.querySelectorAll('[data-tv-fmenu]').forEach(function (b) {
+        const act = b.getAttribute('data-tv-fmenu') === target;
+        b.classList.toggle('is-active', act);
+        b.setAttribute('aria-selected', act ? 'true' : 'false');
+      });
+      detailPanel.querySelectorAll('[data-tv-fpane]').forEach(function (p) {
+        p.hidden = p.getAttribute('data-tv-fpane') !== target;
+      });
+    };
+
+    const switchCcFuncMenu = function (menuKey) {
+      const target = menuKey || 'live';
+      detailPanel.querySelectorAll('[data-cc-fmenu]').forEach(function (b) {
+        const act = b.getAttribute('data-cc-fmenu') === target;
+        b.classList.toggle('is-active', act);
+        b.setAttribute('aria-selected', act ? 'true' : 'false');
+      });
+      detailPanel.querySelectorAll('[data-cc-fpane]').forEach(function (p) {
+        p.hidden = p.getAttribute('data-cc-fpane') !== target;
+      });
+    };
+
+    detailPanel.addEventListener('click', function (ev) {
+      const t = ev.target && ev.target.closest ? ev.target : null;
+      if (!t) return;
+      const tvTab = t.closest('[data-tv-fmenu]');
+      if (tvTab) {
+        switchTvFuncMenu(tvTab.getAttribute('data-tv-fmenu'));
+        return;
+      }
+      const tvJump = t.closest('[data-tv-fmenu-jump]');
+      if (tvJump) {
+        switchTvFuncMenu(tvJump.getAttribute('data-tv-fmenu-jump'));
+        return;
+      }
+      const ccTab = t.closest('[data-cc-fmenu]');
+      if (ccTab) {
+        switchCcFuncMenu(ccTab.getAttribute('data-cc-fmenu'));
+        return;
+      }
+      const ccJump = t.closest('[data-cc-fmenu-jump]');
+      if (ccJump) {
+        switchCcFuncMenu(ccJump.getAttribute('data-cc-fmenu-jump'));
+        return;
+      }
+      const otaBtn = t.closest('[data-ux-primary-ota]');
+      if (otaBtn) {
+        const dev = getSelectedDeviceObj();
+        if (dev && UX.triggerDirectApkOta) {
+          UX.triggerDirectApkOta(dev, otaBtn);
+        } else {
+          const hdrOta = document.getElementById('btnHeaderQuickOta');
+          if (hdrOta) hdrOta.click();
+        }
+        return;
+      }
+      const proxyBtn = t.closest('[data-ux-proxy-click]');
+      if (proxyBtn) {
+        const targetEl = document.getElementById(proxyBtn.getAttribute('data-ux-proxy-click'));
+        if (targetEl) targetEl.click();
+      }
+    });
+  }
+
   function ensureDetailTabsBar() {
     const detailPanel = document.getElementById('deviceDetailPanel');
     const headerCard = document.getElementById('detHeaderCard');
+    bindControlFunctionalSubMenus();
     if (!detailPanel || !headerCard || document.getElementById('cmisDevDetailTabs')) return;
 
     // Ẩn nút chuyển chế độ 2 mục cũ trên header (đã tích hợp vào 4 tab chuẩn của Chi tiết thiết bị)
@@ -1626,12 +1698,19 @@
       jumpSlice.unshift(dev);
     }
 
+    strip.className = 'ux-dev-qstrip ' + (dev.online ? 'is-box-running' : 'is-box-stopped');
+    const detailPanelEl = document.getElementById('deviceDetailPanel');
+    if (detailPanelEl && detailPanelEl.classList) {
+      detailPanelEl.classList.toggle('is-box-running', Boolean(dev.online));
+      detailPanelEl.classList.toggle('is-box-stopped', !dev.online);
+    }
+
     strip.innerHTML =
       '<div class="ux-single-dev-picker">' +
         '<div class="ux-single-dev-picker-nav">' +
           '<span class="id-pill">ID ' + esc(core.getDevShortId(dev)) + '</span>' +
           '<span class="ux-app-kind-pill ' + (isPz ? 'is-paluzz' : 'is-cardreader') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
-          '<span class="tag ' + (dev.maintenance ? 'tag-warn' : (dev.online ? 'tag-ok' : 'tag-err')) + '">' + (dev.maintenance ? 'Bảo trì' : (dev.online ? 'Đang bật' : 'Mất tín hiệu')) + '</span>' +
+          '<span class="tag ' + (dev.maintenance ? 'tag-warn' : (dev.online ? 'tag-ok' : 'tag-err')) + '">' + (dev.maintenance ? 'Bảo trì' : (dev.online ? 'ON · Đang chạy' : 'OFF · Mất tín hiệu')) + '</span>' +
           (hasNeighbors
             ? '<button type="button" class="dev-mini-btn" id="btnUxStripPrevDev" title="Chuyển sang TV Box trước đó trong danh sách đang lọc">‹ Trước</button>'
             : '') +
@@ -1666,11 +1745,10 @@
         '<span class="ux-qfact"><span>Mạng LAN:</span><b class="mono">Box ' + esc(dev.lanIp || '—') + (dev.switchIp ? (' · Sw ' + esc(dev.switchIp)) : '') + '</b></span>' +
         '<span class="ux-qfact"><span>Bản APK:</span><b class="mono">v' + esc(dev.appVersion || dev.versionName || '1.0') + '</b></span>' +
         '<span class="tag ' + (reb3.ready ? 'tag-ok' : 'tag-warn') + '" title="' + esc(reb3.summaryText || '') + '">' +
-          (reb3.ready ? 'Đủ 3/3 ĐK Reset' : ('ĐK Reset: ' + reb3.doneCount + '/3')) +
+          (reb3.ready ? 'Đủ 2/2 ĐK Reset' : ('ĐK Reset: ' + reb3.doneCount + '/2')) +
         '</span>' +
-        (!a11yOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripEnableA11y" title="Bước 1/3: Bật Trợ năng trên TV Box">1. Trợ năng TV</button>' : '') +
-        (!homeOsOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripSetHomeOs" title="Bước 2/3: Cài làm Màn hình chính TV Box">2. Màn hình chính</button>' : '') +
-        (!batteryOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripDisableBatteryOpt" title="Bước 3/3: Tắt tối ưu hóa Pin trên TV Box">3. Tắt tối ưu Pin</button>' : '') +
+        (!a11yOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripEnableA11y" title="Bước 1/2: Bật Trợ năng trên TV Box">1. Trợ năng TV</button>' : '') +
+        (!homeOsOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripSetHomeOs" title="Bước 2/2: Cài làm Màn hình chính TV Box">2. Màn hình chính</button>' : '') +
         (queuedCnt > 0
           ? ('<span class="ux-qfact"><span>Lệnh chờ mạng:</span><b>' + queuedCnt + ' lệnh</b>' +
               (canOp ? ' <button type="button" class="dev-mini-btn" id="btnUxStripClearPendingCmds">Hủy lệnh chờ</button>' : '') +
@@ -1685,7 +1763,7 @@
         ((dev.online || dev.hasScreenshot) ? '<button type="button" class="dev-mini-btn" id="btnUxStripViewScreen">Xem màn TV</button>' : '') +
         (canOp
           ? ('<button type="button" class="dev-mini-btn' + (!reb3.ready ? ' is-reboot-locked' : '') + '" id="btnUxStripRebootModal" style="color:' + (reb3.ready ? 'var(--err-text)' : 'var(--warn-text)') + ';border-color:' + (reb3.ready ? 'var(--err-border)' : 'var(--warn-border)') + '" title="' + esc(reb3.summaryText || '') + '">' +
-              (reb3.ready ? 'Reset' : ('Reset (Khóa ' + reb3.doneCount + '/3)')) +
+              (reb3.ready ? 'Reset' : ('Reset (Khóa ' + reb3.doneCount + '/2)')) +
             '</button>')
           : '') +
         '<details class="ux-drop is-right">' +
@@ -1699,7 +1777,6 @@
             '<div class="ux-drop-kv"><span>Tài khoản:</span><b>' + esc(acctTxt) + '</b></div>' +
             '<div class="ux-drop-kv"><span>Quyền nguồn:</span><b>' + esc(pwrTxt) + '</b></div>' +
             '<div class="ux-drop-kv"><span>Hệ điều hành TV:</span><b>' + esc(dev.homeOsProvidedBySibling ? 'ĐÃ CÀI (APP CÙNG BOX)' : homeOsTxt) + '</b></div>' +
-            '<div class="ux-drop-kv"><span>Tắt tối ưu Pin:</span><b>' + esc(batteryTxt) + '</b></div>' +
             '<div class="ux-drop-sep"></div>' +
             (canOp
               ? ('<button type="button" class="ux-drop-item" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Cấu hình trực tiếp / Đổi đơn vị' : 'Gán đơn vị &amp; Cấu hình trực tiếp') + '</button>' +
@@ -1776,8 +1853,8 @@
       btnStripNextPerm.onclick = function () {
         setDeviceDetailTab('control');
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_next_permission', payload: {} });
-        const liveBtn = document.getElementById('btnToggleLiveScreen');
-        if (liveBtn && core.state && !core.state.liveScreenEnabled) liveBtn.click();
+        const liveBtn = document.getElementById(isPz ? 'btnCcToggleLiveScreen' : 'btnToggleLiveScreen');
+        if (liveBtn && core.state && !core.state.liveScreenActive) liveBtn.click();
       };
     }
     const btnStripKiosk = document.getElementById('btnUxStripEnterKiosk');
@@ -2162,8 +2239,8 @@
       btnRemNextPerm.onclick = function () {
         setDeviceDetailTab('control');
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_next_permission', payload: {} });
-        const liveBtn = document.getElementById('btnToggleLiveScreen');
-        if (liveBtn && core.state && !core.state.liveScreenEnabled) liveBtn.click();
+        const liveBtn = document.getElementById(isPz ? 'btnCcToggleLiveScreen' : 'btnToggleLiveScreen');
+        if (liveBtn && core.state && !core.state.liveScreenActive) liveBtn.click();
       };
     }
     const btnSetup = document.getElementById('btnUxOnBoxQuickSetup');
@@ -2967,8 +3044,8 @@
       if (!b) return;
       b.className = 'tag ' + (reb3.ready ? 'tag-ok' : 'tag-err');
       b.textContent = reb3.ready
-        ? 'Đủ 3/3 điều kiện — Đã mở khóa Reset'
-        : ('Đang khóa Reset (' + reb3.doneCount + '/3 điều kiện)');
+        ? 'Đủ 2/2 điều kiện — Đã mở khóa Reset'
+        : ('Đang khóa Reset (' + reb3.doneCount + '/2 điều kiện)');
     });
     ['btnTvHardRebootNow', 'btnCcHardRebootNow', 'btnUxCfgReboot', 'btnDirectRebootCurrent'].forEach(function (btnId) {
       const btn = document.getElementById(btnId);
@@ -2976,9 +3053,9 @@
       btn.classList.toggle('is-reboot-locked', !reb3.ready);
       btn.title = reb3.summaryText || '';
       if (btnId === 'btnTvHardRebootNow' || btnId === 'btnCcHardRebootNow') {
-        btn.textContent = reb3.ready ? 'Khởi động lại Box' : ('Khởi động lại Box (Khóa ' + reb3.doneCount + '/3)');
+        btn.textContent = reb3.ready ? 'Khởi động lại Box' : ('Khởi động lại Box (Khóa ' + reb3.doneCount + '/2)');
       } else if (btnId === 'btnUxCfgReboot') {
-        btn.textContent = reb3.ready ? 'Khởi động lại nguồn cứng' : ('Khởi động lại cứng (Khóa ' + reb3.doneCount + '/3)');
+        btn.textContent = reb3.ready ? 'Khởi động lại nguồn cứng' : ('Khởi động lại cứng (Khóa ' + reb3.doneCount + '/2)');
       }
     });
   }
@@ -3334,6 +3411,9 @@
       ensureDetailTabsBar();
       const mode = subView || UX.devicesSubView || 'CONSOLE';
       UX.devicesSubView = mode;
+      if (document.documentElement) {
+        document.documentElement.setAttribute('data-ux-dev-subview', mode);
+      }
       if (prevMode && prevMode !== mode && prevMode !== 'ASSIGN' && mode !== 'ASSIGN') {
         writeUnifiedFilterState(snap, { render: false });
       }

@@ -36,7 +36,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '6.0.8',
+    version: '6.0.9',
     activePillar: 'overview',
     activeNavRoute: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
@@ -238,7 +238,6 @@
     const isPz = core.isPaluzzBox(d);
     const canOp = core.canUserMinRole('operator');
     const devKey = d.key || d.deviceId;
-    const stamp = Date.now();
 
     core.openCmisModal(
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
@@ -250,9 +249,12 @@
         (d.online ? core.cmisStatusTag('ok', 'ON · Đang trực tuyến') : core.cmisStatusTag('down', 'OFF · Mất kết nối')) +
       '</div>' +
       '<div class="ux-tv-lightbox-frame" id="uxTvLightboxFrame">' +
-        (d.online || d.hasScreenshot
-          ? ('<img id="uxTvLightboxImg" alt="Ảnh chụp màn hình TV Box" src="/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + stamp + '">')
-          : '<div class="panel-sub" style="color:#cbd5e1;padding:20px;text-align:center">TV Box hiện đang mất tín hiệu và chưa có ảnh chụp lưu tạm.</div>') +
+        '<img id="uxTvLightboxImg" alt="Ảnh chụp màn hình TV Box" hidden>' +
+        '<div id="uxTvLightboxStatus" class="panel-sub" style="color:#cbd5e1;padding:24px;text-align:center">' +
+          (d.online
+            ? 'Đang chụp và tải khung hình trực tiếp từ TV Box...'
+            : (d.hasScreenshot ? 'Đang nạp ảnh chụp lưu tạm gần nhất...' : 'TV Box hiện đang mất tín hiệu và chưa có ảnh chụp lưu tạm.')) +
+        '</div>' +
       '</div>' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
@@ -265,32 +267,75 @@
       680
     );
 
-    if (d.online) {
-      core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/watch', { singleShot: true }).then(function () {
-        setTimeout(function () {
-          const img = document.getElementById('uxTvLightboxImg');
-          if (img) img.src = '/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + Date.now();
-        }, 700);
+    const tryLoadLightboxImage = function () {
+      const img = document.getElementById('uxTvLightboxImg');
+      const statusEl = document.getElementById('uxTvLightboxStatus');
+      if (!img) return false;
+      const nextSrc = '/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + Date.now();
+      const pre = new Image();
+      pre.onload = function () {
+        const liveImg = document.getElementById('uxTvLightboxImg');
+        const liveSt = document.getElementById('uxTvLightboxStatus');
+        if (!liveImg) return;
+        liveImg.src = nextSrc;
+        liveImg.hidden = false;
+        if (liveSt) liveSt.hidden = true;
+      };
+      pre.onerror = function () {};
+      pre.src = nextSrc;
+      return true;
+    };
+
+    const onWsShotReady = function (ev) {
+      if (!document.getElementById('uxTvLightboxImg')) {
+        try { window.removeEventListener('cmis:screenshot-ready', onWsShotReady); } catch (_) {}
+        return;
+      }
+      const readyId = ev && ev.detail && ev.detail.deviceId;
+      if (!readyId || readyId === d.deviceId || readyId === devKey) {
+        tryLoadLightboxImage();
+      }
+    };
+    try { window.addEventListener('cmis:screenshot-ready', onWsShotReady); } catch (_) {}
+
+    if (d.hasScreenshot) {
+      tryLoadLightboxImage();
+    }
+
+    const requestAndPollLightboxShot = function () {
+      if (!d.online) return Promise.resolve();
+      return core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/watch', { singleShot: true }).then(function () {
+        [700, 1600, 3000].forEach(function (delayMs) {
+          setTimeout(function () {
+            if (document.getElementById('uxTvLightboxImg')) tryLoadLightboxImage();
+          }, delayMs);
+        });
       }).catch(function () {});
+    };
+
+    if (d.online) {
+      requestAndPollLightboxShot();
     }
 
     const capBtn = document.getElementById('btnUxTvLbCapture');
     if (capBtn) {
       capBtn.onclick = async function () {
         capBtn.disabled = true;
-        await core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/watch', { singleShot: true });
+        await requestAndPollLightboxShot();
         setTimeout(function () {
-          const img = document.getElementById('uxTvLightboxImg');
-          if (img) img.src = '/api/devices/' + encodeURIComponent(devKey) + '/screenshot?t=' + Date.now();
-          capBtn.disabled = false;
-          core.toast('Đã chụp làm mới ảnh màn hình TV Box.');
-        }, 750);
+          if (capBtn) capBtn.disabled = false;
+          core.toast('Đã gửi lệnh chụp làm mới màn hình TV Box.');
+        }, 700);
       };
     }
+    const cleanupLb = function () {
+      try { window.removeEventListener('cmis:screenshot-ready', onWsShotReady); } catch (_) {}
+      core.closeCmisModal();
+    };
     const lhBtn = document.getElementById('btnUxTvLbLocalhost');
     if (lhBtn) {
       lhBtn.onclick = function () {
-        core.closeCmisModal();
+        cleanupLb();
         UX.deviceDetailTab = 'localhost';
         core.jumpToFleetDevice(d.deviceId);
         if (UX.modules.devices && UX.modules.devices.setDetailTab) UX.modules.devices.setDetailTab('localhost');
@@ -299,13 +344,13 @@
     const ctlBtn = document.getElementById('btnUxTvLbControl');
     if (ctlBtn) {
       ctlBtn.onclick = function () {
-        core.closeCmisModal();
+        cleanupLb();
         UX.deviceDetailTab = 'control';
         core.jumpToFleetDevice(d.deviceId);
       };
     }
     const clsBtn = document.getElementById('btnUxTvLbClose');
-    if (clsBtn) clsBtn.onclick = core.closeCmisModal;
+    if (clsBtn) clsBtn.onclick = cleanupLb;
   }
 
   // ==================== MODAL LỊCH SỬ KẾT NỐI TRƯỚC KHI MẤT KẾT NỐI (IP BOX / IP SWITCH) ====================
@@ -903,6 +948,7 @@
                 '<td style="text-align:right;white-space:nowrap">' +
                   '<button type="button" class="btn btn-sm btn-outline" data-noc-school="' + esc(s.id) + '">Phân hiệu (' + num(sBrsInW.length) + ')</button> ' +
                   '<button type="button" class="dev-mini-btn" data-noc-tree-school="' + esc(s.id) + '">Sơ đồ cây</button>' +
+                  (canOp ? (' <button type="button" class="dev-mini-btn" style="color:var(--err-text);border-color:var(--err-border)" data-noc-del-unit="schools:' + esc(s.id) + ':' + esc(s.name) + '" title="Xóa Trường tạo sai">Xóa</button>') : '') +
                 '</td>' +
               '</tr>';
             }).join('') +
@@ -940,6 +986,7 @@
                 '<td style="text-align:right;white-space:nowrap">' +
                   '<button type="button" class="btn btn-sm btn-outline" data-noc-branch="' + esc(b.id) + '">Xem Box (' + num(h.bTot) + ')</button> ' +
                   '<button type="button" class="dev-mini-btn" data-noc-tree-branch="' + esc(b.id) + '">Sơ đồ LAN</button>' +
+                  (canOp ? (' <button type="button" class="dev-mini-btn" style="color:var(--err-text);border-color:var(--err-border)" data-noc-del-unit="branches:' + esc(b.id) + ':' + esc(b.name) + '" title="Xóa Phân hiệu tạo sai">Xóa</button>') : '') +
                 '</td>' +
               '</tr>';
             }).join('') +
@@ -965,6 +1012,7 @@
             '<span>Tỉ lệ hoạt động: <b class="mono" style="color:' + rateColor(h.pctVal, h.bTot > 0) + '">' + (h.bTot ? (h.pctVal + '%') : '—') + '</b> (' + num(h.bOn) + '/' + num(h.bTot) + ' Box)</span>' +
             '<button type="button" class="btn btn-sm btn-secondary" data-noc-tree-branch="' + esc(curBranch.id) + '">Mở Sơ đồ Switch LAN &amp; Lịch sử IP</button>' +
             (canOp ? ('<button type="button" class="btn btn-sm btn-primary" data-noc-add-branch="' + esc(curBranch.id) + '">+ Setup Box vào PH này</button>') : '') +
+            (canOp ? ('<button type="button" class="btn btn-sm btn-danger" data-noc-del-unit="branches:' + esc(curBranch.id) + ':' + esc(curBranch.name) + '">Xóa PH này</button>') : '') +
           '</div>' +
         '</div>';
     }
@@ -1283,6 +1331,28 @@
     if (document.getElementById('btnNocOpenTreeScoped')) {
       document.getElementById('btnNocOpenTreeScoped').onclick = function () { openScopedTreeFn(); };
     }
+    const nocDeckEl = document.getElementById('uxOverviewCommandDeck') || document;
+    nocDeckEl.querySelectorAll('[data-noc-del-unit]').forEach(function (btn) {
+      btn.onclick = async function (ev) {
+        ev.stopPropagation();
+        const raw = String(btn.getAttribute('data-noc-del-unit') || '');
+        const p1 = raw.indexOf(':');
+        const p2 = p1 > 0 ? raw.indexOf(':', p1 + 1) : -1;
+        if (p1 < 0 || p2 < 0 || !core.deleteSchoolOrBranch) return;
+        const kind = raw.slice(0, p1);
+        const uid = raw.slice(p1 + 1, p2);
+        const uname = raw.slice(p2 + 1);
+        await core.deleteSchoolOrBranch(kind, uid, uname, function () {
+          if (kind === 'schools' && UX.ovDrill.schoolId === uid) {
+            UX.ovDrill.schoolId = '';
+            UX.ovDrill.branchId = '';
+          } else if (kind === 'branches' && UX.ovDrill.branchId === uid) {
+            UX.ovDrill.branchId = '';
+          }
+          renderTelecomNocOverview(core, true);
+        });
+      };
+    });
     if (document.getElementById('btnNocToggleHierarchy')) {
       document.getElementById('btnNocToggleHierarchy').onclick = function () {
         UX.ovHierarchyCollapsed = !UX.ovHierarchyCollapsed;
