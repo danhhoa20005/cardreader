@@ -109,14 +109,15 @@ object StartupMandatoryPermissions {
         val canResolveOverlay = sdk >= Build.VERSION_CODES.M && canResolveOverlaySettings(appCtx)
         val canResolveHome = canResolveHomeSettings(appCtx)
 
+        val isTv = com.example.cardreader.CardReaderAccessibilityService.detectIsTvDevice(appCtx)
         val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val ignoringBattery = if (sdk >= Build.VERSION_CODES.M) {
+        val ignoringBattery = if (sdk >= Build.VERSION_CODES.M && !isTv) {
             isDo || runCatching { pm?.isIgnoringBatteryOptimizations(appCtx.packageName) == true }.getOrDefault(false)
         } else {
             true
         }
         AppStateHub.setBatteryOptimizationState(ignoringBattery, notify = false)
-        val canResolveBattery = sdk >= Build.VERSION_CODES.M && canResolveBatterySettings(appCtx)
+        val canResolveBattery = !isTv && sdk >= Build.VERSION_CODES.M && canResolveBatterySettings(appCtx)
 
         val installGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             isDo || runCatching { appCtx.packageManager.canRequestPackageInstalls() }.getOrDefault(false)

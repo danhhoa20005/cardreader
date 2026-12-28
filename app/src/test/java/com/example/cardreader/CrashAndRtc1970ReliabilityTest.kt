@@ -92,7 +92,7 @@ class CrashAndRtc1970ReliabilityTest {
     }
 
     @Test
-    fun rebootThreePillarsGuard_blocksRebootUntilAccessibilityHomeAndBatteryAreAllEnabled() {
+    fun rebootTwoPillarsGuardOnTvBox_requiresOnlyAccessibilityAndHomeWithoutBatteryOptimization() {
         val missingAll = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
             a11yEnabled = false,
             isHomeLauncher = false,
@@ -100,38 +100,28 @@ class CrashAndRtc1970ReliabilityTest {
             isDeviceOwner = false,
         )
         assertFalse(missingAll.ready)
-        assertEquals(3, missingAll.missingLabels.size)
+        assertEquals(2, missingAll.missingLabels.size)
         assertTrue(missingAll.denialMessage.contains("Bật Trợ năng TV Box"))
         assertTrue(missingAll.denialMessage.contains("Cài làm Màn hình chính"))
-        assertTrue(missingAll.denialMessage.contains("Tắt tối ưu hóa Pin"))
+        assertFalse("TV Box HL2.0 Z3 không có quyền Tối ưu Pin nên không được chặn vì Pin", missingAll.denialMessage.contains("Pin"))
 
-        val missingBatteryOnly = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
+        val tvBoxReadyWithoutBatteryFlag = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
             a11yEnabled = true,
             isHomeLauncher = true,
             batteryOptimizationIgnored = false,
             isDeviceOwner = false,
         )
-        assertFalse(missingBatteryOnly.ready)
-        assertEquals(listOf("Tắt tối ưu hóa Pin"), missingBatteryOnly.missingLabels)
+        assertTrue("TV Box đã bật Trợ năng + Màn hình chính (như ID 005/006 HL2.0 Z3) phải mở khóa Reset ngay", tvBoxReadyWithoutBatteryFlag.ready)
+        assertTrue(tvBoxReadyWithoutBatteryFlag.missingLabels.isEmpty())
 
         val missingHomeOnly = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
             a11yEnabled = true,
             isHomeLauncher = false,
-            batteryOptimizationIgnored = true,
+            batteryOptimizationIgnored = false,
             isDeviceOwner = false,
         )
         assertFalse(missingHomeOnly.ready)
         assertEquals(listOf("Cài làm Màn hình chính"), missingHomeOnly.missingLabels)
-
-        val allThreeReady = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
-            a11yEnabled = true,
-            isHomeLauncher = true,
-            batteryOptimizationIgnored = true,
-            isDeviceOwner = false,
-        )
-        assertTrue(allThreeReady.ready)
-        assertTrue(allThreeReady.missingLabels.isEmpty())
-        assertEquals("", allThreeReady.denialMessage)
 
         val deviceOwnerBypass = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
             a11yEnabled = false,
@@ -140,5 +130,69 @@ class CrashAndRtc1970ReliabilityTest {
             isDeviceOwner = true,
         )
         assertTrue(deviceOwnerBypass.ready)
+    }
+
+    @Test
+    fun accessibilityAndGpuScreenshotEngine_declaresCanTakeScreenshotAndEnforcesMonotonicRateLimitAndScaling() {
+        val xmlCandidates = listOf(
+            java.io.File("src/main/res/xml/cardreader_accessibility_service.xml"),
+            java.io.File("app/src/main/res/xml/cardreader_accessibility_service.xml"),
+        )
+        val a11yXmlFile = xmlCandidates.firstOrNull { it.isFile }
+        assertTrue("Phải tìm thấy cardreader_accessibility_service.xml", a11yXmlFile != null)
+        val xmlText = a11yXmlFile!!.readText(Charsets.UTF_8)
+        assertTrue(
+            "cardreader_accessibility_service.xml bắt buộc khai báo android:canTakeScreenshot=\"true\" cho Android 11–15",
+            xmlText.contains("android:canTakeScreenshot=\"true\""),
+        )
+
+        // Kiểm tra bộ giới hạn nhịp chụp ảnh theo elapsedRealtime (không bị lỗi khi đồng hồ RTC 1970 / NTP nhảy)
+        assertFalse(
+            CardReaderAccessibilityService.shouldReuseCachedA11yScreenshot(
+                lastCapturedElapsedMs = 0L,
+                nowElapsedMs = 500L,
+                windowMs = CardReaderAccessibilityService.MIN_A11Y_SCREENSHOT_INTERVAL_MS,
+            ),
+        )
+        assertTrue(
+            "Gọi chụp liên tiếp trong < 950ms phải dùng lại khung hình cache để tránh ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT",
+            CardReaderAccessibilityService.shouldReuseCachedA11yScreenshot(
+                lastCapturedElapsedMs = 10_000L,
+                nowElapsedMs = 10_600L,
+                windowMs = CardReaderAccessibilityService.MIN_A11Y_SCREENSHOT_INTERVAL_MS,
+            ),
+        )
+        assertFalse(
+            "Sau >= 950ms phải cho phép chụp khung hình HDMI mới",
+            CardReaderAccessibilityService.shouldReuseCachedA11yScreenshot(
+                lastCapturedElapsedMs = 10_000L,
+                nowElapsedMs = 10_960L,
+                windowMs = CardReaderAccessibilityService.MIN_A11Y_SCREENSHOT_INTERVAL_MS,
+            ),
+        )
+
+        // Kiểm tra tính toán tỷ lệ thu phóng 16:9 chuẩn cho màn hình TV 1080p & 4K
+        assertEquals(
+            854 to 480,
+            com.example.cardreader.lan.AppStateHub.computeScaledScreenshotDimensions(1920, 1080, 854),
+        )
+        assertEquals(
+            960 to 540,
+            com.example.cardreader.lan.AppStateHub.computeScaledScreenshotDimensions(3840, 2160, 960),
+        )
+        assertEquals(
+            800 to 480,
+            com.example.cardreader.lan.AppStateHub.computeScaledScreenshotDimensions(800, 480, 960),
+        )
+
+        // Kiểm tra nhận diện buffer GPU đen tuyền / trong suốt chưa gắn Surface
+        assertTrue(com.example.cardreader.lan.AppStateHub.isUniformBlankSamples(IntArray(12) { 0x00000000 }))
+        assertTrue(com.example.cardreader.lan.AppStateHub.isUniformBlankSamples(IntArray(12) { 0xFF000000.toInt() }))
+        assertFalse(com.example.cardreader.lan.AppStateHub.isUniformBlankSamples(IntArray(12) { 0xFFF8FAFC.toInt() }))
+        assertFalse(
+            com.example.cardreader.lan.AppStateHub.isUniformBlankSamples(
+                intArrayOf(0xFF000000.toInt(), 0xFF2563EB.toInt(), 0xFFFFFFFF.toInt()),
+            ),
+        )
     }
 }

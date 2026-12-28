@@ -4,9 +4,13 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.provider.Settings
+import android.view.PixelCopy
 import com.example.cardreader.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1640,13 +1644,122 @@ object AppStateHub {
 
     fun getLogs(): List<LogEntry> = logs.toList()
 
+    private val pixelCopyHandler: Handler by lazy {
+        val ht = HandlerThread("CardReader-PixelCopy").apply {
+            isDaemon = true
+            start()
+        }
+        Handler(ht.looper)
+    }
+
+    internal fun computeScaledScreenshotDimensions(srcW: Int, srcH: Int, maxWidth: Int): Pair<Int, Int> {
+        val cleanW = srcW.coerceAtLeast(1)
+        val cleanH = srcH.coerceAtLeast(1)
+        val limitW = maxWidth.coerceAtLeast(160)
+        if (cleanW <= limitW) return cleanW to cleanH
+        val scale = limitW.toFloat() / cleanW.toFloat()
+        val dstW = (cleanW * scale).toInt().coerceAtLeast(1)
+        val dstH = (cleanH * scale).toInt().coerceAtLeast(1)
+        return dstW to dstH
+    }
+
+    internal fun isUniformBlankSamples(samples: IntArray): Boolean {
+        if (samples.isEmpty()) return true
+        val first = samples[0]
+        val allIdentical = samples.all { it == first }
+        if (!allIdentical) return false
+        val alpha = (first ushr 24) and 0xFF
+        val r = (first ushr 16) and 0xFF
+        val g = (first ushr 8) and 0xFF
+        val b = first and 0xFF
+        // Buffer rỗng toàn trong suốt (alpha == 0) hoặc đen tuyền (RGB <= 2) khi Surface chưa gắn xong
+        return alpha == 0 || (r <= 2 && g <= 2 && b <= 2)
+    }
+
+    private fun isBlankGpuBuffer(bmp: Bitmap): Boolean {
+        val w = bmp.width
+        val h = bmp.height
+        if (w <= 2 || h <= 2) return true
+        val xs = intArrayOf(w / 6, w / 2, (w * 5) / 6)
+        val ys = intArrayOf(h / 6, h / 3, (h * 2) / 3, (h * 5) / 6)
+        val samples = IntArray(xs.size * ys.size)
+        var idx = 0
+        for (y in ys) {
+            for (x in xs) {
+                samples[idx++] = bmp.getPixel(x.coerceIn(0, w - 1), y.coerceIn(0, h - 1))
+            }
+        }
+        return isUniformBlankSamples(samples)
+    }
+
     /**
-     * Chụp ảnh màn hình hiện tại của ứng dụng trên TV Box để hiển thị Live Preview trên Web LAN.
+     * Chụp ảnh màn hình hiện tại của TV Box để hiển thị Live Preview trên Web Tổng & Web LAN :8686:
+     *  - Tầng 1 (Android 11–15 / API 30+ khi đã bật Trợ năng): `AccessibilityService.takeScreenshot(DEFAULT_DISPLAY)`
+     *    chụp trực tiếp đầu ra HDMI (thấy rõ 100% trang GPU WebView `dontrahs.com`, hộp thoại hệ thống và Cài đặt Android TV).
+     *  - Tầng 2 (Android 8–15 / API 26+ ngay cả khi chưa bật Trợ năng): `PixelCopy.request(activity.window, ...)`
+     *    chụp bề mặt GPU Hardware-Accelerated của Chromium WebView trên luồng `HandlerThread` riêng (0 treo Main Looper).
+     *  - Tầng 3 (Dự phòng API 24–25): `rootView.draw(canvas)` trên Main Looper.
      */
     fun captureScreenshotJpeg(maxWidth: Int = 960, quality: Int = 72, timeoutMs: Long = 2500L): ByteArray? {
+        val safeMaxW = maxWidth.coerceIn(320, 1920)
+        val safeQuality = quality.coerceIn(35, 92)
+
+        // Tầng 1: Chụp toàn màn hình hệ thống qua AccessibilityService (API 30+)
+        com.example.cardreader.CardReaderAccessibilityService.instance
+            ?.captureSystemScreenshotJpeg(
+                maxWidth = safeMaxW,
+                quality = safeQuality,
+                timeoutMs = (timeoutMs * 2L / 3L).coerceIn(850L, 1_800L),
+            )
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { return it }
+
         val activity = activeActivityRef.get()?.get() ?: return null
         if (activity.isFinishing || activity.isDestroyed) return null
 
+        // Tầng 2: Chụp bề mặt GPU cửa sổ bằng PixelCopy (API 26+) khi gọi từ luồng nền
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Looper.myLooper() != Looper.getMainLooper()) {
+            val win = activity.window
+            val decor = win?.peekDecorView()
+            val srcW = decor?.width ?: 0
+            val srcH = decor?.height ?: 0
+            if (win != null && decor != null && decor.isShown && srcW > 0 && srcH > 0) {
+                val (dstW, dstH) = computeScaledScreenshotDimensions(srcW, srcH, safeMaxW)
+                val gpuBitmap = runCatching { Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888) }.getOrNull()
+                if (gpuBitmap != null) {
+                    try {
+                        var copyCode = -1
+                        val copyLatch = CountDownLatch(1)
+                        val requested = runCatching {
+                            PixelCopy.request(
+                                win,
+                                gpuBitmap,
+                                { code ->
+                                    copyCode = code
+                                    copyLatch.countDown()
+                                },
+                                pixelCopyHandler,
+                            )
+                            true
+                        }.getOrDefault(false)
+                        if (requested) {
+                            copyLatch.await((timeoutMs / 2L).coerceIn(450L, 1_400L), TimeUnit.MILLISECONDS)
+                        }
+                        if (copyCode == PixelCopy.SUCCESS && !isBlankGpuBuffer(gpuBitmap)) {
+                            val baos = ByteArrayOutputStream(48_000)
+                            gpuBitmap.compress(Bitmap.CompressFormat.JPEG, safeQuality, baos)
+                            val bytes = baos.toByteArray()
+                            if (bytes.isNotEmpty()) return bytes
+                        }
+                    } catch (_: Throwable) {
+                    } finally {
+                        runCatching { gpuBitmap.recycle() }
+                    }
+                }
+            }
+        }
+
+        // Tầng 3: Dự phòng vẽ View Tree bằng Canvas phần mềm
         var outputBytes: ByteArray? = null
         val latch = CountDownLatch(1)
 
@@ -1656,19 +1769,22 @@ object AppStateHub {
                 if (rootView != null && rootView.width > 0 && rootView.height > 0) {
                     val srcW = rootView.width
                     val srcH = rootView.height
-                    val scale = if (srcW > maxWidth) maxWidth.toFloat() / srcW.toFloat() else 1f
-                    val dstW = (srcW * scale).toInt().coerceAtLeast(1)
-                    val dstH = (srcH * scale).toInt().coerceAtLeast(1)
+                    val (dstW, dstH) = computeScaledScreenshotDimensions(srcW, srcH, safeMaxW)
+                    val scale = dstW.toFloat() / srcW.toFloat()
 
-                    val bitmap = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.RGB_565)
-                    val canvas = Canvas(bitmap)
-                    canvas.scale(scale, scale)
-                    rootView.draw(canvas)
+                    val bitmap = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
+                    try {
+                        val canvas = Canvas(bitmap)
+                        canvas.drawColor(Color.rgb(248, 250, 252))
+                        canvas.scale(scale, scale)
+                        rootView.draw(canvas)
 
-                    val baos = ByteArrayOutputStream()
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(30, 92), baos)
-                    bitmap.recycle()
-                    outputBytes = baos.toByteArray()
+                        val baos = ByteArrayOutputStream(40_000)
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, safeQuality, baos)
+                        outputBytes = baos.toByteArray().takeIf { it.isNotEmpty() }
+                    } finally {
+                        runCatching { bitmap.recycle() }
+                    }
                 }
             } catch (_: Throwable) {
             } finally {
@@ -1680,7 +1796,7 @@ object AppStateHub {
             captureTask.run()
         } else {
             Handler(Looper.getMainLooper()).post(captureTask)
-            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+            latch.await(timeoutMs.coerceIn(400L, 2_500L), TimeUnit.MILLISECONDS)
         }
         return outputBytes
     }

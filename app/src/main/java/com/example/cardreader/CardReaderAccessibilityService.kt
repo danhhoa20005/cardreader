@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Path
 import android.os.Build
@@ -15,6 +16,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -23,7 +25,11 @@ import android.view.accessibility.AccessibilityNodeInfo
 import com.example.cardreader.lan.AppConfigStore
 import com.example.cardreader.lan.AppStateHub
 import com.example.cardreader.lan.ScreenType
+import java.io.ByteArrayOutputStream
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Dịch vụ Trợ năng (`AccessibilityService`) vận hành 24/7 không chạm cho Android TV Box Đón Trả:
@@ -38,6 +44,14 @@ class CardReaderAccessibilityService : AccessibilityService() {
     private val otaPollHandler = Handler(Looper.getMainLooper())
     private var unlockReceiverRegistered = false
     private var lastLauncherInterceptElapsedMs = 0L
+    private val screenshotLock = Any()
+    private val screenshotExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "CardReader-A11yShot").apply { isDaemon = true }
+    }
+    @Volatile
+    private var cachedScreenshotJpeg: ByteArray? = null
+    @Volatile
+    private var cachedScreenshotElapsedMs: Long = 0L
 
     private val otaPollRunnable = object : Runnable {
         override fun run() {
@@ -308,8 +322,114 @@ class CardReaderAccessibilityService : AccessibilityService() {
             // Chỉ báo tắt nếu người dùng thực sự gạt TẮT trong Settings.Secure (chống báo mất Trợ năng giả khi Android bind lại dịch vụ)
             val stillEnabledInOs = isEnabledInSecureSettings(applicationContext)
             AppStateHub.setAccessibilityEnabledState(stillEnabledInOs, notify = true)
+            runCatching { screenshotExecutor.shutdownNow() }
         }
         super.onDestroy()
+    }
+
+    /**
+     * Chụp toàn bộ khung hình HDMI của Android TV Box (API 30+ / Android 11–15, bao gồm cả nhân GPU WebView `dontrahs.com`
+     * và màn hình Cài đặt hệ thống Android TV khi App đang ở nền).
+     * Tích hợp giới hạn nhịp đơn điệu `elapsedRealtime >= 950ms` để không bao giờ bị hệ điều hành từ chối bởi
+     * `ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT` và không phụ thuộc đồng hồ RTC năm 1970.
+     */
+    fun captureSystemScreenshotJpeg(
+        maxWidth: Int = 960,
+        quality: Int = 72,
+        timeoutMs: Long = 1_600L,
+    ): ByteArray? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val safeMaxW = maxWidth.coerceIn(320, 1920)
+        val safeQuality = quality.coerceIn(35, 92)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val fastCached = cachedScreenshotJpeg
+        if (fastCached != null && shouldReuseCachedA11yScreenshot(cachedScreenshotElapsedMs, nowElapsed, MIN_A11Y_SCREENSHOT_INTERVAL_MS)) {
+            return fastCached
+        }
+
+        synchronized(screenshotLock) {
+            val recheckNow = SystemClock.elapsedRealtime()
+            val lockedCached = cachedScreenshotJpeg
+            if (lockedCached != null && shouldReuseCachedA11yScreenshot(cachedScreenshotElapsedMs, recheckNow, MIN_A11Y_SCREENSHOT_INTERVAL_MS)) {
+                return lockedCached
+            }
+
+            var capturedBytes: ByteArray? = null
+            val latch = CountDownLatch(1)
+            val invoked = runCatching {
+                takeScreenshot(
+                    Display.DEFAULT_DISPLAY,
+                    screenshotExecutor,
+                    object : TakeScreenshotCallback {
+                        override fun onSuccess(screenshot: ScreenshotResult) {
+                            try {
+                                capturedBytes = encodeHardwareScreenshotToJpeg(screenshot, safeMaxW, safeQuality)
+                            } finally {
+                                latch.countDown()
+                            }
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            latch.countDown()
+                        }
+                    },
+                )
+                true
+            }.getOrDefault(false)
+
+            if (invoked) {
+                runCatching { latch.await(timeoutMs.coerceIn(500L, 3_000L), TimeUnit.MILLISECONDS) }
+            }
+            val fresh = capturedBytes
+            if (fresh != null && fresh.isNotEmpty()) {
+                cachedScreenshotJpeg = fresh
+                cachedScreenshotElapsedMs = SystemClock.elapsedRealtime()
+                return fresh
+            }
+            val fallbackCached = cachedScreenshotJpeg
+            val afterElapsed = SystemClock.elapsedRealtime()
+            return if (fallbackCached != null &&
+                shouldReuseCachedA11yScreenshot(cachedScreenshotElapsedMs, afterElapsed, MAX_CACHED_SCREENSHOT_STALE_MS)
+            ) {
+                fallbackCached
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun encodeHardwareScreenshotToJpeg(
+        screenshot: ScreenshotResult,
+        maxWidth: Int,
+        jpegQuality: Int,
+    ): ByteArray? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val hwBuffer = screenshot.hardwareBuffer
+        var hwBmp: Bitmap? = null
+        var swBmp: Bitmap? = null
+        var scaledBmp: Bitmap? = null
+        return try {
+            hwBmp = Bitmap.wrapHardwareBuffer(hwBuffer, screenshot.colorSpace) ?: return null
+            val srcW = hwBmp.width.takeIf { it > 0 } ?: return null
+            val srcH = hwBmp.height.takeIf { it > 0 } ?: return null
+            swBmp = hwBmp.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+            val (outW, outH) = AppStateHub.computeScaledScreenshotDimensions(srcW, srcH, maxWidth)
+            val targetBmp = if (outW != srcW || outH != srcH) {
+                Bitmap.createScaledBitmap(swBmp, outW, outH, true).also { scaledBmp = it }
+            } else {
+                swBmp
+            }
+            val out = ByteArrayOutputStream(48_000)
+            targetBmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
+            out.toByteArray().takeIf { it.isNotEmpty() }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { scaledBmp?.recycle() }
+            runCatching { swBmp?.recycle() }
+            runCatching { hwBmp?.recycle() }
+            runCatching { hwBuffer.close() }
+        }
     }
 
     internal fun startArmedPolling() {
@@ -636,6 +756,18 @@ class CardReaderAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: CardReaderAccessibilityService? = null
             private set
+
+        internal const val MIN_A11Y_SCREENSHOT_INTERVAL_MS = 950L
+        internal const val MAX_CACHED_SCREENSHOT_STALE_MS = 3_500L
+
+        internal fun shouldReuseCachedA11yScreenshot(
+            lastCapturedElapsedMs: Long,
+            nowElapsedMs: Long,
+            windowMs: Long,
+        ): Boolean {
+            if (lastCapturedElapsedMs <= 0L || nowElapsedMs < lastCapturedElapsedMs) return false
+            return (nowElapsedMs - lastCapturedElapsedMs) < windowMs
+        }
 
         @Volatile
         private var otaArmedUntilElapsedMs: Long = 0L

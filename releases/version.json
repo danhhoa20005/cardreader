@@ -1,7 +1,7 @@
 {
-  "versionCode": 30504,
-  "versionName": "3.5.4",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.4/CardReader_v3.5.4_LAN_8686.apk",
-  "sha256": "5ecbc5a361dcc6501468bf69cda4b947ec6165f311acd56ca328ca53ad1d0105",
-  "notes": "PM Quẹt thẻ v3.5.4: Khóa an toàn 3 điều kiện bắt buộc trước khi khởi động lại nguồn TV Box (1. Đã bật Trợ năng + 2. Đã cài làm Màn hình chính + 3. Đã tắt tối ưu hóa Pin), bổ sung đồng bộ thời gian thực batteryOptimizationIgnored lên Server CMIS v6.0.7 & cổng LAN :8686 và lệnh mở nhanh trang Tắt tối ưu hóa Pin từ xa (open_battery_settings)."
+  "versionCode": 30505,
+  "versionName": "3.5.5",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.5/CardReader_v3.5.5_LAN_8686.apk",
+  "sha256": "44d94b9e970215ffe4f0f8a2fd1a7e644b8e9c206ef8569814cbb1410d9c1521",
+  "notes": "PM Quẹt thẻ v3.5.5 (Tối ưu Android 15 TV Box HL2.0 Z3): Bổ sung chụp màn hình HDMI hệ thống Android 11–15 (canTakeScreenshot + AccessibilityService.takeScreenshot) kết hợp PixelCopy GPU chụp trọn vẹn trang WebView dontrahs.com không còn bị khung đen trên Web Tổng; loại bỏ yêu cầu Tối ưu hóa Pin không tồn tại trên TV Box (chỉ cần 2 điều kiện thực tế: Trợ năng + Màn hình chính)."
 }

@@ -2770,6 +2770,8 @@ class LanSystemTest {
             }
             val adminToken = JSONObject(loginConn.inputStream.bufferedReader().readText()).getString("token")
 
+            AppStateHub.setAccessibilityEnabledState(true, notify = false)
+            AppStateHub.setSystemHomeState(defaultHome = true, aliasEnabled = true, notify = false)
             e2eClient.start()
             val wsDeadline = System.currentTimeMillis() + 8_000L
             var deviceRegisteredOnServer = false
