@@ -880,6 +880,16 @@ class LanControlService : Service(), LanCommandDispatcher {
                 val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(
                     AppStateHub.getActiveActivity() ?: this
                 )
+                schedulePeerAnnounceSoon()
+                AppStateHub.log("INFO", res.message)
+                res
+            }
+
+            "open_battery_settings" -> {
+                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openBatteryOptimizationSettings(
+                    AppStateHub.getActiveActivity() ?: this
+                )
+                schedulePeerAnnounceSoon()
                 AppStateHub.log("INFO", res.message)
                 res
             }

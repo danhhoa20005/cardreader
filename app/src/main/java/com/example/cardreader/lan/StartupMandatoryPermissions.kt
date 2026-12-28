@@ -59,6 +59,9 @@ data class MandatoryPermissionsSnapshot(
     val isSystemHomeOsGranted: Boolean
         get() = entries.firstOrNull { it.kind == MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT }?.granted != false
 
+    val isBatteryOptimizationIgnored: Boolean
+        get() = entries.firstOrNull { it.kind == MandatoryPermissionKind.BATTERY_UNRESTRICTED }?.granted != false
+
     fun buildChecklistText(): String {
         return entries.mapIndexed { index, item ->
             val tag = if (item.granted) "[XONG]" else "[TÙY CHỌN]"
@@ -112,6 +115,7 @@ object StartupMandatoryPermissions {
         } else {
             true
         }
+        AppStateHub.setBatteryOptimizationState(ignoringBattery, notify = false)
         val canResolveBattery = sdk >= Build.VERSION_CODES.M && canResolveBatterySettings(appCtx)
 
         val installGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

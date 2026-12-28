@@ -1147,6 +1147,10 @@ object AppStateHub {
     var tvHomeAliasEnabled: Boolean = false
         private set
 
+    @Volatile
+    var batteryOptimizationIgnored: Boolean = false
+        private set
+
     fun setAccessibilityEnabledState(enabled: Boolean, notify: Boolean = true) {
         val prev = accessibilityEnabled
         accessibilityEnabled = enabled
@@ -1159,6 +1163,14 @@ object AppStateHub {
         val changed = (isDefaultHomeLauncher != defaultHome) || (tvHomeAliasEnabled != aliasEnabled)
         isDefaultHomeLauncher = defaultHome
         tvHomeAliasEnabled = aliasEnabled
+        if (notify && changed) {
+            notifyStateChanged()
+        }
+    }
+
+    fun setBatteryOptimizationState(ignored: Boolean, notify: Boolean = false) {
+        val changed = batteryOptimizationIgnored != ignored
+        batteryOptimizationIgnored = ignored
         if (notify && changed) {
             notifyStateChanged()
         }
@@ -1606,6 +1618,7 @@ object AppStateHub {
             put("accessibilityEnabled", accessibilityEnabled)
             put("isDefaultHomeLauncher", isDefaultHomeLauncher)
             put("systemHomeOsEnabled", isDefaultHomeLauncher)
+            put("batteryOptimizationIgnored", batteryOptimizationIgnored)
             put("allMandatoryPermissionsGranted", allMandatoryPermissionsGranted)
             put("uptimeSeconds", selfInfo.uptimeSeconds)
         }
@@ -1722,6 +1735,7 @@ object AppStateHub {
             put("accessibilityEnabled", accessibilityEnabled)
             put("isDefaultHomeLauncher", isDefaultHomeLauncher)
             put("systemHomeOsEnabled", isDefaultHomeLauncher)
+            put("batteryOptimizationIgnored", batteryOptimizationIgnored)
             put("tvHomeAliasEnabled", tvHomeAliasEnabled)
             put("allMandatoryPermissionsGranted", allMandatoryPermissionsGranted)
             put("grantedMandatoryPermissions", grantedMandatoryPermissions)

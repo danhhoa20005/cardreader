@@ -889,6 +889,7 @@ class CentralServerClient(
                     put("accessibilityEnabled", accessibilityEnabledProvider())
                     put("isDefaultHomeLauncher", AppStateHub.isDefaultHomeLauncher)
                     put("systemHomeOsEnabled", AppStateHub.isDefaultHomeLauncher)
+                    put("batteryOptimizationIgnored", AppStateHub.batteryOptimizationIgnored)
                     put("tvHomeAliasEnabled", AppStateHub.tvHomeAliasEnabled)
                     put("allMandatoryPermissionsGranted", AppStateHub.allMandatoryPermissionsGranted)
                     put("grantedMandatoryPermissions", AppStateHub.grantedMandatoryPermissions)
@@ -928,6 +929,7 @@ class CentralServerClient(
                     put("accessibilityEnabled", accessibilityEnabledProvider())
                     put("isDefaultHomeLauncher", AppStateHub.isDefaultHomeLauncher)
                     put("systemHomeOsEnabled", AppStateHub.isDefaultHomeLauncher)
+                    put("batteryOptimizationIgnored", AppStateHub.batteryOptimizationIgnored)
                     put("tvHomeAliasEnabled", AppStateHub.tvHomeAliasEnabled)
                     put("allMandatoryPermissionsGranted", AppStateHub.allMandatoryPermissionsGranted)
                     put("grantedMandatoryPermissions", AppStateHub.grantedMandatoryPermissions)
@@ -1433,7 +1435,7 @@ class CentralServerClient(
                     dispatcher.onActionRequested("key", innerPayload)
                 }
 
-                "ping", "refresh_info", "restart_app", "reset_app", "reboot_device", "set_system_home", "open_accessibility", "open_app_info", "open_next_permission", "open_android_settings", "unlock_system_permissions", "reset_peripherals", "factory_reset_app" -> {
+                "ping", "refresh_info", "restart_app", "reset_app", "reboot_device", "set_system_home", "open_accessibility", "open_battery_settings", "open_app_info", "open_next_permission", "open_android_settings", "unlock_system_permissions", "reset_peripherals", "factory_reset_app" -> {
                     val innerPayload = payload.optJSONObject("payload") ?: payload
                     dispatcher.onActionRequested(cmdType, innerPayload)
                 }

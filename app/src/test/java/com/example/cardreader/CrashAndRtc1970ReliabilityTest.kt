@@ -90,4 +90,55 @@ class CrashAndRtc1970ReliabilityTest {
         )
         assertTrue(trulyExpired.first)
     }
+
+    @Test
+    fun rebootThreePillarsGuard_blocksRebootUntilAccessibilityHomeAndBatteryAreAllEnabled() {
+        val missingAll = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
+            a11yEnabled = false,
+            isHomeLauncher = false,
+            batteryOptimizationIgnored = false,
+            isDeviceOwner = false,
+        )
+        assertFalse(missingAll.ready)
+        assertEquals(3, missingAll.missingLabels.size)
+        assertTrue(missingAll.denialMessage.contains("Bật Trợ năng TV Box"))
+        assertTrue(missingAll.denialMessage.contains("Cài làm Màn hình chính"))
+        assertTrue(missingAll.denialMessage.contains("Tắt tối ưu hóa Pin"))
+
+        val missingBatteryOnly = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
+            a11yEnabled = true,
+            isHomeLauncher = true,
+            batteryOptimizationIgnored = false,
+            isDeviceOwner = false,
+        )
+        assertFalse(missingBatteryOnly.ready)
+        assertEquals(listOf("Tắt tối ưu hóa Pin"), missingBatteryOnly.missingLabels)
+
+        val missingHomeOnly = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
+            a11yEnabled = true,
+            isHomeLauncher = false,
+            batteryOptimizationIgnored = true,
+            isDeviceOwner = false,
+        )
+        assertFalse(missingHomeOnly.ready)
+        assertEquals(listOf("Cài làm Màn hình chính"), missingHomeOnly.missingLabels)
+
+        val allThreeReady = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
+            a11yEnabled = true,
+            isHomeLauncher = true,
+            batteryOptimizationIgnored = true,
+            isDeviceOwner = false,
+        )
+        assertTrue(allThreeReady.ready)
+        assertTrue(allThreeReady.missingLabels.isEmpty())
+        assertEquals("", allThreeReady.denialMessage)
+
+        val deviceOwnerBypass = com.example.cardreader.lan.SystemRebootAndBootBridge.evaluateThreePillarsForRebootState(
+            a11yEnabled = false,
+            isHomeLauncher = false,
+            batteryOptimizationIgnored = false,
+            isDeviceOwner = true,
+        )
+        assertTrue(deviceOwnerBypass.ready)
+    }
 }

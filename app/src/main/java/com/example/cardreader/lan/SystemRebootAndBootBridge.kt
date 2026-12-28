@@ -414,6 +414,104 @@ object SystemRebootAndBootBridge {
         }
     }
 
+    data class RebootThreePillarsReadiness(
+        val ready: Boolean,
+        val a11yOk: Boolean,
+        val homeOk: Boolean,
+        val batteryOk: Boolean,
+        val missingLabels: List<String>,
+        val denialMessage: String,
+    )
+
+    internal fun evaluateThreePillarsForRebootState(
+        a11yEnabled: Boolean,
+        isHomeLauncher: Boolean,
+        batteryOptimizationIgnored: Boolean,
+        isDeviceOwner: Boolean = false,
+    ): RebootThreePillarsReadiness {
+        val a11yOk = a11yEnabled || isDeviceOwner
+        val homeOk = isHomeLauncher || isDeviceOwner
+        val batteryOk = batteryOptimizationIgnored || isDeviceOwner
+        val missing = buildList {
+            if (!a11yOk) add("Bật Trợ năng TV Box")
+            if (!homeOk) add("Cài làm Màn hình chính")
+            if (!batteryOk) add("Tắt tối ưu hóa Pin")
+        }
+        val ready = missing.isEmpty()
+        val msg = if (ready) {
+            ""
+        } else {
+            "Chưa cho phép khởi động lại TV Box — cần bật đủ 3 điều kiện trước: ${missing.joinToString(", ")}."
+        }
+        return RebootThreePillarsReadiness(
+            ready = ready,
+            a11yOk = a11yOk,
+            homeOk = homeOk,
+            batteryOk = batteryOk,
+            missingLabels = missing,
+            denialMessage = msg,
+        )
+    }
+
+    fun isBatteryOptimizationIgnored(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val appCtx = context.applicationContext
+        if (isDeviceOwner(appCtx)) return true
+        val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val ignored = runCatching { pm?.isIgnoringBatteryOptimizations(appCtx.packageName) == true }.getOrDefault(false)
+        AppStateHub.setBatteryOptimizationState(ignored, notify = false)
+        return ignored
+    }
+
+    fun evaluateThreePillarsForReboot(context: Context): RebootThreePillarsReadiness {
+        val appCtx = context.applicationContext
+        val isDo = isDeviceOwner(appCtx)
+        val a11y = trySilentEnableAccessibilityFast(appCtx)
+        val aliasEnabled = isTvHomeAliasEnabled(appCtx)
+        val home = ((aliasEnabled || isDefaultHomeApp(appCtx)) && isDefaultHomeApp(appCtx)) || isDo
+        AppStateHub.setSystemHomeState(defaultHome = home, aliasEnabled = aliasEnabled, notify = false)
+        val batt = isBatteryOptimizationIgnored(appCtx)
+        return evaluateThreePillarsForRebootState(
+            a11yEnabled = a11y,
+            isHomeLauncher = home,
+            batteryOptimizationIgnored = batt,
+            isDeviceOwner = isDo,
+        )
+    }
+
+    @android.annotation.SuppressLint("BatteryLife")
+    fun openBatteryOptimizationSettings(context: Context): CommandResult {
+        val appCtx = context.applicationContext
+        if (isBatteryOptimizationIgnored(appCtx)) {
+            return CommandResult(true, "TV Box đã tắt tối ưu hóa Pin (Không hạn chế chạy nền 24/7)!")
+        }
+        AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
+        pendingAutoReturnAfterA11yEnableUntilMs = SystemClock.elapsedRealtime() + 300_000L
+        val launchCtx: Context = CardReaderAccessibilityService.unwrapHostActivity(context) ?: context
+        val pm = launchCtx.packageManager
+        val pkgUri = android.net.Uri.parse("package:${launchCtx.packageName}")
+        val candidates = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                add(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri))
+                add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+            add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+        }
+        for (candidate in candidates) {
+            if (!CardReaderAccessibilityService.isRealResolvableActivity(pm, candidate)) continue
+            val toStart = Intent(candidate).apply {
+                if (launchCtx !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { launchCtx.startActivity(toStart); true }.getOrDefault(false)) {
+                return CommandResult(
+                    true,
+                    "Đã mở bảng Tắt tối ưu hóa Pin trên TV — hãy chọn 'Cho phép / Không hạn chế' cho ứng dụng Quẹt Thẻ Đón Trả!",
+                )
+            }
+        }
+        return openAppDetailsForRestrictedSettings(launchCtx)
+    }
+
     /**
      * Chuyển thẳng sang mở quyền `SYSTEM_ALERT_WINDOW` (`ACTION_MANAGE_OVERLAY_PERMISSION`) khi ROM TV Box
      * từ chối hoặc tự hủy ngầm `RoleManager.ROLE_HOME`.
@@ -1351,6 +1449,10 @@ object SystemRebootAndBootBridge {
         delayMs: Long = 650L,
     ): CommandResult {
         val appCtx = context.applicationContext
+        val readiness = evaluateThreePillarsForReboot(appCtx)
+        if (!readiness.ready) {
+            return CommandResult(ok = false, message = readiness.denialMessage)
+        }
         markPendingBootStraightIntoApp(appCtx, lockSystemHome)
         if (lockSystemHome) {
             setSystemHomeKioskMode(appCtx, enabled = true, allowInteractivePrompt = false)

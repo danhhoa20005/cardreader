@@ -1,7 +1,7 @@
 {
-  "versionCode": 30503,
-  "versionName": "3.5.3",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.3/CardReader_v3.5.3_LAN_8686.apk",
-  "sha256": "9ea374c66612ed75fb93e59f30b8b2583cf0c70cf311963fb725b127f290df15",
-  "notes": "PM Quẹt thẻ v3.5.3 (Android 12–15 Stability & Anti-Crash): Khởi tạo WebView qua khung chứa an toàn chống văng MissingWebViewPackageException/InflateException trên ROM TV Box lỗi/đang cập nhật WebView (giữ sống quẹt thẻ Offline + tự khôi phục nền), khóa hợp đồng 5s startForeground + onTimeout + DirectBoot trên LanControlService, ghi đồng bộ .commit() bộ đếm crash theo boot_id + đồng hồ đơn điệu, gắn lại listener ở onResume và chống xóa nhầm gói APK khi đồng hồ Box ở năm 1970."
+  "versionCode": 30504,
+  "versionName": "3.5.4",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.4/CardReader_v3.5.4_LAN_8686.apk",
+  "sha256": "5ecbc5a361dcc6501468bf69cda4b947ec6165f311acd56ca328ca53ad1d0105",
+  "notes": "PM Quẹt thẻ v3.5.4: Khóa an toàn 3 điều kiện bắt buộc trước khi khởi động lại nguồn TV Box (1. Đã bật Trợ năng + 2. Đã cài làm Màn hình chính + 3. Đã tắt tối ưu hóa Pin), bổ sung đồng bộ thời gian thực batteryOptimizationIgnored lên Server CMIS v6.0.7 & cổng LAN :8686 và lệnh mở nhanh trang Tắt tối ưu hóa Pin từ xa (open_battery_settings)."
 }

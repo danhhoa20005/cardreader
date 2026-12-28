@@ -3264,6 +3264,20 @@
 
     if ($('btnRebootBoxSystem')) {
       $('btnRebootBoxSystem').addEventListener('click', async function () {
+        const stNow = (state && state.status) || {};
+        const isDoNow = Boolean(stNow.isDeviceOwner || (stNow.app && stNow.app.isDeviceOwner));
+        const a11yOkNow = isDoNow || Boolean(stNow.accessibilityEnabled || (stNow.app && stNow.app.accessibilityEnabled));
+        const homeOkNow = isDoNow || Boolean(stNow.isDefaultHomeLauncher || stNow.systemHomeOsEnabled || (stNow.app && stNow.app.isDefaultHomeLauncher));
+        const battKnown = stNow.batteryOptimizationIgnored !== undefined || (stNow.app && stNow.app.batteryOptimizationIgnored !== undefined);
+        const battOkNow = isDoNow || (battKnown ? Boolean(stNow.batteryOptimizationIgnored || (stNow.app && stNow.app.batteryOptimizationIgnored)) : true);
+        if (!a11yOkNow || !homeOkNow || !battOkNow) {
+          const miss = [];
+          if (!a11yOkNow) miss.push('Bật Trợ năng TV Box');
+          if (!homeOkNow) miss.push('Cài làm Màn hình chính');
+          if (!battOkNow) miss.push('Tắt tối ưu hóa Pin');
+          showToast('Chưa cho phép khởi động lại TV Box — cần bật đủ 3 điều kiện trước: ' + miss.join(', ') + '.', true);
+          return;
+        }
         const boxTitle = ($('headerDeviceName') && $('headerDeviceName').textContent) || 'TV Box này';
         const ok = await openLanDangerConfirm({
           title: 'Khởi động lại nguồn cứng TV Box?',
@@ -3281,7 +3295,7 @@
         if (!ok) return;
         const run = async function () {
           const res = await apiPost('/api/action', { action: 'reboot_device', payload: { lockSystemHome: true } }, run);
-          if (res) showToast(res.message || 'Đang tắt nguồn & khởi động lại TV Box...', false);
+          if (res) showToast(res.message || 'Đang tắt nguồn & khởi động lại TV Box...', res.ok === false);
         };
         run();
       });
