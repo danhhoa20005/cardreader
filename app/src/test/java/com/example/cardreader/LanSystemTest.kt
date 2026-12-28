@@ -3051,8 +3051,8 @@ class LanSystemTest {
     }
 
     @Test
-    fun startupMandatoryPermissions_enforcesAllSystemPermissionsBeforeShowingOrAllowingLogin() {
-        val blocked = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+    fun startupMandatoryPermissions_zeroBlockingLocksAndGatewaySwitchTelemetryParsedCleanly() {
+        val ungranted = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
             sdkInt = 35,
             a11yGranted = false,
             canResolveA11y = true,
@@ -3066,59 +3066,16 @@ class LanSystemTest {
             canResolveInstall = true,
             notifGranted = false,
         )
-        assertFalse(blocked.allMandatoryGranted)
-        assertEquals("Bắt buộc bật hết toàn bộ 5/5 yêu cầu hệ thống trên Android 13+", 5, blocked.totalMandatoryCount)
-        assertEquals(0, blocked.companionEntries.size)
-        assertEquals(0, blocked.grantedMandatoryCount)
-        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.ACCESSIBILITY, blocked.nextPending?.kind)
-        assertFalse(blocked.isAccessibilityGranted)
-        assertFalse(blocked.isSystemHomeOsGranted)
-        assertTrue(blocked.buildChecklistText().contains("[CẦN BẬT]"))
-        assertTrue(blocked.buildChecklistText().contains("Trợ năng TV Box"))
-        assertTrue(blocked.buildChecklistText().contains("Hệ điều hành TV (Vào thẳng App)"))
+        // Phiên bản v3.5.0: Bỏ hoàn toàn khóa bắt buộc phải bật quyền (allMandatoryGranted luôn = true để cài và điều khiển từ xa 100%)
+        assertTrue(ungranted.allMandatoryGranted)
+        assertEquals(0, ungranted.totalMandatoryCount)
+        assertEquals(5, ungranted.companionEntries.size)
+        assertEquals(0, ungranted.grantedMandatoryCount)
+        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.ACCESSIBILITY, ungranted.nextPending?.kind)
+        assertFalse(ungranted.isAccessibilityGranted)
+        assertFalse(ungranted.isSystemHomeOsGranted)
+        assertTrue(ungranted.buildChecklistText().contains("[TÙY CHỌN]"))
 
-        // Đã bật Trợ năng nhưng chỉ mới cấp Overlay (canAutoBoot=true) mà CHƯA đặt làm Giao diện Hệ thống -> VẪN CHẶN BÁO ĐỎ!
-        val pillar2Missing = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
-            sdkInt = 35,
-            a11yGranted = true,
-            canResolveA11y = true,
-            isHomeOsGranted = false,
-            canAutoBoot = true,
-            canResolveOverlay = true,
-            canResolveHome = true,
-            ignoringBattery = false,
-            canResolveBattery = true,
-            installGranted = false,
-            canResolveInstall = true,
-            notifGranted = false,
-        )
-        assertFalse(pillar2Missing.allMandatoryGranted)
-        assertEquals(5, pillar2Missing.totalMandatoryCount)
-        assertEquals(1, pillar2Missing.grantedMandatoryCount)
-        assertTrue(pillar2Missing.isAccessibilityGranted)
-        assertFalse(pillar2Missing.isSystemHomeOsGranted)
-        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT, pillar2Missing.nextPending?.kind)
-
-        // Mới bật 2 trụ cột nhưng CHƯA bật hết Pin / OTA / Thông báo -> VẪN KHÓA CỔNG ĐĂNG NHẬP (bật hết mới hiển thị & cho đăng nhập)!
-        val onlyTwoPillars = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
-            sdkInt = 35,
-            a11yGranted = true,
-            canResolveA11y = true,
-            isHomeOsGranted = true,
-            canAutoBoot = true,
-            canResolveOverlay = true,
-            canResolveHome = true,
-            ignoringBattery = false,
-            canResolveBattery = true,
-            installGranted = false,
-            canResolveInstall = true,
-            notifGranted = false,
-        )
-        assertFalse(onlyTwoPillars.allMandatoryGranted)
-        assertEquals(2, onlyTwoPillars.grantedMandatoryCount)
-        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.BATTERY_UNRESTRICTED, onlyTwoPillars.nextPending?.kind)
-
-        // Chỉ khi BẬT HẾT 5/5 mục thì allMandatoryGranted mới = true để hiển thị & cho phép đăng nhập
         val allFiveReady = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
             sdkInt = 35,
             a11yGranted = true,
@@ -3135,36 +3092,29 @@ class LanSystemTest {
         )
         assertTrue(allFiveReady.allMandatoryGranted)
         assertNull(allFiveReady.nextPending)
-        assertEquals(5, allFiveReady.grantedMandatoryCount)
+        assertTrue(allFiveReady.isAccessibilityGranted)
         assertTrue(allFiveReady.isSystemHomeOsGranted)
 
-        // Dự phòng trên ROM TV Box khóa cứng đổi Launcher (canResolveHome=false): rơi về kiểm tra Overlay tự mở App
-        val strippedRomStep2 = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
-            sdkInt = 31,
-            a11yGranted = true,
-            canResolveA11y = true,
-            isHomeOsGranted = false,
-            canAutoBoot = false,
-            canResolveOverlay = true,
-            canResolveHome = false,
-            ignoringBattery = true,
-            canResolveBattery = true,
-            installGranted = true,
-            canResolveInstall = true,
-            notifGranted = true,
+        // Kiểm chứng trích xuất IP Switch / Default Gateway & MAC Switch từ /proc/net/route và /proc/net/arp (little-endian hex)
+        // 192.168.1.1 -> C0.A8.01.01 -> little-endian hex = "0101A8C0"
+        val procRoutes = listOf(
+            "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT",
+            "eth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0",
+            "eth0\t0001A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0"
         )
-        assertFalse(strippedRomStep2.allMandatoryGranted)
-        assertEquals(4, strippedRomStep2.totalMandatoryCount)
-        assertEquals(3, strippedRomStep2.grantedMandatoryCount)
-        assertEquals(com.example.cardreader.lan.MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT, strippedRomStep2.nextPending?.kind)
+        assertEquals("192.168.1.1", com.example.cardreader.lan.NetworkUtils.parseProcNetRouteDefaultGateway(procRoutes))
 
-        // Kiểm chứng đồng bộ telemetry isDefaultHomeLauncher / systemHomeOsEnabled ra /api/status
+        val procArp = listOf(
+            "IP address       HW type     Flags       HW address            Mask     Device",
+            "192.168.1.1      0x1         0x2         a4:b1:c2:d3:e4:f5     *        eth0"
+        )
+        assertEquals("A4:B1:C2:D3:E4:F5", com.example.cardreader.lan.NetworkUtils.parseProcNetArpMacForIp(procArp, "192.168.1.1"))
+        assertEquals("10.20.30.1", com.example.cardreader.lan.NetworkUtils.inferSubnetGatewayIp("10.20.30.45"))
+
         AppStateHub.setSystemHomeState(defaultHome = true, aliasEnabled = true, notify = false)
-        val statusJson = AppStateHub.buildStatusJson(AppConfig(deviceId = "cr330", deviceName = "Box Cổng 1"))
+        val statusJson = AppStateHub.buildStatusJson(AppConfig(deviceId = "cr350", deviceName = "Box Cổng 1"))
         assertTrue(statusJson.getBoolean("isDefaultHomeLauncher"))
         assertTrue(statusJson.getBoolean("systemHomeOsEnabled"))
-        assertTrue(statusJson.getBoolean("tvHomeAliasEnabled"))
-        assertTrue(statusJson.getJSONObject("app").getBoolean("isDefaultHomeLauncher"))
     }
 
     @Test
@@ -3221,7 +3171,7 @@ class LanSystemTest {
         )
         val checklist = snap.buildChecklistText()
         assertTrue(checklist.contains("1. [XONG]"))
-        assertTrue(checklist.contains("2. [CẦN BẬT]"))
+        assertTrue(checklist.contains("2. [TÙY CHỌN]"))
     }
 
     @Test

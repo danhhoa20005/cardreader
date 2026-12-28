@@ -28,8 +28,13 @@ class BootReceiver : BroadcastReceiver() {
 
         if (!isSupportedAction) return
 
-        // Nếu bộ nhớ mã hóa người dùng chưa mở khóa (Direct Boot), chờ sự kiện USER_UNLOCKED / BOOT_COMPLETED kế tiếp
-        if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(context)) {
+        val appCtx = context.applicationContext
+        val pendingResult = runCatching { goAsync() }.getOrNull()
+
+        // Nếu bộ nhớ mã hóa người dùng chưa mở khóa (Direct Boot), hẹn AlarmManager đa sóng tự thử lại (vì Android 7+ không phát manifest broadcast USER_UNLOCKED!)
+        if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(appCtx)) {
+            CardReaderApp.scheduleBootWakeupAlarms(appCtx, longArrayOf(3_000L, 8_000L, 18_000L))
+            runCatching { pendingResult?.finish() }
             return
         }
 
@@ -37,19 +42,40 @@ class BootReceiver : BroadcastReceiver() {
             AppStateHub.backgroundEnteredAtElapsedMs = SystemClock.elapsedRealtime()
         }
 
+        (appCtx as? CardReaderApp)?.completePostUnlockStartup(fromDynamicUnlock = false)
+
         if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             CardReaderAccessibilityService.disarmSelfOtaAutoConfirm()
         }
-        com.example.cardreader.lan.SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(context)
-        com.example.cardreader.lan.SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(context)
+
+        val isPrimaryBootOrReset = action != CardReaderApp.ACTION_SELF_HEAL_RESTART
+        if (isPrimaryBootOrReset) {
+            CardReaderApp.scheduleBootWakeupAlarms(appCtx, longArrayOf(2_500L, 7_500L, 16_000L, 28_000L))
+        }
+
+        // Nếu App đã ở tiền cảnh đúng màn hình mục tiêu trong đợt kiểm chứng AlarmManager sau đó -> kết thúc êm, không nháy màn hình
+        if (!isPrimaryBootOrReset && AppStateHub.getScreenType() != ScreenType.BACKGROUND) {
+            LanControlService.ensureStarted(appCtx)
+            runCatching { pendingResult?.finish() }
+            return
+        }
+
+        com.example.cardreader.lan.SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(appCtx)
+        com.example.cardreader.lan.SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(appCtx)
         com.example.cardreader.lan.SystemRebootAndBootBridge.armPostResetForegroundGuard(90_000L)
 
-        AppStateHub.log("INFO", "Sự kiện phần cứng ($action) -> khởi chạy dịch vụ Kiosk 24/7 và mở thẳng vào App.")
-        LanControlService.ensureStarted(context)
-        LanControlService.getUpdater(context).autoProvisionZeroTouchPermissions()
+        AppStateHub.log("INFO", "Sự kiện khởi động/reset ($action) -> khởi chạy dịch vụ Kiosk 24/7 và mở thẳng vào App.")
+        LanControlService.ensureStarted(appCtx)
 
-        // Mở thẳng vào màn hình ứng dụng qua cầu nối ưu tiên Trợ năng (vượt chặn BAL trên Android 10–15) + chuỗi kiểm chứng đa sóng
-        com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(context)
-        com.example.cardreader.lan.SystemRebootAndBootBridge.runPostBootForegroundBurst(context)
+        // Vượt chặn BAL trên Android 10–15 bằng cả FullScreenIntent + Trợ năng + Chuỗi kiểm chứng đa sóng (0 gọi su làm nghẽn lúc boot!)
+        com.example.cardreader.lan.SystemRebootAndBootBridge.fireBootFullScreenWakeupNotification(appCtx)
+        com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(appCtx)
+        if (isPrimaryBootOrReset) {
+            com.example.cardreader.lan.SystemRebootAndBootBridge.runPostBootForegroundBurst(appCtx)
+        }
+        Thread({
+            runCatching { Thread.sleep(450L) }
+            runCatching { pendingResult?.finish() }
+        }, "CR-BootReceiver-Finish").apply { isDaemon = true }.start()
     }
 }

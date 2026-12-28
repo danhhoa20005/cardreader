@@ -350,16 +350,14 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         AppStateHub.setActiveActivity(this, ScreenType.MAIN)
+        com.example.cardreader.lan.SystemRebootAndBootBridge.cancelBootFullScreenWakeupNotification(this)
         LanControlService.getUpdater(this).resumePendingInstallIfPermitted()
         com.example.cardreader.lan.SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(this)
         com.example.cardreader.lan.SystemRebootAndBootBridge.trySilentEnableAccessibilityFast(this)
         if (!isMandatoryAccessibilityRequired() && wasBlockedByMandatoryA11y) {
             onMandatoryAccessibilitySatisfied()
         } else {
-            val blocked = syncMandatoryAccessibilityGateUi()
-            if (!blocked) {
-                com.example.cardreader.lan.StartupMandatoryPermissions.autoRequestCompanionPermissionsOnce(this)
-            }
+            syncMandatoryAccessibilityGateUi()
             renderLanAndUpdatePanel()
         }
     }
@@ -712,30 +710,20 @@ class MainActivity : FragmentActivity() {
 
             val missing = mutableListOf<String>()
             var firstInvalidField: EditText? = null
-            if (grpName.isEmpty()) {
-                missing.add("Trường / Đơn vị")
-                etSchoolGroup.error = "Bắt buộc nhập Tên Trường / Đơn vị"
-                if (firstInvalidField == null) firstInvalidField = etSchoolGroup
-            }
-            if (!isCustomBoxNameConfigured(devName)) {
-                missing.add("Tên vị trí TV Box")
-                etDeviceName.error = "Bắt buộc đặt Tên vị trí lắp đặt Box (VD: Cổng Chính)"
-                if (firstInvalidField == null) firstInvalidField = etDeviceName
-            }
             if (user.isEmpty()) {
                 missing.add("Tài khoản trường")
-                etUsername.error = "Bắt buộc nhập Tài khoản trường"
+                etUsername.error = "Nhập Tài khoản trường"
                 if (firstInvalidField == null) firstInvalidField = etUsername
             }
             if (pass.isEmpty()) {
                 missing.add("Mật khẩu")
-                etPassword.error = "Bắt buộc nhập Mật khẩu"
+                etPassword.error = "Nhập Mật khẩu"
                 if (firstInvalidField == null) firstInvalidField = etPassword
             }
 
             if (missing.isNotEmpty()) {
                 renderSetupStepsChecklist(AppStateHub.refreshAccessibilityState(this))
-                tvWarning.text = "Vui lòng nhập đầy đủ thông tin bắt buộc: ${missing.joinToString(", ")} trước khi bắt đầu."
+                tvWarning.text = "Vui lòng nhập ${missing.joinToString(" và ")} để đăng nhập."
                 tvWarning.setTextColor(0xFFB91C1C.toInt())
                 tvWarning.visibility = View.VISIBLE
                 firstInvalidField?.requestFocus()
@@ -743,12 +731,14 @@ class MainActivity : FragmentActivity() {
             }
 
             val resolvedDomainUrl = resolveSelectedDomainUrl(current.targetUrl)
+            val effectiveDevName = devName.ifEmpty { current.deviceName.ifBlank { LanConstants.DEFAULT_DEVICE_NAME } }
+            val effectiveGroup = grpName.ifEmpty { current.schoolGroup }
             val saved = configStore.save(
                 current.copy(
                     username = user,
                     password = pass,
-                    deviceName = devName,
-                    schoolGroup = grpName,
+                    deviceName = effectiveDevName,
+                    schoolGroup = effectiveGroup,
                     targetUrl = resolvedDomainUrl,
                     centralServerUrl = centralUrl,
                     githubRepo = repo.ifEmpty { current.githubRepo }
@@ -1008,31 +998,26 @@ class MainActivity : FragmentActivity() {
         val homeOsActive = AppStateHub.isDefaultHomeLauncher
         val doneAll = permSnapNow.grantedMandatoryCount
         val totalAll = permSnapNow.totalMandatoryCount.coerceAtLeast(1)
-        tvInstallOverallHeaderBadge.visibility = View.VISIBLE
-        if (permSnapNow.allMandatoryGranted) {
-            tvInstallOverallHeaderBadge.text = "Hệ thống: ĐÃ CÀI ĐỦ"
-            applyRoundedSurface(tvInstallOverallHeaderBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 6f)
-        } else {
-            tvInstallOverallHeaderBadge.text = "Hệ thống: Thiếu (${doneAll}/${totalAll})"
-            applyRoundedSurface(tvInstallOverallHeaderBadge, 0xFFFEE2E2.toInt(), 0xFFB91C1C.toInt(), 0xFFFCA5A5.toInt(), 6f)
-        }
-        // Khi cả 2 trụ cột đều đã xanh và không bật Xem chi tiết -> ẩn bớt hàng huy hiệu phụ để màn hình thật thoáng gọn
-        layoutTwoPillarHeaderRow.visibility = if (accEnabled && homeOsActive && !isTvDetailsVisible) View.GONE else View.VISIBLE
+        tvInstallOverallHeaderBadge.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
+        tvInstallOverallHeaderBadge.text = "Sẵn sàng điều khiển từ xa"
+        applyRoundedSurface(tvInstallOverallHeaderBadge, 0xFFDCFCE7.toInt(), 0xFF166534.toInt(), 0xFF86EFAC.toInt(), 6f)
+        // Mặc định ẩn các huy hiệu quyền tùy chọn để giao diện TV tối giản, không báo đỏ; chỉ hiện khi bấm Xem chi tiết
+        layoutTwoPillarHeaderRow.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
         tvAccessibilityHeaderBadge.visibility = View.VISIBLE
         if (accEnabled) {
-            tvAccessibilityHeaderBadge.text = "Trợ năng: ĐÃ CÀI"
+            tvAccessibilityHeaderBadge.text = "Trợ năng: ĐÃ BẬT"
             applyRoundedSurface(tvAccessibilityHeaderBadge, 0xFF15803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF166534.toInt(), 6f)
         } else {
-            tvAccessibilityHeaderBadge.text = "Trợ năng: CHƯA CÀI"
-            applyRoundedSurface(tvAccessibilityHeaderBadge, 0xFFDC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFB91C1C.toInt(), 6f)
+            tvAccessibilityHeaderBadge.text = "Trợ năng: Tùy chọn"
+            applyRoundedSurface(tvAccessibilityHeaderBadge, 0xFF475569.toInt(), 0xFFFFFFFF.toInt(), 0xFF334155.toInt(), 6f)
         }
         tvHomeOsHeaderBadge.visibility = View.VISIBLE
         if (homeOsActive) {
-            tvHomeOsHeaderBadge.text = "Hệ điều hành TV: ĐÃ CÀI"
+            tvHomeOsHeaderBadge.text = "Màn hình chính TV: ĐÃ BẬT"
             applyRoundedSurface(tvHomeOsHeaderBadge, 0xFF15803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF166534.toInt(), 6f)
         } else {
-            tvHomeOsHeaderBadge.text = "Hệ điều hành TV: CHƯA CÀI"
-            applyRoundedSurface(tvHomeOsHeaderBadge, 0xFFDC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFB91C1C.toInt(), 6f)
+            tvHomeOsHeaderBadge.text = "Màn hình chính TV: Tùy chọn"
+            applyRoundedSurface(tvHomeOsHeaderBadge, 0xFF475569.toInt(), 0xFFFFFFFF.toInt(), 0xFF334155.toInt(), 6f)
         }
         renderSetupStepsChecklist(accEnabled)
         val lanHintForGate = if (ipUrl.isNotEmpty()) " · LAN $ipUrl" else ""

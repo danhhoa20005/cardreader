@@ -173,7 +173,8 @@ class LanControlService : Service(), LanCommandDispatcher {
         }
         startForegroundSafely()
         acquireHardwareKeepAliveLocks()
-        githubUpdater.autoProvisionZeroTouchPermissions()
+        // Lùi tự dò quyền Root/ADB ngầm sau 25 giây để lúc TV Box vừa bật nguồn mở thẳng vào App 0 độ trễ
+        mainHandler.postDelayed({ githubUpdater.autoProvisionZeroTouchPermissions() }, 25_000L)
         startServers()
         registerLanNetworkMonitor()
         scheduleInitialUpdateCheckIfConfigured()

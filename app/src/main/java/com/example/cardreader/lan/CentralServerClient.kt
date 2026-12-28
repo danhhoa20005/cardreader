@@ -898,6 +898,17 @@ class CentralServerClient(
             put("schoolGroup", cfg.schoolGroup)
             put("deviceName", cfg.deviceName)
             put("appliedRevision", appliedRevisionProvider())
+            put(
+                "network",
+                JSONObject().apply {
+                    put("lanIps", JSONArray(net.lanIps))
+                    put("gatewayIp", net.gatewayIp)
+                    put("switchIp", net.switchIp.ifEmpty { net.gatewayIp })
+                    put("switchMac", net.switchMac)
+                    put("subnetPrefix", net.subnetPrefix)
+                    put("transport", net.transport)
+                }
+            )
             if (acksArray.length() > 0) {
                 put("commandAcks", acksArray)
             }
@@ -924,6 +935,10 @@ class CentralServerClient(
                     put("deviceModel", combinedModel)
                     val primaryLanIp = net.lanIps.firstOrNull().orEmpty()
                     put("lanIp", primaryLanIp)
+                    put("gatewayIp", net.gatewayIp)
+                    put("switchIp", net.switchIp.ifEmpty { net.gatewayIp })
+                    put("switchMac", net.switchMac)
+                    put("subnetPrefix", net.subnetPrefix)
                     put("lanPort", AppStateHub.httpPort)
                     put("webConsoleUrl", if (primaryLanIp.isNotEmpty()) "http://$primaryLanIp:${AppStateHub.httpPort}" else "")
                     put("supportsWebConsoleTunnel", true)

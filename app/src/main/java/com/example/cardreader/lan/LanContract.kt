@@ -571,6 +571,10 @@ data class NetworkSnapshot(
     val internetConnected: Boolean = false,
     val transport: String = "NONE",
     val lanIps: List<String> = emptyList(),
+    val gatewayIp: String = "",
+    val switchIp: String = "",
+    val switchMac: String = "",
+    val subnetPrefix: Int = 24,
     val mdnsRunning: Boolean = false,
     val httpRunning: Boolean = false
 )

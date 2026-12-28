@@ -130,15 +130,115 @@ object NetworkUtils {
         }
 
         val lanConnected = lanIps.isNotEmpty() || hasEthernet || hasWifi
+        val primaryCand = collectIpv4Candidates().firstOrNull()
+        val prefixLen = primaryCand?.prefixLength ?: 24
+        val gwInfo = detectGatewayAndSwitchInfo(cm, lanIps.firstOrNull().orEmpty(), prefixLen)
 
         return NetworkSnapshot(
             lanConnected = lanConnected,
             internetConnected = internetConnected,
             transport = transport,
             lanIps = lanIps,
+            gatewayIp = gwInfo.first,
+            switchIp = gwInfo.first,
+            switchMac = gwInfo.second,
+            subnetPrefix = prefixLen,
             mdnsRunning = mdnsRunning,
             httpRunning = httpRunning
         )
+    }
+
+    internal fun parseProcNetRouteDefaultGateway(lines: Iterable<String>): String {
+        for (raw in lines) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("Iface", ignoreCase = true)) continue
+            val cols = trimmed.split(Regex("\\s+"))
+            if (cols.size < 3) continue
+            val destHex = cols[1]
+            val gwHex = cols[2]
+            if (destHex == "00000000" && gwHex.length == 8 && gwHex != "00000000") {
+                val gwLong = gwHex.toLongOrNull(16) ?: continue
+                val b0 = (gwLong and 0xFFL)
+                val b1 = ((gwLong ushr 8) and 0xFFL)
+                val b2 = ((gwLong ushr 16) and 0xFFL)
+                val b3 = ((gwLong ushr 24) and 0xFFL)
+                val ip = "$b0.$b1.$b2.$b3"
+                if (isAllowedLanPeerIpv4(ip, allowLoopback = false)) return ip
+            }
+        }
+        return ""
+    }
+
+    internal fun parseProcNetArpMacForIp(lines: Iterable<String>, targetIp: String): String {
+        if (targetIp.isBlank()) return ""
+        for (raw in lines) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("IP", ignoreCase = true)) continue
+            val cols = trimmed.split(Regex("\\s+"))
+            if (cols.size >= 4 && cols[0] == targetIp) {
+                val mac = normalizeValidHardwareMac(cols[3])
+                if (mac.isNotEmpty()) return mac
+            }
+        }
+        return ""
+    }
+
+    internal fun inferSubnetGatewayIp(lanIp: String): String {
+        val raw = ipv4StringToBytes(lanIp) ?: return ""
+        if (!isAllowedLanPeerIpv4(lanIp, allowLoopback = false)) return ""
+        val b0 = raw[0].toInt() and 0xFF
+        val b1 = raw[1].toInt() and 0xFF
+        val b2 = raw[2].toInt() and 0xFF
+        val cand = "$b0.$b1.$b2.1"
+        return if (cand != lanIp) cand else ""
+    }
+
+    fun detectGatewayAndSwitchInfo(
+        cm: ConnectivityManager?,
+        primaryLanIp: String,
+        @Suppress("UNUSED_PARAMETER") prefixLength: Int = 24
+    ): Pair<String, String> {
+        var gw = ""
+        try {
+            val active = cm?.activeNetwork
+            val lp = if (active != null) cm.getLinkProperties(active) else null
+            if (lp != null) {
+                for (route in lp.routes) {
+                    val gwAddr = route.gateway
+                    if (route.isDefaultRoute && gwAddr is Inet4Address) {
+                        val host = gwAddr.hostAddress.orEmpty()
+                        if (isAllowedLanPeerIpv4(host, allowLoopback = false)) {
+                            gw = host
+                            break
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        if (gw.isEmpty()) {
+            try {
+                val routeFile = java.io.File("/proc/net/route")
+                if (routeFile.isFile && routeFile.canRead()) {
+                    gw = parseProcNetRouteDefaultGateway(routeFile.readLines())
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        if (gw.isEmpty() && primaryLanIp.isNotEmpty()) {
+            gw = inferSubnetGatewayIp(primaryLanIp)
+        }
+        var swMac = ""
+        if (gw.isNotEmpty()) {
+            try {
+                val arpFile = java.io.File("/proc/net/arp")
+                if (arpFile.isFile && arpFile.canRead()) {
+                    swMac = parseProcNetArpMacForIp(arpFile.readLines(), gw)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        return gw to swMac
     }
 
     /**

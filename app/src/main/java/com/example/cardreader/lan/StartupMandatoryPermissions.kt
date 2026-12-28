@@ -48,20 +48,20 @@ data class MandatoryPermissionsSnapshot(
         get() = mandatoryEntries.count { it.granted }
 
     val nextPending: MandatoryPermissionEntry?
-        get() = mandatoryEntries.firstOrNull { !it.granted }
+        get() = mandatoryEntries.firstOrNull { !it.granted } ?: entries.firstOrNull { !it.granted }
 
     val allMandatoryGranted: Boolean
         get() = mandatoryEntries.all { it.granted }
 
     val isAccessibilityGranted: Boolean
-        get() = mandatoryEntries.firstOrNull { it.kind == MandatoryPermissionKind.ACCESSIBILITY }?.granted != false
+        get() = entries.firstOrNull { it.kind == MandatoryPermissionKind.ACCESSIBILITY }?.granted != false
 
     val isSystemHomeOsGranted: Boolean
         get() = entries.firstOrNull { it.kind == MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT }?.granted != false
 
     fun buildChecklistText(): String {
-        return mandatoryEntries.mapIndexed { index, item ->
-            val tag = if (item.granted) "[XONG]" else "[CẦN BẬT]"
+        return entries.mapIndexed { index, item ->
+            val tag = if (item.granted) "[XONG]" else "[TÙY CHỌN]"
             "${index + 1}. $tag ${item.title}"
         }.joinToString("\n")
     }
@@ -166,10 +166,10 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.ACCESSIBILITY,
                 title = "Trợ năng TV Box",
-                guideText = "Bấm OK bên dưới → Chọn \"CardReader TV Box\" → Gạt sang BẬT (ON).",
+                guideText = "Tùy chọn: Chọn \"CardReader TV Box\" → Gạt sang BẬT (ON).",
                 actionButtonText = "Bật Trợ năng TV Box",
                 granted = a11yGranted,
-                required = true,
+                required = false,
             )
         }
 
@@ -177,19 +177,19 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT,
                 title = "Hệ điều hành TV (Vào thẳng App)",
-                guideText = "Bấm OK bên dưới → Chọn \"Quẹt Thẻ Đón Trả\" → Luôn chọn (Đặt làm mặc định).",
+                guideText = "Tùy chọn: Chọn \"Quẹt Thẻ Đón Trả\" → Luôn chọn (Đặt làm mặc định).",
                 actionButtonText = "Đặt làm Hệ điều hành TV",
                 granted = isHomeOsGranted,
-                required = true,
+                required = false,
             )
         } else if (sdkInt >= Build.VERSION_CODES.Q && canResolveOverlay) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT,
                 title = "Tự mở thẳng vào App khi bật máy",
-                guideText = "Bấm OK bên dưới → Chọn Quẹt Thẻ Đón Trả → Gạt BẬT \"Hiển thị trên ứng dụng khác\".",
+                guideText = "Tùy chọn: Chọn Quẹt Thẻ Đón Trả → Gạt BẬT \"Hiển thị trên ứng dụng khác\".",
                 actionButtonText = "Bật tự mở vào App",
                 granted = canAutoBoot,
-                required = true,
+                required = false,
             )
         }
 
@@ -197,10 +197,10 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.BATTERY_UNRESTRICTED,
                 title = "Chạy nền 24/7 (Bỏ giới hạn Pin)",
-                guideText = "Bấm OK bên dưới → Chọn \"Cho phép / Không hạn chế\" để chạy liên tục 24/7.",
+                guideText = "Tùy chọn: Chọn \"Cho phép / Không hạn chế\" để chạy liên tục 24/7.",
                 actionButtonText = "Bỏ giới hạn Pin",
                 granted = ignoringBattery,
-                required = true,
+                required = false,
             )
         }
 
@@ -208,10 +208,10 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.INSTALL_UPDATES,
                 title = "Tự cập nhật phần mềm (OTA)",
-                guideText = "Bấm OK bên dưới → Gạt BẬT \"Cho phép từ nguồn này\" rồi bấm Back quay lại.",
+                guideText = "Tùy chọn: Gạt BẬT \"Cho phép từ nguồn này\" rồi bấm Back quay lại.",
                 actionButtonText = "Cho phép cập nhật OTA",
                 granted = installGranted,
-                required = true,
+                required = false,
             )
         }
 
@@ -219,10 +219,10 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.NOTIFICATIONS,
                 title = "Thông báo trạng thái 24/7",
-                guideText = "Bấm OK bên dưới → Chọn \"Cho phép\" thông báo.",
+                guideText = "Tùy chọn: Chọn \"Cho phép\" thông báo.",
                 actionButtonText = "Cho phép Thông báo",
                 granted = notifGranted,
-                required = true,
+                required = false,
             )
         }
 

@@ -1364,8 +1364,7 @@ object SystemRebootAndBootBridge {
 
     private fun buildTargetActivityIntent(appCtx: Context): Intent {
         val cfg = AppConfigStore(appCtx).load()
-        val allPermsReady = StartupMandatoryPermissions.evaluate(appCtx).allMandatoryGranted
-        return if (cfg.hasCredentials && allPermsReady) {
+        return if (cfg.hasCredentials) {
             Intent(appCtx, WebViewActivity::class.java).apply {
                 putExtra("username", cfg.username)
                 putExtra("password", cfg.password)
@@ -1392,16 +1391,68 @@ object SystemRebootAndBootBridge {
         }
     }
 
+    private const val BOOT_FULLSCREEN_CHANNEL_ID = "cardreader_boot_wakeup_fsi"
+    private const val BOOT_FULLSCREEN_NOTIF_ID = 8699
+
+    fun fireBootFullScreenWakeupNotification(context: Context) {
+        runCatching {
+            val appCtx = context.applicationContext
+            if (AppStateHub.getScreenType() != ScreenType.BACKGROUND) return
+            val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val ch = android.app.NotificationChannel(
+                    BOOT_FULLSCREEN_CHANNEL_ID,
+                    "Tự mở ứng dụng sau khi khởi động lại",
+                    android.app.NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                }
+                nm.createNotificationChannel(ch)
+            }
+            val targetIntent = buildTargetActivityIntent(appCtx)
+            val pi = PendingIntent.getActivity(
+                appCtx,
+                BOOT_FULLSCREEN_NOTIF_ID,
+                targetIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notif = androidx.core.app.NotificationCompat.Builder(appCtx, BOOT_FULLSCREEN_CHANNEL_ID)
+                .setSmallIcon(com.example.cardreader.R.mipmap.ic_launcher)
+                .setContentTitle("PM Quẹt Thẻ Đón Trả")
+                .setContentText("Đang mở thẳng vào màn hình trực 24/7...")
+                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                .setCategory(androidx.core.app.NotificationCompat.CATEGORY_CALL)
+                .setSilent(true)
+                .setAutoCancel(true)
+                .setTimeoutAfter(12_000L)
+                .setFullScreenIntent(pi, true)
+                .setContentIntent(pi)
+                .build()
+            nm.notify(BOOT_FULLSCREEN_NOTIF_ID, notif)
+        }
+    }
+
+    fun cancelBootFullScreenWakeupNotification(context: Context) {
+        runCatching {
+            val nm = context.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            nm?.cancel(BOOT_FULLSCREEN_NOTIF_ID)
+        }
+    }
+
     /**
      * Làm mới sạch trạng thái ứng dụng và đưa thẳng màn hình App lên tiền cảnh mà không giết tiến trình nền:
      * - Bảo toàn 100% kết nối Binder của `CardReaderAccessibilityService` (không bao giờ bị hệ thống unbind hoặc rơi về Android Home).
-     * - Dùng cửa sổ ưu tiên `TYPE_ACCESSIBILITY_OVERLAY` của Trợ năng kèm 5 đợt kiểm chứng liên tiếp để chắc chắn ở trong App.
+     * - Kèm hẹn `AlarmManager` 2 nhịp dự phòng (+1.8s & +5.0s) để chắc chắn 100% tự mở lại App sau Reset.
      */
     internal fun performCleanResetStraightToForegroundNow(appCtx: Context) {
         armPostResetForegroundGuard(60_000L)
         ensureHomeAliasEnabledForRoleIfAllowed(appCtx)
         trySilentEnableAccessibilityFast(appCtx)
         com.example.cardreader.LanControlService.ensureStarted(appCtx)
+        CardReaderApp.scheduleBootWakeupAlarms(appCtx, longArrayOf(1_800L, 5_000L, 11_000L))
+        fireBootFullScreenWakeupNotification(appCtx)
 
         mainHandler?.post {
             runCatching {
@@ -1412,8 +1463,7 @@ object SystemRebootAndBootBridge {
                 launchTargetActivityNow(appCtx)
                 if (active != null && !active.isFinishing) {
                     val cfg = AppConfigStore(appCtx).load()
-                    val allPermsReady = StartupMandatoryPermissions.evaluate(appCtx).allMandatoryGranted
-                    val wantWeb = cfg.hasCredentials && allPermsReady
+                    val wantWeb = cfg.hasCredentials
                     if ((wantWeb && active is MainActivity) || (!wantWeb && active is WebViewActivity)) {
                         active.finish()
                     } else if (active is WebViewActivity && wantWeb) {
@@ -1447,16 +1497,16 @@ object SystemRebootAndBootBridge {
         val pkg = appCtx.packageName
         armPostResetForegroundGuard(75_000L)
         Thread {
-            val checkpointsMs = longArrayOf(0L, 900L, 1_800L, 3_000L, 4_500L, 6_500L, 9_500L, 14_000L, 20_000L, 30_000L)
-            val hasRoot = hasRootSu(allowInteractiveGrant = false)
-            for (waitMs in checkpointsMs) {
+            // Khoảng nghỉ giữa từng đợt kiểm chứng (t=0s, 0.9s, 2.2s, 4.2s, 7.0s, 11.0s, 17.0s, 26.0s) — tuyệt đối KHÔNG gọi hasRootSu() đồng bộ lúc t=0s tránh nghẽn CPU lúc boot!
+            val stepDelaysMs = longArrayOf(0L, 900L, 1_300L, 2_000L, 2_800L, 4_000L, 6_000L, 9_000L)
+            var probedRootLate = false
+            for ((idx, waitMs) in stepDelaysMs.withIndex()) {
                 if (waitMs > 0L) runCatching { Thread.sleep(waitMs) }
                 if (SystemClock.elapsedRealtime() < AppStateHub.systemFlowPauseUntilElapsedMs) continue
                 ensureHomeAliasEnabledForRoleIfAllowed(appCtx)
                 trySilentEnableAccessibilityFast(appCtx)
                 val cfg = AppConfigStore(appCtx).load()
-                val allPermsReady = StartupMandatoryPermissions.evaluate(appCtx).allMandatoryGranted
-                val desiredScreen = if (cfg.hasCredentials && allPermsReady) ScreenType.WEBVIEW else ScreenType.MAIN
+                val desiredScreen = if (cfg.hasCredentials) ScreenType.WEBVIEW else ScreenType.MAIN
                 val targetActivityClass = if (desiredScreen == ScreenType.WEBVIEW) {
                     "com.example.cardreader.WebViewActivity"
                 } else {
@@ -1464,11 +1514,16 @@ object SystemRebootAndBootBridge {
                 }
                 val currentScreen = AppStateHub.getScreenType()
                 if (currentScreen == ScreenType.BACKGROUND || currentScreen != desiredScreen) {
+                    fireBootFullScreenWakeupNotification(appCtx)
                     launchTargetActivityNow(appCtx)
-                    if (hasRoot) {
+                    if (!probedRootLate && idx >= 4) {
+                        probedRootLate = true
+                        hasRootSu(allowInteractiveGrant = false)
+                    }
+                    if (cachedRootSuConfirmed) {
                         runRootCommand(
                             "setenforce 0 >/dev/null 2>&1; wm dismiss-keyguard >/dev/null 2>&1; am start -W -n $pkg/$targetActivityClass >/dev/null 2>&1",
-                            timeoutSec = 4L,
+                            timeoutSec = 3L,
                         )
                     }
                 }

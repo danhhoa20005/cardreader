@@ -840,23 +840,8 @@ class WebViewActivity : FragmentActivity() {
     }
 
     private fun updateSystemInstallStatusPill() {
-        val accOk = AppStateHub.refreshAccessibilityState(this)
-        val homeOk = AppStateHub.isDefaultHomeLauncher
-        val done = (if (accOk) 1 else 0) + (if (homeOk) 1 else 0)
-        tvSystemInstallStatusPill.visibility = View.VISIBLE
-        if (accOk && homeOk) {
-            tvSystemInstallStatusPill.text = "Hệ thống 2/2: ĐÃ CÀI"
-            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xCC15803D.toInt(), 0xFFFFFFFF.toInt(), 0xFF86EFAC.toInt())
-        } else if (!accOk && !homeOk) {
-            tvSystemInstallStatusPill.text = "CHƯA CÀI (0/2): Trợ năng · Hệ điều hành TV"
-            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xF2DC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFFCA5A5.toInt())
-        } else if (!accOk) {
-            tvSystemInstallStatusPill.text = "Thiếu Trợ năng ($done/2)"
-            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xF2DC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFFCA5A5.toInt())
-        } else {
-            tvSystemInstallStatusPill.text = "Thiếu Hệ điều hành TV ($done/2)"
-            applyRoundedOverlayPill(tvSystemInstallStatusPill, 0xF2DC2626.toInt(), 0xFFFFFFFF.toInt(), 0xFFFCA5A5.toInt())
-        }
+        // Không hiển thị dải cảnh báo quyền đè lên giao diện Quẹt thẻ của trường học
+        tvSystemInstallStatusPill.visibility = View.GONE
     }
 
     private fun syncWebMandatoryAccessibilityGate(): Boolean {
@@ -928,6 +913,7 @@ class WebViewActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         AppStateHub.setActiveActivity(this, ScreenType.WEBVIEW)
+        com.example.cardreader.lan.SystemRebootAndBootBridge.cancelBootFullScreenWakeupNotification(this)
         LanControlService.getUpdater(this).resumePendingInstallIfPermitted()
         com.example.cardreader.lan.SystemRebootAndBootBridge.autoUnlockOnInstallOrForegroundAsync(
             context = applicationContext,

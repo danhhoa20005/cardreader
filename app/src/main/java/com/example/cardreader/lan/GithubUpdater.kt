@@ -424,6 +424,7 @@ class GithubUpdater(
     fun isSilentInstallCapable(): Boolean =
         isDeviceOwnerApp() ||
             hasRootSuBinary() ||
+            LocalAdbRebootHelper.isPortOpen(timeoutMs = 100) ||
             isAndroid12UnattendedSelfUpdater() ||
             (canInstallUnknownSources() && CardReaderAccessibilityService.isEnabled(appContext))
 
@@ -737,8 +738,11 @@ class GithubUpdater(
                 }
             }
 
-            // Tầng 1: Tự cài đè âm thầm 100% nếu TV Box có quyền Root `su` (phổ biến trên Android TV Box trường học)
+            // Tầng 1: Tự cài đè âm thầm 100% nếu TV Box có quyền Root `su` hoặc Cầu nối ADB nội bộ `5555`
             if (trySilentInstallViaRootSu(finalApkFile, release.versionTag)) {
+                return
+            }
+            if (trySilentInstallViaLocalAdb(finalApkFile, release.versionTag)) {
                 return
             }
 
@@ -873,6 +877,34 @@ class GithubUpdater(
             if (ok) {
                 cachedRootSuAvailable = true
                 AppStateHub.log("SUCCESS", "Đã tự động cài đặt âm thầm bản $versionTag thành công (0 hộp thoại) — ứng dụng tự khởi động lại!")
+                true
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun trySilentInstallViaLocalAdb(apkFile: File, versionTag: String): Boolean {
+        return try {
+            if (!LocalAdbRebootHelper.isPortOpen(timeoutMs = 120)) return false
+            val pkg = appContext.packageName
+            val safePath = apkFile.absolutePath.replace("'", "'\\''")
+            val cmd = buildString {
+                append("cp '$safePath' /data/local/tmp/cardreader_ota.apk && ")
+                append("chmod 644 /data/local/tmp/cardreader_ota.apk && ")
+                append("(nohup /system/bin/sh -c \"sleep 4; monkey -p $pkg -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || am start -n $pkg/.MainActivity >/dev/null 2>&1\" >/dev/null 2>&1 &) && ")
+                append("(pm install -r -g -d /data/local/tmp/cardreader_ota.apk || pm install -r -g /data/local/tmp/cardreader_ota.apk || cmd package install -r -g /data/local/tmp/cardreader_ota.apk) && ")
+                append("rm -f /data/local/tmp/cardreader_ota.apk")
+            }
+            val (adbOk, _) = LocalAdbRebootHelper.tryRunShellCommand(
+                context = appContext,
+                shellCommand = cmd,
+                allowInteractivePrompt = false
+            )
+            if (adbOk) {
+                AppStateHub.log("SUCCESS", "Đã tự động cài đè âm thầm bản $versionTag qua Cầu nối ADB nội bộ (0 hộp thoại)!")
                 true
             } else {
                 false

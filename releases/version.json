@@ -1,7 +1,7 @@
 {
-  "versionCode": 30404,
-  "versionName": "3.4.4",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.4.4/CardReader_v3.4.4_LAN_8686.apk",
-  "sha256": "71b58c835391da2a2dfecdd494603d622ade36acdc022a9e20e297d304bbfe39",
-  "notes": "PM Quẹt thẻ v3.4.4: Tối giản tuyệt đối thao tác trên TV Box — mặc định chế độ Chờ cài từ xa qua cmis.io.vn (0 cần gõ chữ trên TV), lưu sẵn cấu hình từ xa không rớt kể cả khi đang bật quyền và hỗ trợ mở bước quyền từ xa."
+  "versionCode": 30500,
+  "versionName": "3.5.0",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.0/CardReader_v3.5.0_LAN_8686.apk",
+  "sha256": "2e85ae2e1fa287978c32ef10311d84c0a01b89ccd516c4281c909ba563ed93c2",
+  "notes": "PM Quẹt thẻ v3.5.0: Bỏ toàn bộ khóa quyền bắt buộc, sửa dứt điểm lỗi tự bật lại sau Reset/Mất điện (AlarmManager đa đợt + USER_UNLOCKED động + FullScreenIntent), báo cáo IP Switch/Gateway lên CMIS và hỗ trợ cập nhật APK / cấu hình trực tiếp từ xa."
 }
