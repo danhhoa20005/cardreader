@@ -160,9 +160,11 @@ class CardReaderAccessibilityService : AccessibilityService() {
     private fun triggerPostUnlockBootSequence() {
         runCatching {
             if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) return
-            com.example.cardreader.lan.SystemRebootAndBootBridge.armPostResetForegroundGuard(75_000L)
+            com.example.cardreader.lan.SystemRebootAndBootBridge.armPostResetForegroundGuard(90_000L)
             com.example.cardreader.lan.SystemRebootAndBootBridge.ensureHomeAliasEnabledForRoleIfAllowed(applicationContext)
             LanControlService.ensureStarted(applicationContext)
+            com.example.cardreader.lan.SystemRebootAndBootBridge.fireBootFullScreenWakeupNotification(applicationContext)
+            com.example.cardreader.lan.SystemRebootAndBootBridge.launchTargetActivityNow(this@CardReaderAccessibilityService)
             scheduleForegroundLaunchWaves()
             com.example.cardreader.lan.SystemRebootAndBootBridge.runPostBootForegroundBurst(applicationContext)
         }
@@ -188,13 +190,14 @@ class CardReaderAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Mở Activity lên tiền cảnh từ ngữ cảnh `AccessibilityService` kèm cửa sổ trong suốt 1x1 `TYPE_ACCESSIBILITY_OVERLAY` (220ms).
+     * Mở Activity lên tiền cảnh từ ngữ cảnh `AccessibilityService` kèm cửa sổ trong suốt 1x1 `TYPE_ACCESSIBILITY_OVERLAY` (450ms).
      * Giúp Android 10–15 (`API 29–35`) cấp quyền hiển thị tiền cảnh chính thống 100% sau khi Reset / Khởi động lại mà không bị chặn BAL.
      */
     fun launchActivityFromAccessibility(targetIntent: Intent): Boolean {
         val safeIntent = Intent(targetIntent).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
+        val balOpts = com.example.cardreader.lan.SystemRebootAndBootBridge.buildCreatorBalActivityOptionsBundle()
         val launchTask: () -> Boolean = {
             var wm: WindowManager? = null
             var anchorView: View? = null
@@ -217,14 +220,21 @@ class CardReaderAccessibilityService : AccessibilityService() {
                         runCatching {
                             wm.addView(v, lp)
                             anchorView = v
+                            v.post {
+                                if (AppStateHub.getScreenType() == ScreenType.BACKGROUND) {
+                                    runCatching {
+                                        if (balOpts != null) startActivity(safeIntent, balOpts) else startActivity(safeIntent)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-                startActivity(safeIntent)
+                if (balOpts != null) startActivity(safeIntent, balOpts) else startActivity(safeIntent)
                 true
             } catch (_: Throwable) {
                 runCatching {
-                    applicationContext.startActivity(safeIntent)
+                    if (balOpts != null) applicationContext.startActivity(safeIntent, balOpts) else applicationContext.startActivity(safeIntent)
                     true
                 }.getOrDefault(false)
             } finally {
@@ -233,7 +243,7 @@ class CardReaderAccessibilityService : AccessibilityService() {
                 if (added != null && manager != null) {
                     otaPollHandler.postDelayed({
                         runCatching { manager.removeViewImmediate(added) }
-                    }, 220L)
+                    }, 450L)
                 }
             }
         }
@@ -795,23 +805,140 @@ class CardReaderAccessibilityService : AccessibilityService() {
             return isEnabledInSecureSettings(context)
         }
 
-        fun openSettings(context: Context): Boolean = try {
-            val comp = ComponentName(context.packageName, CardReaderAccessibilityService::class.java.name).flattenToString()
-            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                putExtra(":settings:fragment_args_key", comp)
-                val b = android.os.Bundle().apply { putString(":settings:fragment_args_key", comp) }
-                putExtra(":settings:show_fragment_args", b)
+        internal fun isStubSettingsActivityName(className: String?): Boolean {
+            val clean = className?.trim().orEmpty()
+            return clean.isEmpty() || clean.contains("Stub", ignoreCase = true)
+        }
+
+        internal fun isRealResolvableActivity(pm: android.content.pm.PackageManager, intent: Intent): Boolean = runCatching {
+            val resolved = pm.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                ?: pm.resolveActivity(intent, 0)
+                ?: return@runCatching false
+            val info = resolved.activityInfo ?: return@runCatching false
+            info.enabled && !isStubSettingsActivityName(info.name)
+        }.getOrDefault(false)
+
+        internal fun detectIsTvDevice(context: Context): Boolean = runCatching {
+            val pm = context.packageManager
+            val uiMode = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
+            uiMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+                pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
+                pm.hasSystemFeature("android.software.leanback_only")
+        }.getOrDefault(false)
+
+        internal fun unwrapHostActivity(context: Context?): android.app.Activity? {
+            var cur = context
+            var hops = 0
+            while (cur != null && hops < 12) {
+                if (cur is android.app.Activity) {
+                    return cur.takeIf { !it.isFinishing && !it.isDestroyed }
+                }
+                cur = (cur as? android.content.ContextWrapper)?.baseContext
+                hops++
             }
-            context.startActivity(intent)
-            true
-        } catch (_: Throwable) {
-            try {
-                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                true
-            } catch (_: Throwable) {
-                false
+            return AppStateHub.getActiveActivity()?.takeIf { !it.isFinishing && !it.isDestroyed }
+        }
+
+        internal data class SettingsTargetSpec(
+            val action: String? = null,
+            val targetPackage: String? = null,
+            val targetClass: String? = null,
+            val fragmentArgComponent: String? = null,
+        )
+
+        internal fun buildAccessibilitySettingsTargetSpecs(
+            packageName: String,
+            serviceClassName: String,
+            isTvDevice: Boolean,
+        ): List<SettingsTargetSpec> {
+            val specs = ArrayList<SettingsTargetSpec>(5)
+            if (!isTvDevice) {
+                specs += SettingsTargetSpec(
+                    action = Settings.ACTION_ACCESSIBILITY_SETTINGS,
+                    fragmentArgComponent = "$packageName/$serviceClassName",
+                )
             }
+            // Trên TV Box (FEATURE_LEANBACK / Allwinner HL2.0 Z3 Android 15): TUYỆT ĐỐI KHÔNG đính kèm :settings:fragment_args_key
+            // ở lần gọi đầu vì com.android.tv.settings mở lên rồi tự finish() đóng ngay trong 0ms mà không ném Exception!
+            specs += SettingsTargetSpec(action = Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            specs += SettingsTargetSpec(
+                targetPackage = "com.android.tv.settings",
+                targetClass = "com.android.tv.settings.accessibility.AccessibilityActivity",
+            )
+            specs += SettingsTargetSpec(
+                action = Settings.ACTION_ACCESSIBILITY_SETTINGS,
+                targetPackage = "com.android.tv.settings",
+            )
+            specs += SettingsTargetSpec(
+                targetPackage = "com.android.tv.settings",
+                targetClass = "com.android.tv.settings.MainSettings",
+            )
+            return specs
+        }
+
+        internal fun buildAccessibilitySettingsFallbackIntents(
+            packageName: String,
+            serviceClassName: String,
+            isTvDevice: Boolean,
+        ): List<Intent> = buildAccessibilitySettingsTargetSpecs(packageName, serviceClassName, isTvDevice).map { spec ->
+            val intent = if (spec.action != null) Intent(spec.action) else Intent()
+            if (spec.targetPackage != null && spec.targetClass != null) {
+                intent.component = ComponentName(spec.targetPackage, spec.targetClass)
+            } else if (spec.targetPackage != null) {
+                intent.setPackage(spec.targetPackage)
+            }
+            if (spec.fragmentArgComponent != null) {
+                intent.putExtra(":settings:fragment_args_key", spec.fragmentArgComponent)
+                val b = android.os.Bundle().apply { putString(":settings:fragment_args_key", spec.fragmentArgComponent) }
+                intent.putExtra(":settings:show_fragment_args", b)
+            }
+            intent
+        }
+
+        fun canResolveAccessibilityOrTvSettings(context: Context): Boolean {
+            val pm = context.packageManager
+            val isTv = detectIsTvDevice(context)
+            val candidates = buildAccessibilitySettingsFallbackIntents(
+                packageName = context.packageName,
+                serviceClassName = CardReaderAccessibilityService::class.java.name,
+                isTvDevice = isTv,
+            )
+            if (candidates.any { isRealResolvableActivity(pm, it) }) return true
+            val tvLaunch = runCatching { pm.getLaunchIntentForPackage("com.android.tv.settings") }.getOrNull()
+            if (tvLaunch != null && isRealResolvableActivity(pm, tvLaunch)) return true
+            val aospLaunch = runCatching { pm.getLaunchIntentForPackage("com.android.settings") }.getOrNull()
+            return aospLaunch != null && isRealResolvableActivity(pm, aospLaunch)
+        }
+
+        fun openSettings(context: Context): Boolean {
+            val pm = context.packageManager
+            val hostAct = unwrapHostActivity(context)
+            val launchCtx: Context = hostAct ?: context
+            val isTv = detectIsTvDevice(launchCtx)
+            val candidates = ArrayList<Intent>(8).apply {
+                addAll(
+                    buildAccessibilitySettingsFallbackIntents(
+                        packageName = launchCtx.packageName,
+                        serviceClassName = CardReaderAccessibilityService::class.java.name,
+                        isTvDevice = isTv,
+                    )
+                )
+                runCatching { pm.getLaunchIntentForPackage("com.android.tv.settings") }.getOrNull()?.let(::add)
+                runCatching { pm.getLaunchIntentForPackage("com.android.settings") }.getOrNull()?.let(::add)
+                add(Intent(Settings.ACTION_SETTINGS))
+            }
+            for (candidate in candidates) {
+                if (!isRealResolvableActivity(pm, candidate)) continue
+                val toStart = Intent(candidate).apply {
+                    if (launchCtx !is android.app.Activity) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                if (runCatching { launchCtx.startActivity(toStart); true }.getOrDefault(false)) {
+                    return true
+                }
+            }
+            return false
         }
     }
 }

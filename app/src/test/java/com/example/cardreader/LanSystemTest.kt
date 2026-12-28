@@ -3171,7 +3171,23 @@ class LanSystemTest {
         )
         val checklist = snap.buildChecklistText()
         assertTrue(checklist.contains("1. [XONG]"))
-        assertTrue(checklist.contains("2. [TÙY CHỌN]"))
+        assertTrue("Khi đã bật Trợ năng hoặc Overlay trên TV Box khóa Launcher, mục 2 phải đạt [XONG]", checklist.contains("2. [XONG]"))
+
+        val snapPendingAutoBoot = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+            sdkInt = 35,
+            a11yGranted = false,
+            canResolveA11y = true,
+            isHomeOsGranted = false,
+            canAutoBoot = false,
+            canResolveOverlay = true,
+            canResolveHome = true,
+            ignoringBattery = true,
+            canResolveBattery = true,
+            installGranted = true,
+            canResolveInstall = true,
+            notifGranted = true,
+        )
+        assertTrue(snapPendingAutoBoot.buildChecklistText().contains("2. [TÙY CHỌN]"))
     }
 
     @Test
@@ -3223,5 +3239,59 @@ class LanSystemTest {
                 assertFalse("Gateway $gw must never equal box IP $candidate", gw == candidate)
             }
         }
+    }
+
+    @Test
+    fun android15TvBoxManualInstall_tvSettingsNoFragmentArgsStubFilterAutoBootAndManifestContractsHold() {
+        // 1. Stub Activity filter rejects com.android.tv.settings Stubs
+        assertTrue(CardReaderAccessibilityService.isStubSettingsActivityName("com.android.tv.settings.StubSettingsActivity"))
+        assertTrue(CardReaderAccessibilityService.isStubSettingsActivityName("com.android.tv.settings.NoOpStub"))
+        assertTrue(CardReaderAccessibilityService.isStubSettingsActivityName(""))
+        assertTrue(CardReaderAccessibilityService.isStubSettingsActivityName(null))
+        assertFalse(CardReaderAccessibilityService.isStubSettingsActivityName("com.android.tv.settings.accessibility.AccessibilityActivity"))
+        assertFalse(CardReaderAccessibilityService.isStubSettingsActivityName("com.android.tv.settings.MainSettings"))
+
+        // 2. On TV device, openSettings fallback chain never attaches :settings:fragment_args_key (prevents 0ms silent finish() on HL2.0 Z3)
+        val tvChain = CardReaderAccessibilityService.buildAccessibilitySettingsTargetSpecs(
+            packageName = "com.example.cardreader",
+            serviceClassName = CardReaderAccessibilityService::class.java.name,
+            isTvDevice = true,
+        )
+        assertTrue(tvChain.size >= 4)
+        assertTrue(tvChain.all { it.fragmentArgComponent == null })
+        assertEquals(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS, tvChain[0].action)
+        assertEquals("com.android.tv.settings.accessibility.AccessibilityActivity", tvChain[1].targetClass)
+        assertEquals("com.android.tv.settings.MainSettings", tvChain.last().targetClass)
+
+        // 3. Manual TV Box install on locked Home ROM (isHomeOsGranted = false, canResolveHome = true):
+        // AUTO_LAUNCH_ON_BOOT must pass when a11yGranted == true OR canAutoBoot (Overlay) == true
+        val withA11yOnly = com.example.cardreader.lan.StartupMandatoryPermissions.evaluateForCapabilities(
+            sdkInt = 35,
+            a11yGranted = true,
+            canResolveA11y = true,
+            isHomeOsGranted = false,
+            canAutoBoot = false,
+            canResolveOverlay = true,
+            canResolveHome = true,
+            ignoringBattery = false,
+            canResolveBattery = false,
+            installGranted = false,
+            canResolveInstall = false,
+            notifGranted = false,
+        )
+        assertTrue(withA11yOnly.isAccessibilityGranted)
+        assertTrue(withA11yOnly.isSystemHomeOsGranted)
+
+        // 4. ROLE_HOME self-cancel threshold increased to 2500ms
+        assertEquals(2_500L, com.example.cardreader.lan.SystemRebootAndBootBridge.ROLE_HOME_AUTO_CANCEL_THRESHOLD_MS)
+
+        // 5. AndroidManifest.xml declares WRITE_SECURE_SETTINGS and com.android.tv.settings in <queries>
+        val manifestFile = sequenceOf(
+            java.io.File("src/main/AndroidManifest.xml"),
+            java.io.File("app/src/main/AndroidManifest.xml"),
+        ).first { it.isFile }
+        val manifestXml = manifestFile.readText()
+        assertTrue(manifestXml.contains("android.permission.WRITE_SECURE_SETTINGS"))
+        assertTrue(manifestXml.contains("com.android.tv.settings"))
     }
 }

@@ -102,7 +102,7 @@ object StartupMandatoryPermissions {
         val isHomeEnabled = (aliasEnabled && SystemRebootAndBootBridge.isDefaultHomeApp(appCtx)) || isDo
         AppStateHub.setSystemHomeState(defaultHome = isHomeEnabled, aliasEnabled = aliasEnabled, notify = false)
 
-        val canAutoBoot = sdk < Build.VERSION_CODES.Q || hasOverlay || isHomeEnabled || isDo
+        val canAutoBoot = sdk < Build.VERSION_CODES.Q || a11yGranted || hasOverlay || isHomeEnabled || isDo
         val canResolveOverlay = sdk >= Build.VERSION_CODES.M && canResolveOverlaySettings(appCtx)
         val canResolveHome = canResolveHomeSettings(appCtx)
 
@@ -161,12 +161,15 @@ object StartupMandatoryPermissions {
         notifGranted: Boolean,
     ): MandatoryPermissionsSnapshot {
         val list = mutableListOf<MandatoryPermissionEntry>()
+        // Trên TV Box cài bằng tay (ROM khóa cứng Default Home Launcher & ROLE_HOME tự hủy ngầm),
+        // chấp nhận a11yGranted || hasOverlayPermission (canAutoBoot) || isHomeOsGranted là ĐẠT 100%!
+        val autoLaunchSatisfied = a11yGranted || canAutoBoot || isHomeOsGranted
 
         if (canResolveA11y) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.ACCESSIBILITY,
                 title = "Trợ năng TV Box",
-                guideText = "Tùy chọn: Chọn \"CardReader TV Box\" → Gạt sang BẬT (ON).",
+                guideText = "Chọn \"CardReader TV Box\" → Gạt sang BẬT (ON). Nếu dòng Trợ năng bị mờ trên Android 15: bấm Mở Thông tin App → chọn Cho phép cài đặt bị hạn chế → quay lại Bật Trợ năng.",
                 actionButtonText = "Bật Trợ năng TV Box",
                 granted = a11yGranted,
                 required = false,
@@ -177,18 +180,18 @@ object StartupMandatoryPermissions {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT,
                 title = "Hệ điều hành TV (Vào thẳng App)",
-                guideText = "Tùy chọn: Chọn \"Quẹt Thẻ Đón Trả\" → Luôn chọn (Đặt làm mặc định).",
+                guideText = "Tùy chọn: Chọn \"Quẹt Thẻ Đón Trả\" → Luôn chọn (hoặc bật Trợ năng / Hiển thị trên ứng dụng khác).",
                 actionButtonText = "Đặt làm Hệ điều hành TV",
-                granted = isHomeOsGranted,
+                granted = autoLaunchSatisfied,
                 required = false,
             )
         } else if (sdkInt >= Build.VERSION_CODES.Q && canResolveOverlay) {
             list += MandatoryPermissionEntry(
                 kind = MandatoryPermissionKind.AUTO_LAUNCH_ON_BOOT,
                 title = "Tự mở thẳng vào App khi bật máy",
-                guideText = "Tùy chọn: Chọn Quẹt Thẻ Đón Trả → Gạt BẬT \"Hiển thị trên ứng dụng khác\".",
+                guideText = "Tùy chọn: Chọn Quẹt Thẻ Đón Trả → Gạt BẬT \"Hiển thị trên ứng dụng khác\" (hoặc Trợ năng).",
                 actionButtonText = "Bật tự mở vào App",
-                granted = canAutoBoot,
+                granted = autoLaunchSatisfied,
                 required = false,
             )
         }
@@ -316,7 +319,7 @@ object StartupMandatoryPermissions {
             MandatoryPermissionKind.INSTALL_UPDATES -> {
                 val opened = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                     startSafe(activity, Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri))) ||
-                    startSafe(activity, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+                    SystemRebootAndBootBridge.openAppDetailsForRestrictedSettings(activity).ok
                 if (opened) {
                     CommandResult(true, "Đã mở trang Cho phép cài bản cập nhật OTA — hãy gạt BẬT rồi bấm Back quay lại.")
                 } else {
@@ -370,7 +373,11 @@ object StartupMandatoryPermissions {
         }
         return runCatching {
             val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-            context.packageManager.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY).size >= 2
+            context.packageManager.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                .count { info ->
+                    info.activityInfo?.enabled == true &&
+                        !com.example.cardreader.CardReaderAccessibilityService.isStubSettingsActivityName(info.activityInfo?.name)
+                } >= 2
         }.getOrDefault(false)
     }
 
@@ -385,15 +392,18 @@ object StartupMandatoryPermissions {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             canResolve(context, Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
 
-    private fun canResolve(context: Context, intent: Intent): Boolean = runCatching {
-        intent.resolveActivity(context.packageManager) != null
-    }.getOrDefault(false)
+    internal fun canResolve(context: Context, intent: Intent): Boolean =
+        com.example.cardreader.CardReaderAccessibilityService.isRealResolvableActivity(context.packageManager, intent)
 
     private fun startSafe(context: Context, intent: Intent): Boolean = runCatching {
-        if (context !is Activity) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launchCtx = com.example.cardreader.CardReaderAccessibilityService.unwrapHostActivity(context) ?: context
+        if (!canResolve(launchCtx, intent)) return@runCatching false
+        val toStart = Intent(intent).apply {
+            if (launchCtx !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
-        context.startActivity(intent)
+        launchCtx.startActivity(toStart)
         true
     }.getOrDefault(false)
 }

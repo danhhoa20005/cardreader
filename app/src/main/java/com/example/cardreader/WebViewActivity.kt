@@ -963,9 +963,13 @@ class WebViewActivity : FragmentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == com.example.cardreader.lan.SystemRebootAndBootBridge.REQ_CODE_ROLE_HOME) {
             val elapsedMs = SystemClock.elapsedRealtime() - webRoleHomeRequestStartedElapsedMs
-            val nowSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
-            if (!nowSnap.isSystemHomeOsGranted && resultCode != RESULT_OK && elapsedMs in 0L..650L) {
-                val fb = com.example.cardreader.lan.SystemRebootAndBootBridge.launchHomeSettingsOrChooserFallback(this)
+            val nowDefaultHome = com.example.cardreader.lan.SystemRebootAndBootBridge.isDefaultHomeApp(this)
+            com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+            if (!nowDefaultHome &&
+                resultCode != RESULT_OK &&
+                elapsedMs in 0L..com.example.cardreader.lan.SystemRebootAndBootBridge.ROLE_HOME_AUTO_CANCEL_THRESHOLD_MS
+            ) {
+                val fb = com.example.cardreader.lan.SystemRebootAndBootBridge.openOverlayPermissionFallback(this)
                 tvWebGateGuide.text = fb.message
             }
             if (!syncWebMandatoryAccessibilityGate()) {

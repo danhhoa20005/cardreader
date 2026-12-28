@@ -811,7 +811,17 @@ class LanControlService : Service(), LanCommandDispatcher {
             }
 
             "open_accessibility" -> {
-                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(this)
+                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openOrEnableAccessibilityOneStep(
+                    AppStateHub.getActiveActivity() ?: this
+                )
+                AppStateHub.log("INFO", res.message)
+                res
+            }
+
+            "open_app_info" -> {
+                val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openAppDetailsForRestrictedSettings(
+                    AppStateHub.getActiveActivity() ?: this
+                )
                 AppStateHub.log("INFO", res.message)
                 res
             }
@@ -915,12 +925,7 @@ class LanControlService : Service(), LanCommandDispatcher {
                     )
                 }
                 runCatching { (AppStateHub.getActiveActivity() as? WebViewActivity)?.finish() }
-                runCatching {
-                    val mainIntent = Intent(this, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    }
-                    startActivity(mainIntent)
-                }
+                com.example.cardreader.lan.SystemRebootAndBootBridge.performCleanResetStraightToForegroundNow(applicationContext)
                 schedulePeerAnnounceSoon()
                 AppStateHub.log("WARN", "Đã khôi phục gốc cấu hình trường trên ${resetCfg.deviceName} (giữ nguyên kết nối Web Tổng).")
                 CommandResult(

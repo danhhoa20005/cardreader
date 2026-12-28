@@ -96,6 +96,8 @@ class MainActivity : FragmentActivity() {
     private lateinit var btnHardRebootIntoApp: Button
     private lateinit var btnOpenAndroidSettings: Button
     private lateinit var btnEnableAccessibilityOneStep: Button
+    private lateinit var tvRestrictedSettingsHint: TextView
+    private lateinit var btnOpenAppInfoRestricted: Button
     private lateinit var btnSetSystemHomeOs: Button
     private lateinit var btnTvToggleDetails: Button
     private lateinit var layoutTvTechDetails: View
@@ -106,6 +108,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var tvGateChecklist: TextView
     private lateinit var tvGateStepGuide: TextView
     private lateinit var btnGateEnableAccessibility: Button
+    private lateinit var btnGateOpenAppInfoRestricted: Button
     private lateinit var btnGateRecheckAccessibility: Button
     private lateinit var tvGateDeviceIdentity: TextView
 
@@ -224,6 +227,7 @@ class MainActivity : FragmentActivity() {
             applyRoundedSurface(tvGateChecklist, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), 0xFFDFE7F2.toInt(), 10f)
         }
         val next = snap.nextPending
+        btnGateOpenAppInfoRestricted.visibility = if (a11yMissing) View.VISIBLE else View.GONE
         if (next != null) {
             val remoteHint = if (snap.isAccessibilityGranted) {
                 "\n(Trợ năng đã BẬT — Kỹ thuật viên ở Trung tâm có thể bấm hoàn tất nốt bước này từ xa trên cmis.io.vn!)"
@@ -411,6 +415,8 @@ class MainActivity : FragmentActivity() {
         btnHardRebootIntoApp = findViewById(R.id.btnHardRebootIntoApp)
         btnOpenAndroidSettings = findViewById(R.id.btnOpenAndroidSettings)
         btnEnableAccessibilityOneStep = findViewById(R.id.btnEnableAccessibilityOneStep)
+        tvRestrictedSettingsHint = findViewById(R.id.tvRestrictedSettingsHint)
+        btnOpenAppInfoRestricted = findViewById(R.id.btnOpenAppInfoRestricted)
         btnSetSystemHomeOs = findViewById(R.id.btnSetSystemHomeOs)
         btnTvToggleDetails = findViewById(R.id.btnTvToggleDetails)
         layoutTvTechDetails = findViewById(R.id.layoutTvTechDetails)
@@ -421,6 +427,7 @@ class MainActivity : FragmentActivity() {
         tvGateChecklist = findViewById(R.id.tvGateChecklist)
         tvGateStepGuide = findViewById(R.id.tvGateStepGuide)
         btnGateEnableAccessibility = findViewById(R.id.btnGateEnableAccessibility)
+        btnGateOpenAppInfoRestricted = findViewById(R.id.btnGateOpenAppInfoRestricted)
         btnGateRecheckAccessibility = findViewById(R.id.btnGateRecheckAccessibility)
         tvGateDeviceIdentity = findViewById(R.id.tvGateDeviceIdentity)
     }
@@ -630,6 +637,19 @@ class MainActivity : FragmentActivity() {
             tvWarning.setTextColor(if (res.ok) 0xFF1D4ED8.toInt() else 0xFFB45309.toInt())
             tvWarning.visibility = View.VISIBLE
         }
+        val openAppInfoForRestrictedAction: () -> Unit = {
+            isUserInteracting = true
+            stopCountdown(paused = true)
+            val res = com.example.cardreader.lan.SystemRebootAndBootBridge.openAppDetailsForRestrictedSettings(this@MainActivity)
+            tvWarning.text = res.message
+            tvWarning.setTextColor(if (res.ok) 0xFF1D4ED8.toInt() else 0xFFB45309.toInt())
+            tvWarning.visibility = View.VISIBLE
+            if (layoutMandatoryAccessibilityGate.visibility == View.VISIBLE) {
+                tvGateStepGuide.text = res.message
+            }
+        }
+        btnOpenAppInfoRestricted.setOnClickListener { openAppInfoForRestrictedAction() }
+        btnGateOpenAppInfoRestricted.setOnClickListener { openAppInfoForRestrictedAction() }
         btnGateEnableAccessibility.setOnClickListener { triggerNextMandatoryPermission() }
         btnGateRecheckAccessibility.setOnClickListener {
             if (!isMandatoryAccessibilityRequired()) {
@@ -995,7 +1015,7 @@ class MainActivity : FragmentActivity() {
         btnTvToggleDetails.text = if (isTvDetailsVisible) "Ẩn chi tiết" else "Xem chi tiết"
         val permSnapNow = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
         val accEnabled = AppStateHub.refreshAccessibilityState(this)
-        val homeOsActive = AppStateHub.isDefaultHomeLauncher
+        val homeOsActive = AppStateHub.isDefaultHomeLauncher || permSnapNow.isSystemHomeOsGranted || accEnabled
         val doneAll = permSnapNow.grantedMandatoryCount
         val totalAll = permSnapNow.totalMandatoryCount.coerceAtLeast(1)
         tvInstallOverallHeaderBadge.visibility = if (isTvDetailsVisible) View.VISIBLE else View.GONE
@@ -1023,7 +1043,10 @@ class MainActivity : FragmentActivity() {
         val lanHintForGate = if (ipUrl.isNotEmpty()) " · LAN $ipUrl" else ""
         tvGateDeviceIdentity.text = "$idDisplay · Ghép: $pairingCode$lanHintForGate"
 
-        btnEnableAccessibilityOneStep.visibility = if (accEnabled && !isTvDetailsVisible) View.GONE else View.VISIBLE
+        val showA11ySetupControls = !accEnabled || isTvDetailsVisible
+        btnEnableAccessibilityOneStep.visibility = if (showA11ySetupControls) View.VISIBLE else View.GONE
+        tvRestrictedSettingsHint.visibility = if (!accEnabled) View.VISIBLE else View.GONE
+        btnOpenAppInfoRestricted.visibility = if (showA11ySetupControls) View.VISIBLE else View.GONE
         btnEnableAccessibilityOneStep.text = if (accEnabled) {
             "1. Trợ năng đã BẬT (Bấm mở Cài đặt Trợ năng)"
         } else {
@@ -1331,9 +1354,14 @@ class MainActivity : FragmentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == com.example.cardreader.lan.SystemRebootAndBootBridge.REQ_CODE_ROLE_HOME) {
             val elapsedMs = SystemClock.elapsedRealtime() - roleHomeRequestStartedElapsedMs
-            val nowSnap = com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
-            if (!nowSnap.isSystemHomeOsGranted && resultCode != RESULT_OK && elapsedMs in 0L..650L) {
-                val fb = com.example.cardreader.lan.SystemRebootAndBootBridge.launchHomeSettingsOrChooserFallback(this)
+            val nowDefaultHome = com.example.cardreader.lan.SystemRebootAndBootBridge.isDefaultHomeApp(this)
+            com.example.cardreader.lan.StartupMandatoryPermissions.evaluate(this)
+            // Trên ROM Android TV khóa đổi Default Home Launcher (Allwinner HL2.0 Z3), ROLE_HOME tự hủy ngầm trong <= 2500ms -> chuyển thẳng sang mở quyền SYSTEM_ALERT_WINDOW!
+            if (!nowDefaultHome &&
+                resultCode != RESULT_OK &&
+                elapsedMs in 0L..com.example.cardreader.lan.SystemRebootAndBootBridge.ROLE_HOME_AUTO_CANCEL_THRESHOLD_MS
+            ) {
+                val fb = com.example.cardreader.lan.SystemRebootAndBootBridge.openOverlayPermissionFallback(this)
                 tvWarning.text = fb.message
                 tvWarning.setTextColor(if (fb.ok) 0xFF1D4ED8.toInt() else 0xFFB45309.toInt())
                 tvWarning.visibility = View.VISIBLE

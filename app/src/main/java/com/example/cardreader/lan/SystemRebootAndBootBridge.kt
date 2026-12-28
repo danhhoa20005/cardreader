@@ -55,6 +55,7 @@ object SystemRebootAndBootBridge {
     private const val KEY_ADMIN_DISABLED_HOME_OS = "admin_explicitly_disabled_home_os"
     const val TV_HOME_ALIAS_CLASS = "com.example.cardreader.TvHomeLauncherAlias"
     const val REQ_CODE_ROLE_HOME = 4110
+    const val ROLE_HOME_AUTO_CANCEL_THRESHOLD_MS = 2_500L
 
     private val unlockMutex = Any()
 
@@ -358,18 +359,113 @@ object SystemRebootAndBootBridge {
 
     fun openAndroidSystemSettings(context: Context): CommandResult {
         AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
-        val opened = runCatching {
-            val intent = Intent(Settings.ACTION_SETTINGS).apply {
-                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
-        return if (opened) {
-            CommandResult(true, "Đã mở Cài đặt Hệ thống Android (Wi-Fi / Mạng / Thiết bị) trên TV Box.")
-        } else {
-            CommandResult(false, "Không mở được màn hình Cài đặt Android trên ROM này.")
+        val launchCtx: Context = CardReaderAccessibilityService.unwrapHostActivity(context) ?: context
+        val pm = launchCtx.packageManager
+        val candidates = ArrayList<Intent>(5).apply {
+            add(Intent(Settings.ACTION_SETTINGS))
+            add(Intent().setComponent(ComponentName("com.android.tv.settings", "com.android.tv.settings.MainSettings")))
+            runCatching { pm.getLaunchIntentForPackage("com.android.tv.settings") }.getOrNull()?.let(::add)
+            runCatching { pm.getLaunchIntentForPackage("com.android.settings") }.getOrNull()?.let(::add)
         }
+        for (candidate in candidates) {
+            if (!CardReaderAccessibilityService.isRealResolvableActivity(pm, candidate)) continue
+            val toStart = Intent(candidate).apply {
+                if (launchCtx !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { launchCtx.startActivity(toStart); true }.getOrDefault(false)) {
+                return CommandResult(true, "Đã mở Cài đặt Hệ thống Android (Wi-Fi / Mạng / Thiết bị) trên TV Box.")
+            }
+        }
+        return CommandResult(false, "Không mở được màn hình Cài đặt Android trên ROM này.")
+    }
+
+    /**
+     * Mở thẳng màn hình Thông tin ứng dụng (`ACTION_APPLICATION_DETAILS_SETTINGS`) để gỡ khóa
+     * "Cài đặt bị hạn chế (Restricted Settings)" trên Android 13–15 khi cài APK bằng USB.
+     */
+    fun openAppDetailsForRestrictedSettings(context: Context): CommandResult {
+        AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
+        pendingAutoReturnAfterA11yEnableUntilMs = SystemClock.elapsedRealtime() + 300_000L
+        val launchCtx: Context = CardReaderAccessibilityService.unwrapHostActivity(context) ?: context
+        val pm = launchCtx.packageManager
+        val pkgUri = android.net.Uri.parse("package:${launchCtx.packageName}")
+        val candidates = listOf(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+            Intent(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS),
+            Intent(Settings.ACTION_APPLICATION_SETTINGS),
+        )
+        for (candidate in candidates) {
+            if (!CardReaderAccessibilityService.isRealResolvableActivity(pm, candidate)) continue
+            val toStart = Intent(candidate).apply {
+                if (launchCtx !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { launchCtx.startActivity(toStart); true }.getOrDefault(false)) {
+                return CommandResult(
+                    true,
+                    "Đã mở Thông tin ứng dụng — chọn 'Cho phép cài đặt bị hạn chế' (hoặc dấu 3 chấm góc trên) rồi bấm Back quay lại Bật Trợ năng."
+                )
+            }
+        }
+        val sysRes = openAndroidSystemSettings(launchCtx)
+        return if (sysRes.ok) {
+            CommandResult(true, "Đã mở Cài đặt TV — vào Ứng dụng › Quẹt Thẻ Đón Trả › Cho phép cài đặt bị hạn chế.")
+        } else {
+            CommandResult(false, "Không mở được trang Thông tin ứng dụng trên ROM TV Box này.")
+        }
+    }
+
+    /**
+     * Chuyển thẳng sang mở quyền `SYSTEM_ALERT_WINDOW` (`ACTION_MANAGE_OVERLAY_PERMISSION`) khi ROM TV Box
+     * từ chối hoặc tự hủy ngầm `RoleManager.ROLE_HOME`.
+     */
+    fun openOverlayPermissionFallback(context: Context): CommandResult {
+        AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
+        val launchCtx: Context = CardReaderAccessibilityService.unwrapHostActivity(context) ?: context
+        val pm = launchCtx.packageManager
+        val pkgUri = android.net.Uri.parse("package:${launchCtx.packageName}")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val overlayCandidates = listOf(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri),
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            )
+            for (candidate in overlayCandidates) {
+                if (!CardReaderAccessibilityService.isRealResolvableActivity(pm, candidate)) continue
+                val toStart = Intent(candidate).apply {
+                    if (launchCtx !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (runCatching { launchCtx.startActivity(toStart); true }.getOrDefault(false)) {
+                    return CommandResult(
+                        true,
+                        "ROM TV Box khóa đổi Launcher mặc định — hãy gạt BẬT 'Hiển thị trên ứng dụng khác' (hoặc Trợ năng) để tự mở thẳng vào App khi bật máy."
+                    )
+                }
+            }
+        }
+        return launchHomeSettingsOrChooserFallback(launchCtx)
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun buildCreatorBalActivityOptionsBundle(): android.os.Bundle? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        return runCatching {
+            android.app.ActivityOptions.makeBasic()
+                .setPendingIntentCreatorBackgroundActivityStartMode(
+                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                )
+                .toBundle()
+        }.getOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    internal fun buildSenderBalActivityOptionsBundle(): android.os.Bundle? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        return runCatching {
+            android.app.ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(
+                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                )
+                .toBundle()
+        }.getOrNull()
     }
 
     private fun isDeviceOwner(context: Context): Boolean = runCatching {
@@ -951,9 +1047,8 @@ object SystemRebootAndBootBridge {
             }
 
             if (openAccessibilityOnFail) {
-                runCatching {
-                    appCtx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+                val launchCtx: Context = CardReaderAccessibilityService.unwrapHostActivity(context) ?: context
+                CardReaderAccessibilityService.openSettings(launchCtx)
                 return@synchronized CommandResult(
                     ok = false,
                     message = "Không phát hiện Root/ADB — đã mở thẳng trang Trợ năng: hãy chọn 'Quẹt Thẻ Đón Trả' rồi gạt Bật (ON)!",
@@ -983,14 +1078,13 @@ object SystemRebootAndBootBridge {
         return false
     }
 
-    fun canResolveAccessibilitySettings(context: Context): Boolean = runCatching {
-        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).resolveActivity(context.packageManager) != null
-    }.getOrDefault(false)
+    fun canResolveAccessibilitySettings(context: Context): Boolean =
+        CardReaderAccessibilityService.canResolveAccessibilityOrTvSettings(context)
 
     /**
      * Bật hoặc mở thẳng mục Trợ năng trong 1 bước duy nhất (0 gọi su/Root, 0 chờ 18s):
      * - Nếu máy đã có quyền WRITE_SECURE_SETTINGS / Device Owner -> tự gạt BẬT Trợ năng ngay lập tức.
-     * - Nếu là máy thường chưa cấp quyền -> mở thẳng màn hình Trợ năng trên TV và trỏ sẵn con trỏ vào đúng dịch vụ CardReader TV Box.
+     * - Nếu là máy thường chưa cấp quyền -> giữ nguyên Activity đang hiển thị để mở thẳng Trợ năng trên Android TV 11–15 (Allwinner HL2.0 Z3).
      */
     fun openOrEnableAccessibilityOneStep(context: Context): CommandResult {
         val appCtx = context.applicationContext
@@ -999,17 +1093,18 @@ object SystemRebootAndBootBridge {
         }
         AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
         pendingAutoReturnAfterA11yEnableUntilMs = SystemClock.elapsedRealtime() + 300_000L
-        val opened = CardReaderAccessibilityService.openSettings(appCtx)
+        val launchCtx: Context = CardReaderAccessibilityService.unwrapHostActivity(context) ?: context
+        val opened = CardReaderAccessibilityService.openSettings(launchCtx)
         return if (opened) {
             CommandResult(
                 true,
-                "Đã mở thẳng Trợ năng trên TV — bấm OK chọn 'CardReader TV Box (Điều khiển & Tự cập nhật)' rồi gạt BẬT (ON)!"
+                "Đã mở mục Trợ năng trên TV — chọn 'CardReader TV Box' rồi gạt BẬT (ON)! (Nếu dòng bị mờ trên Android 15: bấm Mở Thông tin App -> Cho phép cài đặt bị hạn chế)"
             )
         } else {
             pendingAutoReturnAfterA11yEnableUntilMs = 0L
             CommandResult(
                 false,
-                "ROM TV Box này ẩn trang Cài đặt Trợ năng — hãy chạy file Cai_Dat_TVBox_1_Lan_Vinh_Vien từ máy tính để nạp quyền tự động."
+                "Không mở được trang Trợ năng tự động — hãy bấm 'Mở Thông tin App' hoặc vào Cài đặt TV › Hỗ trợ tiếp cận › Dịch vụ đã tải xuống."
             )
         }
     }
@@ -1163,18 +1258,19 @@ object SystemRebootAndBootBridge {
 
     fun launchHomeSettingsOrChooserFallback(context: Context): CommandResult {
         AppStateHub.pauseKioskWatchdogForSystemFlow(240_000L)
-        val appCtx = context.applicationContext
-        val launchOnUi: (Intent) -> Boolean = { intent ->
+        val launchCtx: Context = CardReaderAccessibilityService.unwrapHostActivity(context) ?: context
+        val pm = launchCtx.packageManager
+        val launchOnUi: (Intent) -> Boolean = { rawIntent ->
             runCatching {
-                if (context !is Activity) {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val intent = Intent(rawIntent).apply {
+                    if (launchCtx !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 if (Looper.myLooper() == Looper.getMainLooper()) {
-                    context.startActivity(intent)
+                    launchCtx.startActivity(intent)
                 } else {
                     mainHandler?.post {
                         runCatching {
-                            val target = AppStateHub.getActiveActivity() ?: appCtx
+                            val target = CardReaderAccessibilityService.unwrapHostActivity(launchCtx) ?: launchCtx
                             if (target !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             target.startActivity(intent)
                         }
@@ -1185,7 +1281,7 @@ object SystemRebootAndBootBridge {
         }
 
         val homeSettingsIntent = Intent(Settings.ACTION_HOME_SETTINGS)
-        if (runCatching { homeSettingsIntent.resolveActivity(appCtx.packageManager) != null }.getOrDefault(false) &&
+        if (CardReaderAccessibilityService.isRealResolvableActivity(pm, homeSettingsIntent) &&
             launchOnUi(homeSettingsIntent)
         ) {
             return CommandResult(
@@ -1196,7 +1292,7 @@ object SystemRebootAndBootBridge {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val defaultAppsIntent = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
-            if (runCatching { defaultAppsIntent.resolveActivity(appCtx.packageManager) != null }.getOrDefault(false) &&
+            if (CardReaderAccessibilityService.isRealResolvableActivity(pm, defaultAppsIntent) &&
                 launchOnUi(defaultAppsIntent)
             ) {
                 return CommandResult(
@@ -1206,20 +1302,45 @@ object SystemRebootAndBootBridge {
             }
         }
 
-        val homeChooser = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val realHomeCount = runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            pm.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                .count { info ->
+                    info.activityInfo?.enabled == true &&
+                        !CardReaderAccessibilityService.isStubSettingsActivityName(info.activityInfo?.name)
+                }
+        }.getOrDefault(0)
+        if (realHomeCount >= 2) {
+            val homeChooser = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+            }
+            if (launchOnUi(homeChooser)) {
+                return CommandResult(
+                    ok = true,
+                    message = "Đã kích hoạt bảng chọn Màn hình chính — hãy chọn 'Quẹt Thẻ Đón Trả' và bấm 'Luôn chọn (Always)'!",
+                )
+            }
         }
-        if (launchOnUi(homeChooser)) {
-            return CommandResult(
-                ok = true,
-                message = "Đã kích hoạt bảng chọn Màn hình chính — hãy chọn 'Quẹt Thẻ Đón Trả' và bấm 'Luôn chọn (Always)'!",
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val pkgUri = android.net.Uri.parse("package:${launchCtx.packageName}")
+            val overlayCandidates = listOf(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri),
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
             )
+            for (candidate in overlayCandidates) {
+                if (CardReaderAccessibilityService.isRealResolvableActivity(pm, candidate) && launchOnUi(candidate)) {
+                    return CommandResult(
+                        ok = true,
+                        message = "ROM TV Box khóa đổi Launcher mặc định — hãy gạt BẬT 'Hiển thị trên ứng dụng khác' (hoặc Trợ năng) để tự mở thẳng vào App khi bật máy.",
+                    )
+                }
+            }
         }
 
         return CommandResult(
             ok = false,
-            message = "ROM TV Box này khóa bảng chọn Màn hình chính — hãy chạy file Cai_Dat_TVBox_1_Lan_Vinh_Vien để khóa Giao diện Hệ thống tự động.",
+            message = "ROM TV Box khóa đổi Launcher mặc định — chỉ cần bật Trợ năng TV Box là tự mở thẳng vào App 100% khi bật máy!",
         )
     }
 
@@ -1412,12 +1533,23 @@ object SystemRebootAndBootBridge {
                 nm.createNotificationChannel(ch)
             }
             val targetIntent = buildTargetActivityIntent(appCtx)
-            val pi = PendingIntent.getActivity(
-                appCtx,
-                BOOT_FULLSCREEN_NOTIF_ID,
-                targetIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            val creatorBalOpts = buildCreatorBalActivityOptionsBundle()
+            val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && creatorBalOpts != null) {
+                PendingIntent.getActivity(
+                    appCtx,
+                    BOOT_FULLSCREEN_NOTIF_ID,
+                    targetIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    creatorBalOpts,
+                )
+            } else {
+                PendingIntent.getActivity(
+                    appCtx,
+                    BOOT_FULLSCREEN_NOTIF_ID,
+                    targetIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
             val notif = androidx.core.app.NotificationCompat.Builder(appCtx, BOOT_FULLSCREEN_CHANNEL_ID)
                 .setSmallIcon(com.example.cardreader.R.mipmap.ic_launcher)
                 .setContentTitle("PM Quẹt Thẻ Đón Trả")
@@ -1431,6 +1563,15 @@ object SystemRebootAndBootBridge {
                 .setContentIntent(pi)
                 .build()
             nm.notify(BOOT_FULLSCREEN_NOTIF_ID, notif)
+
+            val hasOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                runCatching { Settings.canDrawOverlays(appCtx) }.getOrDefault(false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                (hasOverlay || isDefaultHomeApp(appCtx) || isDeviceOwner(appCtx))
+            ) {
+                val senderBalOpts = buildSenderBalActivityOptionsBundle()
+                runCatching { pi.send(appCtx, 0, null, null, null, null, senderBalOpts) }
+            }
         }
     }
 
@@ -1485,11 +1626,14 @@ object SystemRebootAndBootBridge {
         if (a11y != null && a11y.launchActivityFromAccessibility(targetIntent)) {
             return
         }
-        val activeAct = (context as? Activity)?.takeIf { !it.isFinishing } ?: AppStateHub.getActiveActivity()?.takeIf { !it.isFinishing }
+        val activeAct = CardReaderAccessibilityService.unwrapHostActivity(context)
         if (activeAct != null && runCatching { activeAct.startActivity(targetIntent); true }.getOrDefault(false)) {
             return
         }
-        runCatching { appCtx.startActivity(targetIntent) }
+        val balOpts = buildCreatorBalActivityOptionsBundle()
+        runCatching {
+            if (balOpts != null) appCtx.startActivity(targetIntent, balOpts) else appCtx.startActivity(targetIntent)
+        }
     }
 
     fun runPostBootForegroundBurst(context: Context) {

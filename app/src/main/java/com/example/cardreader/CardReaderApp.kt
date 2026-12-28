@@ -14,7 +14,6 @@ import com.example.cardreader.lan.AppStateHub
 import com.example.cardreader.lan.LanConstants
 import com.example.cardreader.lan.ScreenType
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.system.exitProcess
 
 /**
  * Application khởi tạo sớm trạng thái định danh thiết bị, cấu hình và dịch vụ điều khiển mạng LAN (`dontra.local:8686`).
@@ -97,11 +96,7 @@ class CardReaderApp : Application() {
                 }
             } catch (_: Throwable) {
             } finally {
-                if (defaultHandler != null) {
-                    defaultHandler.uncaughtException(thread, throwable)
-                } else {
-                    exitProcess(2)
-                }
+                defaultHandler?.uncaughtException(thread, throwable)
             }
         }
     }
