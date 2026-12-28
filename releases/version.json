@@ -1,7 +1,7 @@
 {
-  "versionCode": 30500,
-  "versionName": "3.5.0",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.0/CardReader_v3.5.0_LAN_8686.apk",
-  "sha256": "2e85ae2e1fa287978c32ef10311d84c0a01b89ccd516c4281c909ba563ed93c2",
-  "notes": "PM Quẹt thẻ v3.5.0: Bỏ toàn bộ khóa quyền bắt buộc, sửa dứt điểm lỗi tự bật lại sau Reset/Mất điện (AlarmManager đa đợt + USER_UNLOCKED động + FullScreenIntent), báo cáo IP Switch/Gateway lên CMIS và hỗ trợ cập nhật APK / cấu hình trực tiếp từ xa."
+  "versionCode": 30501,
+  "versionName": "3.5.1",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.1/CardReader_v3.5.1_LAN_8686.apk",
+  "sha256": "8e68047d1d99e5082ef350109b98dabf5b95a2877e3499f857b9253c0a3d3437",
+  "notes": "PM Quẹt thẻ v3.5.1 (Rattle Formal Contracts): Lọc mục ARP chưa phân giải (Flags 0x0) & MAC multicast/broadcast trong /proc/net/arp, chuẩn hóa suy luận IP Switch/Gateway cho dải .1 -> .254, kèm bộ kiểm chứng hợp đồng & 400 lượt fuzzing mạng."
 }

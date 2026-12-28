@@ -3184,4 +3184,44 @@ class LanSystemTest {
         assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isTrustedCmisHomePackage(ownPkg, null))
         assertFalse(com.example.cardreader.lan.SystemRebootAndBootBridge.isTrustedCmisHomePackage(ownPkg, ""))
     }
+
+    @Test
+    fun rattleFormalContracts_networkArpGatewayAndIpv4FuzzInvariantsHold() {
+        // Contract 1: /proc/net/arp must reject Flags == 0x0 (incomplete), multicast/broadcast MACs & dummy MACs
+        val arpLines = listOf(
+            "IP address       HW type     Flags       HW address            Mask     Device",
+            "192.168.1.1      0x1         0x0         aa:bb:cc:dd:ee:01     *        eth0",
+            "192.168.1.2      0x1         0x2         01:00:5e:00:00:fb     *        eth0",
+            "192.168.1.3      0x1         0x2         ff:ff:ff:ff:ff:ff     *        eth0",
+            "192.168.1.4      0x1         0x2         02:00:00:00:00:00     *        eth0",
+            "192.168.1.254    0x1         0x2         1c-2b-3a-4d-5e-6f     *        eth0"
+        )
+        assertEquals("", com.example.cardreader.lan.NetworkUtils.parseProcNetArpMacForIp(arpLines, "192.168.1.1"))
+        assertEquals("", com.example.cardreader.lan.NetworkUtils.parseProcNetArpMacForIp(arpLines, "192.168.1.2"))
+        assertEquals("", com.example.cardreader.lan.NetworkUtils.parseProcNetArpMacForIp(arpLines, "192.168.1.3"))
+        assertEquals("", com.example.cardreader.lan.NetworkUtils.parseProcNetArpMacForIp(arpLines, "192.168.1.4"))
+        assertEquals("1C:2B:3A:4D:5E:6F", com.example.cardreader.lan.NetworkUtils.parseProcNetArpMacForIp(arpLines, "192.168.1.254"))
+
+        // Contract 2: inferSubnetGatewayIp never returns boxIp itself and rejects non-LAN IPs
+        assertEquals("192.168.10.254", com.example.cardreader.lan.NetworkUtils.inferSubnetGatewayIp("192.168.10.1"))
+        assertEquals("192.168.10.1", com.example.cardreader.lan.NetworkUtils.inferSubnetGatewayIp("192.168.10.25"))
+        assertEquals("", com.example.cardreader.lan.NetworkUtils.inferSubnetGatewayIp("127.0.0.1"))
+        assertEquals("", com.example.cardreader.lan.NetworkUtils.inferSubnetGatewayIp("169.254.10.5"))
+        assertEquals("", com.example.cardreader.lan.NetworkUtils.inferSubnetGatewayIp("999.168.1.10"))
+
+        // Contract 3: 400-iteration deterministic property fuzzer over IPv4 & ARP lines
+        val rng = java.util.Random(20261228L)
+        repeat(400) { iter ->
+            val a = rng.nextInt(320) - 10
+            val b = rng.nextInt(320) - 10
+            val c = rng.nextInt(320) - 10
+            val d = rng.nextInt(320) - 10
+            val candidate = "$a.$b.$c.$d"
+            val gw = com.example.cardreader.lan.NetworkUtils.inferSubnetGatewayIp(candidate)
+            if (gw.isNotEmpty()) {
+                assertTrue("Gateway $gw from $candidate must be valid LAN IPv4 (iter=$iter)", com.example.cardreader.lan.NetworkUtils.isAllowedLanPeerIpv4(gw, allowLoopback = false))
+                assertFalse("Gateway $gw must never equal box IP $candidate", gw == candidate)
+            }
+        }
+    }
 }

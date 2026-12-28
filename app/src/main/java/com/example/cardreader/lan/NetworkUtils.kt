@@ -170,12 +170,16 @@ object NetworkUtils {
     }
 
     internal fun parseProcNetArpMacForIp(lines: Iterable<String>, targetIp: String): String {
-        if (targetIp.isBlank()) return ""
+        val cleanTarget = targetIp.trim()
+        if (cleanTarget.isEmpty()) return ""
         for (raw in lines) {
             val trimmed = raw.trim()
             if (trimmed.isEmpty() || trimmed.startsWith("IP", ignoreCase = true)) continue
             val cols = trimmed.split(Regex("\\s+"))
-            if (cols.size >= 4 && cols[0] == targetIp) {
+            if (cols.size >= 4 && cols[0] == cleanTarget) {
+                // Rattle contract: Linux /proc/net/arp Flags == 0x0 denotes an incomplete/unresolved ARP entry
+                val flagsHex = cols[2].trim().lowercase(Locale.ROOT)
+                if (flagsHex == "0x0" || flagsHex == "0") continue
                 val mac = normalizeValidHardwareMac(cols[3])
                 if (mac.isNotEmpty()) return mac
             }
@@ -189,8 +193,9 @@ object NetworkUtils {
         val b0 = raw[0].toInt() and 0xFF
         val b1 = raw[1].toInt() and 0xFF
         val b2 = raw[2].toInt() and 0xFF
-        val cand = "$b0.$b1.$b2.1"
-        return if (cand != lanIp) cand else ""
+        val b3 = raw[3].toInt() and 0xFF
+        val cand = if (b3 == 1) "$b0.$b1.$b2.254" else "$b0.$b1.$b2.1"
+        return if (cand != "$b0.$b1.$b2.$b3") cand else ""
     }
 
     fun detectGatewayAndSwitchInfo(
@@ -678,6 +683,9 @@ object NetworkUtils {
         if (clean == "02:00:00:00:00:00" || clean == "00:00:00:00:00:00" || clean == "FF:FF:FF:FF:FF:FF") {
             return ""
         }
+        // Rattle contract: LSB of first octet == 1 indicates multicast/broadcast MAC, never a unicast hardware/switch MAC
+        val firstOctet = clean.substring(0, 2).toIntOrNull(16) ?: return ""
+        if ((firstOctet and 0x01) != 0) return ""
         return clean
     }
 }
