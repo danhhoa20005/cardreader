@@ -7813,9 +7813,39 @@ html.cmis-ux-v4 .ux-ops-quick-jumps > .btn {
   white-space: nowrap;
 }
 
+html.cmis-ux-v4 .ux-single-dev-picker-nav {
+  flex: 1 1 380px !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+}
+
+html.cmis-ux-v4 .ux-single-dev-picker-nav .dev-mini-btn {
+  min-width: 54px !important;
+  padding: 0 8px !important;
+}
+
+html.cmis-ux-v4 .ux-single-dev-picker-acts {
+  flex-wrap: wrap !important;
+  max-width: 100% !important;
+  gap: 5px !important;
+}
+
+html.cmis-ux-v4 .ux-single-dev-picker-acts .dev-mini-btn {
+  min-width: 74px !important;
+  padding: 0 8px !important;
+}
+
+html.cmis-ux-v4 #btnUxStripPrimarySetup {
+  min-width: 106px !important;
+  padding: 0 10px !important;
+}
+
 html.cmis-ux-v4 #uxStripJumpDeviceSel.ux-strip-jump-sel {
-  min-width: 170px !important;
-  flex: 1 1 170px !important;
+  min-width: 115px !important;
+  max-width: 100% !important;
+  flex: 1 1 130px !important;
 }
 
 html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] #detOrgMismatchBanner {

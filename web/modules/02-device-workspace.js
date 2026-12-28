@@ -1710,7 +1710,7 @@
         '<div class="ux-single-dev-picker-nav">' +
           '<span class="id-pill">ID ' + esc(core.getDevShortId(dev)) + '</span>' +
           '<span class="ux-app-kind-pill ' + (isPz ? 'is-paluzz' : 'is-cardreader') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
-          '<span class="tag ' + (dev.maintenance ? 'tag-warn' : (dev.online ? 'tag-ok' : 'tag-err')) + '">' + (dev.maintenance ? 'Bảo trì' : (dev.online ? 'ON · Đang chạy' : 'OFF · Mất tín hiệu')) + '</span>' +
+          '<span class="tag ' + (dev.maintenance ? 'tag-warn' : (dev.online ? 'tag-ok' : 'tag-err')) + '" title="' + (dev.maintenance ? 'Đang bảo trì' : (dev.online ? 'ON · Đang chạy trực tuyến' : 'OFF · Mất tín hiệu')) + '">' + (dev.maintenance ? 'Bảo trì' : (dev.online ? 'ON' : 'OFF')) + '</span>' +
           (hasNeighbors
             ? '<button type="button" class="dev-mini-btn" id="btnUxStripPrevDev" title="Chuyển sang TV Box trước đó trong danh sách đang lọc">‹ Trước</button>'
             : '') +
