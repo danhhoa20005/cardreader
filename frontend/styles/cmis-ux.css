@@ -7806,7 +7806,20 @@ html.cmis-ux-v4 .ux-ops-quick-jumps {
 }
 
 html.cmis-ux-v4 .ux-ops-quick-jumps > .btn {
-  flex: 1 1 130px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 10px !important;
+  font-size: 0.76rem !important;
+  white-space: nowrap;
+}
+
+html.cmis-ux-v4 #uxStripJumpDeviceSel.ux-strip-jump-sel {
+  min-width: 170px !important;
+  flex: 1 1 170px !important;
+}
+
+html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] #detOrgMismatchBanner {
+  display: none !important;
 }
 
 /* 40.6 Sắp xếp Card đa cột cân đối trên Màn hình Máy tính (>= 980px) — chấm dứt trãi dài từ trên xuống dưới, vẫn giữ 0% kéo ngang */

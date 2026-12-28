@@ -14336,9 +14336,15 @@
               renderCmisAssignTab(true);
             };
           }
-          if ($('btnAsgDeleteSchool') && curSchool) {
+          const asgSelSchool = (f.s && f.s !== '__NEW__')
+            ? (U.schools || []).find(function (x) { return x && x.id === f.s; })
+            : null;
+          const asgSelBranch = (asgSelSchool && f.b && f.b !== '__NEW__')
+            ? (U.branches || []).find(function (x) { return x && x.id === f.b && x.schoolId === asgSelSchool.id; })
+            : null;
+          if ($('btnAsgDeleteSchool') && asgSelSchool) {
             $('btnAsgDeleteSchool').onclick = async function () {
-              await deleteCmisSchoolOrBranchWithConfirm('schools', curSchool.id, curSchool.name, function () {
+              await deleteCmisSchoolOrBranchWithConfirm('schools', asgSelSchool.id, asgSelSchool.name, function () {
                 f.s = '';
                 f.b = '';
                 f.autoName = true;
@@ -14346,9 +14352,9 @@
               });
             };
           }
-          if ($('btnAsgDeleteBranch') && curBranch) {
+          if ($('btnAsgDeleteBranch') && asgSelBranch) {
             $('btnAsgDeleteBranch').onclick = async function () {
-              await deleteCmisSchoolOrBranchWithConfirm('branches', curBranch.id, curBranch.name, function () {
+              await deleteCmisSchoolOrBranchWithConfirm('branches', asgSelBranch.id, asgSelBranch.name, function () {
                 f.b = '';
                 f.autoName = true;
                 renderCmisAssignTab(true);
