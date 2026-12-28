@@ -687,7 +687,7 @@
               '<div class="cmis-kv-cell"><div style="display:flex;align-items:center;gap:7px;margin-bottom:3px"><img src="/frontend/public/illustrations/unit-zone-province.svg" alt="" class="cmis-illu is-gnode"><b>Tầng 1–3 · Vùng › Tỉnh › Phường/Xã</b></div><span>Gom địa bàn không trùng lặp, giao rõ Kỹ thuật viên phụ trách từng Vùng</span></div>' +
               '<div class="cmis-kv-cell"><div style="display:flex;align-items:center;gap:7px;margin-bottom:3px"><img src="/frontend/public/illustrations/unit-school-campus.svg" alt="" class="cmis-illu is-gnode"><b>Tầng 4–5 · Trường › Điểm / Phân hiệu</b></div><span>Hỗ trợ 1 Trường có nhiều Phân hiệu liên xã/liên tỉnh trên cùng 1 gốc đơn vị</span></div>' +
               '<div class="cmis-kv-cell"><div style="display:flex;align-items:center;gap:7px;margin-bottom:3px"><img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="" class="cmis-illu is-gnode"><b>Cổng Đón Trả (:8686) &amp; Chấm Công (:8080)</b></div><span>Bắt buộc đủ 5/5 quyền hệ thống (Trợ năng + Home OS) mới mở khóa Đăng nhập</span></div>' +
-              '<div class="cmis-kv-cell"><div style="display:flex;align-items:center;gap:7px;margin-bottom:3px"><img src="/frontend/public/illustrations/lan-switch.svg" alt="" class="cmis-illu is-gnode"><b>Chẩn đoán 4 Mức &amp; Chọn cả điểm 1 chạm</b></div><span>Phân biệt mất lẻ 1 cổng với mất điện toàn trường (0%) và gửi lệnh hàng loạt</span></div>' +
+              '<div class="cmis-kv-cell"><div style="display:flex;align-items:center;gap:7px;margin-bottom:3px"><img src="/frontend/public/illustrations/lan-switch.svg" alt="" class="cmis-illu is-gnode"><b>Chẩn đoán 4 Mức &amp; Kiểm tra từng Box</b></div><span>Phân biệt mất lẻ 1 cổng với mất điện toàn trường (0%) và bấm mở kiểm tra từng TV Box</span></div>' +
             '</div>')
           : '') +
       '</div>' +
@@ -1149,15 +1149,15 @@
           '</div>' +
 
           '<div class="ux-dev-qbar-actions">' +
-            (canOp ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxDevBarQuickSetup">+ Setup trọn gói</button>' : '') +
+            (canOp ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxDevBarQuickSetup">+ Setup 1 Box</button>' : '') +
             '<details id="uxDevToolsDrop" class="ux-drop is-right">' +
               '<summary class="btn btn-sm btn-secondary">Công cụ ▾</summary>' +
               '<div class="ux-drop-menu">' +
                 (canOp
-                  ? ('<div class="ux-drop-sec">Thêm &amp; Chọn hàng loạt</div>' +
-                     '<button type="button" class="ux-drop-item" id="btnUxDevBarPair">+ Ghép nối bằng mã 6 số</button>' +
-                     '<button type="button" class="ux-drop-item" id="btnUxDevBarExcel">Nhập danh sách Excel / CSV</button>' +
-                     (finalFiltered.length > 0 ? ('<button type="button" class="ux-drop-item" id="btnUxScopeBulkAll">Chọn cả ' + num(finalFiltered.length) + ' máy đang lọc</button>') : '') +
+                  ? ('<div class="ux-drop-sec">Cài đặt từng máy</div>' +
+                     '<button type="button" class="ux-drop-item" id="btnUxDevBarPair">+ Khai báo 1 Box theo Mã 6 số / MAC</button>' +
+                     '<button type="button" class="ux-drop-item" id="btnUxDevBarExcel" hidden>Nhập danh sách Excel / CSV</button>' +
+                     (finalFiltered.length > 0 ? ('<button type="button" class="ux-drop-item" id="btnUxScopeBulkAll" hidden>Chọn cả ' + num(finalFiltered.length) + ' máy đang lọc</button>') : '') +
                      '<div class="ux-drop-sep"></div>')
                   : '') +
                 '<div class="ux-drop-sec">Tiện ích &amp; Báo cáo</div>' +
@@ -1399,7 +1399,11 @@
 
     const btnSetup = document.getElementById('btnUxDevBarQuickSetup');
     if (btnSetup) btnSetup.onclick = function () {
-      core.openQuickSetupModal({ addNew: true, deviceCategory: curCat !== 'ALL' ? curCat : 'TV_BOX' });
+      const selDev = getSelectedDeviceObj();
+      const firstPend = finalFiltered.find(function (d) { return !d.branchId || !classifyDeviceSetupZoneLocal(d).isFullySetup; }) || null;
+      const targetOne = selDev || firstPend;
+      if (targetOne) core.openQuickSetupModal({ dev: targetOne });
+      else core.openQuickSetupModal({ addNew: true, deviceCategory: curCat !== 'ALL' ? curCat : 'TV_BOX' });
     };
     const btnPair = document.getElementById('btnUxDevBarPair');
     if (btnPair) btnPair.onclick = function () { if (UX.openPairBoxModal) UX.openPairBoxModal(); };

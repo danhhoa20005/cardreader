@@ -36,7 +36,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '6.0.5',
+    version: '6.0.6',
     activePillar: 'overview',
     activeNavRoute: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
@@ -85,7 +85,7 @@
       section: 'VẬN HÀNH',
       items: [
         { route: 'devices',  pillar: 'devices',    label: 'Quản lý thiết bị',   mobileLabel: 'Thiết bị',  minRole: 'viewer', badgeKind: 'devices' },
-        { route: 'assign',   pillar: '',           label: 'Gán & Setup Box',    mobileLabel: 'Gán Box',   minRole: 'operator', badgeKind: 'pending' },
+        { route: 'assign',   pillar: '',           label: 'Gán & Setup từng Box', mobileLabel: 'Setup 1 Box', minRole: 'operator', badgeKind: 'pending' },
         { route: 'commands', pillar: '',           label: 'Nhật ký lệnh',       mobileLabel: 'Lệnh',      minRole: 'viewer' }
       ]
     },
@@ -115,7 +115,7 @@
     sites:      { pillar: 'devices',    navRoute: 'devices', devicesSubView: 'SITES' },
     sitesMatrix:{ pillar: 'devices',    navRoute: 'devices', devicesSubView: 'SITES' },
     assign:     { pillar: 'devices',    navRoute: 'assign',  devicesSubView: 'ASSIGN' },
-    batch:      { pillar: 'devices',    navRoute: 'devices', devicesSubView: 'TABLE', openBulkHint: true },
+    batch:      { pillar: 'devices',    navRoute: 'devices', devicesSubView: 'CONSOLE' },
     units:      { pillar: 'units',      navRoute: 'units' },
     unitsTree:  { pillar: 'units',      navRoute: 'units',   unitsSubView: 'tree' },
     zones:      { pillar: 'units',      navRoute: 'units',   unitsSubView: 'zones' },
@@ -1094,7 +1094,7 @@
                 ? buildOldAppLaneTable('PALUZZ_BOX', 'Ứng dụng 2 · Phần mềm Chấm công điểm danh (Paluzz)', oldPzList)
                 : (buildOldAppLaneTable('TV_BOX', 'Ứng dụng 1 · Phần mềm Quẹt thẻ học sinh (CardReader)', oldCardList) +
                    buildOldAppLaneTable('PALUZZ_BOX', 'Ứng dụng 2 · Phần mềm Chấm công điểm danh (Paluzz)', oldPzList))))) +
-      (filteredOldDevices.length > 50 ? ('<div class="panel-sub" style="margin-top:8px">Đang hiển thị rút gọn trên Tổng quan — bấm <b>Quản lý đầy đủ</b> để thao tác toàn bộ danh sách &amp; cập nhật hàng loạt.</div>') : '') +
+      (filteredOldDevices.length > 50 ? ('<div class="panel-sub" style="margin-top:8px">Đang hiển thị rút gọn trên Tổng quan — bấm <b>Mở Quản lý thiết bị</b> để kiểm tra và cài đặt chi tiết từng TV Box.</div>') : '') +
     '</div>';
 
     const u = core.state.currentUser || ov.currentUser || { provinceIds: [] };
@@ -1108,7 +1108,6 @@
           '<p>Phạm vi: <b>' + esc(scopeTxt) + '</b> · Đang quan sát: <b>' + esc(curScopeLabel) + '</b> · Cập nhật thời gian thực</p>' +
         '</div>' +
         '<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center">' +
-          (canOp ? '<button type="button" class="btn btn-sm btn-secondary" id="btnNocBulkExcel">Nhập Excel</button>' : '') +
           '<button type="button" class="btn btn-sm btn-outline" id="btnNocOpenTree">Sơ đồ kết nối</button>' +
           '<button type="button" class="btn btn-sm btn-outline" id="btnNocExportCsv">Xuất CSV</button>' +
         '</div>' +
@@ -1175,7 +1174,7 @@
               '<h3 class="panel-title" style="margin:0">Danh sách Máy mới (Chờ gán đơn vị)</h3>' +
               '<span class="tag ' + (newDevices.length > 0 ? 'tag-info' : 'tag-ok') + ' mono">' + num(newDevices.length) + ' máy</span>' +
             '</div>' +
-            (canOp && newDevices.length > 0 ? '<button type="button" class="dev-mini-btn" id="btnNocGoAssignAll">Gán hàng loạt →</button>' : '') +
+            (canOp && newDevices.length > 0 ? '<button type="button" class="dev-mini-btn" id="btnNocGoAssignAll">Gán &amp; Setup từng máy →</button>' : '') +
           '</div>' +
           newDevicesBodyHtml +
         '</section>' +
@@ -1537,7 +1536,7 @@
         { title: 'Sơ đồ kết nối & Lịch sử IP Box / IP Switch', sub: 'Cây kết nối ON/OFF & tra cứu IP Box / IP Switch trước khi mất kết nối', kw: 'so do ket noi cay lan switch ip lich su mat ket noi', run: function () { UX.navigate('map'); } },
         { title: 'Màn hình trực tiếp (TV Wall)', sub: 'Quan sát đồng thời nhiều màn hình TV Box theo yêu cầu', kw: 'man hinh truc tiep tv wall', run: function () { UX.navigate('wall'); } },
         { title: 'Quản lý thiết bị · Điều khiển / Update / Reset', sub: 'Điều khiển từ xa, cập nhật phần mềm APK & cấu hình trực tiếp', kw: 'quan ly thiet bi dieu khien update apk reset', run: function () { UX.navigate('devices', { devicesSubView: 'CONSOLE' }); } },
-        { title: 'Bảng danh sách 5.000+ TV Box', sub: 'Lọc đa chiều & thao tác cập nhật / cấu hình đồng loạt', kw: 'bang 5000 may hang loat table batch', run: function () { UX.navigate('devices', { devicesSubView: 'TABLE' }); } },
+        { title: 'Bảng danh sách 5.000+ TV Box', sub: 'Tra cứu đa chiều & chọn từng TV Box để kiểm tra, điều khiển, cài đặt', kw: 'bang 5000 may danh sach table', run: function () { UX.navigate('devices', { devicesSubView: 'TABLE' }); } },
         { title: 'Cảnh báo & Các lỗi đang xảy ra', sub: 'Chẩn đoán mất tín hiệu, sự cố cụm Switch LAN & máy quét', kw: 'canh bao loi su co chan doan alert', run: function () { UX.navigate('alerts'); } },
         { title: 'Nhật ký lệnh điều khiển', sub: 'Tra cứu kết quả thực thi các lệnh từ xa', kw: 'nhat ky lenh command history', run: function () { UX.navigate('commands'); } },
         { title: 'Đơn vị & Khu vực (Tỉnh › Xã › Trường › Phân hiệu)', sub: 'Quản lý cây đơn vị 4 cấp và Vùng kỹ thuật', kw: 'don vi khu vuc vung tinh xa truong phan hieu', run: function () { UX.navigate('units'); } },
@@ -1546,8 +1545,7 @@
       if (canOp) {
         cmds.unshift(
           { title: '+ Tạo Trường mới (Tạo Trường trước -> Chọn Phân hiệu sau)', sub: 'Khởi tạo Trường học mới trong Tỉnh/Xã trước khi tạo Phân hiệu', kw: 'tao truong moi school create', run: function () { if (core.openCreateSchoolModal) core.openCreateSchoolModal(); else UX.navigate('units'); } },
-          { title: '+ Gán & Setup TV Box từ xa', sub: 'Gán đơn vị & đẩy cấu hình trực tiếp xuống App không cần chạm vào Box', kw: 'setup gan box moi cau hinh tu xa', run: function () { core.openQuickSetupModal({ addNew: true }); } },
-          { title: 'Nhập danh sách hàng loạt từ Excel / CSV', sub: 'Dán bảng Excel để khởi tạo đơn vị & cấu hình hàng loạt', kw: 'nhap excel csv hang loat', run: function () { core.openBulkExcelSetupModal(); } }
+          { title: '+ Gán & Setup từng TV Box từ xa', sub: 'Chọn từng TV Box để gán đơn vị & đẩy cấu hình trực tiếp xuống máy', kw: 'setup gan box moi cau hinh tu xa tung may', run: function () { core.openQuickSetupModal({ addNew: true }); } }
         );
       }
       if (canAdm) {
@@ -2034,9 +2032,6 @@
       if (UX.modules.settings) UX.modules.settings.activate(UX.settingsSubTab);
     }
 
-    if (mapped.openBulkHint && canOp) {
-      core.toast('Tích chọn các TV Box trên danh sách để hiện Thanh Điều khiển & Cập nhật đồng loạt.');
-    }
     if (UX.modules.guide && UX.modules.guide.onNavigate) UX.modules.guide.onNavigate();
     syncSidebarCountsAndActiveState(core);
     UX.enforceUnifiedRbac(core);

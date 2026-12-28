@@ -601,7 +601,7 @@
             ? ('Bàn phân loại sự cố thông minh — ' + num(groupSet.size) + ' nhóm lỗi cần xử lý (' + num(devSet.size) + ' thiết bị / mục)')
             : 'Hệ thống ổn định — 0 cảnh báo nghiêm trọng hay cảnh báo vận hành cần xử lý') +
         '</b>' +
-        '<div class="panel-sub" style="font-size:0.75rem">Đã tự động khử nhiễu dây chuyền (1 máy mất mạng = 1 mục gốc), gom nhóm theo loại lỗi / điểm trường để xử lý hoặc tạm ẩn đồng loạt 1 chạm.</div>' +
+        '<div class="panel-sub" style="font-size:0.75rem">Đã tự động khử nhiễu dây chuyền (1 máy mất mạng = 1 mục gốc), gom nhóm theo loại lỗi / điểm trường để mở kiểm tra từng TV Box chính xác.</div>' +
       '</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
         (canOp ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxAlAutoHeal">Tự khắc phục sự cố từ xa</button>' : '') +
@@ -869,7 +869,7 @@
                 : '') +
               (canOp && devIdArr.length > 0
                 ? ('<button type="button" class="btn btn-sm btn-secondary" data-ux-grp-sel="' + gIdx + '">' +
-                    (devIdArr.length === 1 ? 'Mở Box' : ('Chọn ' + num(devIdArr.length) + ' máy')) +
+                    (devIdArr.length === 1 ? 'Mở Box' : 'Kiểm tra từng máy') +
                   '</button>')
                 : '') +
               (canOp && unackedGrpIds.length > 0
@@ -1107,14 +1107,8 @@
         const g = (mount._renderedGroups || [])[Number(btn.getAttribute('data-ux-grp-sel'))];
         if (!g) return;
         const ids = Array.from(g.devIds);
-        if (ids.length === 1) {
+        if (ids.length >= 1) {
           core.jumpToFleetDevice(ids[0]);
-        } else if (ids.length > 1) {
-          UX.navigate('devices', { devicesSubView: 'TABLE' });
-          if (UX.modules.bulk && UX.modules.bulk.selectIds) {
-            UX.modules.bulk.selectIds(ids);
-            core.toast('Đã chọn ' + ids.length + ' TV Box của nhóm sự cố sang Bàn thao tác hàng loạt.');
-          }
         }
       };
     });

@@ -7059,3 +7059,31 @@ html.cmis-ux-v4[data-theme="dark"] .ux-drop-panel {
   background: #131c2e !important;
   background-color: #131c2e !important;
 }
+
+/* ==================== 37. CMIS v6.0.6 — PURE SINGLE-BOX SETUP & CONTROL UX (100% BULK CONTROLS HIDDEN) ==================== */
+html.cmis-ux-v4 #cmisContextualBulkBar,
+html.cmis-ux-v4 #uxListSelRow,
+html.cmis-ux-v4 #main-tab-batch,
+html.cmis-ux-v4 #main-tab-fleet .ux-dev-chk-wrap,
+html.cmis-ux-v4 #main-tab-fleet .ux-tbl-chk-th,
+html.cmis-ux-v4 #main-tab-fleet .ux-tbl-chk-td,
+html.cmis-ux-v4 .ux-bulk-only-ctrl,
+html.cmis-ux-v4 [data-site-act="bulk"],
+html.cmis-ux-v4 #btnUxScopeBulkAll,
+html.cmis-ux-v4 #btnUxDevBarExcel,
+html.cmis-ux-v4 #btnOpenBulkExcelTop,
+html.cmis-ux-v4 #btnFleetBulkExcelTop,
+html.cmis-ux-v4 #btnNocBulkExcel,
+html.cmis-ux-v4 #btnQsuSwitchExcel,
+html.cmis-ux-v4 #btnAsgOpenExcel,
+html.cmis-ux-v4 #btnAsgAutoImport,
+html.cmis-ux-v4 #btnUnitsAutoFromGroups,
+html.cmis-ux-v4 #btnUnitsBulkAddBranches,
+html.cmis-ux-v4 .unit-cmd-strip,
+html.cmis-ux-v4 #btnUtSendToBatchTab,
+html.cmis-ux-v4 [data-mat-batch],
+html.cmis-ux-v4 #btnGraphBatchScope,
+html.cmis-ux-v4 #btnUxAlAutoHeal,
+html.cmis-ux-v4 [data-ux-grp-fix] {
+  display: none !important;
+}

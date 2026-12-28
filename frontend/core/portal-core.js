@@ -2173,8 +2173,11 @@
           if (one) targetDevs = [one];
         }
 
+        if (targetDevs.length > 1) {
+          targetDevs = [targetDevs[0]];
+        }
         const isAddNew = Boolean(options.addNew || targetDevs.length === 0);
-        const isMulti = targetDevs.length > 1;
+        const isMulti = false;
         const primaryDev = targetDevs[0] || null;
 
         let initP = options.prefillProvId || '', initW = options.prefillWardId || '', initS = options.prefillSchoolId || '', initB = options.prefillBranchId || '';
@@ -2443,11 +2446,12 @@
               '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Setup TV Box" class="cmis-illu is-sm">' +
               '<div style="flex:1 1 180px;min-width:0;overflow:hidden">' +
                 '<h2 class="panel-title" style="font-size:1.1rem">' + titleHtml + '</h2>' +
-                '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Chọn từng máy rõ ràng để kiểm tra thông số thực tế và cấu hình trực tiếp từ xa xuống TV Box</div>' +
+                '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Chế độ cài đặt từng máy 1: kiểm tra rõ thông số thực tế và cấu hình trực tiếp xuống đúng 1 TV Box</div>' +
               '</div>' +
             '</div>' +
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%">' +
-              '<button type="button" class="btn btn-sm btn-secondary" id="btnQsuSwitchExcel">Nhập Excel / CSV</button>' +
+              (isAddNew && orderedPickerDevs.length > 0 ? ('<button type="button" class="btn btn-sm btn-secondary" id="btnQsuSwitchSingleExisting">Chọn 1 máy đã kết nối (' + orderedPickerDevs.length + ')</button>') : '') +
+              '<button type="button" class="btn btn-sm btn-secondary" id="btnQsuSwitchExcel" hidden>Nhập Excel / CSV</button>' +
               '<button type="button" class="btn btn-sm btn-outline" id="btnQsuCloseTop">Đóng</button>' +
             '</div>' +
           '</div>' +
@@ -2869,6 +2873,11 @@
         $('btnQsuCloseTop').onclick = closeCmisModal;
         $('btnQsuCancel').onclick = closeCmisModal;
         $('btnQsuSwitchExcel').onclick = function () { openBulkExcelSetupModal(); };
+        if ($('btnQsuSwitchSingleExisting') && orderedPickerDevs.length > 0) {
+          $('btnQsuSwitchSingleExisting').onclick = function () {
+            switchQsuToPickedDevice(orderedPickerDevs[0]);
+          };
+        }
         if ($('btnQsuJumpInspectDetail') && primaryDev) {
           $('btnQsuJumpInspectDetail').onclick = function () {
             closeCmisModal();
@@ -5570,7 +5579,8 @@
             if (canUserMinRole('operator')) {
               const pickPendBtn = document.createElement('button');
               pickPendBtn.type = 'button';
-              pickPendBtn.className = 'dev-mini-btn';
+              pickPendBtn.className = 'dev-mini-btn ux-bulk-only-ctrl';
+              pickPendBtn.hidden = true;
               pickPendBtn.textContent = 'Chọn (' + fmtNumVi(pendingZoneList.length) + ')';
               pickPendBtn.onclick = function (ev) {
                 ev.stopPropagation();
@@ -5723,7 +5733,8 @@
             hTitle.onclick = function () { state.collapsedGroups[pKey] = !pCol; renderDeviceList(devices); };
             const pickP = document.createElement('button');
             pickP.type = 'button';
-            pickP.className = 'dev-mini-btn';
+            pickP.className = 'dev-mini-btn ux-bulk-only-ctrl';
+            pickP.hidden = true;
             pickP.textContent = 'Chọn';
             pickP.onclick = function (ev) {
               ev.stopPropagation();
@@ -5912,7 +5923,8 @@
 
             const pickWardBtn = document.createElement('button');
             pickWardBtn.type = 'button';
-            pickWardBtn.className = 'dev-mini-btn';
+            pickWardBtn.className = 'dev-mini-btn ux-bulk-only-ctrl';
+            pickWardBtn.hidden = true;
             pickWardBtn.textContent = wB.isUnassigned ? 'Chọn' : 'Chọn xã';
             pickWardBtn.addEventListener('click', function (ev) {
               ev.stopPropagation();
@@ -5983,7 +5995,8 @@
                 }
                 const pickSchBtn = document.createElement('button');
                 pickSchBtn.type = 'button';
-                pickSchBtn.className = 'dev-mini-btn';
+                pickSchBtn.className = 'dev-mini-btn ux-bulk-only-ctrl';
+                pickSchBtn.hidden = true;
                 pickSchBtn.textContent = 'Chọn';
                 pickSchBtn.addEventListener('click', function (ev) {
                   ev.stopPropagation();
@@ -6248,7 +6261,8 @@
             }
             const pickBtn = document.createElement('button');
             pickBtn.type = 'button';
-            pickBtn.className = 'dev-mini-btn';
+            pickBtn.className = 'dev-mini-btn ux-bulk-only-ctrl';
+            pickBtn.hidden = true;
             pickBtn.textContent = 'Chọn';
             pickBtn.addEventListener('click', function (ev) {
               ev.stopPropagation();
@@ -6387,7 +6401,8 @@
 
             const pickLanBtn = document.createElement('button');
             pickLanBtn.type = 'button';
-            pickLanBtn.className = 'dev-mini-btn';
+            pickLanBtn.className = 'dev-mini-btn ux-bulk-only-ctrl';
+            pickLanBtn.hidden = true;
             pickLanBtn.textContent = 'Chọn LAN';
             pickLanBtn.title = 'Tích chọn toàn bộ các máy và phần mềm trong nhánh mạng LAN này';
             pickLanBtn.addEventListener('click', function (ev) {
@@ -6480,7 +6495,8 @@
                 if (bDevs.length >= 1) {
                   const bPick = document.createElement('button');
                   bPick.type = 'button';
-                  bPick.className = 'dev-mini-btn';
+                  bPick.className = 'dev-mini-btn ux-bulk-only-ctrl';
+                  bPick.hidden = true;
                   bPick.textContent = 'Chọn';
                   bPick.title = 'Tích chọn nhánh con này để gửi lệnh hàng loạt';
                   bPick.addEventListener('click', function (ev) {
@@ -6583,7 +6599,8 @@
 
           const pickGroupBtn = document.createElement('button');
           pickGroupBtn.type = 'button';
-          pickGroupBtn.className = 'dev-mini-btn';
+          pickGroupBtn.className = 'dev-mini-btn ux-bulk-only-ctrl';
+          pickGroupBtn.hidden = true;
           pickGroupBtn.textContent = 'Chọn nhóm';
           pickGroupBtn.title = 'Tích chọn đúng các thiết bị trong nhóm này để điều khiển hàng loạt';
           pickGroupBtn.addEventListener('click', function (ev) {
@@ -12714,10 +12731,7 @@
         const assigned = allDevs.filter(function (d) { return Boolean(d.branchId); });
         const S = state.cmisAssign;
         if (!(S.multiKeys instanceof Set)) S.multiKeys = new Set();
-        const pendingKeySet = new Set(pending.map(function (d) { return d.key; }));
-        Array.from(S.multiKeys).forEach(function (k) {
-          if (!pendingKeySet.has(k)) S.multiKeys.delete(k);
-        });
+        S.multiKeys.clear();
 
         const pickBox = function (devObj) {
           if (!devObj) { S.selKey = ''; S.form = null; return; }
@@ -12791,7 +12805,7 @@
           return candidate;
         };
 
-        const isBulkAssignMode = !S.moving && S.multiKeys.size >= 2;
+        const isBulkAssignMode = false;
         const activeDev = S.moving || pending.find(function (d) { return d.key === S.selKey; }) || null;
         const perPage = Math.max(20, Number(S.perPage) || 50);
         let bodyHtml = '';
@@ -13198,20 +13212,12 @@
                  '</div>' +
                '</form>');
 
-          const allPageChecked = pagePending.length > 0 && pagePending.every(function (x) { return S.multiKeys.has(x.key); });
           bodyHtml =
             '<div class="cmis-grid-3-1" style="grid-template-columns:minmax(0,1fr);gap:14px;align-items:stretch">' +
               '<div class="panel">' +
                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
-                  '<div><h3 class="panel-title">Box mới tự báo về — chờ gán (' + fmtNumVi(filteredPending.length) + '/' + fmtNumVi(pending.length) + ')</h3>' +
-                  '<span class="panel-sub">Nhấp dòng để gán 1 Box, hoặc tích ô vuông để gán hàng loạt nhiều Box</span></div>' +
-                  (pending.length > 1
-                    ? ('<div style="display:flex;gap:5px;flex-wrap:wrap">' +
-                        '<button type="button" class="dev-mini-btn" id="btnPendSelectPage">' + (allPageChecked ? 'Bỏ chọn trang' : 'Chọn trang này') + '</button>' +
-                        (filteredPending.length > pagePending.length ? ('<button type="button" class="dev-mini-btn" id="btnPendSelectFiltered">Chọn hết ' + fmtNumVi(filteredPending.length) + ' máy lọc</button>') : '') +
-                        (S.multiKeys.size > 0 ? ('<button type="button" class="dev-mini-btn" id="btnPendClearMulti">Bỏ chọn (' + fmtNumVi(S.multiKeys.size) + ')</button>') : '') +
-                      '</div>')
-                    : '') +
+                  '<div><h3 class="panel-title">Box mới tự báo về — chờ gán từng máy (' + fmtNumVi(filteredPending.length) + '/' + fmtNumVi(pending.length) + ')</h3>' +
+                  '<span class="panel-sub">Nhấp chọn 1 TV Box bên dưới để kiểm tra thông số, gán đơn vị và cài đặt tài khoản cho máy đó</span></div>' +
                 '</div>' +
                 '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
                   '<input id="cmisPendFilterInput" class="input" style="flex:1;min-width:190px;min-height:34px" value="' + escHtml(S.pendQ || '') + '" placeholder="Tìm ID (1..200), tên Box, Nhóm trường, MAC, IP...">' +
@@ -13222,19 +13228,17 @@
                   '</select>' +
                 '</div>' +
                 (pagePending.length
-                  ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th style="width:32px"><input type="checkbox" id="chkPendPageAll"' + (allPageChecked ? ' checked' : '') + ' title="Chọn cả trang"></th><th>Mã ID &amp; MAC</th><th>Thiết bị &amp; Phần mềm</th><th>IP LAN / Công cộng</th><th>Máy quét</th><th style="text-align:right">Chi tiết</th></tr></thead><tbody>' +
+                  ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Mã ID &amp; MAC</th><th>Thiết bị &amp; Phần mềm</th><th>IP LAN / Công cộng</th><th>Máy quét</th><th style="text-align:right">Cài đặt 1 Box</th></tr></thead><tbody>' +
                      pagePending.map(function (x) {
                        const hw = describeBoxHardware(x);
-                       const isMulti = S.multiKeys.has(x.key);
-                       const isRowSel = isBulkAssignMode ? isMulti : (x.key === S.selKey);
+                       const isRowSel = x.key === S.selKey;
                        return '<tr class="is-clickable' + (isRowSel ? ' is-selected' : '') + '" data-pend-key="' + escHtml(x.key) + '">' +
-                         '<td data-stop-row="1"><input type="checkbox" data-pend-chk="' + escHtml(x.key) + '"' + (isMulti ? ' checked' : '') + '></td>' +
                          '<td><span class="id-pill">ID ' + escHtml(getDevShortId(x)) + '</span><div class="mono panel-sub" style="font-size:0.71rem;margin-top:2px">' + escHtml(x.mac) + '</div></td>' +
-                         '<td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>' + escHtml(x.deviceName) + '</b>' + (!isBulkAssignMode && isRowSel ? '<span class="tag tag-info" style="font-size:0.68rem">ĐANG CHỌN</span>' : '') + '</div><div style="margin-top:3px"><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span>' + (x.schoolGroup && x.schoolGroup !== 'Chưa đặt nhóm phân loại' ? (' <span class="panel-sub" style="font-size:0.72rem">· ' + escHtml(x.schoolGroup) + '</span>') : '') + '</div></td>' +
+                         '<td><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>' + escHtml(x.deviceName) + '</b>' + (isRowSel ? '<span class="tag tag-info" style="font-size:0.68rem">ĐANG CHỌN SETUP</span>' : '') + '</div><div style="margin-top:3px"><span class="' + hw.swClass + '">' + escHtml(hw.swLabel) + '</span>' + (x.schoolGroup && x.schoolGroup !== 'Chưa đặt nhóm phân loại' ? (' <span class="panel-sub" style="font-size:0.72rem">· ' + escHtml(x.schoolGroup) + '</span>') : '') + '</div></td>' +
                          '<td class="mono" style="font-size:0.78rem"><b>' + escHtml(x.lanIp || '—') + '</b><div class="panel-sub mono" style="font-size:0.71rem">' + escHtml(x.publicIp || '') + '</div></td>' +
                          '<td style="font-size:0.78rem">' + (x.scanTotal ? ('<b>' + x.scanTotal + ' máy</b>') : '<span class="panel-sub">—</span>') + '</td>' +
                          '<td style="text-align:right;white-space:nowrap">' +
-                           '<button type="button" class="btn btn-sm btn-primary" data-quick-setup="' + escHtml(x.key) + '">Setup</button> ' +
+                           '<button type="button" class="btn btn-sm btn-primary" data-quick-setup="' + escHtml(x.key) + '">Setup máy này</button> ' +
                            '<button type="button" class="dev-mini-btn" data-dev-detail="' + escHtml(x.deviceId) + '">Kiểm tra</button>' +
                          '</td></tr>';
                      }).join('') + '</tbody></table></div>' +
@@ -13247,12 +13251,12 @@
 
         el.innerHTML =
           '<div class="cmis-page-head">' +
-            '<div><h1>Gán &amp; Setup Box cho phân hiệu (34 Tỉnh · 3.321 Phường/Xã)</h1>' +
-            '<p>Gán từng TV Box hoặc hàng loạt nhiều Box vào Tỉnh › Phường/Xã › Trường › Phân hiệu và cài luôn Hệ thống + Tài khoản trường trong 1 bước</p></div>' +
+            '<div><h1>Gán &amp; Setup từng TV Box (34 Tỉnh · 3.321 Phường/Xã)</h1>' +
+            '<p>Chọn từng TV Box một để kiểm tra thông số, gán vào Tỉnh › Phường/Xã › Trường › Phân hiệu và cài đặt Hệ thống + Tài khoản trường chuẩn xác cho từng máy</p></div>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-              '<button type="button" class="btn btn-sm btn-secondary" id="btnAsgOpenExcel">Nhập bảng Excel / CSV</button>' +
-              '<button type="button" class="btn btn-sm btn-outline" id="btnAsgPreCreateMac">+ Tạo sẵn theo MAC</button>' +
-              (canUserMinRole('admin') && pending.length > 0 ? '<button type="button" class="btn btn-sm btn-accent" id="btnAsgAutoImport">Tự gán từ Nhóm Trường (' + fmtNumVi(pending.length) + ')</button>' : '') +
+              '<button type="button" class="btn btn-sm btn-secondary" id="btnAsgOpenExcel" hidden>Nhập bảng Excel / CSV</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" id="btnAsgPreCreateMac">+ Khai báo 1 Box mới theo MAC</button>' +
+              (canUserMinRole('admin') && pending.length > 0 ? '<button type="button" class="btn btn-sm btn-accent" id="btnAsgAutoImport" hidden>Tự gán từ Nhóm Trường (' + fmtNumVi(pending.length) + ')</button>' : '') +
             '</div>' +
           '</div>' +
           buildOpsWorkflowBarHtml('assign', pending.length, allDevs.length) +
@@ -14336,8 +14340,8 @@
           crumbsList.push(['Kho Box chờ gán', 'UNASSIGNED']);
           if (canOp) {
             actionBtnsHtml =
-              '<button type="button" class="btn btn-sm btn-primary" id="btnUtGoAssignTab">Mở bàn Gán Box hàng loạt</button>' +
-              (unassignedDevs[0] ? '<button type="button" class="btn btn-sm btn-accent" id="btnUtSetupFirstPending">+ Setup nhanh Box đầu tiên</button>' : '');
+              '<button type="button" class="btn btn-sm btn-primary" id="btnUtGoAssignTab">Mở bàn Gán &amp; Setup từng Box</button>' +
+              (unassignedDevs[0] ? '<button type="button" class="btn btn-sm btn-accent" id="btnUtSetupFirstPending">+ Setup ngay Box đầu tiên</button>' : '');
           }
         } else if (selBranch) {
           const parentScBrsCnt = selSchool ? (branchesBySchool.get(selSchool.id) || []).length : 0;
@@ -14479,25 +14483,27 @@
             '<button type="button" data-ut-crumb="' + escHtml(c[1]) + '">' + escHtml(c[0]) + '</button>';
         }).join('');
 
-        const unitCmdStripHtml = (canOp && scopeDevs.length > 0)
-          ? ('<div class="unit-cmd-strip">' +
-              '<div style="flex:1 1 260px;min-width:min(100%,240px);overflow:hidden">' +
-                '<b style="font-size:0.84rem;display:block">Điều khiển đồng loạt đơn vị đang chọn (' + fmtNumVi(scopeDevs.length) + ' Box · ' + fmtNumVi(scBoxOn) + ' đang bật)</b>' +
-                '<span class="panel-sub" style="font-size:0.73rem">Tự động gửi đúng lệnh tương ứng cho cả Box Quẹt thẻ (' + scCardBox + ') và Box Chấm công (' + scBioBox + ')</span>' +
+        const unitCmdStripHtml = (window.__CMIS_UX__ && !window.__CMIS_UX_LEGACY__)
+          ? ''
+          : ((canOp && scopeDevs.length > 0)
+            ? ('<div class="unit-cmd-strip">' +
+                '<div style="flex:1 1 260px;min-width:min(100%,240px);overflow:hidden">' +
+                  '<b style="font-size:0.84rem;display:block">Điều khiển đồng loạt đơn vị đang chọn (' + fmtNumVi(scopeDevs.length) + ' Box · ' + fmtNumVi(scBoxOn) + ' đang bật)</b>' +
+                  '<span class="panel-sub" style="font-size:0.73rem">Tự động gửi đúng lệnh tương ứng cho cả Box Quẹt thẻ (' + scCardBox + ') và Box Chấm công (' + scBioBox + ')</span>' +
+                '</div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;max-width:100%">' +
+                  '<button type="button" class="btn btn-sm btn-accent" data-ut-ucmd="start_or_open" data-ut-ulbl="Bật trực & Mở điểm danh">Bật trực / Mở điểm danh</button>' +
+                  '<button type="button" class="btn btn-sm btn-secondary" data-ut-ucmd="reload_or_scan" data-ut-ulbl="Dò máy LAN & Tải lại">Dò máy LAN / Tải lại</button>' +
+                  '<button type="button" class="btn btn-sm btn-secondary" data-ut-ucmd="sync_offline" data-ut-ulbl="Đẩy bù dữ liệu tồn">Đẩy bù dữ liệu</button>' +
+                  '<button type="button" class="btn btn-sm btn-secondary" data-ut-ucmd="screenshot" data-ut-ulbl="Chụp màn hình đồng loạt">Chụp màn hình</button>' +
+                  '<button type="button" class="btn btn-sm btn-primary" data-ut-ucmd="install_update" data-ut-ulbl="Cập nhật APK mới nhất">Cập nhật APK</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" data-ut-ucmd="reset_app" data-ut-ulbl="Khởi động lại phần mềm">Mở lại App</button>' +
+                  '<button type="button" class="btn btn-sm btn-danger" data-ut-ucmd="reboot_device" data-ut-ulbl="Khởi động lại cứng TV Box">Khởi động lại Box</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnUtSendToBatchTab">Mở bảng Hàng loạt →</button>' +
+                '</div>' +
               '</div>' +
-              '<div style="display:flex;gap:6px;flex-wrap:wrap;max-width:100%">' +
-                '<button type="button" class="btn btn-sm btn-accent" data-ut-ucmd="start_or_open" data-ut-ulbl="Bật trực & Mở điểm danh">Bật trực / Mở điểm danh</button>' +
-                '<button type="button" class="btn btn-sm btn-secondary" data-ut-ucmd="reload_or_scan" data-ut-ulbl="Dò máy LAN & Tải lại">Dò máy LAN / Tải lại</button>' +
-                '<button type="button" class="btn btn-sm btn-secondary" data-ut-ucmd="sync_offline" data-ut-ulbl="Đẩy bù dữ liệu tồn">Đẩy bù dữ liệu</button>' +
-                '<button type="button" class="btn btn-sm btn-secondary" data-ut-ucmd="screenshot" data-ut-ulbl="Chụp màn hình đồng loạt">Chụp màn hình</button>' +
-                '<button type="button" class="btn btn-sm btn-primary" data-ut-ucmd="install_update" data-ut-ulbl="Cập nhật APK mới nhất">Cập nhật APK</button>' +
-                '<button type="button" class="btn btn-sm btn-outline" data-ut-ucmd="reset_app" data-ut-ulbl="Khởi động lại phần mềm">Mở lại App</button>' +
-                '<button type="button" class="btn btn-sm btn-danger" data-ut-ucmd="reboot_device" data-ut-ulbl="Khởi động lại cứng TV Box">Khởi động lại Box</button>' +
-                '<button type="button" class="btn btn-sm btn-outline" id="btnUtSendToBatchTab">Mở bảng Hàng loạt →</button>' +
-              '</div>' +
-            '</div>' +
-            buildBatchExecReportHtml(S.lastExecReport, 'btnCloseUnitExecRep'))
-          : '';
+              buildBatchExecReportHtml(S.lastExecReport, 'btnCloseUnitExecRep'))
+            : '');
 
         const visualSubSectionHtml = (selBranch || S.selectedNode === 'UNASSIGNED')
           ? ('<div class="panel">' +
@@ -19718,9 +19724,15 @@
           }
         });
 
-        // Nút "+ Setup Box" mở hộp thoại Setup trọn gói 1 chạm (hỗ trợ cả Mã 6 số, Mã ID, lẫn tạo sẵn theo MAC)
+        // Nút "+ Setup 1 Box" ưu tiên mở ngay TV Box đang chọn hoặc máy mới chờ gán đầu tiên để cài từng máy 1
         $('btnOpenPairModal').addEventListener('click', function () {
-          openQuickSetupModal({ addNew: true });
+          const allD = (state.overview && state.overview.devices) || [];
+          const activePillarNow = window.__CMIS_UX__ ? window.__CMIS_UX__.activePillar : '';
+          const selDev = activePillarNow === 'devices' ? getSelectedDevice() : null;
+          const firstPend = allD.find(function (d) { return !d.branchId || isDeviceNeedsSetup(d); }) || null;
+          const targetOne = selDev || firstPend;
+          if (targetOne) openQuickSetupModal({ dev: targetOne });
+          else openQuickSetupModal({ addNew: true });
         });
         $('btnClosePairModal').addEventListener('click', function () {
           $('pairModal').hidden = true;
