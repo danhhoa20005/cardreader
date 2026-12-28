@@ -6,17 +6,17 @@
   "fallbackRepo": "danhhoa20005/paluzz",
   "scriptUrl": "https://raw.githubusercontent.com/danhhoa20005/cardreader/server-stable/cardreader-central-server.js",
   "fallbackScriptUrl": "https://raw.githubusercontent.com/danhhoa20005/paluzz/server-stable/cardreader-central-server.js",
-  "sha256": "123a458121ea79fc7ca7f00e9d84b634c2ff34c3d4a8c9508e0675675fd3f19d",
+  "sha256": "3372ea0b844e5d89655dff9215b4d2d7735dbc29f7b31066e31976c45b520716",
   "notes": "v5.5.2: Khoa cung cong BAT HET 100% yeu cau he thong (Tro nang TV Box + Thay the Giao dien He thong / He dieu hanh TV + Pin 24/7 + OTA + Thong bao) thi moi hien thi trang Dang nhap va moi cho phep Dang nhap tren CardReader v3.3.2, Paluzz v3.3.2, cong :8686/:8080 va Web Tong CMIS v5.5.2.",
-  "releasedAt": "2026-12-28T17:37:10.084Z",
+  "releasedAt": "2026-12-28T17:53:05.169Z",
   "productFileCount": 51,
-  "productSha256": "71a80f033ecdf50b29b020256436b6e8590ed21afd004e60a1f2818a9cdcb084",
+  "productSha256": "4ade9cb3ff49500727655accfee0d161da0daade1fb04e44c0fba1f8b97a3b95",
   "productFiles": [
     {
       "path": "cardreader-central-server.js",
-      "sha256": "123a458121ea79fc7ca7f00e9d84b634c2ff34c3d4a8c9508e0675675fd3f19d",
-      "gitBlobSha": "379ba00a34e10550d1e08c7d2f7266befc277805",
-      "size": 3070947,
+      "sha256": "3372ea0b844e5d89655dff9215b4d2d7735dbc29f7b31066e31976c45b520716",
+      "gitBlobSha": "ce2f5b4c2fb17d675426afcefd19d2282961180c",
+      "size": 3077883,
       "executable": true
     },
     {
@@ -105,9 +105,9 @@
     },
     {
       "path": "frontend/index.html",
-      "sha256": "4637a483955230ff0145e2d95d2beaf67fcfc88b952ec188da2e3a7eaea97748",
-      "gitBlobSha": "81843d97e19bba22aec147f411e3927cdf81f967",
-      "size": 110197,
+      "sha256": "3a34714156d62ddfa901578f21b491d5bbcc9381cc8a7b3be6669f6bbda26408",
+      "gitBlobSha": "c93fc3751314de8642c7d203823873dad46d30c4",
+      "size": 110198,
       "executable": false
     },
     {
@@ -126,16 +126,16 @@
     },
     {
       "path": "frontend/styles/portal-core.css",
-      "sha256": "881041926b61a672ef3ba6ee56d47cae91c00e43d0e0bd0a7f5dcf1faa83ee80",
-      "gitBlobSha": "cd7902dbfe707c82732ea593d0a91d950edd5cff",
-      "size": 107475,
+      "sha256": "7591b21df2af3ea24a7d1b371da1acfb8059642d07aeec3038362e648a6d1732",
+      "gitBlobSha": "993a8c9a0a07c0fba5d431cdcbf7838f35c1afef",
+      "size": 108793,
       "executable": false
     },
     {
       "path": "frontend/styles/cmis-ux.css",
-      "sha256": "5fb53921966d8f0d9f96f6a52140163b0af49515873ab4261d2931a756dbca8c",
-      "gitBlobSha": "e3bd52570bee2e698e082517ea48ddc4f351cb43",
-      "size": 201764,
+      "sha256": "9906f3c1c6b63bc8702c1ebf193bf39df45ecdcb07dd5d325310073bfdab3854",
+      "gitBlobSha": "044e3ac0b626bc28d5c3e8f366916c6ffd8f4016",
+      "size": 207678,
       "executable": false
     },
     {
@@ -280,9 +280,9 @@
     },
     {
       "path": "web/styles/cmis-ux.css",
-      "sha256": "5fb53921966d8f0d9f96f6a52140163b0af49515873ab4261d2931a756dbca8c",
-      "gitBlobSha": "e3bd52570bee2e698e082517ea48ddc4f351cb43",
-      "size": 201764,
+      "sha256": "9906f3c1c6b63bc8702c1ebf193bf39df45ecdcb07dd5d325310073bfdab3854",
+      "gitBlobSha": "044e3ac0b626bc28d5c3e8f366916c6ffd8f4016",
+      "size": 207678,
       "executable": false
     },
     {

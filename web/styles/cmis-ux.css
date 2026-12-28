@@ -6056,15 +6056,15 @@ html[data-sidebar-style="dark"] .cmis-side-brand b {
   font-weight: 800;
 }
 html[data-sidebar-style="dark"] .cmis-side-brand span {
-  color: #94a3b8;
+  color: #cbd5e1;
 }
 html[data-sidebar-style="dark"] .cmis-nav-sec {
-  color: #64748b;
+  color: #94a3b8;
   letter-spacing: 0.09em;
   padding-top: 13px;
 }
 html[data-sidebar-style="dark"] .cmis-nav-btn {
-  color: #cbd5e1;
+  color: #e2e8f0;
   justify-content: space-between;
 }
 html[data-sidebar-style="dark"] .cmis-nav-btn:hover {
@@ -7251,28 +7251,29 @@ html.cmis-ux-v4 .ux-gnode-tier {
 
 html.cmis-ux-v4 .ux-tier-pill.is-t0,
 html.cmis-ux-v4 .ux-gnode-tier.is-t0 {
-  background: #1e293b;
-  color: #ffffff;
+  background: #dbeafe;
+  color: #1e3a8a;
+  border-color: #1a47b8;
 }
 
 html.cmis-ux-v4 .ux-tier-pill.is-t1,
 html.cmis-ux-v4 .ux-gnode-tier.is-t1 {
   background: #dbeafe;
-  color: #1d4ed8;
-  border-color: #93c5fd;
+  color: #1e3a8a;
+  border-color: #60a5fa;
 }
 
 html.cmis-ux-v4 .ux-tier-pill.is-t2,
 html.cmis-ux-v4 .ux-gnode-tier.is-t2 {
   background: #ccfbf1;
-  color: #0f766e;
-  border-color: #5eead4;
+  color: #115e59;
+  border-color: #2dd4bf;
 }
 
 html.cmis-ux-v4 .ux-tier-pill.is-t3,
 html.cmis-ux-v4 .ux-gnode-tier.is-t3 {
   background: #ede9fe;
-  color: #6d28d9;
+  color: #4c1d95;
   border-color: #c4b5fd;
 }
 
@@ -7894,13 +7895,7 @@ html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] #detOrgMismatchBanner {
     align-items: start;
   }
 
-  /* Gán & Setup từng Box + Đơn vị & Khu vực: chia 2 cột gọn vừa khít màn hình Laptop */
-  html.cmis-ux-v4 #main-tab-assign .cmis-grid-3-1 {
-    grid-template-columns: minmax(310px, 380px) minmax(0, 1fr) !important;
-    gap: 12px !important;
-    align-items: start !important;
-  }
-
+  /* Đơn vị & Khu vực: chia 2 cột gọn vừa khít màn hình Laptop */
   html.cmis-ux-v4 .unit-explorer-split {
     grid-template-columns: 310px minmax(0, 1fr) !important;
     gap: 12px !important;
@@ -7910,6 +7905,15 @@ html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] #detOrgMismatchBanner {
   html.cmis-ux-v4 .ux-rg-layout {
     grid-template-columns: 290px minmax(0, 1fr) !important;
     gap: 12px !important;
+    align-items: start !important;
+  }
+}
+
+@media (min-width: 1180px) {
+  /* Gán & Setup từng Box: cột trái bảng danh sách đủ rộng không ép cột, cột phải form Setup cân đối */
+  html.cmis-ux-v4 #main-tab-assign .cmis-grid-3-1 {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) !important;
+    gap: 14px !important;
     align-items: start !important;
   }
 }
@@ -7945,16 +7949,32 @@ html.cmis-ux-v4 .dev-sw-mini-pill {
   flex-shrink: 0;
 }
 
-html.cmis-ux-v4 .dev-sw-mini-pill.is-card {
-  background: rgba(37, 99, 235, 0.12);
-  color: #1d4ed8;
-  border: 1px solid rgba(37, 99, 235, 0.28);
+html.cmis-ux-v4 .dev-sw-mini-pill.is-card,
+html.cmis-ux-v4 .ux-app-kind-pill.is-cardreader {
+  background: #dbeafe;
+  color: #1e3a8a;
+  border: 1px solid #1a47b8;
 }
 
-html.cmis-ux-v4 .dev-sw-mini-pill.is-bio {
-  background: rgba(5, 150, 105, 0.13);
-  color: #047857;
-  border: 1px solid rgba(5, 150, 105, 0.3);
+html.cmis-ux-v4 .dev-sw-mini-pill.is-bio,
+html.cmis-ux-v4 .ux-app-kind-pill.is-paluzz {
+  background: #d1fae5;
+  color: #064e3b;
+  border: 1px solid #047857;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-sw-mini-pill.is-card,
+html.cmis-ux-v4[data-theme="dark"] .ux-app-kind-pill.is-cardreader {
+  background: rgba(37, 99, 235, 0.24);
+  color: #bfdbfe;
+  border-color: rgba(147, 197, 253, 0.45);
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-sw-mini-pill.is-bio,
+html.cmis-ux-v4[data-theme="dark"] .ux-app-kind-pill.is-paluzz {
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+  border-color: rgba(110, 231, 183, 0.45);
 }
 
 /* Thu gọn dải tóm tắt thiết bị đang chọn để nhường chỗ cho Màn hình TV */
@@ -7964,46 +7984,96 @@ html.cmis-ux-v4 #uxDevQuickSummaryStrip {
   border-radius: 11px !important;
 }
 
-/* 40.8 TƯƠNG PHẢN CAO RÕ RỆT: MÁY ĐANG CHẠY = VIỀN XANH SÁNG · MÁY KHÔNG CHẠY = NỀN TỐI + VIỀN ĐỎ SÁNG */
+/* 40.8 CHUẨN TƯƠNG PHẢN WCAG 2.2 AAA (>= 7.0:1 CHỮ · >= 3.0:1 VIỀN · 0 THẺ ĐEN TRÊN NỀN TRẮNG) */
+html.cmis-ux-v4[data-theme="light"] {
+  --primary: #1a47b8;
+  --primary-hover: #153894;
+  --primary-text: #173da6;
+  --primary-soft: #eaf1ff;
+  --accent: #1a47b8;
+  --accent-hover: #153894;
+  --danger: #a81818;
+  --text: #0f172a;
+  --text-muted: #334155;
+  --border: #cbd5e1;
+  --border-strong: #64748b;
+  --ok-bg: #ecfdf5;
+  --ok-border: #15803d;
+  --ok-text: #0f5132;
+  --warn-bg: #fffbeb;
+  --warn-border: #b45309;
+  --warn-text: #78350f;
+  --err-bg: #fff1f2;
+  --err-border: #dc2626;
+  --err-text: #881337;
+  --info-bg: #f0f9ff;
+  --info-border: #0369a1;
+  --info-text: #0c4a6e;
+}
 
-/* A. ĐANG CHẠY (ON / RUNNING) — Viền xanh lục bảo sáng rõ & ánh xanh nổi bật */
+html.cmis-ux-v4[data-theme="light"] .dev-mini-btn {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1.5px solid #64748b;
+}
+
+html.cmis-ux-v4[data-theme="light"] .dev-mini-btn:hover {
+  background: #eaf1ff;
+  color: #173da6;
+  border-color: #1a47b8;
+}
+
+/* A. ĐANG CHẠY (ON / RUNNING) — Nền sáng sạch ánh xanh bạc hà nhẹ + Viền xanh lục sáng rõ (>= 5.0:1) + Chữ >= 10.8:1 AAA */
 html.cmis-ux-v4 .dev-item.is-box-running,
 html.cmis-ux-v4 #uxDevQuickSummaryStrip.is-box-running,
 html.cmis-ux-v4 .ux-dtree-box-card.is-ok,
 html.cmis-ux-v4 .ux-dtree-node.is-ok,
 html.cmis-ux-v4 .ux-site-card.is-healthy_100 {
-  border: 2px solid #16a34a !important;
-  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25), 0 4px 12px rgba(22, 163, 74, 0.12) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%) !important;
+  border: 2px solid #15803d !important;
+  color: #0f172a !important;
+  box-shadow: inset 3.5px 0 0 #16a34a, 0 2px 8px rgba(21, 128, 61, 0.09) !important;
 }
 
-html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-running,
-html.cmis-ux-v4[data-theme="dark"] #uxDevQuickSummaryStrip.is-box-running,
-html.cmis-ux-v4[data-theme="dark"] .ux-dtree-box-card.is-ok,
-html.cmis-ux-v4[data-theme="dark"] .ux-dtree-node.is-ok {
-  border: 2px solid #22c55e !important;
-  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.38), 0 4px 14px rgba(34, 197, 94, 0.18) !important;
+html.cmis-ux-v4 .dev-item.is-box-running .dev-name-txt,
+html.cmis-ux-v4 .dev-item.is-box-running b {
+  color: #0f172a !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-running .dev-meta,
+html.cmis-ux-v4 .dev-item.is-box-running .dev-inspect-unit {
+  color: #1e293b !important;
+}
+
+html.cmis-ux-v4 .dev-item.is-box-running .id-pill,
+html.cmis-ux-v4 #uxDevQuickSummaryStrip.is-box-running .id-pill {
+  background: #dcfce7 !important;
+  color: #14532d !important;
+  border: 1.5px solid #15803d !important;
 }
 
 html.cmis-ux-v4 .dev-item.is-box-running .dot {
-  background: #22c55e !important;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28) !important;
+  background: #16a34a !important;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.22) !important;
 }
 
 html.cmis-ux-v4 #deviceDetailPanel.is-box-running #remotePreviewBox,
 html.cmis-ux-v4 #deviceDetailPanel.is-box-running #ccPreviewBox {
-  border: 2px solid #16a34a !important;
-  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.24), 0 6px 16px rgba(22, 163, 74, 0.14) !important;
+  border: 2px solid #15803d !important;
+  box-shadow: 0 0 0 1px rgba(21, 128, 61, 0.2), 0 5px 14px rgba(21, 128, 61, 0.1) !important;
 }
 
-/* B. KHÔNG CHẠY / MẤT TÍN HIỆU (OFF / STOPPED) — Nền tối tương phản mạnh + Viền đỏ sáng rực */
+/* B. KHÔNG CHẠY / MẤT TÍN HIỆU (OFF / STOPPED) — TRÊN NỀN TRẮNG DÙNG NỀN HỒNG NHẠT SẠCH SẼ + VIỀN ĐỎ RÕ NÉT (0% MÀU ĐEN!) + CHỮ >= 10.8:1 AAA */
 html.cmis-ux-v4 .dev-item.is-box-stopped,
+html.cmis-ux-v4 #uxDevQuickSummaryStrip.is-box-stopped,
 html.cmis-ux-v4 .ux-dtree-box-card.is-down,
 html.cmis-ux-v4 .ux-dtree-node.is-down,
-html.cmis-ux-v4 .ux-site-card.is-down_all {
-  background: linear-gradient(135deg, #1b1721 0%, #2b141c 100%) !important;
-  border: 2px solid #ff4d4f !important;
-  color: #f8fafc !important;
-  box-shadow: 0 0 0 1px rgba(255, 77, 79, 0.38), 0 5px 14px rgba(220, 38, 38, 0.24) !important;
+html.cmis-ux-v4 .ux-site-card.is-down_all,
+html.cmis-ux-v4 .ux-ov-box-card.is-off {
+  background: linear-gradient(180deg, #fffafa 0%, #ffe4e6 100%) !important;
+  border: 2px solid #dc2626 !important;
+  color: #450a0a !important;
+  box-shadow: inset 3.5px 0 0 #dc2626, 0 2px 8px rgba(220, 38, 38, 0.09) !important;
 }
 
 html.cmis-ux-v4 .dev-item.is-box-stopped .dev-name-txt,
@@ -8011,8 +8081,9 @@ html.cmis-ux-v4 .dev-item.is-box-stopped b,
 html.cmis-ux-v4 .ux-dtree-box-card.is-down .ux-dtree-box-title,
 html.cmis-ux-v4 .ux-dtree-box-card.is-down b,
 html.cmis-ux-v4 .ux-dtree-node.is-down b,
-html.cmis-ux-v4 .ux-site-card.is-down_all .ux-site-title {
-  color: #ffffff !important;
+html.cmis-ux-v4 .ux-site-card.is-down_all .ux-site-title,
+html.cmis-ux-v4 .ux-ov-box-card.is-off .ux-ov-box-title {
+  color: #450a0a !important;
 }
 
 html.cmis-ux-v4 .dev-item.is-box-stopped .dev-meta,
@@ -8020,51 +8091,135 @@ html.cmis-ux-v4 .dev-item.is-box-stopped .dev-inspect-unit,
 html.cmis-ux-v4 .ux-dtree-box-card.is-down .panel-sub,
 html.cmis-ux-v4 .ux-dtree-node.is-down .panel-sub,
 html.cmis-ux-v4 .ux-site-card.is-down_all .ux-site-area,
-html.cmis-ux-v4 .ux-site-card.is-down_all .panel-sub {
-  color: #fecdd3 !important;
+html.cmis-ux-v4 .ux-site-card.is-down_all .panel-sub,
+html.cmis-ux-v4 .ux-ov-box-card.is-off .ux-ov-box-unit {
+  color: #7f1d1d !important;
 }
 
-html.cmis-ux-v4 .dev-item.is-box-stopped .id-pill {
-  background: rgba(255, 77, 79, 0.22) !important;
-  color: #ffe4e6 !important;
-  border-color: rgba(255, 120, 117, 0.55) !important;
+html.cmis-ux-v4 .dev-item.is-box-stopped .id-pill,
+html.cmis-ux-v4 #uxDevQuickSummaryStrip.is-box-stopped .id-pill,
+html.cmis-ux-v4 .ux-ov-box-card.is-off .id-pill {
+  background: #fee2e2 !important;
+  color: #7f1d1d !important;
+  border: 1.5px solid #dc2626 !important;
 }
 
 html.cmis-ux-v4 .dev-item.is-box-stopped .dev-mini-btn,
-html.cmis-ux-v4 .ux-dtree-box-card.is-down .dev-mini-btn {
-  background: rgba(255, 255, 255, 0.1) !important;
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.28) !important;
+html.cmis-ux-v4 .ux-dtree-box-card.is-down .dev-mini-btn,
+html.cmis-ux-v4 .ux-ov-box-card.is-off .dev-mini-btn {
+  background: #ffffff !important;
+  color: #7f1d1d !important;
+  border: 1.5px solid #dc2626 !important;
 }
 
-html.cmis-ux-v4 .dev-item.is-box-stopped .dev-sw-mini-pill.is-card {
-  background: rgba(96, 165, 250, 0.22) !important;
-  color: #bfdbfe !important;
-  border-color: rgba(147, 197, 253, 0.4) !important;
-}
-
-html.cmis-ux-v4 .dev-item.is-box-stopped .dev-sw-mini-pill.is-bio {
-  background: rgba(52, 211, 153, 0.2) !important;
-  color: #a7f3d0 !important;
-  border-color: rgba(110, 231, 183, 0.4) !important;
+html.cmis-ux-v4 .dev-item.is-box-stopped .dev-mini-btn:hover,
+html.cmis-ux-v4 .ux-dtree-box-card.is-down .dev-mini-btn:hover,
+html.cmis-ux-v4 .ux-ov-box-card.is-off .dev-mini-btn:hover {
+  background: #fee2e2 !important;
+  color: #450a0a !important;
 }
 
 html.cmis-ux-v4 .dev-item.is-box-stopped .dot {
-  background: #ff4d4f !important;
-  box-shadow: 0 0 0 3px rgba(255, 77, 79, 0.34) !important;
+  background: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2) !important;
 }
 
-html.cmis-ux-v4 #uxDevQuickSummaryStrip.is-box-stopped,
 html.cmis-ux-v4 #deviceDetailPanel.is-box-stopped #remotePreviewBox,
 html.cmis-ux-v4 #deviceDetailPanel.is-box-stopped #ccPreviewBox {
-  border: 2px solid #ff4d4f !important;
-  box-shadow: 0 0 0 1px rgba(255, 77, 79, 0.32), 0 5px 14px rgba(220, 38, 38, 0.18) !important;
+  border: 2px solid #dc2626 !important;
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.22), 0 5px 14px rgba(220, 38, 38, 0.1) !important;
 }
 
-/* Giữ chỉ báo rõ ràng cho chiếc TV Box đang được click chọn ở cột trái */
+/* C. CHẾ ĐỘ GIAO DIỆN TỐI (DARK THEME ONLY) — Chỉ dùng nền tối khi toàn trang đang ở data-theme="dark" */
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-running,
+html.cmis-ux-v4[data-theme="dark"] #uxDevQuickSummaryStrip.is-box-running,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-box-card.is-ok,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-node.is-ok,
+html.cmis-ux-v4[data-theme="dark"] .ux-site-card.is-healthy_100 {
+  background: linear-gradient(180deg, #10241b 0%, #0d1d16 100%) !important;
+  border: 2px solid #22c55e !important;
+  color: #f8fafc !important;
+  box-shadow: inset 3.5px 0 0 #22c55e, 0 4px 12px rgba(34, 197, 94, 0.16) !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-running .dev-name-txt,
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-running b {
+  color: #ffffff !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-running .dev-meta,
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-running .dev-inspect-unit {
+  color: #d1fae5 !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-running .id-pill,
+html.cmis-ux-v4[data-theme="dark"] #uxDevQuickSummaryStrip.is-box-running .id-pill {
+  background: rgba(34, 197, 94, 0.2) !important;
+  color: #dcfce7 !important;
+  border-color: #4ade80 !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-stopped,
+html.cmis-ux-v4[data-theme="dark"] #uxDevQuickSummaryStrip.is-box-stopped,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-box-card.is-down,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-node.is-down,
+html.cmis-ux-v4[data-theme="dark"] .ux-site-card.is-down_all,
+html.cmis-ux-v4[data-theme="dark"] .ux-ov-box-card.is-off {
+  background: linear-gradient(180deg, #27131a 0%, #1d1016 100%) !important;
+  border: 2px solid #fb7185 !important;
+  color: #f8fafc !important;
+  box-shadow: inset 3.5px 0 0 #fb7185, 0 4px 12px rgba(244, 63, 94, 0.2) !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-stopped .dev-name-txt,
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-stopped b,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-box-card.is-down .ux-dtree-box-title,
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-stopped b,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-node.is-down b,
+html.cmis-ux-v4[data-theme="dark"] .ux-site-card.is-down_all .ux-site-title,
+html.cmis-ux-v4[data-theme="dark"] .ux-ov-box-card.is-off .ux-ov-box-title {
+  color: #ffffff !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-stopped .dev-meta,
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-stopped .dev-inspect-unit,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-box-card.is-down .panel-sub,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-node.is-down .panel-sub,
+html.cmis-ux-v4[data-theme="dark"] .ux-site-card.is-down_all .ux-site-area,
+html.cmis-ux-v4[data-theme="dark"] .ux-site-card.is-down_all .panel-sub,
+html.cmis-ux-v4[data-theme="dark"] .ux-ov-box-card.is-off .ux-ov-box-unit {
+  color: #fecdd3 !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-stopped .id-pill,
+html.cmis-ux-v4[data-theme="dark"] #uxDevQuickSummaryStrip.is-box-stopped .id-pill,
+html.cmis-ux-v4[data-theme="dark"] .ux-ov-box-card.is-off .id-pill {
+  background: rgba(244, 63, 94, 0.22) !important;
+  color: #ffe4e6 !important;
+  border-color: #fb7185 !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-box-stopped .dev-mini-btn,
+html.cmis-ux-v4[data-theme="dark"] .ux-dtree-box-card.is-down .dev-mini-btn,
+html.cmis-ux-v4[data-theme="dark"] .ux-ov-box-card.is-off .dev-mini-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.36) !important;
+}
+
+/* Giữ nguyên nền Xanh/Đỏ của từng Box khi đang được click chọn — chỉ đánh dấu bằng vòng chọn Xanh Hoàng Gia AAA */
+html.cmis-ux-v4 .dev-item.is-active:not(.is-box-running):not(.is-box-stopped) {
+  border: 2px solid var(--primary) !important;
+  background: var(--primary-soft) !important;
+}
+
 html.cmis-ux-v4 .dev-item.is-active {
-  outline: 2.5px solid #2563eb !important;
+  outline: 2.5px solid #1a47b8 !important;
   outline-offset: 2px !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .dev-item.is-active {
+  outline-color: #60a5fa !important;
 }
 
 
