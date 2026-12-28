@@ -86,17 +86,11 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
   for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
 
   const deck = adm.doc.getElementById('uxOverviewCommandDeck');
-  assert.ok(deck && deck.innerHTML.includes('ux-ov-box-card'), 'Bàn điều hành Tổng quan phải render lưới thẻ .ux-ov-box-card');
-  assert.ok(
-    deck.innerHTML.includes('class="ux-ov-box-meta"') &&
-    deck.innerHTML.includes('class="ux-ov-box-top"') &&
-    deck.innerHTML.includes('class="ux-ov-box-body"') &&
-    deck.innerHTML.includes('class="ux-ov-box-actions"'),
-    'Thẻ TV Box trên Tổng quan phải chia đúng 4 tầng chuẩn M3 (.ux-ov-box-meta / top / body / actions)'
-  );
+  assert.ok(deck && deck.innerHTML.includes('ux-noc-kpis-5') && deck.innerHTML.includes('uxOverviewFleetDeck'),
+    'Bàn điều hành Tổng quan NOC phải render lưới 5 KPI viễn thông đồng kích cỡ & bảng thiết bị');
   assert.ok(
     !deck.innerHTML.includes('min-height:33px'),
-    'Ô tìm kiếm #uxOvFleetSearch không được gắn cứng min-height:33px gây lệch chiều cao 36px'
+    'Ô tìm kiếm #uxOvFleetSearch không được gắn cứng min-height:33px gây lệch chiều cao'
   );
   console.log('   ✓ CMIS Web Tổng v5.7.3 Google M3 Equal-Sizing PASS');
 

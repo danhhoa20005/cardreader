@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-theme="light">
+<html lang="vi" data-theme="light" data-sidebar-style="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -17,9 +17,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=5.8.9">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=5.8.9-f705890c28">
-  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=5.8.9-881041926b">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=6.0.0">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.0.0-593c9f0689">
+  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=6.0.0-881041926b">
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
@@ -75,17 +75,6 @@
           </div>
         </div>
 
-        <div id="loginSystemInstallStrip" style="margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:0.78rem;line-height:1.45">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
-            <b id="loginInstallHeadTxt" style="color:var(--text)">Trạng thái cài đặt 2 yêu cầu hệ thống TV Box</b>
-            <span id="loginInstallOverallBadge" class="tag tag-info">Đang kiểm tra...</span>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <span id="loginInstallA11yBadge" class="tag">1. Trợ năng TV: Đang kiểm tra</span>
-            <span id="loginInstallHomeOsBadge" class="tag">2. Hệ điều hành TV: Đang kiểm tra</span>
-          </div>
-        </div>
-
         <form id="loginForm">
           <div class="field">
             <label class="label" for="loginUser">Tên đăng nhập</label>
@@ -128,59 +117,52 @@
         <div class="cmis-side-brand">
           <div style="min-width:0">
             <b>CMIS</b>
-            <span id="sideDomainText">Quản lý TV Box trường học · v4.0.0</span>
+            <span id="sideDomainText">Hệ thống Giám sát &amp; Điều khiển · v6.0.0</span>
           </div>
         </div>
 
         <nav aria-label="Điều hướng phân hệ" style="display:flex;flex-direction:column;gap:2px">
-          <div class="cmis-nav-sec">TRÌNH TỰ VẬN HÀNH</div>
+          <div class="cmis-nav-sec">GIÁM SÁT</div>
           <button type="button" class="cmis-nav-btn is-active" data-main-tab="overview" aria-current="page">
             <span>Tổng quan</span>
           </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="units" data-min-role="operator">
-            <span>1. Đơn vị &amp; phân hiệu</span>
+          <button type="button" class="cmis-nav-btn" data-main-tab="map">
+            <span>Sơ đồ kết nối</span>
           </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="fleet">
-            <span>2. Thiết bị &amp; điều khiển</span>
-          </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="batch" data-min-role="operator">
-            <span>3. Điều khiển đồng loạt</span>
+          <button type="button" class="cmis-nav-btn" data-main-tab="wall">
+            <span>Màn hình trực tiếp</span>
           </button>
           <button type="button" class="cmis-nav-btn" data-main-tab="alerts">
-            <span>4. Cảnh báo sự cố</span>
+            <span>Cảnh báo sự cố</span>
             <span id="navBadgeAlerts" class="cmis-badge" hidden>0</span>
           </button>
 
-          <div class="cmis-nav-sec" data-nav-extra="1">CÔNG CỤ &amp; HỆ THỐNG</div>
-          <button type="button" class="cmis-nav-btn" data-main-tab="assign" data-min-role="operator" data-nav-extra="1">
-            <span>Gán box cho phân hiệu</span>
+          <div class="cmis-nav-sec">VẬN HÀNH</div>
+          <button type="button" class="cmis-nav-btn" data-main-tab="fleet">
+            <span>Quản lý thiết bị</span>
+          </button>
+          <button type="button" class="cmis-nav-btn" data-main-tab="assign" data-min-role="operator">
+            <span>Gán &amp; Setup Box</span>
             <span id="navBadgePending" class="cmis-badge is-blue" hidden>0</span>
           </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="map" data-nav-extra="1">
-            <span>Sơ đồ hệ thống</span>
-          </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="wall" data-nav-extra="1">
-            <span>Màn hình trực tiếp</span>
-          </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="security" data-min-role="admin" data-nav-extra="1">
-            <span>Bảo mật nâng cao</span>
-          </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="commands" data-nav-extra="1">
+          <button type="button" class="cmis-nav-btn" data-main-tab="commands">
             <span>Nhật ký lệnh</span>
           </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="users" data-min-role="admin" data-nav-extra="1">
-            <span>Người dùng</span>
+
+          <div class="cmis-nav-sec">QUẢN TRỊ</div>
+          <button type="button" class="cmis-nav-btn" data-main-tab="units">
+            <span>Đơn vị &amp; Khu vực</span>
           </button>
-          <button type="button" class="cmis-nav-btn" data-main-tab="remote" data-min-role="admin" data-nav-extra="1">
+          <button type="button" class="cmis-nav-btn" data-main-tab="users" data-min-role="admin">
+            <span>Người dùng &amp; Phân quyền</span>
+          </button>
+          <button type="button" class="cmis-nav-btn" data-main-tab="remote">
             <span>Cài đặt hệ thống</span>
-          </button>
-          <button id="btnToggleCompactNav" type="button" class="cmis-nav-btn" style="margin-top:4px;opacity:0.85;font-size:0.77rem">
-            <span id="btnToggleCompactNavTxt">Mở rộng công cụ khác</span>
           </button>
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v4.0.0</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v6.0.0</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -202,14 +184,11 @@
             <span id="cmisLivePctPill" class="tag tag-info" hidden>Sẵn sàng</span>
             <button id="btnCopyRemoteLink" type="button" class="btn btn-sm btn-outline" hidden title="Sao chép link truy cập Web Tổng từ xa">Link từ xa</button>
             <button id="btnOpenBulkExcelTop" type="button" class="btn btn-sm btn-secondary" hidden title="Dán bảng Excel hoặc tải CSV để setup hàng trăm TV Box trong 10 giây">Nhập Excel</button>
-            <button id="btnOpenGuideCenter" type="button" class="cmis-help-btn" aria-label="Mở Trung tâm Hướng dẫn &amp; Tour thao tác" title="Trung tâm Hướng dẫn, Tour dẫn đường từng bước &amp; Cẩm nang thực chiến (Phím tắt: ?)">
-              <span class="cmis-help-lbl">Hướng dẫn</span>
-            </button>
             <button id="btnTopAlerts" type="button" class="cmis-bell-btn" title="Xem Cảnh báo &amp; Trung tâm Chẩn đoán lỗi">
               <span>Cảnh báo</span>
               <span id="topAlertCountTxt" class="mono">0</span>
             </button>
-            <button id="btnOpenPairModal" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Setup nhanh TV Box đang kết nối hoặc tạo sẵn cấu hình theo MAC / Mã 6 số">+ Setup Box</button>
+            <button id="btnOpenPairModal" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Gán &amp; Setup từ xa TV Box đang kết nối hoặc khai báo theo MAC / Mã 6 số">+ Setup Box</button>
             <div class="cmis-user-wrap" id="cmisUserMenuWrap">
               <button id="cmisUserMenuBtn" type="button" class="cmis-user-btn" aria-haspopup="menu">
                 <span class="cmis-user-meta">
@@ -223,7 +202,6 @@
                   <div id="cmisDropRoleTxt" class="panel-sub" style="font-size:0.72rem">Quản trị viên</div>
                 </div>
                 <button id="btnTheme" type="button" title="Đổi giao diện Sáng / Tối">Nền: Sáng</button>
-                <button id="btnMenuOpenGuide" type="button">Hướng dẫn &amp; Tour thao tác (?)</button>
                 <button id="btnMenuSelfSecurity" type="button">Bảo mật cá nhân &amp; 2FA</button>
                 <button id="btnMenuChangePass" type="button">Đổi mật khẩu</button>
                 <button id="btnLogoutAdmin" type="button" style="color:var(--err-text)">Đăng xuất</button>
@@ -380,9 +358,9 @@
                     <button id="btnDetModeLocalhost" type="button" class="box-mode-btn">Giao diện gốc trên Box</button>
                   </div>
                   <button id="btnReloadLocalhostFrame" type="button" class="btn btn-sm btn-outline" title="Tải lại giao diện Localhost trực tiếp của máy đang chọn" hidden>Tải lại</button>
-                  <button id="btnHeaderQuickOta" type="button" class="btn btn-sm btn-accent" data-min-role="operator" title="Tự động kiểm tra và cập nhật APK phiên bản mới nhất từ GitHub cho TV Box này" hidden>Cập nhật APK</button>
-                  <button id="btnOpenQuickSetupCurrent" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Setup trọn gói 1 chạm: Phân hiệu 4 cấp + Hệ thống + Tài khoản trường">Setup</button>
-                  <button id="btnDirectRebootCurrent" type="button" class="btn btn-sm btn-danger" data-min-role="operator" title="Tắt nguồn và khởi động lại TV Box, khi bật lại tự vào thẳng App">Khởi động lại</button>
+                  <button id="btnHeaderQuickOta" type="button" class="btn btn-sm btn-accent" data-min-role="operator" title="Đẩy cập nhật phần mềm APK phiên bản mới nhất trực tiếp từ xa cho TV Box này">Update APK</button>
+                  <button id="btnOpenQuickSetupCurrent" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Cấu hình trực tiếp từ xa: Đơn vị, Tên Box, Hệ thống &amp; Tài khoản trường">Cấu hình</button>
+                  <button id="btnDirectRebootCurrent" type="button" class="btn btn-sm btn-danger" data-min-role="operator" title="Khởi động lại (Reset) TV Box từ xa, tự mở thẳng vào App">Reset</button>
                   <div class="cmis-more-wrap" id="detMoreMenuWrap">
                     <button id="btnDetMoreActions" type="button" class="btn btn-sm btn-secondary" aria-haspopup="menu" title="Mở tab riêng, Cập nhật APK, đổi tên hoặc xem chi tiết kỹ thuật">Khác ▾</button>
                     <div id="detMoreActionsDropdown" class="cmis-more-menu" role="menu" hidden>
@@ -415,7 +393,6 @@
               <div id="detOrgMismatchBanner" class="org-mismatch-strip" hidden></div>
             </div>
 
-            <div id="detBoxStepWizardMount"></div>
             <div id="detLiveResetTrackerMount"></div>
             <div id="devTechDetailsPanel" class="panel" style="margin-bottom:12px" hidden></div>
 
@@ -1383,96 +1360,9 @@
     </div>
   </div>
 
-  <!-- TRUNG TÂM HƯỚNG DẪN & CẨM NANG THỰC CHIẾN THEO NGỮ CẢNH -->
-  <div id="cmisGuideModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cmisGuideModalTitle" hidden>
-    <div class="modal-card" style="max-width:780px;max-height:90vh;overflow-y:auto">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px">
-        <div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <h2 id="cmisGuideModalTitle" class="panel-title" style="font-size:1.14rem">Trung tâm Hướng dẫn &amp; Dẫn đường thao tác</h2>
-            <span class="tag tag-info">Chuẩn vận hành 5.000+ Box</span>
-          </div>
-          <p class="panel-sub" style="margin-top:4px">Chọn <b>Tour dẫn đường trực tiếp</b> để hệ thống tự chỉ từng nút trên màn hình, hoặc tra cứu nhanh tình huống bên dưới.</p>
-        </div>
-        <button id="btnCloseGuideModal" type="button" class="btn btn-sm btn-outline" aria-label="Đóng hướng dẫn">Đóng (Esc)</button>
-      </div>
-      <div id="cmisGuideContextualBox" class="cmis-guide-ctx-box"></div>
-      <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <b style="font-size:0.86rem">1. Tour dẫn đường từng bước trực tiếp trên giao diện</b>
-        <span class="panel-sub" style="font-size:0.74rem">Dùng phím ← / → để chuyển bước, Esc để kết thúc</span>
-      </div>
-      <div class="cmis-guide-tours-grid">
-        <button type="button" class="cmis-guide-tour-btn" data-start-tour="tour_overview">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%">
-            <b style="font-size:0.84rem;color:var(--primary)">Tour 1: Toàn cảnh Web Tổng (60 giây)</b>
-            <span class="tag tag-info" style="font-size:0.68rem;padding:1px 7px">6 bước</span>
-          </div>
-          <span class="panel-sub" style="font-size:0.75rem">Làm quen Tìm kiếm nhanh, Cây đơn vị 2 trục, Setup Box, Localhost 1:1, Sơ đồ &amp; Lệnh hàng loạt.</span>
-        </button>
-        <button type="button" class="cmis-guide-tour-btn" data-start-tour="tour_multiprov">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%">
-            <b style="font-size:0.84rem;color:var(--primary)">Tour 2: Trường có Phân hiệu đa Tỉnh / Xã</b>
-            <span class="tag tag-ok" style="font-size:0.68rem;padding:1px 7px">4 bước</span>
-          </div>
-          <span class="panel-sub" style="font-size:0.75rem">Cách tạo 1 Trường có nhiều Phân hiệu ở nhiều Tỉnh/Xã khác nhau không bị trùng lặp &amp; gán Box 2 chiều.</span>
-        </button>
-        <button type="button" class="cmis-guide-tour-btn" data-start-tour="tour_setup_box">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%">
-            <b style="font-size:0.84rem;color:var(--primary)">Tour 3: Xuất kho, Mở khóa 10s &amp; Nhập Excel</b>
-            <span class="tag tag-warn" style="font-size:0.68rem;padding:1px 7px">4 bước</span>
-          </div>
-          <span class="panel-sub" style="font-size:0.75rem">Nạp quyền Device Owner (thay Root 100%) + Setup hàng trăm TV Box trước khi cắm điện bằng MAC / Excel.</span>
-        </button>
-        <button type="button" class="cmis-guide-tour-btn" data-start-tour="tour_control_troubleshoot">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%">
-            <b style="font-size:0.84rem;color:var(--primary)">Tour 4: Localhost 1:1, Màn hình &amp; Khởi động lại</b>
-            <span class="tag" style="font-size:0.68rem;padding:1px 7px">4 bước</span>
-          </div>
-          <span class="panel-sub" style="font-size:0.75rem">Truy cập giao diện gốc từng máy (/box/001/), mở màn hình 90s tiết kiệm tải và xử lý Box lỗi từ xa.</span>
-        </button>
-      </div>
-
-      <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <b style="font-size:0.86rem">2. Cẩm nang triển khai thực địa &amp; Xử lý tình huống nhanh</b>
-        <span id="cmisGuideMatchCount" class="panel-sub" style="font-size:0.74rem">8 chuyên đề</span>
-      </div>
-      <div class="field" style="margin-bottom:10px">
-        <input id="cmisGuideSearchInput" class="input" type="search" placeholder="Tìm nhanh hướng dẫn: trường đa tỉnh, không cần root, hộp thoại cập nhật, excel, localhost, mất tín hiệu, 2fa..." aria-label="Tìm kiếm trong cẩm nang hướng dẫn">
-      </div>
-      <div id="cmisGuidePlaybookList" class="cmis-playbook-list"></div>
-
-      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <div class="panel-sub" style="font-size:0.75rem">
-          Phím tắt: <kbd class="diag-kbd">⌘K / Ctrl+K</kbd> Tìm toàn cục · <kbd class="diag-kbd">/</kbd> Tìm tại trang · <kbd class="diag-kbd">?</kbd> Mở hướng dẫn · <kbd class="diag-kbd">Esc</kbd> Đóng
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button id="btnGuideRestoreQuickStart" type="button" class="btn btn-sm btn-secondary">Hiện bảng 4 bước ở Tổng quan</button>
-          <button id="btnGuideCloseBottom" type="button" class="btn btn-sm btn-primary">Đã hiểu</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- THẺ SPOTLIGHT DẪN ĐƯỜNG TỪNG BƯỚC (COACH-MARK POPOVER) -->
-  <aside id="cmisGuideTourCard" class="cmis-tour-card" role="dialog" aria-modal="false" aria-live="polite" aria-label="Hướng dẫn từng bước" hidden>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-      <span id="cmisTourStepBadge" class="tag tag-info" style="font-size:0.7rem">Bước 1 / 6</span>
-      <button id="btnTourClose" type="button" class="dev-mini-btn" aria-label="Thoát tour hướng dẫn">Thoát</button>
-    </div>
-    <h3 id="cmisTourStepTitle" class="panel-title" style="font-size:0.96rem;margin-bottom:5px">Tiêu đề bước</h3>
-    <p id="cmisTourStepBody" class="panel-sub" style="font-size:0.81rem;color:var(--text);line-height:1.52;margin-bottom:13px"></p>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <div id="cmisTourDots" class="cmis-tour-dots" aria-hidden="true"></div>
-      <div style="display:flex;gap:6px">
-        <button id="btnTourPrev" type="button" class="btn btn-sm btn-outline">Trước</button>
-        <button id="btnTourNext" type="button" class="btn btn-sm btn-primary">Tiếp theo</button>
-      </div>
-    </div>
-  </aside>
-
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=5.8.9-21eaae0681" defer></script>
-  <script src="/web/cmis-ux.js?v=5.8.9-87717eb22b" defer></script>
+  <script src="/frontend/core/portal-core.js?v=6.0.0-337063a639" defer></script>
+  <script src="/web/cmis-ux.js?v=6.0.0-d26e7ce26b" defer></script>
 </body>
 </html>

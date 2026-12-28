@@ -94,7 +94,6 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
     assert.strictEqual(ux.activePillar, pillar, 'Chuyển phân hệ thất bại: ' + pillar);
   }
   for (const id of [
-    'uxInlineFeatureGuideBar',
     'uxOverviewServerBar',
     'uxOverviewCommandDeck',
     'uxDevicesQuickToolbar',

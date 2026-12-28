@@ -169,8 +169,8 @@ function httpReq(port, method, urlPath, body, token) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 2. Kiểm chứng Frontend CMIS Web Tổng: hướng dẫn tối giản & tự báo Xanh khi hoàn tất
-  console.log('[2/4] Auditing CMIS Frontend Auto-Green Collapsible Guides & Tab 3 Strict Inline Validation...');
+  // 2. Kiểm chứng Frontend CMIS Web Tổng v6.0.0: gỡ sạch toàn bộ hướng dẫn tràn lan & giữ đủ form cấu hình Tab 3
+  console.log('[2/4] Auditing CMIS Frontend Zero-Guide Cleanliness & Tab 3 Direct Config Form...');
   const bundles = buildBundles();
   const adm = createSandbox('?ui=v4', 'admin');
   if (!adm.doc.getElementById('mainWorkspace')) {
@@ -187,13 +187,10 @@ function httpReq(port, method, urlPath, body, token) {
     {
       deviceId: 'box-done-1', key: 'box-done-1', seqNum: 1, shortId: '001', hwBoxId: 'TVB-581001',
       name: 'BOX-HN-CG-01', deviceName: 'BOX-HN-CG-01', deviceCategory: 'TV_BOX',
-      online: true, wsConnected: true, status: 'ok', appVersion: '3.4.0',
+      online: true, wsConnected: true, status: 'ok', appVersion: '3.5.0',
       provinceId: 'p1', provinceName: 'Hà Nội', wardId: 'w1', wardName: 'Phường Cầu Giấy',
       unitSchoolId: 's1', schoolName: 'THPT Cầu Giấy', branchId: 'b1', branchName: 'Cơ sở 1',
       location: 'Cổng chính số 1', notes: 'Thầy Hùng CNTT',
-      accessibilityKnown: true, accessibilityEnabled: true,
-      systemHomeOsKnown: true, isDefaultHomeLauncher: true, systemHomeOsEnabled: true,
-      allMandatoryPermissionsGranted: true, grantedMandatoryPermissions: 5, totalMandatoryPermissions: 5,
       usbScannersCount: 1, scanOk: 1, scanTotal: 1,
       loggedInUser: 'thpt_caugiay', config: { username: 'thpt_caugiay', hasPassword: true, targetUrl: 'https://dontrahs.com', autoRouteAfterLogin: '/check-in-out' }
     }
@@ -205,15 +202,10 @@ function httpReq(port, method, urlPath, body, token) {
   adm.core.renderAll();
   for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
 
-  const inlineBar = adm.doc.getElementById('uxInlineFeatureGuideBar');
-  assert.ok(inlineBar && inlineBar.classList.contains('is-all-green'), 'Khi toàn bộ TV Box đã cài đủ, thanh hướng dẫn đầu trang phải chuyển sang Xanh (.is-all-green)');
-  assert.ok(!inlineBar.innerHTML.includes('ux-inline-fguide-sub'), 'Thanh hướng dẫn mặc định không được hiện đoạn văn mô tả dài tràn lan');
-
+  assert.strictEqual(adm.doc.getElementById('uxInlineFeatureGuideBar'), null, 'v6.0.0 đã gỡ sạch thanh hướng dẫn đầu trang');
   ux.navigate('devices', { devicesSubView: 'CONSOLE' });
   const onBoxBanner = adm.doc.getElementById('uxDevOnBoxSetupGuideBanner');
-  assert.ok(onBoxBanner && onBoxBanner.className.includes('is-all-ok'), 'Box đạt đủ 6/6 bước phải thu gọn thành dải Xanh is-all-ok');
-  adm.doc.getElementById('btnUxExpandOnBoxGuide').click();
-  assert.ok(!onBoxBanner.innerHTML.includes('ux-onbox-chk-desc'), 'Khi mở chi tiết, các mục ĐÃ XONG không được hiện đoạn văn giải thích thừa (.ux-onbox-chk-desc)');
+  assert.ok(!onBoxBanner || onBoxBanner.hidden, 'v6.0.0 đã gỡ sạch bảng hướng dẫn trên Box');
 
   ux.modules.devices.setDetailTab('config');
   const cfgPane = adm.doc.getElementById('uxDevConfigPane');
@@ -221,9 +213,9 @@ function httpReq(port, method, urlPath, body, token) {
     cfgPane.innerHTML.includes('id="uxCfgInlineLocation"') &&
     cfgPane.innerHTML.includes('id="uxCfgInlineContact"') &&
     cfgPane.innerHTML.includes('id="uxCfgInlineValidationBox"'),
-    'Biểu mẫu Tab 3 phải có đủ ô Vị trí cổng (*), Đầu mối liên hệ (*) và khung cảnh báo thiếu trường'
+    'Biểu mẫu Tab 3 phải có đủ ô Vị trí cổng, Đầu mối liên hệ và hộp thông báo'
   );
-  console.log('   ✓ CMIS Frontend Auto-Green Collapsible Guides & Tab 3 Validation PASS');
+  console.log('   ✓ CMIS Frontend Zero-Guide & Tab 3 Direct Config PASS');
 
   // 3 & 4. Kiểm chứng xuyên repo PM Quẹt thẻ v3.4.0 (:8686) & PM Chấm công v3.4.0 (:8080)
   if (__env.crossRepo('e2e-v581-complete-setup-concise-green-guides.js')) {

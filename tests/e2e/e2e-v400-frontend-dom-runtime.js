@@ -452,7 +452,7 @@ function createSandbox(searchStr, role) {
   assert.strictEqual(sideBtns.length, 6, `Expected 6 sidebar pillars, got ${sideBtns.length}`);
   assert.deepStrictEqual(
     sideBtns.map((b) => b.getAttribute('data-ux-pillar')),
-    ['overview', 'devices', 'units', 'monitoring', 'alerts', 'settings']
+    ['overview', 'monitoring', 'alerts', 'devices', 'units', 'settings']
   );
 
   // Navigate all 6 pillars + legacy route aliases

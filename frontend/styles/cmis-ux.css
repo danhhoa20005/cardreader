@@ -1557,42 +1557,42 @@ html[data-theme="light"] .cmis-login-foot {
   color: #475569;
 }
 
-html[data-theme="light"] .cmis-side {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-side {
   background: #ffffff;
   color: #334155;
   border-right: 1px solid var(--border);
 }
-html[data-theme="light"] .cmis-side-brand {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-side-brand {
   border-bottom-color: var(--border);
 }
-html[data-theme="light"] .cmis-side-brand b {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-side-brand b {
   color: #0f172a;
 }
-html[data-theme="light"] .cmis-side-brand span {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-side-brand span {
   color: #475569;
 }
-html[data-theme="light"] .cmis-nav-sec {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-nav-sec {
   color: #64748b;
 }
-html[data-theme="light"] .cmis-nav-btn {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-nav-btn {
   color: #334155;
 }
-html[data-theme="light"] .cmis-nav-btn:hover {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-nav-btn:hover {
   background: #f1f5f9;
   color: #0f172a;
 }
-html[data-theme="light"] .cmis-nav-btn.is-active {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-nav-btn.is-active {
   background: linear-gradient(90deg, #eff6ff, #f8fafc);
   border-color: #bfdbfe;
   color: #1d4ed8;
   box-shadow: inset 3px 0 0 #1d5fe0;
 }
-html[data-theme="light"] .cmis-side-foot {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-side-foot {
   background: #f8fafc;
   border-color: var(--border);
   color: #475569;
 }
-html[data-theme="light"] .cmis-side-foot b {
+html[data-theme="light"]:not([data-sidebar-style="dark"]) .cmis-side-foot b {
   color: #0f172a;
 }
 
@@ -6040,4 +6040,263 @@ html.cmis-ux-v4 .ux-fleet-app-lane-head {
 .ux-qsu-app-card.is-paluzz.is-active {
   border-color: #0284c7;
   background: rgba(2, 132, 199, 0.09);
+}
+
+/* ==================== 30. CMIS v6.0.0 TELECOM NOC & CMIS-WEB FULL SIDEBAR LAYOUT ==================== */
+html[data-sidebar-style="dark"] .cmis-side {
+  background: #0b1220;
+  color: #cbd5e1;
+  border-right: 1px solid #1e293b;
+}
+html[data-sidebar-style="dark"] .cmis-side-brand {
+  border-bottom-color: #1e293b;
+}
+html[data-sidebar-style="dark"] .cmis-side-brand b {
+  color: #ffffff;
+  font-weight: 800;
+}
+html[data-sidebar-style="dark"] .cmis-side-brand span {
+  color: #94a3b8;
+}
+html[data-sidebar-style="dark"] .cmis-nav-sec {
+  color: #64748b;
+  letter-spacing: 0.09em;
+  padding-top: 13px;
+}
+html[data-sidebar-style="dark"] .cmis-nav-btn {
+  color: #cbd5e1;
+  justify-content: space-between;
+}
+html[data-sidebar-style="dark"] .cmis-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+html[data-sidebar-style="dark"] .cmis-nav-btn.is-active {
+  background: #162447;
+  border-color: rgba(59, 130, 246, 0.42);
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 #3b82f6;
+}
+html[data-sidebar-style="dark"] .cmis-side-foot {
+  background: #111a2e;
+  border-color: #1e293b;
+  color: #94a3b8;
+}
+html[data-sidebar-style="dark"] .cmis-side-foot b {
+  color: #f8fafc;
+}
+
+/* Always-expanded full sidebar on desktop/tablet >= 901px */
+@media (min-width: 901px) {
+  html.cmis-ux-v4 .cmis-side {
+    width: 252px;
+    min-width: 252px;
+    transform: none !important;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+}
+
+/* Telecom NOC 5-KPI Grid */
+.ux-noc-kpis-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+@media (max-width: 1280px) {
+  .ux-noc-kpis-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .ux-noc-kpis-5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 460px) {
+  .ux-noc-kpis-5 {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-noc-kpi {
+  min-height: 108px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* Telecom NOC Breadcrumbs & Drill-down Links */
+.ux-noc-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ux-noc-crumb {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.81rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.ux-noc-crumb:hover {
+  background: var(--primary-soft);
+}
+.ux-noc-crumb.is-current {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  cursor: default;
+}
+.ux-noc-crumb-sep {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+.ux-drill-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.85rem;
+  font-weight: 800;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+}
+.ux-drill-link:hover {
+  text-decoration: underline;
+}
+.ux-inline-unit-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  cursor: pointer;
+}
+.ux-inline-unit-link.is-muted {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.ux-inline-unit-link:hover {
+  text-decoration: underline;
+  color: var(--primary);
+}
+
+/* Dual Grid for New Boxes + Active Faults on Overview */
+.ux-noc-dual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 1120px) {
+  .ux-noc-dual-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.ux-noc-clean-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
+  font-size: 0.82rem;
+}
+
+/* Pre-Disconnect Connection History Snapshot Grid */
+.ux-pre-disc-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+@media (max-width: 820px) {
+  .ux-pre-disc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ux-pre-disc-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ux-pre-disc-card strong {
+  font-size: 0.96rem;
+  color: var(--text);
+}
+
+/* Fix Anti-Crush Unit Inspector Header (prevents 1-word-per-line vertical title squeeze!) */
+.ut-inspector-head {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap !important;
+}
+.ut-inspector-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 300px !important;
+  min-width: min(100%, 260px) !important;
+}
+.ut-inspector-copy {
+  flex: 1 1 200px !important;
+  min-width: 0;
+  word-break: normal !important;
+  overflow-wrap: break-word;
+}
+.ut-inspector-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ut-inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap !important;
+  flex: 0 1 auto;
+}
+html.cmis-ux-v4 .cmis-kpi-box.ux-noc-kpi {
+  height: auto !important;
+  min-height: 112px !important;
+  max-height: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: space-between !important;
+  gap: 4px !important;
+}
+html.cmis-ux-v4 .cmis-kpi-box.ux-noc-kpi > div {
+  flex: 0 0 auto !important;
+  min-height: 16px;
+}
+html.cmis-ux-v4 .cmis-kpi-box.ux-noc-kpi .kpi-label {
+  color: var(--text-muted) !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
 }

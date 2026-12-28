@@ -233,17 +233,15 @@ async function startTempServer(tmpDir, adminPassword) {
   const UX = adm.sandbox.window.__CMIS_UX__;
   assert.strictEqual(UX.version, __env.EXPECTED_VERSION);
 
-  // Trụ cột 1: Tổng quan & Omnibox Ctrl+K
+  // Trụ cột 1: Tổng quan NOC & Omnibox Ctrl+K
   UX.navigate('overview');
   adm.core.renderAll();
   const ovDeck = adm.doc.getElementById('uxOverviewCommandDeck');
-  assert.ok(ovDeck && ovDeck.innerHTML.includes('id="uxOvSmartHealthStrip"') && ovDeck.innerHTML.includes('tag-err') && ovDeck.innerHTML.includes('BÁO ĐỎ: 1 Box chưa bật Trợ năng'),
-    'Dải sức khỏe Tổng quan phải hiện huy hiệu ĐỎ BÁO ĐỎ cho Box chưa bật Trợ năng');
-  const btnOvDos = adm.doc.getElementById('btnOvDossier2d');
-  assert.ok(btnOvDos, 'Tổng quan phải có nút Biên bản Nghiệm thu 2D (#btnOvDossier2d)');
-  btnOvDos.click();
+  assert.ok(ovDeck && ovDeck.innerHTML.includes('uxNocHierarchyCard') && !ovDeck.innerHTML.includes('BÁO ĐỎ: 1 Box chưa bật Trợ năng'),
+    'Tổng quan NOC v6.0.0 hiển thị phân cấp viễn thông rõ ràng và không còn báo ĐỎ bắt buộc Trợ năng');
+  UX.modules.devices.open2dHandoverDossier({ branchId: 'b1' });
   const dosModal = adm.doc.getElementById('ux2dHandoverDossierModal');
-  assert.ok(dosModal && !dosModal.hidden, 'Bấm Biên bản Nghiệm thu 2D trên Tổng quan phải mở ngay hồ sơ 2D');
+  assert.ok(dosModal && !dosModal.hidden, 'Hồ sơ Nghiệm thu 2D phải mở thành công');
   UX.modules.devices.close2dHandoverDossier();
 
   const gInp = adm.doc.getElementById('cmisGlobalSearch');
@@ -278,8 +276,8 @@ async function startTempServer(tmpDir, adminPassword) {
   UX.navigate('zoneReport');
   for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
   const repPane = adm.doc.getElementById('uxZoneReportPane');
-  assert.ok(repPane && repPane.innerHTML.includes('Chưa Trợ năng: 1') && repPane.innerHTML.includes('data-rep-dossier="z-hn"'),
-    'Báo cáo Khu vực phải hiện huy hiệu Đỏ Chưa Trợ năng: 1 và nút Hồ sơ 2D theo Vùng');
+  assert.ok(repPane && repPane.innerHTML.includes('data-rep-dossier="z-hn"'),
+    'Báo cáo Khu vực phải có nút Hồ sơ 2D theo Vùng');
   console.log('[PASS] 3/4 Trụ cột 2 (Hàng loạt), Trụ cột 3 (Báo cáo Khu vực) & Trụ cột 4 (Giám sát) liên thông đồng bộ 100%.');
 
   // ── 3. KIỂM ĐỊNH QUY TRÌNH GITHUB ACTIONS AUTO-OTA (.github/workflows/server-auto-ota.yml) ──

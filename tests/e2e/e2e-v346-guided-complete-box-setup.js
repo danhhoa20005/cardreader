@@ -95,18 +95,15 @@ function httpReq(method, urlPath, body = null, headers = {}) {
     });
 
     const requiredMarkers = [
-      'id="qsuStepByStepGuide"',
-      'Quy trình đầy đủ khi mới lắp đặt 1 TV Box:',
-      'Bước 1 · Chọn đủ Địa bàn &amp; Đơn vị lắp đặt',
-      'Bước 2 · Đặt Tên định danh &amp; Vị trí lắp đặt TV Box',
-      'Bước 3 · Chọn Hệ thống phần mềm &amp; Tài khoản trường',
       'id="qsuValidationBox"',
-      '1. Quy trình chuẩn 4 bước khi mới cài đặt 1 TV Box (Bắt buộc nhập đầy đủ thông tin)'
+      'id="qsuAppSplitCards"',
+      'openQuickSetupModal'
     ];
     for (const marker of requiredMarkers) {
-      assert(portalRes.text.includes(marker), 'Missing v3.4.6 marker: ' + marker);
+      assert(portalRes.text.includes(marker), 'Missing Quick Setup marker: ' + marker);
     }
-    console.log('[PASS] 2. Hot-OTA 3-Layer Gate & Portal v3.4.6 Step-by-Step Setup UI markers verified');
+    assert(!portalRes.text.includes('id="qsuStepByStepGuide"'), 'v6.0.0 must remove bloated qsuStepByStepGuide banner');
+    console.log('[PASS] 2. Hot-OTA 3-Layer Gate & Streamlined Quick Setup UI markers verified');
 
     // 3. Login & enforce mandatory complete fields in POST /api/admin/quick-setup (requireComplete: true)
     const loginRes = await httpReq('POST', '/api/auth/login', { username: 'admin', password: ADMIN_PASS });

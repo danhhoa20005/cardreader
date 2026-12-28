@@ -133,10 +133,13 @@ function setup(role, units, apiOverride) {
   UX.navigate('units', { fromNav: true });
   await settle();
   assert.strictEqual(UX.activePillar, 'units');
-  assert.strictEqual(UX.unitsSubView, 'zones', 'Mặc định Pillar 3 mở "Vùng quản lý"');
+  assert.strictEqual(UX.unitsSubView, 'tree', 'Mặc định Đơn vị & Khu vực v6.0.0 mở Cây đơn vị 4 cấp (Tỉnh › Xã › Trường › PH)');
   const hdr = d.getElementById('uxUnitsHeader');
   assert.ok(hdr && hdr.hidden === false, 'Header 3 phân mục phải hiện');
   assert.strictEqual(hdr.querySelectorAll('[data-units-sub]').length, 3);
+  UX.navigate('zones');
+  await settle();
+  assert.strictEqual(UX.unitsSubView, 'zones');
   assert.strictEqual(d.getElementById('uxZonesPane').hidden, false);
   assert.strictEqual(d.getElementById('main-tab-units').hidden, true);
   UX.navigate('unitsTree');
@@ -147,7 +150,7 @@ function setup(role, units, apiOverride) {
   UX.navigate('zones');
   await settle();
   assert.strictEqual(UX.unitsSubView, 'zones');
-  pass('1/9 Pillar 3: 3 phân mục, mặc định Vùng quản lý, alias zones/unitsTree hoạt động');
+  pass('1/9 Pillar 3: 3 phân mục, Cây đơn vị & Vùng quản lý, alias zones/unitsTree hoạt động');
 
   const zp = d.getElementById('uxZonesPane');
   assert.ok(zp.innerHTML.includes('Vùng quản lý (2)'));

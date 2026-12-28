@@ -116,69 +116,21 @@ if (!MiniElement.prototype.cloneNode) {
   const guide = UX.modules.guide;
   assert.strictEqual(UX.version, __env.EXPECTED_VERSION);
 
-  // 1. Verify 16 illustrated feature modules exist and every SVG file exists on disk
-  const features = guide.getFeatureGuides();
-  assert.strictEqual(features.length, 16, 'Phải có đủ 16 module giới thiệu từng chức năng A-Z');
-  for (const f of features) {
-    assert.ok(f.title && f.summary && f.controls.length >= 3 && f.steps.length >= 3, 'Thiếu nội dung chi tiết ở ' + f.id);
-    const svgDiskPath = path.join(__env.SERVER_DIR, f.illu.replace(/^\//, ''));
-    assert.ok(fs.existsSync(svgDiskPath), 'Thiếu file hình minh họa cho ' + f.id + ': ' + svgDiskPath);
+  // v6.0.0: Đã gỡ sạch toàn bộ 16 module hướng dẫn, nút Feature Atlas trên màn Đăng nhập & thanh hướng dẫn đầu trang
+  assert.strictEqual(guide.getFeatureGuides().length, 0, 'v6.0.0 phải gỡ bỏ toàn bộ module hướng dẫn rườm rà');
+  assert.strictEqual(doc.getElementById('btnLoginFeatureAtlas'), null, 'Màn hình đăng nhập v6.0.0 không còn nút Feature Atlas');
+  assert.strictEqual(doc.getElementById('uxInlineFeatureGuideBar'), null, 'Màn hình làm việc v6.0.0 không còn thanh hướng dẫn #uxInlineFeatureGuideBar');
+
+  // Kiểm tra các tệp SVG biểu tượng thực thể cốt lõi vẫn tồn tại đầy đủ trên đĩa
+  for (const rel of [
+    'frontend/public/illustrations/tvbox-kiosk.svg',
+    'frontend/public/illustrations/lan-switch.svg',
+    'frontend/public/illustrations/unit-school-campus.svg',
+    'frontend/public/illustrations/unit-zone-province.svg'
+  ]) {
+    assert.ok(fs.existsSync(path.join(__env.SERVER_DIR, rel)), 'Thiếu file SVG thực thể: ' + rel);
   }
-  console.log('[PASS] 1/4 Đủ 16 module giới thiệu chức năng A–Z kèm hình minh họa Vector hợp lệ trên đĩa.');
-
-  // 2. Verify Login Screen Feature Atlas button & 4-Tab Guide Modal
-  const loginAtlasBtn = doc.getElementById('btnLoginFeatureAtlas');
-  assert.ok(loginAtlasBtn, 'Màn hình đăng nhập phải có nút mở Giới thiệu 16 chức năng');
-  loginAtlasBtn.click();
-  const gModal = doc.getElementById('cmisGuideModal');
-  assert.strictEqual(gModal.hidden, false);
-  assert.strictEqual(doc.getElementById('uxGuidePaneFeatures').hidden, false, 'Bấm từ Login phải mở thẳng Tab 2 (Giới thiệu từng chức năng)');
-  assert.strictEqual(doc.getElementById('uxFeatureMatchCount').textContent, 'Hiển thị 16/16 chức năng');
-
-  // Filter Feature Atlas by category 'tvbox' and 'monitoring'
-  const tvCatBtn = doc.querySelector('#uxGuidePaneFeatures [data-feat-cat="tvbox"]');
-  assert.ok(tvCatBtn, 'Phải có nút lọc nhóm 7. App trên TV Box');
-  tvCatBtn.click();
-  assert.strictEqual(doc.getElementById('uxFeatureMatchCount').textContent, 'Hiển thị 1/16 chức năng');
-  assert.ok(doc.getElementById('uxFeatureAtlasList').innerHTML.includes('v3.2.0'), 'Phải giới thiệu rõ cơ chế Toàn quyền & Vào thẳng App v3.2.0');
-
-  const monCatBtn = doc.querySelector('#uxGuidePaneFeatures [data-feat-cat="monitoring"]');
-  monCatBtn.click();
-  assert.strictEqual(doc.getElementById('uxFeatureMatchCount').textContent, 'Hiển thị 3/16 chức năng');
-  console.log('[PASS] 2/4 Tab Giới thiệu từng chức năng lọc nhóm, tìm kiếm và mở từ màn hình Đăng nhập hoạt động chuẩn xác.');
-
-  // 3. Verify Inline Contextual Feature Guide Bar updates dynamically across Pillars & expands/collapses
-  const inlineBar = doc.getElementById('uxInlineFeatureGuideBar');
-  assert.ok(inlineBar, 'Mỗi màn hình làm việc phải có Thanh giới thiệu chức năng (#uxInlineFeatureGuideBar)');
-  assert.ok(inlineBar.innerHTML.includes('1. Tổng quan điều hành toàn hệ thống'));
-
-  UX.navigate('topo');
-  assert.ok(inlineBar.innerHTML.includes('4.2 Giám sát'), 'Chuyển sang Sơ đồ LAN phải tự đổi sang giới thiệu Sơ đồ mạng LAN');
-  assert.strictEqual(inlineBar.querySelector('#uxInlineFeatureGuideDetail'), null, 'Mặc định thu gọn 1 dòng để tiết kiệm không gian');
-
-  doc.getElementById('btnUxInlineToggleDetail').click();
-  assert.ok(inlineBar.querySelector('#uxInlineFeatureGuideDetail'), 'Bấm Hướng dẫn màn hình này phải bung chi tiết từng nút bấm & các bước');
-  assert.ok(inlineBar.innerHTML.includes('lan-switch.svg') && !inlineBar.innerHTML.includes('wiring-guide-banner.svg'));
-
-  UX.navigate('zones');
-  assert.ok(inlineBar.innerHTML.includes('3.1 Khu vực'), 'Khi đang bung, chuyển sang Vùng quản lý phải cập nhật ngay nội dung Vùng quản lý');
-  guide.toggleInlineFeatureBar(false);
-  assert.strictEqual(inlineBar.querySelector('#uxInlineFeatureGuideDetail'), null);
-  console.log('[PASS] 3/4 Thanh giới thiệu chức năng trực tiếp trên từng màn hình tự đồng bộ theo điều hướng và đóng/mở mượt mà.');
-
-  // 4. Verify Localhost Portals (:8080 & :8686) have Feature Guides without breaking zero-icon rules
-  if (__env.crossRepo('e2e-v490-complete-feature-guides.js')) {
-    const pzHtml = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/assets/web_console.html'), 'utf8');
-    assert.ok(pzHtml.includes('id="btnTogglePzGuide"') && pzHtml.includes('id="pzFeatureGuideDrawer"'), 'Thiếu bảng hướng dẫn 5 phân khu trên paluzz web_console.html');
-
-    const crHtml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/assets/lan_portal/index.html'), 'utf8');
-    const crJs = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/assets/lan_portal/app.js'), 'utf8');
-    assert.ok(crHtml.includes('id="btnLanToggleGuide"') && crHtml.includes('id="lanFeatureGuideBox"'), 'Thiếu bảng hướng dẫn 3 ngăn trên cardreader lan_portal');
-    assert.ok(crJs.includes('showFeatureGuide'), 'Thiếu logic đóng/mở hướng dẫn trong cardreader lan_portal/app.js');
-    console.log('[PASS] 4/4 Web Localhost của cả 2 ứng dụng TV Box (:8080 & :8686) đã tích hợp đầy đủ bảng hướng dẫn từng chức năng.');
-  }
-
-  console.log('\nALL v4.9.0 COMPLETE FEATURE-BY-FEATURE GUIDE E2E CHECKS PASSED 100%!');
+  console.log('[PASS] v6.0.0 Zero-Guide Cleanliness & Vector Entity Icons verified 100%!');
 })().catch((err) => {
   console.error('E2E v4.9.0 FAILED:', err);
   process.exit(1);

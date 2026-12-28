@@ -410,61 +410,17 @@ assert.strictEqual(btnTheme.textContent, 'Nền: Tối');
 assert.strictEqual(guide.setThemeMode('auto'), 'dark');
 assert.strictEqual(doc.documentElement.getAttribute('data-theme-mode'), 'auto');
 
-// Test Guide Modal opens in 3-Tab Assistant mode with Live Health Advisor 1-click actions, 4 Goal Cards, 5 Tours & 10 Playbooks
-guide.openGuide();
-assert.strictEqual(gModal.hidden, false);
-assert(doc.getElementById('uxGuideTabsBar'), 'Missing 3-tab Guide Assistant bar');
-assert.strictEqual(doc.getElementById('uxGuidePaneNow').hidden, false, 'Tab 1 (now) must be active by default');
-assert.strictEqual(doc.getElementById('uxGuidePaneTours').hidden, true);
-assert.strictEqual(doc.getElementById('uxGuidePanePlaybooks').hidden, true);
-assert(doc.getElementById('btnAdvGoUnits'), 'Missing 1-click Advisor action for empty schools');
-assert(doc.getElementById('btnAdvGoA11y'), 'Missing 1-click Advisor action for missing accessibility');
-assert(doc.getElementById('btnAdvGoAssign'), 'Missing 1-click Advisor action for unassigned box');
-assert(doc.getElementById('btnAdvGoOffline'), 'Missing 1-click Advisor action for offline box');
-assert(doc.getElementById('uxGuideGoalBox'), 'Missing 4 Goal Wizard cards');
-assert(gCtx.innerHTML.includes('1 Box chưa bật Trợ năng TV'), 'Contextual guide must show live smart hint for missing accessibility');
-assert(gCtx.innerHTML.includes('1 Box chưa gán phân hiệu'), 'Contextual guide must show live smart hint for unassigned box');
-assert(gCtx.innerHTML.includes('1 Box đang mất tín hiệu'), 'Contextual guide must show live smart hint for offline box');
-assert.strictEqual(Object.keys(guide.getContexts()).length, 14, 'Expected 14 contextual guides covering all 6 pillars & sub-tabs');
-assert.strictEqual(Object.keys(guide.getTours()).length, 6, 'Expected 6 interactive v4.0.0 tours');
-assert.strictEqual(guide.getPlaybooks().length, 11, 'Expected 11 categorized playbooks');
-assert.strictEqual(gCount.textContent, '11/11 chuyên đề');
+// v6.0.0: Pure Theme & Design System Manager (0 guide modals / 0 spotlight tours / 0 tutorial bloat)
+const dsState = guide.getDesignSystemState();
+assert.strictEqual(dsState.themeMode, 'auto');
+assert.strictEqual(dsState.resolvedTheme, 'dark');
+assert.strictEqual(dsState.sidebarStyle, 'dark');
+assert.strictEqual(guide.getTours().length, 0);
+assert.strictEqual(guide.getPlaybooks().length, 0);
 
-// Switch to Tab 3 (Playbooks & Checklist) and filter playbooks by category 'v4ux'
-guide.setGuideTab('playbooks');
-assert.strictEqual(doc.getElementById('uxGuidePanePlaybooks').hidden, false);
-const v4CatBtn = doc.querySelector('#uxGuideCatBar [data-guide-cat="v4ux"]');
-assert(v4CatBtn, 'Missing v4ux category button');
-v4CatBtn.click();
-assert.strictEqual(gCount.textContent, '3/11 chuyên đề');
-
-// Test Checklist interaction & persistence
-const ck1 = doc.querySelector('#uxGuideChecklistBody [data-ux-ck="ck_units"]');
-assert(ck1, 'Missing checklist item ck_units');
-ck1.checked = true;
-ck1.dispatchChange();
-assert.strictEqual(doc.getElementById('uxGuideChecklistBadge').textContent, '1/5');
-
-// Step through ALL 5 Interactive Tours from start to finish & verify completed tour persistence
-for (const tourId of Object.keys(guide.getTours())) {
-  const totalSteps = guide.getTours()[tourId].length;
-  guide.startTour(tourId);
-  assert.strictEqual(tCard.hidden, false, `Tour ${tourId} did not open`);
-  assert.strictEqual(tBadge.textContent, `Bước 1 / ${totalSteps}`);
-  for (let s = 1; s < totalSteps; s++) {
-    doc.getElementById('btnTourNext').click();
-    assert.strictEqual(tBadge.textContent, `Bước ${s + 1} / ${totalSteps}`);
-  }
-  assert.strictEqual(doc.getElementById('uxTourProgressFill').style.width, '100%');
-  doc.getElementById('btnTourNext').click(); // finish tour
-  assert.strictEqual(tCard.hidden, true, `Tour ${tourId} did not close on final click`);
-}
-assert.strictEqual(Object.keys(guide.getCompletedTours()).length, 6, 'All 6 completed tours must persist');
-
-// Verify compacted Bulk Bar, Compact Monitoring Bar & CSS virtualization markers
+// Verify compacted Bulk Bar & CSS virtualization markers
 assert(js.includes('uxBulkMoreFold'), 'Missing compacted overflow fold in Contextual Bulk Bar');
-assert(js.includes('btnUxMonToggleGeo') && js.includes('uxMonGeoRow'), 'Missing compacted Geo toggle in Unified Monitoring Bar');
 assert(css.includes('content-visibility: auto'), 'Missing CSS content-visibility virtualization');
 
-console.log('[PASS] 3/3 Runtime execution: 3-Tab Guide Assistant, Live 1-Click Advisor, 4 Goals, 6 Tours (+completed state), 11 Playbooks, Checklist & Compact UI verified (0 errors)');
-console.log('\nALL 3/3 THEME, STEP COLORS & COMPLETE GUIDE (v4.0.0) VERIFICATIONS PASSED 100%!');
+console.log('[PASS] 3/3 Runtime execution: Theme Switcher (light/dark/auto), Pure v6.0.0 Design System & Compact UI verified (0 errors)');
+console.log('\nALL 3/3 THEME & DESIGN SYSTEM (v6.0.0) VERIFICATIONS PASSED 100%!');

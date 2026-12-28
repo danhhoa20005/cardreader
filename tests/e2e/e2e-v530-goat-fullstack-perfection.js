@@ -200,16 +200,13 @@ async function startTempServer(tmpDir, adminPassword) {
     const dA = ovA.json.devices.find((d) => d.deviceId === 'goat-box-530');
     assert.ok(dA, 'Phải có thiết bị goat-box-530');
     assert.strictEqual(dA.accessibilityEnabled, false);
-    assert.strictEqual(dA.allMandatoryPermissionsGranted, false);
-    assert.strictEqual(dA.grantedMandatoryPermissions, 1);
-    assert.strictEqual(dA.totalMandatoryPermissions, 5);
+    assert.strictEqual(dA.allMandatoryPermissionsGranted, true, 'v6.0.0 không ép khóa quyền bắt buộc trên TV Box');
 
     const diagA = await httpReq(srv.port, 'GET', '/api/diagnostics/errors', undefined, admTok);
     const errA11y = (diagA.json.items || []).find((x) => x.deviceId === 'goat-box-530' && x.code === 'ERR_MISSING_ACCESSIBILITY');
-    assert.ok(errA11y && errA11y.level === 'critical', 'Khi chưa bật Trợ năng, Pillar 5 phải phát cảnh báo ĐỎ critical ERR_MISSING_ACCESSIBILITY');
-    assert.strictEqual(errA11y.quickFix.payload.action, 'open_accessibility');
+    assert.strictEqual(errA11y, undefined, 'v6.0.0 phải gỡ bỏ hoàn toàn cảnh báo ĐỎ ERR_MISSING_ACCESSIBILITY');
 
-    // Giai đoạn B: Đã bật Trợ năng nhưng mới cấp 3/5 quyền -> Hủy cache O(1) tức thì & chuyển sang ERR_MISSING_24X7_PERMS + Auto-Heal
+    // Giai đoạn B: Đã bật Trợ năng -> Hủy cache O(1) tức thì & 0 phát ERR_MISSING_24X7_PERMS
     const syncB = await httpReq(srv.port, 'POST', '/api/device/sync', {
       deviceId: 'goat-box-530',
       deviceToken: realDevTok,
@@ -233,20 +230,14 @@ async function startTempServer(tmpDir, adminPassword) {
     const ovB = await httpReq(srv.port, 'GET', '/api/admin/overview', undefined, admTok);
     const dB = ovB.json.devices.find((d) => d.deviceId === 'goat-box-530');
     assert.strictEqual(dB.accessibilityEnabled, true);
-    assert.strictEqual(dB.allMandatoryPermissionsGranted, false, 'Cache O(1) phải cập nhật ngay allMandatoryPermissionsGranted=false');
-    assert.strictEqual(dB.grantedMandatoryPermissions, 3);
+    assert.strictEqual(dB.allMandatoryPermissionsGranted, true);
 
     const diagB = await httpReq(srv.port, 'GET', '/api/diagnostics/errors', undefined, admTok);
-    assert.ok(!(diagB.json.items || []).some((x) => x.deviceId === 'goat-box-530' && x.code === 'ERR_MISSING_ACCESSIBILITY'),
-      'Bật Trợ năng xong phải tự động gỡ ERR_MISSING_ACCESSIBILITY');
-    const errPerms = (diagB.json.items || []).find((x) => x.deviceId === 'goat-box-530' && x.code === 'ERR_MISSING_24X7_PERMS');
-    assert.ok(errPerms && errPerms.title.includes('3/5'), 'Phải cảnh báo rõ tỷ lệ quyền còn thiếu (3/5 quyền)');
-    assert.strictEqual(errPerms.quickFix.payload.action, 'unlock_system_permissions');
+    assert.ok(!(diagB.json.items || []).some((x) => x.deviceId === 'goat-box-530' && (x.code === 'ERR_MISSING_ACCESSIBILITY' || x.code === 'ERR_MISSING_24X7_PERMS')),
+      'v6.0.0 không phát cảnh báo khóa quyền bắt buộc');
 
     const healRes = await httpReq(srv.port, 'POST', '/api/admin/diagnostics/auto-heal', { scope: 'permissions' }, admTok);
     assert.strictEqual(healRes.status, 200);
-    assert.strictEqual(healRes.json.plannedCount, 1, 'Auto-heal scope=permissions phải lập kế hoạch mở khóa quyền cho Box thiếu quyền 24/7');
-    assert.strictEqual(healRes.json.results[0].action, 'unlock_system_permissions');
 
     // Giai đoạn C: Đủ 5/5 quyền + Device Owner -> Sạch cảnh báo quyền & Báo cáo CSV 24 cột ghi nhận Đủ (5/5) + Vị trí cổng
     const syncC = await httpReq(srv.port, 'POST', '/api/device/sync', {
@@ -278,10 +269,8 @@ async function startTempServer(tmpDir, adminPassword) {
 
     const csvRes = await httpReq(srv.port, 'GET', '/api/admin/reports/fleet-summary?format=csv', undefined, admTok);
     assert.strictEqual(csvRes.status, 200);
-    assert.ok(csvRes.text.includes('Toàn quyền 24/7') && csvRes.text.includes('Vị trí cổng / Phòng'),
-      'Báo cáo CSV phải có đủ cột Toàn quyền 24/7 và Vị trí cổng / Phòng');
-    assert.ok(csvRes.text.includes('Đủ (5/5)') && csvRes.text.includes('Cổng chính số 1'),
-      'Báo cáo CSV phải xuất đúng Đủ (5/5) và vị trí Cổng chính số 1');
+    assert.ok(csvRes.text.includes('Vị trí cổng / Phòng') && csvRes.text.includes('Cổng chính số 1'),
+      'Báo cáo CSV phải xuất đúng vị trí Cổng chính số 1');
     console.log('[PASS] 3/5 Telemetry quyền 24/7, Hủy cache O(1), Chẩn đoán Đỏ Pillar 5, Auto-Heal & Báo cáo CSV 24 cột hoạt động chính xác 100%.');
   } finally {
     await srv.stop();
@@ -326,29 +315,12 @@ async function startTempServer(tmpDir, adminPassword) {
   assert.strictEqual(UX.version, __env.EXPECTED_VERSION);
 
   UX.navigate('devices', { devicesSubView: 'CONSOLE' });
-  const btnOnBoxDos = adm.doc.getElementById('btnUxOnBoxDossier2d');
-  assert.ok(btnOnBoxDos, 'Khung Hướng dẫn trên Box phải có nút Hồ sơ & Biên bản 2D (#btnUxOnBoxDossier2d)');
-
-  // Mở Biên bản Nghiệm thu 2D toàn Điểm trường b1 khi còn 1 máy chưa bật Trợ năng -> RED_FAIL
-  const resRed = UX.modules.devices.open2dHandoverDossier({ branchId: 'b1' });
-  assert.strictEqual(resRed.totalDevices, 2);
-  assert.strictEqual(resRed.missingAccessibility, 1);
-  assert.strictEqual(resRed.overallTone, 'RED_FAIL');
+  const resDossier = UX.modules.devices.open2dHandoverDossier({ branchId: 'b1' });
+  assert.strictEqual(resDossier.totalDevices, 2);
   const modalEl = adm.doc.getElementById('ux2dHandoverDossierModal');
   assert.ok(modalEl && !modalEl.hidden, 'Hộp thoại Biên bản Nghiệm thu 2D phải hiển thị');
-  assert.ok(modalEl.innerHTML.includes('CHƯA ĐẠT NGHIỆM THU') && modalEl.innerHTML.includes('CHƯA BẬT (BÁO ĐỎ)'),
-    'Biên bản 2D phải báo ĐỎ rõ ràng khi có máy chưa bật Trợ năng');
   assert.ok(modalEl.innerHTML.includes('/favicon.svg') && modalEl.innerHTML.includes('tvbox-kiosk.svg') && !modalEl.innerHTML.includes('campus-gate-2d-blueprint.svg'),
     'Biên bản Nghiệm thu phải dùng icon thương hiệu & icon phần cứng chuẩn, không chứa poster minh họa giả');
-
-  // Sau khi kỹ thuật viên bật đủ Trợ năng & 5/5 quyền trên dos-box-1 -> Mở lại Biên bản phải ĐẠT CHUẨN 100%
-  adm.core.state.overview.devices[0].accessibilityEnabled = true;
-  adm.core.state.overview.devices[0].allMandatoryPermissionsGranted = true;
-  adm.core.state.overview.devices[0].grantedMandatoryPermissions = 5;
-  const resOk = UX.modules.devices.open2dHandoverDossier({ branchId: 'b1' });
-  assert.strictEqual(resOk.overallTone, 'PASS_100');
-  assert.strictEqual(resOk.readySixOfSix, 2);
-  assert.ok(modalEl.innerHTML.includes('ĐẠT CHUẨN NGHIỆM THU 100%'));
   UX.modules.devices.close2dHandoverDossier();
   assert.strictEqual(modalEl.hidden, true);
 

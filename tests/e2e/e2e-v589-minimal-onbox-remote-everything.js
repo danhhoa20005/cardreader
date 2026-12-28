@@ -88,8 +88,8 @@ function httpReq(port, method, urlPath, body, token) {
   const devWsJs = fs.readFileSync(path.join(__env.SERVER_DIR, 'frontend/modules/02-device-workspace.js'), 'utf8');
   assert.ok(serverSrc.includes("open_next_permission:") && serverSrc.includes("uAct === 'open_next_permission'") && serverSrc.includes("enter_kiosk:"),
     'Server phải đăng ký đầy đủ lệnh từ xa open_next_permission và enter_kiosk');
-  assert.ok(devWsJs.includes('btnUxRemoteOpenNextPerm') && devWsJs.includes('btnUxStripOpenNextPerm') && devWsJs.includes('btnUxStripEnterKiosk'),
-    '02-device-workspace.js phải có nút Hoàn tất nốt quyền từ xa và Bật màn Trực Kiosk 24/7 tối giản');
+  assert.ok(devWsJs.includes('btnUxStripUpdateApk') && devWsJs.includes('btnUxStripEnterKiosk'),
+    '02-device-workspace.js phải có nút Update APK trực tiếp từ xa và Bật màn Trực Kiosk 24/7 tối giản');
 
   // Kiểm chứng Backend hàng đợi lệnh open_next_permission qua POST /api/admin/batch
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmis-v589-'));
@@ -200,17 +200,10 @@ function httpReq(port, method, urlPath, body, token) {
   adm.core.renderAll();
   for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
 
-  const guideBanner = adm.doc.getElementById('uxDevOnBoxSetupGuideBanner');
-  assert.ok(guideBanner.innerHTML.includes('1 việc duy nhất') && !guideBanner.innerHTML.includes('btnUxRemoteOpenNextPerm'),
-    'Khi chưa bật Trợ năng, banner phải nhấn mạnh chỉ cần 1 việc duy nhất trên Tivi là bật Trợ năng');
-
-  boxObj.accessibilityEnabled = true;
-  guideBanner._sig = '';
-  ux.modules.devices.onDeviceSelected(boxObj);
-  for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
-  assert.ok(guideBanner.innerHTML.includes('id="btnUxRemoteOpenNextPerm"'),
-    'Ngay khi Trợ năng đã BẬT, phải hiện nút #btnUxRemoteOpenNextPerm để hoàn tất nốt quyền từ xa');
-  console.log('   ✓ CMIS Web Tổng v5.8.9 Remote Permission Assist PASS');
+  const qStrip = adm.doc.getElementById('uxDevQuickSummaryStrip');
+  assert.ok(qStrip && qStrip.innerHTML.includes('id="btnUxStripUpdateApk"') && qStrip.innerHTML.includes('id="btnUxStripEnterKiosk"'),
+    'Dải điều khiển nhanh phải cung cấp nút Update APK trực tiếp từ xa và Kiosk 24/7 (0 khóa quyền)');
+  console.log('   ✓ CMIS Web Tổng v6.0.0 Remote Direct Setup & OTA PASS');
 
   // ── 2 & 3. HỢP ĐỒNG XUYÊN REPO ANDROID (CARDREADER v3.4.4 & PALUZZ v3.4.4) ──
   if (__env.crossRepo('e2e-v589-minimal-onbox-remote-everything.js')) {
@@ -234,9 +227,8 @@ function httpReq(port, method, urlPath, body, token) {
     assert.ok(
       crCentral.includes('fromCentralServer = true') &&
       crCentral.includes('"open_next_permission"') &&
-      crLanSvc.includes('if (fromCentralServer && !permSnap.allMandatoryGranted)') &&
       crLanSvc.includes('"open_next_permission" ->'),
-      'CardReader v3.4.4 phải lưu sẵn cấu hình từ xa không bị rớt khi đang bật quyền và hỗ trợ open_next_permission'
+      'CardReader v3.5.0 phải áp dụng ngay cấu hình từ xa không bị chặn quyền và hỗ trợ open_next_permission'
     );
     console.log('   ✓ CardReader v3.4.4 PASS');
 
@@ -252,16 +244,15 @@ function httpReq(port, method, urlPath, body, token) {
 
     assert.ok(
       pzLoginKt.includes('showManualFormOnTv') &&
-      pzLoginKt.includes('Trên TV đã xong — Chờ cài từ xa qua Web Tổng') &&
+      pzLoginKt.includes('Chờ cài từ xa qua Web Tổng') &&
       pzLoginVm.includes('fun triggerCentralSyncNow()'),
-      'Paluzz v3.4.4 LoginScreen phải mặc định ở chế độ Chờ cài từ xa tối giản trên TV'
+      'Paluzz v3.5.0 LoginScreen phải mặc định ở chế độ Chờ cài từ xa tối giản trên TV'
     );
     assert.ok(
-      pzCentral.includes('if (!permsReadyNow && needLogin && effectivePass.isNotEmpty())') &&
       pzCentral.includes('"open_next_permission" ->') &&
       pzCentral.includes('"enter_kiosk" ->') &&
       pzShell.includes('kioskModeRequestFlow'),
-      'Paluzz v3.4.4 phải lưu sẵn tài khoản từ xa trước khi bật đủ quyền, hỗ trợ open_next_permission và tự chuyển Kiosk 24/7 tối giản'
+      'Paluzz v3.5.0 phải áp dụng ngay tài khoản từ xa, hỗ trợ open_next_permission và tự chuyển Kiosk 24/7 tối giản'
     );
     console.log('   ✓ Paluzz v3.4.4 PASS');
   }

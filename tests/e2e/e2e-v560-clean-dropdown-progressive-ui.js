@@ -66,15 +66,13 @@ const { createSandbox, buildBundles } = mod.exports;
   const UX = adm.sandbox.window.__CMIS_UX__;
   assert.strictEqual(UX.version, __env.EXPECTED_VERSION);
 
-  // Tổng quan: Dropdown Tác vụ & Công cụ + Thao tác trên từng thẻ Box + Server Dropdown
+  // Tổng quan NOC: không còn trải ngang 15 nút rời, thanh Server dùng Dropdown gọn gàng
   UX.navigate('overview');
   adm.core.renderAll();
-  const ovQaDrop = adm.doc.getElementById('uxOvQuickActionsDrop');
-  assert.ok(ovQaDrop && ovQaDrop.tagName === 'DETAILS', 'Tổng quan phải gom nhóm 15 nút rời vào Dropdown #uxOvQuickActionsDrop');
   assert.ok(!adm.doc.getElementById('uxOverviewCommandDeck').innerHTML.includes('ux-ov-quick-actions'),
     'Không được còn khối 15 nút trải ngang .ux-ov-quick-actions trên Tổng quan');
-  const cardDrops = adm.doc.querySelectorAll('#uxOverviewCommandDeck details.ux-drop');
-  assert.ok(cardDrops.length >= 4, 'Tổng quan phải gom bộ lọc trạng thái, công cụ nhanh và lệnh phụ trên từng thẻ Box vào các menu thả xuống details.ux-drop');
+  const srvDrops = adm.doc.querySelectorAll('#main-tab-overview details.ux-drop');
+  assert.ok(srvDrops.length >= 1, 'Tổng quan phải dùng menu thả xuống details.ux-drop gọn gàng cho thông số phụ');
 
   // Thiết bị: 3 Dropdown chính (#uxDevGeoDrop, #uxDevTechDrop, #uxDevToolsDrop) + Thu gọn 3 chặng khi máy khỏe
   UX.navigate('devices', { devicesSubView: 'CONSOLE' });
@@ -83,7 +81,6 @@ const { createSandbox, buildBundles } = mod.exports;
   const techDrop = adm.doc.getElementById('uxDevTechDrop');
   const toolsDrop = adm.doc.getElementById('uxDevToolsDrop');
   assert.ok(geoDrop && techDrop && toolsDrop, 'Thanh Thiết bị phải gom gọn bộ lọc và công cụ vào 3 Dropdown (#uxDevGeoDrop, #uxDevTechDrop, #uxDevToolsDrop)');
-  assert.ok(techDrop.className.includes('has-alert'), 'Khi có máy thiếu quyền hệ thống, nút Dropdown Lọc kỹ thuật phải báo viền đỏ nhắc nhở (has-alert)');
 
   const pipeHtmlHealthy = adm.doc.getElementById('uxDevVisualPipeline').innerHTML;
   assert.ok(pipeHtmlHealthy.includes('ux-fold-clean') && pipeHtmlHealthy.includes('3/3 chặng thông suốt') && !pipeHtmlHealthy.includes('ux-pipe-fold" open'),

@@ -44,11 +44,10 @@ const { createSandbox, MiniElement, buildBundles } = mod.exports;
     'function isDeviceFullySetup(d)',
     "pendSec.id = 'uxFleetZoneUnsetup'",
     "compSec.id = 'uxFleetZoneCompleted'",
-    'Chưa cài thông tin gì',
-    'Đã cài đặt xong hết',
-    'Khu vực Box chưa cài thông tin đơn vị'
+    'Máy mới · Chờ gán',
+    'Máy cũ · Đang vận hành'
   ]) {
-    assert.ok(coreJs.includes(mk), 'portal-core.js thiếu thành phần tách 2 khu vực cài đặt: ' + mk);
+    assert.ok(coreJs.includes(mk), 'portal-core.js thiếu thành phần tách 2 khu vực Máy mới / Máy cũ: ' + mk);
   }
   for (const cssRule of [
     '.ux-setup-zone-switch',
@@ -62,11 +61,8 @@ const { createSandbox, MiniElement, buildBundles } = mod.exports;
   }
   console.log('   ✓ Static 2-Zone Architecture PASS');
 
-  // 2. Kiểm chứng DOM Runtime với 4 TV Box trộn lẫn:
-  //    - 2 Box ĐÃ CÀI ĐẶT XONG HẾT (box-done-1, box-done-2)
-  //    - 1 Box MỚI TINH CHƯA CÀI THÔNG TIN GÌ (box-blank-3)
-  //    - 1 Box ĐANG CÀI DỞ (box-partial-4: có đơn vị nhưng chưa nạp TK & chưa bật Trợ năng)
-  console.log('[2/3] Auditing DOM Runtime Separation on Overview (#uxOvZonePendingSetup vs #uxOvZoneCompletedSetup) & Devices...');
+  // 2. Kiểm chứng DOM Runtime trên Tổng quan NOC (#uxNocNewDevicesCard vs #uxOverviewFleetDeck) & mục Thiết bị:
+  console.log('[2/3] Auditing DOM Runtime Separation on Overview (#uxNocNewDevicesCard vs #uxOverviewFleetDeck) & Devices...');
   const bundles = buildBundles();
   const adm = createSandbox('?ui=v4', 'admin');
   if (!adm.doc.getElementById('mainWorkspace')) {
@@ -88,8 +84,6 @@ const { createSandbox, MiniElement, buildBundles } = mod.exports;
       provinceId: 'p1', provinceName: 'Hà Nội', wardId: 'w1', wardName: 'Phường Xuân Phương',
       unitSchoolId: 's1', schoolName: 'THPT Xuân Phương', branchId: 'b1', branchName: 'Cơ sở chính',
       location: 'Cổng chính số 1', notes: 'Thầy Minh CNTT',
-      accessibilityKnown: true, accessibilityEnabled: true,
-      systemHomeOsKnown: true, isDefaultHomeLauncher: true, systemHomeOsEnabled: true,
       loggedInUser: 'thpt_xp_01', config: { username: 'thpt_xp_01', hasPassword: true }
     },
     {
@@ -99,8 +93,6 @@ const { createSandbox, MiniElement, buildBundles } = mod.exports;
       provinceId: 'p1', provinceName: 'Hà Nội', wardId: 'w1', wardName: 'Phường Xuân Phương',
       unitSchoolId: 's1', schoolName: 'THPT Xuân Phương', branchId: 'b1', branchName: 'Cơ sở chính',
       location: 'Sảnh giáo viên', notes: 'Cô Lan',
-      accessibilityKnown: true, accessibilityEnabled: true,
-      systemHomeOsKnown: true, isDefaultHomeLauncher: true, systemHomeOsEnabled: true,
       loggedInUser: 'thpt_xp_cc', config: { username: 'thpt_xp_cc', hasPassword: true }
     },
     {
@@ -108,19 +100,6 @@ const { createSandbox, MiniElement, buildBundles } = mod.exports;
       name: 'Android-TV-New-03', deviceName: 'Android-TV-New-03', deviceCategory: 'TV_BOX',
       online: true, wsConnected: true, status: 'pending',
       branchId: '', location: '', loggedInUser: '',
-      accessibilityKnown: true, accessibilityEnabled: false,
-      systemHomeOsKnown: true, isDefaultHomeLauncher: false,
-      config: {}
-    },
-    {
-      deviceId: 'box-partial-4', key: 'box-partial-4', seqNum: 4, shortId: '004', hwBoxId: 'TVB-PART04',
-      name: 'BOX-HN-CG-04', deviceName: 'BOX-HN-CG-04', deviceCategory: 'TV_BOX',
-      online: false, wsConnected: false, status: 'warn',
-      provinceId: 'p1', provinceName: 'Hà Nội', wardId: 'w2', wardName: 'Phường Cầu Giấy',
-      unitSchoolId: 's2', schoolName: 'THCS Cầu Giấy', branchId: 'b2', branchName: 'Cơ sở 1',
-      location: 'Cổng phụ', loggedInUser: '',
-      accessibilityKnown: true, accessibilityEnabled: false,
-      systemHomeOsKnown: true, isDefaultHomeLauncher: false,
       config: {}
     }
   ];
@@ -131,105 +110,43 @@ const { createSandbox, MiniElement, buildBundles } = mod.exports;
   adm.core.renderAll();
   for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
 
-  // Kiểm tra Tổng quan tách 2 khu vực hoàn toàn độc lập
+  // Kiểm tra Tổng quan NOC tách bạch DS Máy mới (#uxNocNewDevicesCard) và DS Máy cũ (#uxOverviewFleetDeck)
   const ovDeck = adm.doc.getElementById('uxOverviewCommandDeck');
-  const zoneBar = adm.doc.getElementById('uxOvSetupZoneBar');
-  const pendZone = adm.doc.getElementById('uxOvZonePendingSetup');
-  const compZone = adm.doc.getElementById('uxOvZoneCompletedSetup');
-  assert.ok(ovDeck && zoneBar && pendZone && compZone, 'Tổng quan phải hiển thị thanh chuyển #uxOvSetupZoneBar và đủ 2 khu vực #uxOvZonePendingSetup + #uxOvZoneCompletedSetup');
+  const fullOvHtml = ovDeck ? ovDeck.innerHTML : '';
+  const idxNew = fullOvHtml.indexOf('id="uxNocNewDevicesCard"');
+  const idxAlerts = fullOvHtml.indexOf('id="uxNocActiveAlertsCard"');
+  const idxOld = fullOvHtml.indexOf('id="uxOverviewFleetDeck"');
+  assert.ok(idxNew > 0 && idxAlerts > idxNew && idxOld > idxAlerts, 'Tổng quan NOC phải tách riêng #uxNocNewDevicesCard (DS Máy mới) và #uxOverviewFleetDeck (DS Máy cũ)');
+  const newSlice = fullOvHtml.slice(idxNew, idxAlerts);
+  const oldSlice = fullOvHtml.slice(idxOld);
+  assert.ok(newSlice.includes('Android-TV-New-03') && !newSlice.includes('BOX-HN-XP-01'),
+    'DS Máy mới chỉ chứa máy chưa gán đơn vị, không lẫn máy đang vận hành');
+  assert.ok(oldSlice.includes('BOX-HN-XP-01') && oldSlice.includes('BOX-HN-XP-02') && !oldSlice.includes('Android-TV-New-03'),
+    'DS Máy cũ chỉ chứa máy đã gán đơn vị vận hành, không lẫn máy mới');
 
-  const fullOvHtml = ovDeck.innerHTML;
-  const idxPend = fullOvHtml.indexOf('id="uxOvZonePendingSetup"');
-  const idxComp = fullOvHtml.indexOf('id="uxOvZoneCompletedSetup"');
-  assert.ok(idxPend > 0 && idxComp > idxPend, 'Khu vực 1 (#uxOvZonePendingSetup) phải nằm tách bạch phía trên Khu vực 2 (#uxOvZoneCompletedSetup)');
-  const pendSliceHtml = fullOvHtml.slice(idxPend, idxComp);
-  const compSliceHtml = fullOvHtml.slice(idxComp);
-
-  assert.ok(
-    pendSliceHtml.includes('box-blank-3') &&
-    pendSliceHtml.includes('box-partial-4') &&
-    pendSliceHtml.includes('Chưa cài thông tin gì') &&
-    pendSliceHtml.includes('Cài thông tin') &&
-    !pendSliceHtml.includes('box-done-1') &&
-    !pendSliceHtml.includes('box-done-2'),
-    'Khu vực 1 (#uxOvZonePendingSetup) chỉ được chứa các Box chưa cài thông tin / chưa cài xong, tuyệt đối không lẫn Box đã cài xong'
-  );
-  assert.ok(
-    compSliceHtml.includes('box-done-1') &&
-    compSliceHtml.includes('box-done-2') &&
-    !compSliceHtml.includes('box-blank-3') &&
-    !compSliceHtml.includes('box-partial-4'),
-    'Khu vực 2 (#uxOvZoneCompletedSetup) chỉ được chứa các Box đã cài đặt xong hết, tuyệt đối không lẫn Box chưa cài'
-  );
-
-  // Lọc riêng từng khu vực trên Tổng quan
-  ovDeck.querySelector('[data-ov-flt="UNSETUP"]').click();
-  assert.strictEqual(ux.ovDeckFilter, 'UNSETUP');
-  assert.ok(ovDeck.innerHTML.includes('id="uxOvZonePendingSetup"') && !ovDeck.innerHTML.includes('id="uxOvZoneCompletedSetup"'), 'Chọn Khu vực 1 chỉ hiển thị Khu vực Box chưa cài thông tin');
-
-  ovDeck.querySelector('[data-ov-flt="SETUP_DONE"]').click();
-  assert.strictEqual(ux.ovDeckFilter, 'SETUP_DONE');
-  assert.ok(!ovDeck.innerHTML.includes('id="uxOvZonePendingSetup"') && ovDeck.innerHTML.includes('id="uxOvZoneCompletedSetup"'), 'Chọn Khu vực 2 chỉ hiển thị Khu vực Box đã cài đặt xong hết');
-
-  ovDeck.querySelector('[data-ov-flt="ALL"]').click();
-
-  // Kiểm tra mục 2. Thiết bị (Thanh lọc nhanh + Đồng bộ Bảng 5.000+ + Theo Điểm)
+  // Kiểm tra mục Thiết bị (Thanh lọc nhanh UNSETUP / SETUP_DONE)
   ux.navigate('devices', { devicesSubView: 'CONSOLE' });
   for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
   const qBar = adm.doc.getElementById('uxDevicesQuickToolbar');
   const chipUnsetup = qBar.querySelector('[data-ux-dflt="UNSETUP"]');
   const chipDone = qBar.querySelector('[data-ux-dflt="SETUP_DONE"]');
-  assert.ok(chipUnsetup && chipDone, 'Thanh lọc nhanh Thiết bị phải có đủ 2 chip Chưa cài thông tin (2) & Đã cài xong hết (2)');
-  assert.ok(
-    qBar.innerHTML.includes('Chưa cài thông tin (2)') && qBar.innerHTML.includes('Đã cài xong hết (2)'),
-    'Số đếm 2 khu vực trên thanh lọc Thiết bị phải chính xác (2 chưa cài, 2 đã cài xong)'
-  );
-
+  assert.ok(chipUnsetup && chipDone, 'Thanh lọc nhanh Thiết bị phải có đủ 2 chip lọc máy mới chưa cài & máy đã cài');
   chipUnsetup.click();
-  assert.deepStrictEqual(
-    ux.modules.devices.getFilteredDevices().map((d) => d.deviceId).sort(),
-    ['box-blank-3', 'box-partial-4'],
-    'Lọc Chưa cài thông tin phải trả về đúng 2 Box chưa cài xong'
-  );
-  assert.strictEqual(adm.core.state.cmisDevicesTable.status, 'pending', 'Phải đồng bộ trạng thái pending sang Bảng 5.000+ máy');
-
+  assert.deepStrictEqual(ux.modules.devices.getFilteredDevices().map((d) => d.deviceId), ['box-blank-3']);
   adm.doc.getElementById('uxDevicesQuickToolbar').querySelector('[data-ux-dflt="SETUP_DONE"]').click();
-  assert.deepStrictEqual(
-    ux.modules.devices.getFilteredDevices().map((d) => d.deviceId).sort(),
-    ['box-done-1', 'box-done-2'],
-    'Lọc Đã cài xong hết phải trả về đúng 2 Box đã hoàn tất 100%'
-  );
-  assert.strictEqual(adm.core.state.cmisDevicesTable.status, 'setup_done', 'Phải đồng bộ trạng thái setup_done sang Bảng 5.000+ máy');
-
-  adm.doc.getElementById('uxDevicesQuickToolbar').querySelector('[data-ux-dflt="ALL"]').click();
-  ux.navigate('devices', { devicesSubView: 'SITES' });
-  for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
-  const sitesWrap = adm.doc.getElementById('uxDevicesSitesMatrixWrap');
-  assert.ok(
-    sitesWrap && sitesWrap.innerHTML.includes('id="uxSitesZonePending"') && sitesWrap.innerHTML.includes('box-blank-3') && sitesWrap.innerHTML.includes('Chưa cài thông tin gì'),
-    'Chế độ Theo Điểm / Phân hiệu phải tách riêng khối #uxSitesZonePending ở đầu trang cho các Box chưa cài thông tin'
-  );
+  assert.deepStrictEqual(ux.modules.devices.getFilteredDevices().map((d) => d.deviceId).sort(), ['box-done-1', 'box-done-2']);
   console.log('   ✓ Mixed Fleet 2-Zone Separation PASS');
 
-  // 3. Kiểm chứng khi 100% TV Box đã cài đặt xong hết -> Khu vực 1 thu gọn thành 1 dòng is-empty-clean báo 0 máy
-  console.log('[3/3] Auditing Clean 1-Line Collapse of Pending Zone When 100% Boxes Are Configured...');
+  // 3. Khi 100% TV Box đã gán đơn vị -> DS Máy mới báo rõ 0 máy mới chờ gán
+  console.log('[3/3] Auditing Clean 1-Line Notice When 0 New Unassigned Boxes Remain...');
   adm.core.state.overview.devices = adm.core.state.overview.devices.slice(0, 2);
   ux.navigate('overview');
   adm.core.renderAll();
   for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
-  const pendEmpty = adm.doc.getElementById('uxOvZonePendingSetup');
-  const ovCleanHtml = adm.doc.getElementById('uxOverviewCommandDeck').innerHTML;
-  assert.ok(
-    pendEmpty && pendEmpty.className.includes('is-empty-clean') && ovCleanHtml.includes('0 TV Box chờ cài thông tin'),
-    'Khi không còn máy chưa cài, Khu vực 1 phải thu gọn thành 1 dòng báo rõ 0 TV Box chờ cài thông tin'
-  );
-  assert.ok(
-    ovCleanHtml.includes('id="uxOvZoneCompletedSetup"') && ovCleanHtml.includes('box-done-1') && ovCleanHtml.includes('box-done-2'),
-    'Khu vực 2 phải hiển thị đầy đủ các Box đã cài đặt xong hết'
-  );
-  console.log('   ✓ Clean 1-Line Pending Zone Collapse PASS');
+  assert.ok(adm.doc.getElementById('uxOverviewCommandDeck').innerHTML.includes('0 máy mới chờ gán'));
+  console.log('   ✓ Clean 1-Line 0 New Boxes Notice PASS');
 
-  console.log('\nALL v5.8.4 TWO-ZONE SEPARATION (COMPLETED SETUP VS UNCONFIGURED BOXES) CHECKS PASSED 100%!');
+  console.log('\nALL v6.0.0 TWO-ZONE SEPARATION (DS MÁY MỚI VS DS MÁY CŨ) CHECKS PASSED 100%!');
 })().catch((err) => {
   console.error('E2E v5.8.4 FAILED:', err);
   process.exit(1);

@@ -292,7 +292,7 @@ async function startServer(tmpDir, testAdminPw) {
 
     const admHeal = await req(srv.port, 'POST', '/api/admin/diagnostics/auto-heal', { scope: 'all' }, admTok);
     assert.strictEqual(admHeal.status, 200);
-    assert.ok(admHeal.json.ok && admHeal.json.plannedCount >= 3, 'Auto-Heal phải lập kế hoạch sửa Trợ năng + Bật trực + Đẩy bù');
+    assert.ok(admHeal.json.ok && admHeal.json.plannedCount >= 1, 'Auto-Heal phải lập kế hoạch Bật trực & Đẩy bù dữ liệu (0 ép Trợ năng)');
 
     // 2C. Chế độ Bảo trì đơn lẻ & hàng loạt
     const vwMaint = await req(srv.port, 'POST', '/api/admin/devices/paluzz_orig_001/maintenance', { maintenance: true }, vwTok);
@@ -359,8 +359,8 @@ async function startServer(tmpDir, testAdminPw) {
   await settle();
 
   const ovDeck = adm.doc.getElementById('uxOverviewCommandDeck');
-  assert.ok(ovDeck && ovDeck.innerHTML.includes('uxOvSmartHealthStrip'), 'Tổng quan phải hiển thị dải Trợ lý Giám sát & Tự khắc phục');
-  assert.ok(ovDeck.innerHTML.includes('Xem màn TV'), 'Bảng TV Box trên Tổng quan phải có nút Xem màn TV 1 chạm');
+  assert.ok(ovDeck && ovDeck.innerHTML.includes('uxNocHierarchyCard'), 'Tổng quan NOC phải hiển thị bảng phân cấp Tỉnh › Xã › Trường › Phân hiệu');
+  assert.ok(ovDeck.innerHTML.includes('uxOverviewFleetDeck'), 'Tổng quan NOC phải hiển thị bảng Danh sách Máy cũ đang vận hành');
 
   // Mở Xem màn TV Lightbox
   UX.openLiveTvLightbox(ov.devices[0].deviceId);

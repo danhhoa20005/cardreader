@@ -153,10 +153,11 @@ function httpGet(port, urlPath) {
   assert.strictEqual(adm.doc.documentElement.getAttribute('data-density'), 'compact');
   assert.strictEqual(guide.setDensityMode('comfortable'), 'comfortable');
 
-  assert.strictEqual(guide.getSidebarStyle(), 'adaptive');
+  assert.strictEqual(guide.getSidebarStyle(), 'dark');
+  assert.strictEqual(guide.setSidebarStyle('adaptive'), 'adaptive');
+  assert.strictEqual(adm.doc.documentElement.getAttribute('data-sidebar-style'), 'adaptive');
   assert.strictEqual(guide.setSidebarStyle('dark'), 'dark');
   assert.strictEqual(adm.doc.documentElement.getAttribute('data-sidebar-style'), 'dark');
-  assert.strictEqual(guide.setSidebarStyle('adaptive'), 'adaptive');
 
   UX.navigate('profile');
   await new Promise((r) => setTimeout(r, 30));

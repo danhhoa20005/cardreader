@@ -115,18 +115,11 @@ const { createSandbox, buildBundles } = mod.exports;
   const UX = adm.sandbox.window.__CMIS_UX__;
   assert.strictEqual(UX.version, __env.EXPECTED_VERSION);
 
-  // 1. Kiểm tra Tổng quan: Thẻ TV Box trực quan <-> Bảng gọn
+  // 1. Kiểm tra Tổng quan NOC v6.0.0: Bảng DS Máy mới + DS Máy cũ + Phân cấp Tỉnh › Xã › Trường › Phân hiệu
   UX.navigate('overview');
   adm.core.renderAll();
   const ovDeck = adm.doc.getElementById('uxOverviewCommandDeck');
-  assert.ok(ovDeck && ovDeck.innerHTML.includes('ux-ov-cards-grid') && ovDeck.innerHTML.includes('ux-ov-box-card'), 'Mặc định Tổng quan phải hiển thị lưới Thẻ TV Box trực quan');
-  assert.ok(ovDeck.innerHTML.includes('Chưa Trợ năng') && ovDeck.innerHTML.includes('Bật Trợ năng'), 'Thẻ TV Box trực quan phải hiển thị rõ huy hiệu thiếu Trợ năng & nút bật 1 chạm');
-
-  const tblModeBtn = ovDeck.querySelector('[data-ov-viewmode="table"]');
-  assert.ok(tblModeBtn, 'Phải có nút chuyển sang Bảng gọn trên Tổng quan');
-  tblModeBtn.click();
-  assert.strictEqual(UX.ovDeckViewMode, 'table');
-  assert.ok(adm.doc.getElementById('uxOverviewCommandDeck').innerHTML.includes('<table class="cmis-tbl">'), 'Chuyển sang Bảng gọn phải render bảng cmis-tbl');
+  assert.ok(ovDeck && ovDeck.innerHTML.includes('uxNocHierarchyCard') && ovDeck.innerHTML.includes('<table class="cmis-tbl">'), 'Tổng quan NOC phải hiển thị bảng phân cấp địa bàn và bảng TV Box trực tiếp');
 
   // 2. Kiểm tra Không gian Chi tiết Thiết bị (Sơ đồ 3 chặng, Trước/Tiếp, Tab 2 Offline Fallback, Tab 3 Checklist 4 mục)
   UX.navigate('devices', { devicesSubView: 'CONSOLE' });
@@ -138,7 +131,6 @@ const { createSandbox, buildBundles } = mod.exports;
 
   const pipe = adm.doc.getElementById('uxDevVisualPipeline');
   assert.ok(pipe && !pipe.hidden && pipe.innerHTML.includes('1. Kết nối Server CMIS') && pipe.innerHTML.includes('2. Trạm Android TV Box') && pipe.innerHTML.includes('3. Thiết bị quét tại cổng'), 'Tab 1 Điều khiển phải hiển thị Sơ đồ 3 chặng kết nối phần cứng');
-  assert.ok(pipe.innerHTML.includes('btnUxPipeEnableA11y'), 'Sơ đồ 3 chặng phải gắn nút Bật Trợ năng 1 bước ngay tại chặng 2 khi Box thiếu Trợ năng');
 
   // Chuyển sang máy đang ngoại tuyến -> mở Tab 2 (Giao diện gốc 1:1) -> phải hiện khung hướng dẫn thay thế & nhảy sang Tab 3
   adm.core.state.selectedDeviceId = 'box_off_2';
@@ -152,7 +144,7 @@ const { createSandbox, buildBundles } = mod.exports;
   assert.strictEqual(UX.deviceDetailTab, 'config', 'Bấm nút Cài sẵn Cấu hình chờ phải chuyển thẳng sang Tab 3');
 
   const cfgPane = adm.doc.getElementById('uxDevConfigPane');
-  assert.ok(cfgPane && !cfgPane.hidden && cfgPane.innerHTML.includes('uxDevReadinessBar') && cfgPane.innerHTML.includes('Danh mục kiểm tra chuẩn vận hành TV Box (4 tiêu chí)'), 'Tab 3 phải hiển thị danh mục kiểm tra 4 tiêu chí chuẩn vận hành');
+  assert.ok(cfgPane && !cfgPane.hidden && adm.doc.getElementById('uxDevInlineConfigForm') && !adm.doc.getElementById('uxDevInlineConfigForm').hidden, 'Tab 3 phải mở sẵn biểu mẫu cấu hình trực tiếp không bị khóa quyền');
 
   // 3. Kiểm tra Giám sát: Chip KPI lọc nhanh 1 chạm
   UX.navigate('topo');

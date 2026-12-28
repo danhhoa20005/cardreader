@@ -193,8 +193,8 @@ async function startTempServer() {
 
     const newBoxAlerts = items.filter((it) => it.deviceId === 'v570-new-box');
     assert.strictEqual(newBoxAlerts.length, 1,
-      `Box mới chưa cài Trợ năng chỉ được sinh ĐÚNG 1 cảnh báo gốc, thực tế sinh ${newBoxAlerts.length}: ${newBoxAlerts.map((x) => x.code).join(',')}`);
-    assert.strictEqual(newBoxAlerts[0].code, 'ERR_MISSING_ACCESSIBILITY');
+      `Box mới chưa đăng nhập chỉ được sinh ĐÚNG 1 cảnh báo gốc, thực tế sinh ${newBoxAlerts.length}: ${newBoxAlerts.map((x) => x.code).join(',')}`);
+    assert.strictEqual(newBoxAlerts[0].code, 'ERR_BOX_LOGGED_OUT');
 
     const readyBoxAlerts = items.filter((it) => it.deviceId === 'v570-ready-box');
     assert.strictEqual(readyBoxAlerts.length, 1,

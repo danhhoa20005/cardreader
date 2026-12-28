@@ -82,54 +82,25 @@ function httpRaw(method, urlPath, headers = {}) {
     });
     console.log(`[PASS] 1. Portal v3.4.3 inline JS compiled cleanly & Brotli bundle remains ultra-lean (${Math.round(portalRes.wireBytes / 1024)} KB)`);
 
-    // 2. Kiểm chứng đầy đủ 3 tầng của Hệ thống Hướng dẫn (Topbar/Menu Entry, Smart 4-Step Quick-Start, Spotlight Coach-Mark Tour & Contextual Playbooks)
-    const requiredGuideMarkers = [
+    // 2. v6.0.0: Kiểm chứng đã gỡ bỏ hoàn toàn các hướng dẫn/tour rườm rà, giữ giao diện điều hành tinh gọn 100%
+    const removedGuideMarkers = [
       'id="btnOpenGuideCenter"',
       'id="btnMenuOpenGuide"',
       'id="cmisQuickStartBanner"',
-      'Lộ trình 4 bước triển khai chuẩn hệ thống',
-      'id="btnOvStartInteractiveTour"',
-      'id="btnOvDismissQuickStart"',
       'id="cmisGuideModal"',
-      'id="cmisGuideContextualBox"',
-      'id="cmisGuideSearchInput"',
-      'id="cmisGuidePlaybookList"',
-      'id="btnGuideRestoreQuickStart"',
       'id="cmisGuideTourCard"',
-      'id="cmisTourStepBadge"',
-      'id="btnTourPrev"',
-      'id="btnTourNext"',
-      'guide-spotlight-active',
-      'function openCmisGuideCenter(',
-      'function startCmisInteractiveTour(',
-      'function stopCmisInteractiveTour('
+      'id="loginSystemInstallStrip"',
+      'id="detBoxStepWizardMount"'
     ];
-    for (const mk of requiredGuideMarkers) {
-      assert(html.includes(mk), 'Missing v3.4.3 Guided Help UI marker: ' + mk);
+    for (const mk of removedGuideMarkers) {
+      assert(!html.includes(mk), 'v6.0.0 must remove legacy guide UI clutter: ' + mk);
     }
-    console.log('[PASS] 2. All 3 layers of Guided Onboarding UI (Topbar/Menu buttons, 4-Step Smart Quick-Start, Spotlight Tour & Contextual Modal) verified');
+    assert(html.includes('id="cmisSidebar"') && html.includes('data-theme="light"'), 'Portal shell & light default theme must remain intact');
+    console.log('[PASS] 2. Legacy guided tours, popups & quick-start banners cleanly removed for streamlined v6.0.0 NOC UX');
 
-    // 3. Kiểm chứng đủ 4 Kịch bản Tour tương tác, 9 Ngữ cảnh màn hình, 8 Cẩm nang thực chiến & Phím tắt (? / F1 / ArrowLeft / ArrowRight / Escape)
-    const tourAndPlaybookContracts = [
-      'tour_overview:',
-      'tour_multiprov:',
-      'tour_setup_box:',
-      'tour_control_troubleshoot:',
-      "id: 'pb_zero_touch'",
-      "id: 'pb_device_owner'",
-      "id: 'pb_multi_prov'",
-      "id: 'pb_two_apps'",
-      "id: 'pb_bulk_excel'",
-      "id: 'pb_localhost_ondemand'",
-      "id: 'pb_troubleshoot'",
-      "id: 'pb_security_shortcuts'",
-      "ev.key === '?' || ev.key === 'F1'",
-      "ev.key === 'ArrowRight' || ev.key === 'ArrowLeft'"
-    ];
-    for (const c of tourAndPlaybookContracts) {
-      assert(html.includes(c), 'Missing Tour/Playbook/Keyboard contract: ' + c);
-    }
-    console.log('[PASS] 3. Verified all 4 Interactive Tours, 8 Searchable Field Playbooks, Contextual Tab Tips & Keyboard Navigation (? / F1 / ← / → / Esc)');
+    // 3. Kiểm chứng bundle JS/CSS modular nạp đúng từ Portal HTML
+    assert(html.includes('/web/cmis-ux.css') && html.includes('/web/cmis-ux.js'), 'Expected modular cmis-ux CSS/JS assets');
+    console.log('[PASS] 3. Verified modular cmis-ux assets and ultra-clean operational shell');
 
     console.log('\nALL 3/3 GUIDED ONBOARDING & CONTEXTUAL HELP E2E TESTS (v3.4.3) PASSED 100%!');
   } finally {

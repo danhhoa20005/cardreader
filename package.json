@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "5.8.9",
+  "version": "6.0.0",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v5.8.9 — Minimal On-Box 1-Step Accessibility & 100% Remote Setup/Control Architecture + Two Distinct Applications Separation + Google Maps GPS",
+  "description": "CMIS Web Tong Full-Stack Product v6.0.0 — Telecom NOC Hierarchical Monitoring + Connection Tree & Pre-Disconnect IP Box/IP Switch History + 100% Direct Remote Config & APK OTA + Zero Mandatory Permission Locks",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

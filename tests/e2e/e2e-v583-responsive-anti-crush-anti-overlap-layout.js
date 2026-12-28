@@ -88,10 +88,6 @@ const { createSandbox, MiniElement, buildBundles } = mod.exports;
     !inspectorSlice.includes('min-width:0;flex:1'),
     '#stdUnitInspectorPane không còn dùng inline flex:1;min-width:0 (flex-basis: 0px) gây ép cột chữ bún dọc'
   );
-  assert.ok(
-    portalCoreJs.includes('repeat(auto-fit,minmax(min(100%,150px),1fr))'),
-    'openQuickSetupModal 4-step strip phải tự xuống dòng auto-fit ở màn hình hẹp thay vì ép 4 cột cứng'
-  );
 
   const bundles = buildBundles();
   const adm = createSandbox('?ui=v4', 'admin');
@@ -158,13 +154,6 @@ const { createSandbox, MiniElement, buildBundles } = mod.exports;
   assert.ok(
     sitesMount && sitesMount.innerHTML.includes('flex:1 1 180px;min-width:min(100%,160px);overflow:hidden'),
     'Thẻ Điểm lắp đặt (.ux-site-card-head) phải có flex-basis tối thiểu chống đè nhãn trạng thái'
-  );
-
-  ux.navigate('devices', { devicesSubView: 'CONSOLE' });
-  const onBoxBanner = adm.doc.getElementById('uxDevOnBoxSetupGuideBanner');
-  assert.ok(
-    onBoxBanner && onBoxBanner.innerHTML.includes('flex:1 1 280px;min-width:min(100%,240px);overflow:hidden'),
-    '#uxDevOnBoxSetupGuideBanner phải có flex-basis tối thiểu 280px để không bị nút hành động ép thành cột chữ dọc'
   );
   console.log('   ✓ CMIS DOM Runtime Anti-Crush Markup PASS');
 

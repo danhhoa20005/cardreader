@@ -76,15 +76,15 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
     assert.ok(uxCss.includes(rule), 'Thiếu quy tắc kích thước cố định / thang chữ M3 trong cmis-ux.css: ' + rule);
   }
 
-  // Kiểm chứng thứ tự sắp xếp nút Topbar theo phân cấp M3: Tiện ích phụ -> Hướng dẫn -> Cảnh báo -> Hành động chính (+ Setup Box) -> Hồ sơ
+  // Kiểm chứng thứ tự sắp xếp nút Topbar theo phân cấp M3 (0 còn nút Hướng dẫn): Tiện ích phụ -> Cảnh báo -> Hành động chính (+ Setup Box) -> Hồ sơ
   const iRemote = feHtml.indexOf('id="btnCopyRemoteLink"');
-  const iGuide = feHtml.indexOf('id="btnOpenGuideCenter"');
   const iAlert = feHtml.indexOf('id="btnTopAlerts"');
   const iSetup = feHtml.indexOf('id="btnOpenPairModal"');
   const iUser = feHtml.indexOf('id="cmisUserMenuWrap"');
+  assert.strictEqual(feHtml.indexOf('id="btnOpenGuideCenter"'), -1, 'v6.0.0 phải gỡ sạch nút Hướng dẫn khỏi Topbar');
   assert.ok(
-    iRemote > 0 && iGuide > iRemote && iAlert > iGuide && iSetup > iAlert && iUser > iSetup,
-    'Thứ tự nút Topbar CMIS phải sắp xếp chuẩn phân cấp từ Tiện ích phụ -> Hướng dẫn -> Cảnh báo -> + Setup Box -> Hồ sơ'
+    iRemote > 0 && iAlert > iRemote && iSetup > iAlert && iUser > iSetup,
+    'Thứ tự nút Topbar CMIS phải sắp xếp chuẩn phân cấp từ Tiện ích phụ -> Cảnh báo -> + Setup Box -> Hồ sơ'
   );
 
   const bundles = buildBundles();
@@ -104,8 +104,8 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
   for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
 
   const deck = adm.doc.getElementById('uxOverviewCommandDeck');
-  assert.ok(deck && deck.innerHTML.includes('ux-ov-box-chk-row'), 'Thẻ TV Box phải chia 2 dòng chip cố định .ux-ov-box-chk-row chống xuống dòng');
-  assert.ok(deck.innerHTML.includes('ux-ov-card-drop'), 'Chân thẻ TV Box phải luôn render đủ 3 khe nút cố định rộng bằng nhau');
+  assert.ok(deck && deck.innerHTML.includes('uxNocKpiRow') && deck.innerHTML.includes('uxOverviewFleetDeck'),
+    'Tổng quan NOC phải render đầy đủ dải 5 KPI cố định và bảng thiết bị đồng bộ');
   console.log('   ✓ CMIS Web Tổng v5.7.4 Google M3 Fixed Sizing & Type Scale PASS');
 
   // 2 & 3. Kiểm chứng xuyên repo PM Quẹt thẻ v3.3.8 & PM Chấm công v3.3.8

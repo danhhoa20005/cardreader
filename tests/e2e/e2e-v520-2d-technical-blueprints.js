@@ -91,15 +91,6 @@ const REMOVED_POSTERS = [
   assert.strictEqual(UX.version, __env.EXPECTED_VERSION);
 
   UX.navigate('devices', { devicesSubView: 'CONSOLE' });
-  const onBoxHtml = adm.doc.getElementById('uxDevOnBoxSetupGuideBanner').innerHTML;
-  assert.ok(onBoxHtml.includes('id="uxOnBoxLive2dMap"') && onBoxHtml.includes('KHỐI 1 · QUYỀN &amp; TRỢ NĂNG TV'),
-    'Khung hướng dẫn trên Box phải hiển thị Sơ đồ trạng thái trực tiếp 4 khối (#uxOnBoxLive2dMap)');
-  assert.ok(!onBoxHtml.includes('onbox-a11y-remote-2d.svg'),
-    'Khung hướng dẫn trên Box không được nhúng poster minh họa giả onbox-a11y-remote-2d.svg');
-
-  adm.doc.getElementById('btnUxOnBoxOpen2dStudio').click();
-  assert.strictEqual(openedBlueprintTab, 'onbox', 'Nút Quy chuẩn Đấu nối & Cài đặt trên Box phải mở đúng tab onbox');
-
   adm.doc.getElementById('btnUxDevBar2dStudio').click();
   assert.strictEqual(openedBlueprintTab, 'campus', 'Nút Quy chuẩn Đấu nối trên thanh Thiết bị phải mở đúng tab campus');
 

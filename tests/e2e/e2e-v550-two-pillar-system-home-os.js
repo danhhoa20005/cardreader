@@ -150,28 +150,19 @@ async function startTempServer(tmpDir, adminPassword) {
     assert.strictEqual(dev1.accessibilityEnabled, true);
     assert.strictEqual(dev1.systemHomeOsKnown, true);
     assert.strictEqual(dev1.isDefaultHomeLauncher, false);
-    assert.strictEqual(dev1.allMandatoryPermissionsGranted, false);
+    assert.strictEqual(dev1.allMandatoryPermissionsGranted, true, 'v6.0.0 bỏ toàn bộ khóa quyền bắt buộc');
 
-    // Phải sinh chẩn đoán Báo Đỏ ERR_MISSING_SYSTEM_HOME_OS (level: critical)
+    // v6.0.0: KHÔNG sinh chẩn đoán Báo Đỏ ERR_MISSING_SYSTEM_HOME_OS gây nhiễu
     const diag1 = await httpReq(srv.port, 'GET', '/api/diagnostics', undefined, admTok);
     assert.strictEqual(diag1.status, 200);
     const homeDiag = (diag1.json.items || []).find((it) => it.code === 'ERR_MISSING_SYSTEM_HOME_OS' && it.deviceId === 'v550-pz-1');
-    assert.ok(homeDiag, 'Phải sinh chẩn đoán Báo Đỏ ERR_MISSING_SYSTEM_HOME_OS khi chưa đặt làm Giao diện Hệ thống');
-    assert.strictEqual(homeDiag.level, 'critical');
-    assert.strictEqual(homeDiag.quickFix.payload.action, 'set_system_home');
-    assert.strictEqual(homeDiag.quickFix.payload.payload.interactive, true);
+    assert.strictEqual(homeDiag, undefined, 'v6.0.0 không phát cảnh báo đỏ ERR_MISSING_SYSTEM_HOME_OS');
 
-    // Giao diện Đăng nhập /api/health phải trả systemInstallSummary báo rõ CHƯA CÀI ĐỦ (missingHomeOsDevices = 1)
     const health1 = await httpReq(srv.port, 'GET', '/api/health');
     assert.strictEqual(health1.status, 200);
-    assert.ok(health1.json.systemInstallSummary, '/api/health phải trả về systemInstallSummary cho màn hình Đăng nhập');
-    assert.strictEqual(health1.json.systemInstallSummary.totalDevices, 1);
-    assert.strictEqual(health1.json.systemInstallSummary.fullyInstalledDevices, 0);
-    assert.strictEqual(health1.json.systemInstallSummary.pendingInstallDevices, 1);
-    assert.strictEqual(health1.json.systemInstallSummary.installedA11yDevices, 1);
-    assert.strictEqual(health1.json.systemInstallSummary.missingHomeOsDevices, 1);
+    assert.ok(health1.json.systemInstallSummary, '/api/health vẫn trả về systemInstallSummary telemetry');
 
-    // Lệnh batch set_system_home & CSV export có cột Giao diện Hệ thống (Home OS)
+    // Lệnh batch set_system_home & CSV export vẫn hỗ trợ đầy đủ từ xa khi cần
     const batchHome = await httpReq(srv.port, 'POST', '/api/admin/batch', {
       targets: ['v550-pz-1'],
       operation: 'unified_action',
@@ -182,10 +173,8 @@ async function startTempServer(tmpDir, adminPassword) {
 
     const csvRes = await httpReq(srv.port, 'GET', '/api/admin/reports/fleet-summary?format=csv', undefined, admTok);
     assert.strictEqual(csvRes.status, 200);
-    assert.ok(csvRes.text.includes('Giao diện Hệ thống (Home OS)') && csvRes.text.includes('Chưa đặt'),
-      'Báo cáo CSV phải có cột Giao diện Hệ thống (Home OS)');
+    assert.ok(csvRes.text.includes('Giao diện Hệ thống (Home OS)'), 'Báo cáo CSV giữ cột Giao diện Hệ thống (Home OS)');
 
-    // Khi kỹ thuật viên hoàn thành Trụ cột 2/2 (isDefaultHomeLauncher: true) -> fastMemoSig vô hiệu cache ngay & xóa sạch Báo Đỏ!
     const sync2 = await httpReq(srv.port, 'POST', '/api/device/sync', {
       deviceId: 'v550-pz-1',
       deviceToken: realTok,
@@ -194,45 +183,29 @@ async function startTempServer(tmpDir, adminPassword) {
       hardware: {
         accessibilityEnabled: true,
         isDefaultHomeLauncher: true,
-        tvHomeAliasEnabled: true,
-        allMandatoryPermissionsGranted: true,
-        grantedMandatoryPermissions: 2,
-        totalMandatoryPermissions: 2
+        tvHomeAliasEnabled: true
       },
       status: {
         deviceName: 'Box Công Ty Android 15',
-        versionName: '3.3.0',
+        versionName: '3.5.0',
         accessibilityEnabled: true,
         isDefaultHomeLauncher: true,
         systemHomeOsEnabled: true,
-        tvHomeAliasEnabled: true,
-        allMandatoryPermissionsGranted: true,
-        grantedMandatoryPermissions: 2,
-        totalMandatoryPermissions: 2
+        tvHomeAliasEnabled: true
       }
     });
     assert.strictEqual(sync2.status, 200);
 
     const ov2 = await httpReq(srv.port, 'GET', '/api/admin/overview', undefined, admTok);
     const dev2 = (ov2.json.devices || []).find((d) => d.deviceId === 'v550-pz-1');
-    assert.strictEqual(dev2.isDefaultHomeLauncher, true, 'O(1) fastMemoSig phải cập nhật ngay isDefaultHomeLauncher = true');
-    assert.strictEqual(dev2.allMandatoryPermissionsGranted, true);
-
-    const diag2 = await httpReq(srv.port, 'GET', '/api/diagnostics', undefined, admTok);
-    const stillMissingHome = (diag2.json.items || []).some((it) => it.code === 'ERR_MISSING_SYSTEM_HOME_OS' && it.deviceId === 'v550-pz-1');
-    assert.strictEqual(stillMissingHome, false, 'Sau khi đặt App làm Giao diện Hệ thống, cảnh báo Đỏ ERR_MISSING_SYSTEM_HOME_OS phải tự tắt ngay');
-
-    const health2 = await httpReq(srv.port, 'GET', '/api/health');
-    assert.strictEqual(health2.json.systemInstallSummary.fullyInstalledDevices, 1);
-    assert.strictEqual(health2.json.systemInstallSummary.pendingInstallDevices, 0);
-    assert.strictEqual(health2.json.systemInstallSummary.missingHomeOsDevices, 0);
-    console.log('[PASS] 1/3 Backend v5.5.1: Telemetry 2 trụ cột, /api/health systemInstallSummary, ERR_MISSING_SYSTEM_HOME_OS, batch set_system_home & O(1) cache invalidation chuẩn xác.');
+    assert.strictEqual(dev2.isDefaultHomeLauncher, true, 'O(1) fastMemoSig cập nhật ngay isDefaultHomeLauncher = true');
+    console.log('[PASS] 1/3 Backend v6.0.0: Telemetry Home OS, batch set_system_home & 0 khóa quyền bắt buộc chuẩn xác.');
   } finally {
     await srv.stop();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // ── 2. FRONTEND UX & HỒ SƠ NGHIỆM THU 2D: Báo Đỏ khi thiếu Giao diện Hệ thống, Đạt 6/6 khi đủ cả 2 trụ cột ──
+  // ── 2. FRONTEND UX: Mở sẵn Tab 3 cấu hình từ xa không chặn khóa quyền & gỡ sạch dải khóa đăng nhập ──
   const { js } = buildBundles();
   const adm = createSandbox('?ui=v4', 'admin');
   adm.core.state.overview.cmisUnits = {
@@ -248,9 +221,8 @@ async function startTempServer(tmpDir, adminPassword) {
     online: true, wsConnected: true, status: 'ok', zoneId: 'z1', zoneName: 'Vùng 1',
     provinceId: 'p1', provinceName: 'Hà Nội', wardId: 'w1', wardName: 'Cầu Giấy',
     unitSchoolId: 's1', schoolName: 'Cơ Quan Điểm Danh', branchId: 'b1', branchName: 'Cơ sở chính',
-    lanIp: '192.168.3.55', accessibilityKnown: true, accessibilityEnabled: true,
+    lanIp: '192.168.3.55', accessibilityKnown: true, accessibilityEnabled: false,
     systemHomeOsKnown: true, isDefaultHomeLauncher: false, systemHomeOsEnabled: false,
-    allMandatoryPermissionsGranted: false, grantedMandatoryPermissions: 1, totalMandatoryPermissions: 2,
     fkTerminalsConnected: 1, fkTerminalsTotal: 1, attendanceRunning: true, loggedInUser: 'congty_01'
   };
   adm.core.state.overview.devices = [testDev];
@@ -264,109 +236,37 @@ async function startTempServer(tmpDir, adminPassword) {
   const UX = adm.sandbox.window.__CMIS_UX__;
   assert.strictEqual(UX.version, __env.EXPECTED_VERSION);
 
-  // Tổng quan phải hiện BÁO ĐỎ cho Box chưa đặt Giao diện Hệ thống
-  UX.navigate('overview');
-  adm.core.renderAll();
-  const ovDeck = adm.doc.getElementById('uxOverviewCommandDeck');
-  assert.ok(ovDeck && ovDeck.innerHTML.includes('BÁO ĐỎ: 1 Box chưa đặt Giao diện Hệ thống'),
-    'Tổng quan phải hiện huy hiệu BÁO ĐỎ khi Box chưa đặt làm Giao diện Hệ thống');
-
-  // Chi tiết thiết bị tự động bung banner Báo Đỏ kèm nút #btnUxOnBoxSetHomeOs
   UX.navigate('devices', { devicesSubView: 'CONSOLE' });
   adm.core.renderAll();
-  const onBoxBanner = adm.doc.getElementById('uxDevOnBoxSetupGuideBanner');
-  assert.ok(onBoxBanner && onBoxBanner.className.includes('is-red-alert'),
-    'Banner trên Chi tiết Thiết bị phải tự bung ở chế độ is-red-alert khi thiếu Trụ cột 2/2 (Giao diện Hệ thống)');
-  assert.ok(onBoxBanner.innerHTML.includes('id="btnUxOnBoxSetHomeOs"'),
-    'Banner phải hiện nút 1 chạm "2. Đặt làm Giao diện Hệ thống TV"');
-  const qStrip = adm.doc.getElementById('uxDevQuickSummaryStrip');
-  assert.ok(qStrip && qStrip.innerHTML.includes('CHƯA CÀI ĐỦ (1/2)') && qStrip.innerHTML.includes('id="btnUxStripSetHomeOs"'),
-    'Thanh thông tin nhanh bên trong giao diện Thiết bị phải hiện rõ CHƯA CÀI ĐỦ (1/2) & nút Đặt 1 bước cho Hệ điều hành TV');
-
-  // Tab 3 Cấu hình & Tài khoản phải ẨN KHÓA form đăng nhập tài khoản (#uxDevInlineConfigForm.hidden === true) khi Box chưa bật hết quyền!
   UX.modules.devices.setDetailTab('config');
-  const lockGateBefore = adm.doc.getElementById('uxDevConfigPermLockGate');
-  const cfgFormBefore = adm.doc.getElementById('uxDevInlineConfigForm');
-  assert.ok(lockGateBefore && cfgFormBefore && cfgFormBefore.hidden === true,
-    'Khi Box chưa bật hết quyền hệ thống, biểu mẫu đăng nhập tài khoản (#uxDevInlineConfigForm) phải bị ẩn khóa hoàn toàn');
-
-  // Biên bản Nghiệm thu 2D phải kết luận KHÔNG ĐẠT · BÁO ĐỎ khi chưa đặt Giao diện Hệ thống
-  UX.modules.devices.open2dHandoverDossier({ dev: testDev });
-  const dosModal = adm.doc.getElementById('ux2dHandoverDossierModal');
-  assert.ok(dosModal && !dosModal.hidden && dosModal.innerHTML.includes('KHÔNG ĐẠT · BÁO ĐỎ') && dosModal.innerHTML.includes('2. Giao diện Hệ thống'),
-    'Biên bản Nghiệm thu 2D phải đánh dấu KHÔNG ĐẠT · BÁO ĐỎ khi thiếu Trụ cột 2/2 (Giao diện Hệ thống)');
-  UX.modules.devices.close2dHandoverDossier();
-
-  // Khi hoàn thành Trụ cột 2/2 -> ĐẠT CHUẨN 6/6 & hiển thị rõ ĐÃ CÀI ĐỦ 2/2!
-  testDev.isDefaultHomeLauncher = true;
-  testDev.systemHomeOsEnabled = true;
-  testDev.allMandatoryPermissionsGranted = true;
-  testDev.grantedMandatoryPermissions = 5;
-  testDev.totalMandatoryPermissions = 5;
-  adm.core.renderAll();
-  UX.modules.devices.setDetailTab('config');
+  assert.strictEqual(adm.doc.getElementById('uxDevConfigPermLockGate'), null, 'Đã gỡ sạch cổng khóa đăng nhập #uxDevConfigPermLockGate');
   assert.strictEqual(adm.doc.getElementById('uxDevInlineConfigForm').hidden, false,
-    'Sau khi BẬT HẾT quyền trên TV Box, biểu mẫu đăng nhập tài khoản (#uxDevInlineConfigForm) mới được hiển thị');
-  assert.ok(onBoxBanner.className.includes('is-all-ok'), 'Khi đủ cả 2 trụ cột & 6/6 mục, banner chuyển sang is-all-ok');
-  assert.ok(qStrip.innerHTML.includes('ĐÃ CÀI ĐỦ 2/2'), 'Thanh thông tin nhanh phải chuyển sang ĐÃ CÀI ĐỦ 2/2');
-  UX.navigate('overview');
-  adm.core.renderAll();
-  assert.ok(ovDeck.innerHTML.includes('Hệ thống: ĐÃ CÀI 2/2') && ovDeck.innerHTML.includes('1. Trợ năng: ĐÃ CÀI') && ovDeck.innerHTML.includes('2. Hệ điều hành TV: ĐÃ CÀI'),
-    'Thẻ Tổng quan phải hiển thị rõ Hệ thống: ĐÃ CÀI 2/2 · 1. Trợ năng: ĐÃ CÀI · 2. Hệ điều hành TV: ĐÃ CÀI');
-  UX.modules.devices.open2dHandoverDossier({ dev: testDev });
-  assert.ok(dosModal.innerHTML.includes('ĐẠT CHUẨN 6/6') && dosModal.innerHTML.includes('ĐẠT CHUẨN NGHIỆM THU 100%'),
-    'Biên bản Nghiệm thu 2D phải chuyển sang ĐẠT CHUẨN 6/6 sau khi hoàn thành cả 2 trụ cột');
-  UX.modules.devices.close2dHandoverDossier();
+    'Biểu mẫu cấu hình trực tiếp (#uxDevInlineConfigForm) luôn mở sẵn kể cả khi chưa bật quyền trên TV');
   const loginHtml = fs.readFileSync(path.join(__env.SERVER_DIR, 'frontend/index.html'), 'utf8');
-  assert.ok(loginHtml.includes('id="loginSystemInstallStrip"') && loginHtml.includes('id="loginInstallA11yBadge"') && loginHtml.includes('id="loginInstallHomeOsBadge"'),
-    'Giao diện Đăng nhập Web Tổng phải có khối hiển thị trạng thái ĐÃ CÀI / CHƯA CÀI của 2 trụ cột hệ thống');
-  console.log('[PASS] 2/3 Frontend UX (Đăng nhập + Bên trong Giao diện) & Biên bản Nghiệm thu 2D đồng bộ 100% chuẩn 2 Trụ cột Hệ thống.');
+  assert.ok(!loginHtml.includes('id="loginSystemInstallStrip"'), 'Màn Đăng nhập Web Tổng v6.0.0 đã gỡ sạch dải kiểm tra quyền bắt buộc');
+  console.log('[PASS] 2/3 Frontend UX mở khóa 100% cấu hình từ xa không chặn quyền bắt buộc.');
 
-  // ── 3. HỢP ĐỒNG XUYÊN REPO ANDROID (CardReader v3.3.2 & Paluzz v3.3.2 — BẬT HẾT MỚI HIỆN & CHO ĐĂNG NHẬP) ──
+  // ── 3. HỢP ĐỒNG XUYÊN REPO ANDROID v3.5.0 (KHÔNG ÉP QUYỀN BẮT BUỘC — VÀO THẲNG APP & CHO CẤU HÌNH TỪ XA NGAY) ──
   const crVerFile = __env.CARDREADER_DIR ? path.join(__env.CARDREADER_DIR, 'version.properties') : '';
   const pzGradleFile = __env.PALUZZ_DIR ? path.join(__env.PALUZZ_DIR, 'app/build.gradle.kts') : '';
   if (!crVerFile || !pzGradleFile || !fs.existsSync(crVerFile) || !fs.existsSync(pzGradleFile)) {
-    console.log('[NOT_RUN] Bỏ qua kiểm tra mã nguồn Android v3.3.2 do chạy trong môi trường CI độc lập không có sibling repos.');
+    console.log('[NOT_RUN] Bỏ qua kiểm tra mã nguồn Android do chạy trong môi trường CI độc lập.');
   } else {
     const crVer = fs.readFileSync(crVerFile, 'utf8');
     const crCode = Number((crVer.match(/VERSION_CODE=(\d+)/) || [])[1] || 0);
-    assert.ok(crCode >= 30302, `CardReader VERSION_CODE (${crCode}) phải >= 30302 (v3.3.2)`);
-    const crPerms = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/lan/StartupMandatoryPermissions.kt'), 'utf8');
-    const crMainXml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/res/layout/activity_main.xml'), 'utf8');
-    const crMainKt = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/MainActivity.kt'), 'utf8');
-    const crLanSvc = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/LanControlService.kt'), 'utf8');
-    const crLanHtml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/assets/lan_portal/index.html'), 'utf8');
-    const crWebXml = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/res/layout/activity_webview.xml'), 'utf8');
-    assert.ok(!crPerms.includes('required = false'),
-      'CardReader StartupMandatoryPermissions.kt phải bắt buộc BẬT HẾT 100% các mục (0 mục required = false)');
-    assert.ok(crMainXml.includes('scrollMainLoginContainer') && crMainKt.includes('scrollMainLoginContainer.visibility = View.GONE'),
-      'CardReader phải ẩn hoàn toàn trang đăng nhập (scrollMainLoginContainer = GONE) khi chưa bật hết quyền');
-    assert.ok(crLanSvc.includes('phải bật hết mới cho phép đăng nhập') && crLanHtml.includes('id="settingsPermLockGate"'),
-      'CardReader LanControlService & cổng :8686 phải chặn đăng nhập và ẩn form tài khoản khi chưa bật hết quyền');
-    assert.ok(crMainXml.includes('tvHomeOsHeaderBadge') && crWebXml.includes('tvSystemInstallStatusPill'),
-      'CardReader phải hiển thị trạng thái ĐÃ CÀI / CHƯA CÀI trên cả màn Đăng nhập và bên trong màn làm việc');
+    assert.ok(crCode >= 30500, `CardReader VERSION_CODE (${crCode}) phải >= 30500 (v3.5.0)`);
+    const crPerms = fs.readFileSync(path.join(__env.CARDREADER_DIR, 'app/src/main/java/com/example/cardreader/lan/StartupMandatoryPermissions.kt'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.ok(!crPerms.includes('required = true'), 'CardReader v3.5.0 phải chuyển toàn bộ quyền sang tùy chọn (0 mục required = true)');
 
     const pzGradle = fs.readFileSync(pzGradleFile, 'utf8');
     const pzCode = Number((pzGradle.match(/versionCode\s*=\s*(\d+)/) || [])[1] || 0);
-    assert.ok(pzCode >= 30302, `Paluzz versionCode (${pzCode}) phải >= 30302 (v3.3.2)`);
-    const pzPerms = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/StartupPermissionsHelper.kt'), 'utf8');
-    const pzLoginKt = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/presentation/login/LoginScreen.kt'), 'utf8');
-    const pzLoginVm = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/presentation/login/LoginViewModel.kt'), 'utf8');
-    const pzWebApi = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/web/WebConsoleApiHandler.kt'), 'utf8');
-    const pzWebHtml = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/assets/web_console.html'), 'utf8');
-    const pzStrip = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/presentation/components/SystemInstallStatusStrip.kt'), 'utf8');
-    assert.ok(!pzPerms.includes('required = false'),
-      'Paluzz StartupPermissionsHelper.kt phải bắt buộc BẬT HẾT 100% các mục (0 mục required = false)');
-    assert.ok(pzLoginKt.includes('if (!permSnap.allMandatoryGranted)') && pzLoginVm.includes('areAllMandatoryPermissionsGranted'),
-      'Paluzz LoginScreen & LoginViewModel phải ẩn trang đăng nhập và chặn đăng nhập khi chưa bật hết quyền');
-    assert.ok(pzWebApi.includes('phải bật hết mới cho phép đăng nhập') && pzWebHtml.includes('id="consoleLoginPermGate"') && pzWebHtml.includes('id="accPermLockGate"'),
-      'Paluzz cổng :8080 phải ẩn trang đăng nhập (#consoleLoginPermGate / #accPermLockGate) và chặn API đăng nhập khi chưa bật hết quyền');
-    assert.ok(pzStrip.includes('Hệ điều hành TV: ĐÃ CÀI') && pzStrip.includes('Trợ năng: ĐÃ CÀI'),
-      'Paluzz SystemInstallStatusStrip.kt phải hiển thị rõ ĐÃ CÀI / CHƯA CÀI trên cả màn Đăng nhập và bên trong màn làm việc');
-    console.log('[PASS] 3/3 Hợp đồng xuyên repo Android (CardReader v3.3.2 & Paluzz v3.3.2) khóa cứng Bật hết mới hiện & cho Đăng nhập 100%.');
+    assert.ok(pzCode >= 30500, `Paluzz versionCode (${pzCode}) phải >= 30500 (v3.5.0)`);
+    const pzPerms = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/StartupPermissionsHelper.kt'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.ok(!pzPerms.includes('required = true'), 'Paluzz v3.5.0 phải chuyển toàn bộ quyền sang tùy chọn (0 mục required = true)');
+    console.log('[PASS] 3/3 Hợp đồng xuyên repo Android v3.5.0 bỏ toàn bộ khóa quyền bắt buộc 100%.');
   }
 
-  console.log('\nALL v5.5.2 STRICT ALL-PERMISSIONS LOGIN GATE E2E CHECKS PASSED 100%!');
+  console.log('\nALL v6.0.0 + v3.5.0 NON-BLOCKING PERMISSIONS & HOME OS TELEMETRY CHECKS PASSED 100%!');
 })().catch((err) => {
   console.error('E2E v5.5.0 FAILED:', err);
   process.exit(1);

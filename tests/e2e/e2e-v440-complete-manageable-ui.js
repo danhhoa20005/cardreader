@@ -126,16 +126,17 @@ function seedRichOverview(ov) {
   assert.ok(ovSrvBarAfterNav && !ovSrvBarAfterNav.hidden, 'Quay lại Tổng quan phải giữ nguyên #uxOverviewServerBar tức thì, không bị xóa trắng');
   assert.ok(ovDeck && ovDeck.parentNode, 'Quay lại Tổng quan phải khôi phục tức thì #uxOverviewCommandDeck');
 
-  // 2. Kiểm chứng Menu trái: đúng 6 nút [data-ux-pillar], có #uxSideCountDevices & #uxSideSubNav theo ngữ cảnh
+  // 2. Kiểm chứng Menu trái: đúng 6 nút [data-ux-pillar] & đầy đủ 10 mục cố định chuẩn cmis-web, có #uxSideCountDevices
   const pillarBtns = adm.doc.querySelectorAll('#cmisSidebar [data-ux-pillar]');
   assert.strictEqual(pillarBtns.length, 6, 'Menu trái phải giữ đúng 6 nút chính [data-ux-pillar]');
+  assert.strictEqual(adm.doc.querySelectorAll('#cmisSidebar [data-ux-route]').length, 10, 'Menu trái phải phô diễn đầy đủ 10 mục điều hành chuẩn cmis-web');
   const devCntBadge = adm.doc.getElementById('uxSideCountDevices');
   assert.ok(devCntBadge && !devCntBadge.hidden && /\d+\/\d+/.test(devCntBadge.textContent), 'Menu Thiết bị phải hiện số lượng Box đang bật/tổng số');
 
   UX.navigate('units');
   await settle();
-  let sideSub = adm.doc.getElementById('uxSideSubNav');
-  assert.ok(sideSub && sideSub.innerHTML.includes('Vùng quản lý') && sideSub.innerHTML.includes('Báo cáo khu vực'), 'Menu phụ bên trái phải hiện đúng 3 phân mục của Khu vực & Đơn vị');
+  const unitsHdr = adm.doc.getElementById('uxUnitsHeader');
+  assert.ok(unitsHdr && unitsHdr.innerHTML.includes('Vùng quản lý') && unitsHdr.innerHTML.includes('Báo cáo khu vực'), 'Đầu mục Khu vực & Đơn vị phải hiện đúng 3 phân mục');
 
   // 3. Kiểm chứng Tìm kiếm toàn cục (Ctrl+K) gợi ý lệnh nhanh & chuyển thẳng tới MongoDB/OTA
   gSearch.inp.value = 'mongodb';

@@ -53,27 +53,22 @@ const { createSandbox, MiniElement, buildBundles } = mod.exports;
   const UX = adm.sandbox.window.__CMIS_UX__;
   assert.strictEqual(UX.version, __env.EXPECTED_VERSION);
 
-  // 1. Kiểm chứng Chi tiết thiết bị & Tab 3 Cấu hình: 0 còn nút cài 1 nút / Mở khóa 1 chạm Root
+  // 1. Kiểm chứng Chi tiết thiết bị & Tab 3 Cấu hình: 0 còn nút cài 1 nút / Mở khóa 1 chạm Root & 0 khóa form từ xa
   UX.navigate('devices', { devicesSubView: 'CONSOLE' });
   adm.core.renderAll();
 
-  const onBoxBanner = adm.doc.getElementById('uxDevOnBoxSetupGuideBanner');
-  assert.ok(onBoxBanner && !onBoxBanner.hidden, 'Phải hiển thị khung hướng dẫn cài trực tiếp trên TV Box');
   assert.strictEqual(adm.doc.getElementById('btnUxOnBoxUnlockAll'), null,
     'Phải gỡ bỏ hoàn toàn nút #btnUxOnBoxUnlockAll (Mở khóa Toàn quyền 1 chạm Root)');
-  assert.ok(!onBoxBanner.innerHTML.includes('Mở khóa Toàn quyền 1 chạm') && onBoxBanner.innerHTML.includes('chưa Root'),
-    'Khung hướng dẫn trên Box phải nói rõ máy chưa Root cần cài trực tiếp trên máy');
 
   UX.modules.devices.setDetailTab('config');
   const cfgPane = adm.doc.getElementById('uxDevConfigPane');
   assert.ok(cfgPane, 'Phải có khung Tab 3 Cấu hình');
   assert.strictEqual(adm.doc.getElementById('btnUxCfgLockUnlockAll'), null,
-    'Cổng khóa đăng nhập Tab 3 phải gỡ bỏ hoàn toàn nút #btnUxCfgLockUnlockAll');
+    'Tab 3 phải gỡ bỏ hoàn toàn nút #btnUxCfgLockUnlockAll');
   assert.strictEqual(adm.doc.getElementById('btnUxCfgUnlockRoot'), null,
     'Khung Quản trị Box ở Tab 3 phải gỡ bỏ hoàn toàn nút #btnUxCfgUnlockRoot (Mở khóa quyền Root)');
   assert.ok(adm.doc.getElementById('btnUxCfgOpenA11y') && adm.doc.getElementById('btnUxCfgSetHomeOs'),
     'Tab 3 phải cung cấp đủ 2 nút hỗ trợ mở trang Cài đặt Trợ năng & Hệ điều hành trên màn hình TV');
-  assert.ok(cfgPane.innerHTML.includes('chưa Root'), 'Cổng khóa đăng nhập ở Tab 3 phải ghi rõ máy TV Box chưa Root');
 
   // 2. Kiểm chứng Thanh Hàng loạt & HTML Portal: 0 còn nút Mở khóa Root / Mở khóa 1 chạm
   UX.modules.bulk.selectIds(['unrooted-box-1']);

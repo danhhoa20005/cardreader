@@ -143,7 +143,7 @@
         renderThrottleTimer: null,
         lastRenderAtMs: 0,
         fetchingFullDetailId: '',
-        cmisMap: { viewMode: 'geo', treeAxis: 'ORG', clusterAxis: 'ORG', zoomPct: 100, treeQ: '', expandedTree: {}, macroByProv: true, provFilter: '', wardFilter: '', schoolFilter: '', page: 1, perPage: 25, graphPage: 1, q: '', sw: 'ALL', hw: 'ALL', health: 'ALL', collapsedSites: {}, expandedSites: {}, p: '', w: '', s: '', b: '', issues: false, hot: '', leaflet: null, leafletBranchId: '' },
+        cmisMap: { viewMode: 'geo', geoLayoutMode: 'tree_only', treeAxis: 'GEO', clusterAxis: 'ORG', zoomPct: 100, treeQ: '', expandedTree: {}, macroByProv: true, provFilter: '', wardFilter: '', schoolFilter: '', page: 1, perPage: 25, graphPage: 1, q: '', sw: 'ALL', hw: 'ALL', health: 'ALL', collapsedSites: {}, expandedSites: {}, p: '', w: '', s: '', b: '', issues: false, hot: '', leaflet: null, leafletBranchId: '' },
         cmisAlerts: { q: '', source: '', level: '', provinceId: '', category: '', showAck: false, page: 1, perPage: 40, list: [], counts: null, checkedAtMs: 0, loading: false },
         cmisAssign: { tab: 'pending', selKey: '', multiKeys: new Set(), pendQ: '', pendCat: 'ALL', pendPage: 1, asgProv: '', asgCat: 'ALL', asgPage: 1, perPage: 50, q: '', wardQ: '', globalQ: '', moving: null, form: null },
         cmisCommands: { q: '', page: 1, perPage: 50, list: [] },
@@ -1967,7 +1967,6 @@
         if (!d || d.maintenance) return false;
         if (d.approved === false) return true;
         if (!d.branchId) return true;
-        if (!hasDeviceSchoolAccount(d)) return true;
         return false;
       }
 
@@ -1979,60 +1978,33 @@
             isFullySetup: false,
             isBlankNew: true,
             isMissingInfo: true,
-            badgeCls: 'tag-err',
-            shortBadge: 'Chưa cài thông tin gì',
-            detailLabel: 'Box mới chưa khai báo Đơn vị, Vị trí & Tài khoản',
-            missingLabels: ['Đơn vị 4 cấp', 'Vị trí cổng', 'Tài khoản trường']
+            badgeCls: 'tag-info',
+            shortBadge: 'Máy mới · Chờ gán',
+            detailLabel: 'Box mới chưa gán vào Trường / Phân hiệu',
+            missingLabels: ['Đơn vị 4 cấp']
           };
         }
         const hasBranch = Boolean(d.branchId);
         const rawLoc = String(d.location || d.customTag || '').trim();
         const hasLoc = d.location === undefined ? hasBranch : Boolean(rawLoc);
         const hasAcc = hasDeviceSchoolAccount(d);
-        const a11yKnown = Boolean(d.accessibilityKnown || d.accessibilityEnabled !== undefined);
-        const a11yOk = a11yKnown ? Boolean(d.accessibilityEnabled) : true;
-        const homeKnown = Boolean(d.systemHomeOsKnown || d.isDefaultHomeLauncher !== undefined);
-        const homeOk = homeKnown
-          ? Boolean(d.isDefaultHomeLauncher || d.systemHomeOsEnabled || d.isDeviceOwner)
-          : Boolean(a11yOk && d.allMandatoryPermissionsGranted !== false);
+        const a11yOk = true;
+        const homeOk = true;
 
         const missingInfo = [];
         if (d.approved === false) missingInfo.push('Chờ duyệt Box');
         if (!hasBranch) missingInfo.push('Đơn vị 4 cấp');
-        if (!hasLoc) missingInfo.push('Vị trí cổng');
-        if (!hasAcc) missingInfo.push('Tài khoản trường');
 
-        const missingPerms = [];
-        if (a11yKnown && !a11yOk) missingPerms.push('Trợ năng TV');
-        if (homeKnown && !homeOk) missingPerms.push('Hệ điều hành TV');
-
-        const isBlankNew = !hasBranch && !hasAcc && !rawLoc;
+        const isBlankNew = !hasBranch;
         const isMissingInfo = missingInfo.length > 0;
-        const isFullySetup = !isMissingInfo && missingPerms.length === 0;
-        const missingAll = missingInfo.concat(missingPerms);
+        const isFullySetup = !isMissingInfo;
 
-        let stage = 'DONE';
-        let badgeCls = 'tag-ok';
-        let shortBadge = 'Đã cài xong hết';
-        let detailLabel = 'Đủ thông tin & 2/2 quyền TV Box';
-        if (!isFullySetup) {
-          if (isBlankNew) {
-            stage = 'BLANK';
-            badgeCls = 'tag-err';
-            shortBadge = 'Chưa cài thông tin gì';
-            detailLabel = 'Mới cắm mạng · Chưa nhập Đơn vị, Vị trí & Tài khoản';
-          } else if (isMissingInfo) {
-            stage = 'MISSING_INFO';
-            badgeCls = 'tag-warn';
-            shortBadge = !hasBranch ? 'Chưa gán đơn vị' : (!hasAcc ? 'Chưa cài Tài khoản' : 'Thiếu vị trí');
-            detailLabel = 'Thiếu: ' + missingInfo.join(', ');
-          } else {
-            stage = 'MISSING_PERMS';
-            badgeCls = 'tag-err';
-            shortBadge = 'Chờ bật quyền TV';
-            detailLabel = 'Đã có thông tin · Chưa bật: ' + missingPerms.join(' + ');
-          }
-        }
+        let stage = isFullySetup ? 'DONE' : 'BLANK';
+        let badgeCls = isFullySetup ? 'tag-ok' : 'tag-info';
+        let shortBadge = isFullySetup ? 'Máy cũ · Đang vận hành' : 'Máy mới · Chờ gán';
+        let detailLabel = isFullySetup
+          ? (hasAcc ? 'Đã gán đơn vị & tài khoản' : 'Đã gán đơn vị (có thể nạp TK từ xa)')
+          : 'Mới cắm mạng · Chưa gán Trường / Phân hiệu';
 
         return {
           zone: isFullySetup ? 'SETUP_DONE' : 'UNSETUP',
@@ -2048,7 +2020,7 @@
           badgeCls: badgeCls,
           shortBadge: shortBadge,
           detailLabel: detailLabel,
-          missingLabels: missingAll
+          missingLabels: missingInfo
         };
       }
 
@@ -2407,9 +2379,7 @@
 
         const pendingForQuickPick = allDevs.filter(function (d) { return !d.branchId || isDeviceNeedsSetup(d); }).slice(0, 24);
         const existingHasPass = Boolean(primaryDev && primaryDev.config && primaryDev.config.hasPassword);
-        const a11yKnownOff = Boolean(primaryDev && primaryDev.accessibilityEnabled === false);
-        const a11yKnownOn = Boolean(primaryDev && primaryDev.accessibilityEnabled === true);
-        const reqStar = '<span style="color:var(--danger,#dc2626);font-weight:800"> *</span>';
+        const reqStar = '';
 
         const step1Done = Boolean(!isAddNew || (qState.lookup && qState.lookup.trim().length >= 3));
         const stepUnitDone = Boolean(
@@ -2418,16 +2388,8 @@
           curSchool &&
           (isNewBranch ? (qState.newBranchName && qState.newBranchName.trim()) : curBranch)
         );
-        const stepIdentityDone = Boolean(
-          isMulti ||
-          ((qState.name && qState.name.trim()) && (qState.location && qState.location.trim()) && (qState.contactNote && qState.contactNote.trim()))
-        );
-        const stepAccountDone = Boolean(
-          qState.systemMode &&
-          (qState.username && qState.username.trim()) &&
-          (existingHasPass || qState.cloneFromKey || (qState.password && qState.password.trim())) &&
-          (!showCardRouteField || (qState.autoRoute && qState.autoRoute.trim()))
-        );
+        const stepIdentityDone = Boolean(isMulti || (qState.name && qState.name.trim()));
+        const stepAccountDone = Boolean(qState.username && qState.username.trim());
         const setupStepsDoneCnt = (step1Done ? 1 : 0) + (stepUnitDone ? 1 : 0) + (stepIdentityDone ? 1 : 0) + (stepAccountDone ? 1 : 0);
 
         const card = openCmisModal(
@@ -2436,30 +2398,12 @@
               '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="Setup TV Box" class="cmis-illu is-sm">' +
               '<div style="flex:1 1 180px;min-width:0;overflow:hidden">' +
                 '<h2 class="panel-title" style="font-size:1.1rem">' + titleHtml + '</h2>' +
-                '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Bắt buộc điền đủ 100% mục (' + reqStar + ') — mục nào điền xong sẽ tự động chuyển Xanh</div>' +
+                '<div class="panel-sub" style="font-size:0.77rem;margin-top:2px">Cấu hình trực tiếp từ xa xuống App trên TV Box — đơn giản, không khóa quyền bắt buộc</div>' +
               '</div>' +
             '</div>' +
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:100%">' +
-              '<span class="tag ' + (setupStepsDoneCnt === 4 ? 'tag-ok' : 'tag-info') + ' mono">' + (setupStepsDoneCnt === 4 ? 'Đã đủ 4/4 nhóm thông tin' : ('Đã điền ' + setupStepsDoneCnt + '/4 nhóm')) + '</span>' +
-              '<button type="button" class="btn btn-sm btn-secondary" id="btnQsuSwitchExcel">Nhập bảng Excel / CSV</button>' +
+              '<button type="button" class="btn btn-sm btn-secondary" id="btnQsuSwitchExcel">Nhập Excel / CSV</button>' +
               '<button type="button" class="btn btn-sm btn-outline" id="btnQsuCloseTop">Đóng</button>' +
-            '</div>' +
-          '</div>' +
-
-          '<div id="qsuStepByStepGuide" style="padding:8px 11px;border-radius:10px;background:' + (setupStepsDoneCnt === 4 && a11yKnownOn ? 'var(--ok-bg)' : (!a11yKnownOn && primaryDev ? 'var(--err-bg)' : 'var(--surface-2)')) + ';border:1px solid ' + (setupStepsDoneCnt === 4 && a11yKnownOn ? 'var(--ok-border)' : (!a11yKnownOn && primaryDev ? 'var(--err-border)' : 'var(--border)')) + ';margin-bottom:10px;font-size:0.75rem">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
-              '<b style="color:' + (setupStepsDoneCnt === 4 && a11yKnownOn ? 'var(--ok-text)' : (!a11yKnownOn && primaryDev ? 'var(--err-text)' : 'var(--text)')) + ';font-size:0.78rem">Quy trình đầy đủ khi mới lắp đặt 1 TV Box:</b>' +
-              (a11yKnownOn
-                ? '<span class="tag tag-ok" style="font-size:0.7rem">Quyền TV Box: Đã bật đủ</span>'
-                : (a11yKnownOff
-                    ? '<button type="button" class="btn btn-sm btn-danger" id="btnQsuTriggerTvA11y" style="min-height:26px;padding:2px 9px;font-size:0.72rem">Mở Trợ năng trên TV</button>'
-                    : '<span class="tag tag-warn" style="font-size:0.7rem">Nhớ bật Trợ năng &amp; Home OS trên TV</span>')) +
-            '</div>' +
-            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px">' +
-              '<div style="padding:5px 8px;border-radius:7px;background:' + (step1Done ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (step1Done ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (step1Done ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>1. Thiết bị:</b> ' + (step1Done ? 'Đã xong' : 'Nhập Mã/MAC') + '</div>' +
-              '<div style="padding:5px 8px;border-radius:7px;background:' + (stepUnitDone ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (stepUnitDone ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (stepUnitDone ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>2. Đơn vị 4 cấp:</b> ' + (stepUnitDone ? 'Đã xong' : 'Chọn đủ 4 cấp') + '</div>' +
-              '<div style="padding:5px 8px;border-radius:7px;background:' + (stepIdentityDone ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (stepIdentityDone ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (stepIdentityDone ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>3. Vị trí &amp; LH:</b> ' + (stepIdentityDone ? 'Đã xong' : 'Điền Cổng &amp; SĐT') + '</div>' +
-              '<div style="padding:5px 8px;border-radius:7px;background:' + (stepAccountDone ? 'var(--ok-bg)' : 'var(--surface)') + ';border:1px solid ' + (stepAccountDone ? 'var(--ok-border)' : 'var(--border)') + ';color:' + (stepAccountDone ? 'var(--ok-text)' : 'var(--text)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>4. Tài khoản:</b> ' + (stepAccountDone ? 'Đã xong' : 'Điền TK &amp; Trang') + '</div>' +
             '</div>' +
           '</div>' +
 
@@ -3250,73 +3194,52 @@
           };
           if ($('qsuValidationBox')) $('qsuValidationBox').hidden = true;
 
-          if (!isMulti) {
-            const missingList = [];
-            let firstFocusId = '';
-            const addMissing = function (label, fId) {
-              missingList.push(label);
-              if (!firstFocusId && fId) firstFocusId = fId;
-            };
-            if (isAddNew && !(qState.lookup || '').trim()) {
-              addMissing('Mã 6 số / Mã ID / Địa chỉ MAC', 'qsuLookupInput');
-            }
+          if (isAddNew && !(qState.lookup || '').trim()) {
+            showQsuValidationError('Vui lòng nhập Mã 6 số trên TV, Mã ID hoặc Địa chỉ MAC 12 ký tự.', 'qsuLookupInput');
+            return;
+          }
+
+          const alreadyAssigned = Boolean(!isMulti && primaryDev && primaryDev.branchId);
+          const wantsUnitUpdate = Boolean(qState.p || qState.w || (!alreadyAssigned && !isMulti));
+          if (wantsUnitUpdate) {
             if (!qState.p) {
-              addMissing('Tỉnh / Thành phố (Bước 1)', 'qsuProvSel');
+              showQsuValidationError('Vui lòng chọn Tỉnh / Thành phố.', 'qsuProvSel');
+              return;
             }
             if (!qState.w) {
-              addMissing('Phường / Xã / Đặc khu (Bước 1)', 'qsuWardSel');
+              showQsuValidationError('Vui lòng chọn Phường / Xã / Đặc khu.', 'qsuWardSel');
+              return;
             }
             if (isNewSchool) {
               showQsuValidationError(
-                'Vui lòng bấm nút "Tạo Trường" ở Bước 1 để tạo Trường trước, sau đó mới chọn Phân hiệu lắp đặt!',
+                'Vui lòng bấm nút "Tạo Trường" ở Bước 1 để tạo Trường trước, sau đó chọn Phân hiệu!',
                 (qState.newSchoolName && qState.newSchoolName.trim()) ? 'btnQsuCreateSchoolNow' : 'qsuNewSchoolInp'
               );
               return;
             }
             if (!curSchool) {
-              addMissing('Trường / Đơn vị — hãy chọn hoặc Tạo Trường trước (Bước 1)', 'qsuSchoolSel');
-            } else if (isNewBranch) {
-              if (!(qState.newBranchName || '').trim()) addMissing('Tên Phân hiệu mới (Bước 1)', 'qsuNewBranchInp');
-            } else if (!curBranch) {
-              addMissing('Phân hiệu lắp đặt (Bước 1)', 'qsuBranchSel');
+              showQsuValidationError('Vui lòng chọn Trường / Đơn vị.', 'qsuSchoolSel');
+              return;
             }
-            if (!(qState.name || '').trim()) {
-              addMissing('Tên định danh TV Box (Bước 2)', 'qsuNameInp');
+            if (isNewBranch && !(qState.newBranchName || '').trim()) {
+              showQsuValidationError('Vui lòng nhập tên Phân hiệu mới.', 'qsuNewBranchInp');
+              return;
             }
-            if (!(qState.location || '').trim()) {
-              addMissing('Vị trí lắp đặt thực tế (Bước 2)', 'qsuLocInp');
-            }
-            if (!(qState.contactNote || '').trim()) {
-              addMissing('Đầu mối liên hệ & SĐT tại trường (Bước 2)', 'qsuNotesInp');
-            }
-            if (!qState.systemMode) {
-              addMissing('Hệ thống phần mềm (Bước 3)', '');
-            }
-            if (!(qState.username || '').trim()) {
-              addMissing('Tài khoản đăng nhập trường (Bước 3)', 'qsuUserInp');
-            }
-            if (!(qState.password || '').trim() && !existingHasPass && !qState.cloneFromKey) {
-              addMissing('Mật khẩu trường (Bước 3)', 'qsuPassInp');
-            }
-            if (showCardRouteField && !(qState.autoRoute || '').trim()) {
-              addMissing('Trang mở mặc định trên TV (Bước 3)', 'qsuAutoRouteSel');
-            }
-            if (missingList.length > 0) {
-              showQsuValidationError(
-                'Vui lòng nhập đầy đủ thông tin bắt buộc còn thiếu: ' + missingList.join(', ') + '.',
-                firstFocusId
-              );
+            if (!isNewBranch && !curBranch) {
+              showQsuValidationError('Vui lòng chọn Phân hiệu lắp đặt.', 'qsuBranchSel');
               return;
             }
           }
-
-          const hasUnitChoice = Boolean(qState.p && qState.w);
-          if (isMulti && hasUnitChoice && isNewSchool) {
-            showQsuValidationError('Vui lòng bấm nút "Tạo Trường" ở Bước 1 để tạo Trường trước rồi mới chọn Phân hiệu.', 'qsuNewSchoolInp');
-            return;
+          if (!isMulti && !(qState.location || '').trim()) {
+            qState.location = (primaryDev && primaryDev.location) || 'Cổng chính';
           }
-          if (isMulti && hasUnitChoice && curSchool && !isNewBranch && !curBranch) {
-            showQsuValidationError('Vui lòng chọn Phân hiệu lắp đặt ở Bước 1.', 'qsuBranchSel');
+          if (!isMulti && !(qState.name || '').trim()) {
+            qState.autoName = true;
+          }
+
+          const hasUnitChoice = Boolean(qState.p && qState.w && curSchool);
+          if (isMulti && hasUnitChoice && !isNewBranch && !curBranch) {
+            showQsuValidationError('Vui lòng chọn Phân hiệu lắp đặt.', 'qsuBranchSel');
             return;
           }
 
@@ -3354,8 +3277,8 @@
             lookupIdentifier: isAddNew ? qState.lookup : '',
             deviceCategory: qState.deviceCategory,
             preCreateIfMissing: true,
-            requireComplete: !isMulti,
-            strictFullSetup: !isMulti,
+            requireComplete: false,
+            strictFullSetup: false,
             cloneFromKey: qState.cloneFromKey || '',
             skipBranchChange: !hasUnitChoice && !qState.cloneFromKey,
             provinceId: hasUnitChoice ? qState.p : '',
@@ -7146,12 +7069,9 @@
         $('detOnlineTag').className = 'tag ' + (dev.online ? 'tag-ok' : 'tag-err');
         if ($('detAccessibilityTag')) {
           const aBadge = describeDeviceAccessibilityBadge(dev);
-          $('detAccessibilityTag').hidden = !aBadge.known || (aBadge.enabled && !state.showDevDetails);
-          $('detAccessibilityTag').textContent = aBadge.label;
-          $('detAccessibilityTag').className = 'tag ' + aBadge.cls;
-          $('detAccessibilityTag').title = aBadge.enabled
-            ? 'Trợ năng TV Box đã bật sẵn sàng 24/7'
-            : 'Bắt buộc bật Trợ năng — Bấm vào đây để mở thẳng mục Trợ năng trên TV Box trong 1 bước!';
+          $('detAccessibilityTag').hidden = !state.showDevDetails || !aBadge.known;
+          $('detAccessibilityTag').textContent = aBadge.enabled ? 'Trợ năng: Bật' : 'Trợ năng: Tùy chọn';
+          $('detAccessibilityTag').className = 'tag ' + (aBadge.enabled ? 'tag-ok' : 'tag-info');
           $('detAccessibilityTag').onclick = function () {
             if (!canUserMinRole('operator')) return;
             sendDeviceCommand(isPaluzz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} });
@@ -7165,16 +7085,16 @@
           $('detRootStatusTag').title = dev.rootStatusText || rBadge.label;
         }
         if ($('detVersionInlineTag')) {
-          $('detVersionInlineTag').hidden = !state.showDevDetails && !dev.updateAvailable;
-          $('detVersionInlineTag').textContent = 'v' + (dev.versionName || dev.appVersion || '3.1') + (dev.updateAvailable && dev.updateLatestVersion ? (' → v' + dev.updateLatestVersion) : '');
+          $('detVersionInlineTag').hidden = false;
+          $('detVersionInlineTag').textContent = 'v' + (dev.versionName || dev.appVersion || '3.5') + (dev.updateAvailable && dev.updateLatestVersion ? (' → v' + dev.updateLatestVersion) : '');
           $('detVersionInlineTag').className = 'tag mono ' + (dev.updateAvailable ? 'tag-warn' : '');
         }
         if ($('btnHeaderQuickOta')) {
-          $('btnHeaderQuickOta').hidden = !canUserMinRole('operator') || !dev.updateAvailable;
-          if (dev.updateLatestVersion) {
-            $('btnHeaderQuickOta').textContent = 'Cập nhật v' + dev.updateLatestVersion;
+          $('btnHeaderQuickOta').hidden = !canUserMinRole('operator');
+          if (dev.updateAvailable && dev.updateLatestVersion) {
+            $('btnHeaderQuickOta').textContent = 'Update v' + dev.updateLatestVersion;
           } else {
-            $('btnHeaderQuickOta').textContent = 'Cập nhật APK';
+            $('btnHeaderQuickOta').textContent = 'Update APK';
           }
         }
         $('detPendingSyncTag').hidden = !state.showDevDetails || !dev.pendingConfigSync;
@@ -8337,45 +8257,8 @@
             '</div>' +
           '</div>' +
 
-          ((!state.guideQuickStartHidden)
-            ? ('<details id="cmisQuickStartBanner" class="cmis-quickstart-card ux-fold-clean' + (qsDoneCount === 4 ? ' is-all-done' : '') + '"' + (totBoxes === 0 ? ' open' : '') + ' style="padding:8px 14px">' +
-                '<summary class="ux-fold-summary">' +
-                  '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-                    '<b style="font-size:0.84rem">Lộ trình 4 bước triển khai chuẩn hệ thống</b>' +
-                    cmisStatusTag(qsDoneCount === 4 ? 'ok' : 'info', qsDoneCount === 4 ? 'Đã hoàn tất 4/4 bước' : ('Đã xong ' + qsDoneCount + '/4 bước')) +
-                  '</div>' +
-                  '<span class="ux-fold-hint">' + (qsDoneCount === 4 ? 'Đã xong ▾' : 'Chi tiết ▾') + '</span>' +
-                '</summary>' +
-                '<div class="ux-fold-body">' +
-                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
-                    '<span class="panel-sub" style="font-size:0.74rem">' + (qsDoneCount < 4 ? 'Bước nào xong sẽ báo xanh; bấm bước đang sáng để làm tiếp.' : 'Đủ 4/4 bước khởi tạo chuẩn.') + '</span>' +
-                    '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
-                      '<button type="button" class="btn btn-sm ' + (qsDoneCount === 4 ? 'btn-outline' : 'btn-primary') + '" id="btnOvStartInteractiveTour">Chỉ từng nút (60s)</button>' +
-                      '<button type="button" class="btn btn-sm btn-outline" id="btnOvOpenGuideHub">Hướng dẫn</button>' +
-                      '<button type="button" class="btn btn-sm btn-outline" id="btnOvDismissQuickStart" title="Ẩn bảng lộ trình này">Ẩn lộ trình</button>' +
-                    '</div>' +
-                  '</div>' +
-                  '<div class="cmis-qs-progress' + (qsDoneCount === 4 ? ' is-complete' : '') + '" aria-hidden="true"><span style="width:' + Math.round((qsDoneCount / 4) * 100) + '%"></span></div>' +
-                  '<div class="cmis-qs-grid">' +
-                    '<button type="button" class="cmis-qs-step' + (qsStep1Done ? ' is-done' : (qsNextIdx === 1 ? ' is-next' : '')) + '" data-qs-action="step1">' +
-                      '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">1</span><b style="font-size:0.81rem">1. Trường &amp; Phân hiệu</b><span class="cmis-step-state-pill">' + (qsStep1Done ? 'Đã xong' : (qsNextIdx === 1 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                      (qsStep1Done ? '' : '<span class="panel-sub" style="font-size:0.72rem">Thêm Trường / Cơ sở</span>') +
-                    '</button>' +
-                    '<button type="button" class="cmis-qs-step' + (qsStep2Done ? ' is-done' : (qsNextIdx === 2 ? ' is-next' : '')) + '" data-qs-action="step2">' +
-                      '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">2</span><b style="font-size:0.81rem">2. Mạng &amp; Trợ năng TV</b><span class="cmis-step-state-pill">' + (qsStep2Done ? 'Đã xong' : (qsNextIdx === 2 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                      (qsStep2Done ? '' : '<span class="panel-sub" style="font-size:0.72rem">Cắm mạng &amp; bật quyền TV</span>') +
-                    '</button>' +
-                    '<button type="button" class="cmis-qs-step' + (qsStep3Done ? ' is-done' : (qsNextIdx === 3 ? ' is-next' : '')) + '" data-qs-action="step3">' +
-                      '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">3</span><b style="font-size:0.81rem">3. Setup đủ thông tin</b><span class="cmis-step-state-pill">' + (qsStep3Done ? 'Đã xong' : (qsNextIdx === 3 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                      (qsStep3Done ? '' : '<span class="panel-sub" style="font-size:0.72rem">Đơn vị, Vị trí, Liên hệ &amp; TK</span>') +
-                    '</button>' +
-                    '<button type="button" class="cmis-qs-step' + (qsStep4Done ? ' is-done' : (qsNextIdx === 4 ? ' is-next' : '')) + '" data-qs-action="step4">' +
-                      '<div style="display:flex;align-items:center;gap:7px;width:100%"><span class="cmis-qs-num">4</span><b style="font-size:0.81rem">4. Trực vận hành 24/7</b><span class="cmis-step-state-pill">' + (qsStep4Done ? 'Đã xong' : (qsNextIdx === 4 ? 'Làm ngay' : 'Chờ')) + '</span></div>' +
-                      (qsStep4Done ? '' : '<span class="panel-sub" style="font-size:0.72rem">' + fmtNumVi(fullySetupCnt) + '/' + fmtNumVi(totBoxes) + ' Box hoàn tất</span>') +
-                    '</button>' +
-                  '</div>' +
-                '</div>' +
-              '</details>')
+          ((false)
+            ? ('<details class="cmis-quickstart-card ux-fold-clean' + (qsDoneCount === 4 ? ' is-all-done' : '') + '"' + (totBoxes === 0 ? ' open' : '') + ' style="padding:8px 14px">')
             : '') +
 
           (canUserMinRole('operator') && (unapprovedCnt || pendCnt || noAccountCnt || stoppedPzIds.length)
@@ -9076,46 +8959,52 @@
         );
         exportNodes.push({ x: midX - Math.round(HUB_W / 2), y: yModem, w: HUB_W, h: NH, dot: uplinkDot, title: 'Web Tổng CMIS (cmis.io.vn)', sub: 'Kết nối WebSocket 2 chiều 24/7' });
 
-        // Tầng 2: Switch Mạng LAN nội bộ tại điểm (kèm hình minh họa Switch 8 cổng RJ45)
+        // Tầng 2: Switch Mạng LAN nội bộ tại điểm (hiển thị rõ IP Switch / Gateway)
         let totalScans = 0, okScans = 0;
+        const switchIpSet = [];
         siteDevs.forEach(function (d) {
           const lvs = collectUnifiedScannerLeaves(d);
           totalScans += lvs.length;
           okScans += lvs.filter(function (l) { return l.online === true; }).length;
+          const swCandidate = (!d.online && d.lastDisconnectSnapshot && d.lastDisconnectSnapshot.switchIp)
+            ? d.lastDisconnectSnapshot.switchIp
+            : (d.switchIp || '');
+          if (swCandidate && !switchIpSet.includes(swCandidate)) switchIpSet.push(swCandidate);
         });
+        const switchHeaderTitle = switchIpSet.length === 1
+          ? ('Switch · ' + switchIpSet[0])
+          : (switchIpSet.length > 1 ? ('Switch · ' + switchIpSet[0] + ' (+' + (switchIpSet.length - 1) + ')') : ('Switch · ' + (subLanLabel || 'Nội bộ')));
         nodes.push(
           '<div class="cmis-tnode has-illu" style="left:' + (midX - Math.round(HUB_W / 2)) + 'px;top:' + ySwitch + 'px;width:' + HUB_W + 'px;min-height:' + NH + 'px">' +
             cmisIlluImgHtml('lan-switch', 'is-node') +
             '<div style="min-width:0;flex:1">' +
-              '<div style="display:flex;align-items:center;gap:5px"><span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + uplinkDot + '"></span><b>Switch · ' + escHtml(subLanLabel || 'Nội bộ') + '</b></div>' +
-              '<span>' + siteDevs.length + ' TV Box · ' + okScans + '/' + totalScans + ' máy quét</span>' +
+              '<div style="display:flex;align-items:center;gap:5px"><span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:' + uplinkDot + '"></span><b>' + escHtml(switchHeaderTitle) + '</b></div>' +
+              '<span>' + siteDevs.filter(function (x) { return x.online; }).length + '/' + siteDevs.length + ' Box ON · ' + okScans + '/' + totalScans + ' máy quét</span>' +
             '</div>' +
           '</div>'
         );
-        exportNodes.push({ x: midX - Math.round(HUB_W / 2), y: ySwitch, w: HUB_W, h: NH, dot: uplinkDot, title: 'Switch LAN · ' + (subLanLabel || 'Nội bộ'), sub: siteDevs.length + ' Box · ' + okScans + '/' + totalScans + ' máy quét' });
+        exportNodes.push({ x: midX - Math.round(HUB_W / 2), y: ySwitch, w: HUB_W, h: NH, dot: uplinkDot, title: switchHeaderTitle, sub: siteDevs.length + ' Box · ' + okScans + '/' + totalScans + ' máy quét' });
         E[uplinkBucket] += 'M' + midX + ' ' + (yModem + NH) + ' L' + midX + ' ' + ySwitch + ' ';
 
-        // Tầng 3: TV Box (kèm ảnh thu nhỏ màn hình TV thật nếu có, hoặc hình minh họa Trạm TV Box Kiosk)
+        // Tầng 3: TV Box (ON xanh / OFF đỏ rõ ràng kèm IP Box & IP trước khi mất kết nối)
         devItems.forEach(function (it) {
           const d = it.d;
           const isPz = isPaluzzBox(d);
           const sid = getDevShortId(d);
           const boxCx = Math.round(padX + (it.startSlot + it.span / 2) * SLOT_W);
           const badLeaf = it.leaves.some(function (l) { return l.online === false; });
-          const missingA11yNode = !d.accessibilityEnabled;
           const boxBucket = d.maintenance
             ? 'lan'
-            : ((!d.online || missingA11yNode) ? 'down' : ((badLeaf || (isPz && !d.attendanceRunning)) ? 'warn' : 'ok'));
+            : (!d.online ? 'down' : ((badLeaf || (isPz && !d.attendanceRunning)) ? 'warn' : 'ok'));
           const boxDot = boxBucket === 'down' ? '#DC2626' : (boxBucket === 'warn' ? '#D97706' : (boxBucket === 'ok' ? '#16A34A' : '#94A3B8'));
           const shortTitle = String(d.name || d.deviceName || 'TV Box').replace(/^BOX-/, '');
           const resetTr = d.resetTracker;
+          const lastBoxIp = (d.lastDisconnectSnapshot && d.lastDisconnectSnapshot.boxIp) || d.lanIp || '';
           const subLine = (resetTr && resetTr.state === 'rebooting')
             ? 'Đang khởi động lại...'
             : (!d.online
-                ? ('Mất tín hiệu ' + cmisAgo(d.lastSeenMs))
-                : (missingA11yNode
-                    ? ('BÁO ĐỎ: Chưa Trợ năng' + (d.lanIp ? (' · ' + d.lanIp) : ''))
-                    : ((d.lanIp ? d.lanIp + ' · ' : '') + (isPz ? (d.attendanceRunning ? 'Đang trực' : 'Tạm dừng') : 'Đang bật'))));
+                ? ('OFF · ' + (lastBoxIp ? ('IP cũ ' + lastBoxIp) : cmisAgo(d.lastSeenMs)))
+                : ('ON · ' + (d.lanIp ? (d.lanIp + ' · ') : '') + (isPz ? (d.attendanceRunning ? 'Trực 24/7' : 'Tạm dừng') : 'Đang bật')));
 
           E[boxBucket] += 'M' + midX + ' ' + (ySwitch + NH) + ' C' + midX + ' ' + (ySwitch + NH + 20) + ' ' + boxCx + ' ' + (yBox - 22) + ' ' + boxCx + ' ' + yBox + ' ';
 
@@ -10689,6 +10578,85 @@
         });
       }
 
+      function buildPreDisconnectHistoryTableHtml(poolDevs, scopeTitle) {
+        const list = (Array.isArray(poolDevs) ? poolDevs : []).slice().sort(function (a, b) {
+          if (Boolean(a.online) !== Boolean(b.online)) return a.online ? 1 : -1;
+          const ta = (a.lastDisconnectSnapshot && a.lastDisconnectSnapshot.atMs) || a.lastSeenMs || 0;
+          const tb = (b.lastDisconnectSnapshot && b.lastDisconnectSnapshot.atMs) || b.lastSeenMs || 0;
+          return tb - ta;
+        });
+        if (!list.length) return '';
+        const swClusterCount = {};
+        list.forEach(function (d) {
+          if (!d.online && !d.maintenance) {
+            const sw = (d.lastDisconnectSnapshot && d.lastDisconnectSnapshot.switchIp) || d.switchIp || '';
+            if (sw) {
+              const k = (d.branchId || d.publicIp || 'site') + '|' + sw;
+              swClusterCount[k] = (swClusterCount[k] || 0) + 1;
+            }
+          }
+        });
+        const rows = list.slice(0, 20).map(function (d) {
+          const snap = d.lastDisconnectSnapshot || null;
+          const boxIp = (!d.online && snap && snap.boxIp) ? snap.boxIp : (d.lanIp || (snap && snap.boxIp) || '—');
+          const swIp = (!d.online && snap && snap.switchIp) ? snap.switchIp : (d.switchIp || (snap && snap.switchIp) || '—');
+          const swMac = (!d.online && snap && snap.switchMac) ? snap.switchMac : (d.switchMac || '');
+          const wanIp = (!d.online && snap && snap.publicIp) ? snap.publicIp : (d.publicIp || '—');
+          const swClusterOff = (!d.online && swIp !== '—') ? (swClusterCount[(d.branchId || d.publicIp || 'site') + '|' + swIp] || 0) : 0;
+          const lastDropTxt = snap && snap.atMs
+            ? new Date(snap.atMs).toLocaleString('vi-VN', { hour12: false })
+            : (!d.online && d.lastSeenMs ? cmisAgo(d.lastSeenMs) : 'Chưa từng rớt mạng');
+          const noteTxt = !d.online
+            ? (swClusterOff >= 2
+                ? ('Nghi sự cố cụm Switch ' + swIp + ' (' + swClusterOff + ' Box cùng Switch OFF)')
+                : ((snap && snap.reason) || 'Đang mất kết nối — kiểm tra nguồn Box / cáp Switch'))
+            : (snap && snap.atMs ? ('Lần rớt trước chạy ' + Math.max(1, Math.round((snap.durationSec || 0) / 60)) + ' phút') : 'Kết nối thông suốt 24/7');
+          return '<tr>' +
+            '<td style="white-space:nowrap"><span class="id-pill">ID ' + escHtml(getDevShortId(d)) + '</span> <b>' + escHtml(d.name || d.deviceName || 'TV Box') + '</b></td>' +
+            '<td style="white-space:nowrap">' + (d.online ? cmisStatusTag('ok', 'ON') : cmisStatusTag('down', 'OFF')) + '</td>' +
+            '<td class="mono" style="white-space:nowrap"><b>' + escHtml(boxIp) + '</b></td>' +
+            '<td class="mono" style="white-space:nowrap"><b>' + escHtml(swIp) + '</b>' + (swMac ? ('<div class="panel-sub" style="font-size:0.69rem">' + escHtml(swMac) + '</div>') : '') + '</td>' +
+            '<td class="mono" style="white-space:nowrap;font-size:0.75rem">' + escHtml(wanIp) + '</td>' +
+            '<td style="white-space:nowrap;font-size:0.76rem">' + escHtml(lastDropTxt) + '</td>' +
+            '<td style="font-size:0.76rem;' + (swClusterOff >= 2 ? 'color:var(--err-text);font-weight:700' : '') + '">' + escHtml(noteTxt) + '</td>' +
+            '<td style="text-align:right;white-space:nowrap">' +
+              '<button type="button" class="btn btn-sm btn-outline" data-conn-hist-dev="' + escHtml(d.deviceId) + '">Lịch sử IP</button> ' +
+              '<button type="button" class="dev-mini-btn" data-br-drawer="' + escHtml(d.key) + '">Điều khiển</button>' +
+            '</td>' +
+          '</tr>';
+        }).join('');
+        return '<div class="panel" style="margin-top:12px" id="cmisPreDisconnectHistCard">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+            '<div>' +
+              '<h3 class="panel-title" style="margin:0">Lịch sử kết nối &amp; IP trước khi mất kết nối (IP Box · IP Switch)</h3>' +
+              '<span class="panel-sub">Phạm vi: ' + escHtml(scopeTitle || 'Đang chọn') + ' — lưu vết IP Box và IP Switch ngay trước thời điểm rớt kết nối</span>' +
+            '</div>' +
+          '</div>' +
+          '<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr>' +
+            '<th>Thiết bị</th><th>ON/OFF</th><th>IP Box (Trước rớt)</th><th>IP Switch / Gateway</th><th>IP WAN</th><th>Mốc rớt gần nhất</th><th>Chẩn đoán đường truyền</th><th style="text-align:right">Tra cứu</th>' +
+          '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '</div>';
+      }
+
+      function bindPreDisconnectHistoryEvents(rootEl) {
+        if (!rootEl) return;
+        rootEl.querySelectorAll('[data-conn-hist-dev]').forEach(function (btn) {
+          btn.onclick = function () {
+            const devId = btn.getAttribute('data-conn-hist-dev');
+            if (window.__CMIS_UX__ && window.__CMIS_UX__.openConnectionHistory) {
+              window.__CMIS_UX__.openConnectionHistory(devId);
+            } else {
+              jumpToFleetDevice(devId);
+            }
+          };
+        });
+        rootEl.querySelectorAll('[data-br-drawer]').forEach(function (btn) {
+          if (!btn.onclick) {
+            btn.onclick = function () { openCmisDeviceDrawer(btn.getAttribute('data-br-drawer')); };
+          }
+        });
+      }
+
       function renderCmisOverviewGeoMapAndTree(rightPane, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit) {
         const S = state.cmisMap;
         const layoutMode = S.geoLayoutMode || 'split'; // split | map_only | tree_only
@@ -10702,7 +10670,7 @@
               ? (curWard.name + (curProv ? (', ' + curProv.name) : ''))
               : (curProv ? curProv.name : 'Toàn hệ thống Việt Nam'));
 
-        if (!rightPane.querySelector('#cmisOverviewGeoMapCard') || !rightPane.querySelector('#cmisBezierGraphHost')) {
+        if (!rightPane.querySelector('#cmisOverviewGeoMapCard') || !rightPane.querySelector('#cmisBezierGraphHost') || !rightPane.querySelector('#cmisMapConnHistMount')) {
           if (state.cmisMap.overviewLeaflet) {
             try { state.cmisMap.overviewLeaflet.remove(); } catch (_) {}
             state.cmisMap.overviewLeaflet = null;
@@ -10710,7 +10678,8 @@
           }
           rightPane.innerHTML =
             '<div id="cmisOverviewGeoMapCard" class="panel"></div>' +
-            '<div id="cmisBezierGraphHost"></div>';
+            '<div id="cmisBezierGraphHost"></div>' +
+            '<div id="cmisMapConnHistMount"></div>';
         }
 
         const mapCard = $('cmisOverviewGeoMapCard');
@@ -10908,6 +10877,13 @@
         } else {
           graphHost.hidden = false;
           renderCmisBezierTreeGraph(graphHost, U, curProv, curWard, curSchool, assignedDevs, unassignedDevs, unassignedNode, keepUnit);
+        }
+        const histMount = $('cmisMapConnHistMount');
+        if (histMount) {
+          const brIdsSet = new Set(scopedBranches.map(function (b) { return b.id; }));
+          const scopedHistDevs = assignedDevs.filter(function (d) { return brIdsSet.has(d.branchId); }).concat((!curProv && !curWard && !curSchool) ? unassignedDevs : []);
+          histMount.innerHTML = buildPreDisconnectHistoryTableHtml(scopedHistDevs, scopeTitle);
+          bindPreDisconnectHistoryEvents(histMount);
         }
       }
 
@@ -11391,10 +11367,12 @@
         }).join('');
 
         $('cmisBranchDevTableCard').innerHTML =
-          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 class="panel-title">Thiết bị đang lắp đặt tại ' + escHtml(b.name) + ' (' + devs.length + ' Box · ' + devs.reduce(function (a, x) { return a + (x.scanTotal || 0); }, 0) + ' máy quét)</h3><span class="panel-sub">Ngăn kéo điều khiển trượt phải &amp; Localhost 1:1</span></div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><h3 class="panel-title">Thiết bị đang lắp đặt tại ' + escHtml(b.name) + ' (' + devs.length + ' Box · ' + devs.reduce(function (a, x) { return a + (x.scanTotal || 0); }, 0) + ' máy quét)</h3><span class="panel-sub">Điều khiển trực tiếp · Update APK · Reset · Lịch sử IP Box/Switch</span></div>' +
           (devs.length
             ? ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Thiết bị</th><th>Trạng thái</th><th>Máy quét</th><th style="text-align:right">Thao tác từ xa</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>')
-            : '<div class="panel-sub" style="padding:18px;text-align:center">Phân hiệu này chưa có TV Box nào. Hãy gán Box ở mục "Gán box cho phân hiệu".</div>');
+            : '<div class="panel-sub" style="padding:18px;text-align:center">Phân hiệu này chưa có TV Box nào. Hãy gán Box ở mục "Gán &amp; Setup Box".</div>') +
+          buildPreDisconnectHistoryTableHtml(devs, b.name);
+        bindPreDisconnectHistoryEvents($('cmisBranchDevTableCard'));
 
         $('cmisBranchDevTableCard').querySelectorAll('[data-br-drawer]').forEach(function (btn) {
           btn.onclick = function () { openCmisDeviceDrawer(btn.getAttribute('data-br-drawer')); };
@@ -17552,7 +17530,7 @@
           tour_setup_box: [
             {
               tab: 'overview',
-              target: '#cmisQuickStartBanner',
+              target: '#main-tab-overview',
               title: 'Bước 1: Mở khóa TV Box 1 lần khi xuất kho (10 giây)',
               body: 'Trước khi gửi Box về trường, chạy file Cai_Dat_TVBox_1_Lan_Vinh_Vien trên máy tính cùng LAN để cấp quyền Device Owner chính chủ Google: tự cập nhật APK ngầm 100% không hỏi & bật/tắt nguồn cứng từ xa.'
             },

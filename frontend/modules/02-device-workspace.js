@@ -35,8 +35,7 @@
   }
 
   function isDeviceMissingPermissions(d) {
-    if (!d) return false;
-    return !d.accessibilityEnabled || d.allMandatoryPermissionsGranted === false;
+    return Boolean(d && d.accessibilityEnabled === false);
   }
 
   function isDeviceScannerDegraded(d) {
@@ -133,24 +132,13 @@
       return core.describeDeviceSetupZone(d);
     }
     const hasBranch = Boolean(d && d.branchId);
-    const rawLoc = String((d && (d.location || d.customTag)) || '').trim();
-    const hasLoc = d && d.location === undefined ? hasBranch : Boolean(rawLoc);
-    const hasAcc = Boolean(d && (d.loginState === 'LOGGED_IN' || (d.loggedInUser && String(d.loggedInUser).trim()) || (d.config && d.config.username && String(d.config.username).trim())));
-    const a11yKnown = Boolean(d && (d.accessibilityKnown || d.accessibilityEnabled !== undefined));
-    const a11yOk = a11yKnown ? Boolean(d.accessibilityEnabled) : true;
-    const homeKnown = Boolean(d && (d.systemHomeOsKnown || d.isDefaultHomeLauncher !== undefined));
-    const homeOk = homeKnown
-      ? Boolean(d.isDefaultHomeLauncher || d.systemHomeOsEnabled || d.isDeviceOwner)
-      : Boolean(a11yOk && (!d || d.allMandatoryPermissionsGranted !== false));
-    const isBlankNew = Boolean(d && !hasBranch && !hasAcc && !rawLoc);
-    const isMissingInfo = Boolean(!d || d.approved === false || !hasBranch || !hasLoc || !hasAcc);
-    const isFullySetup = Boolean(d && !isMissingInfo && a11yOk && homeOk);
+    const isFullySetup = Boolean(d && d.approved !== false && hasBranch);
     return {
       zone: isFullySetup ? 'SETUP_DONE' : 'UNSETUP',
       isFullySetup: isFullySetup,
-      isBlankNew: isBlankNew,
-      isMissingInfo: isMissingInfo,
-      shortBadge: isFullySetup ? 'Đã cài xong hết' : (isBlankNew ? 'Chưa cài thông tin gì' : (!hasBranch ? 'Chưa gán đơn vị' : (!hasAcc ? 'Chưa cài Tài khoản' : (isMissingInfo ? 'Thiếu thông tin' : 'Chờ bật quyền TV'))))
+      isBlankNew: !hasBranch,
+      isMissingInfo: !isFullySetup,
+      shortBadge: isFullySetup ? 'Máy cũ · Đang vận hành' : 'Máy mới · Chờ gán'
     };
   }
 
@@ -1590,15 +1578,12 @@
               '<button type="button" class="dev-mini-btn" id="btnUxStripNextDev" title="Chuyển sang TV Box kế tiếp trong danh sách đang lọc">Tiếp ›</button>' +
             '</span>')
           : '') +
-        '<span class="ux-qfact' + (!twoPillarsOk ? ' is-a11y-danger' : '') + '"><span>Hệ thống:</span><b style="color:' + (twoPillarsOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + (twoPillarsOk ? 'ĐÃ CÀI ĐỦ 2/2' : ('CHƯA CÀI ĐỦ (' + donePillars + '/2)')) + '</b></span>' +
-        '<span class="ux-qfact' + (!a11yOk ? ' is-a11y-danger' : '') + '"><span>1. Trợ năng:</span><b style="color:' + (a11yOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(a11yTxt) + '</b>' +
-          (!a11yOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripEnableA11y">Mở trên TV</button>' : '') +
-        '</span>' +
-        '<span class="ux-qfact' + (!homeOsOk ? ' is-a11y-danger' : '') + '"><span>2. Hệ điều hành TV:</span><b style="color:' + (homeOsOk ? 'var(--ok-text)' : 'var(--err-text)') + '">' + esc(dev.homeOsProvidedBySibling ? 'ĐÃ CÀI (APP CÙNG BOX)' : homeOsTxt) + '</b>' +
-          (!homeOsOk && canOp ? ' <button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxStripSetHomeOs">Mở trên TV</button>' : '') +
-        '</span>' +
+        '<span class="ux-qfact"><span>Mạng LAN:</span><b class="mono">Box ' + esc(dev.lanIp || '—') + (dev.switchIp ? (' · Sw ' + esc(dev.switchIp)) : '') + '</b></span>' +
+        '<span class="ux-qfact"><span>Bản APK:</span><b class="mono">v' + esc(dev.appVersion || dev.versionName || '1.0') + '</b></span>' +
+        (!a11yOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripEnableA11y" title="Tùy chọn mở cài đặt Trợ năng trên TV">Trợ năng TV</button>' : '') +
+        (!homeOsOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripSetHomeOs" title="Tùy chọn đặt màn hình chính TV">Màn hình chính TV</button>' : '') +
         (queuedCnt > 0
-          ? ('<span class="ux-qfact is-a11y-danger"><span>Lệnh chờ mạng:</span><b>' + queuedCnt + ' lệnh</b>' +
+          ? ('<span class="ux-qfact"><span>Lệnh chờ mạng:</span><b>' + queuedCnt + ' lệnh</b>' +
               (canOp ? ' <button type="button" class="dev-mini-btn" id="btnUxStripClearPendingCmds">Hủy lệnh chờ</button>' : '') +
             '</span>')
           : '') +
@@ -1608,6 +1593,8 @@
         (dev.maintenance ? '<span class="tag tag-warn">Đang bảo trì</span>' : '') +
       '</div>' +
       '<div class="ux-dev-qstrip-btns">' +
+        '<button type="button" class="dev-mini-btn" id="btnUxStripConnHist">Lịch sử IP</button>' +
+        (canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripUpdateApk">Update APK</button>' : '') +
         ((dev.online || dev.hasScreenshot) ? '<button type="button" class="dev-mini-btn" id="btnUxStripViewScreen">Xem màn TV</button>' : '') +
         '<details class="ux-drop is-right">' +
           '<summary class="dev-mini-btn">Chi tiết &amp; Tác vụ ▾</summary>' +
@@ -1615,17 +1602,15 @@
             '<div class="ux-drop-sec">Thông số định danh máy</div>' +
             '<div class="ux-drop-kv"><span>Mã cứng:</span><b class="mono">' + esc(hwCode) + '</b></div>' +
             '<div class="ux-drop-kv"><span>IP LAN:</span><b class="mono">' + esc(lanTxt) + '</b></div>' +
+            (dev.switchIp ? ('<div class="ux-drop-kv"><span>IP Switch:</span><b class="mono">' + esc(dev.switchIp) + '</b></div>') : '') +
             (locTxt ? ('<div class="ux-drop-kv"><span>Vị trí:</span><b>' + esc(locTxt) + '</b></div>') : '') +
             '<div class="ux-drop-kv"><span>Tài khoản:</span><b>' + esc(acctTxt) + '</b></div>' +
             '<div class="ux-drop-kv"><span>Quyền nguồn:</span><b>' + esc(pwrTxt) + '</b></div>' +
+            '<div class="ux-drop-kv"><span>Hệ điều hành TV:</span><b>' + esc(dev.homeOsProvidedBySibling ? 'ĐÃ CÀI (APP CÙNG BOX)' : homeOsTxt) + '</b></div>' +
             '<div class="ux-drop-sep"></div>' +
-            '<button type="button" class="ux-drop-item' + (!twoPillarsOk ? ' is-danger' : '') + '" id="btnUxStripOnBoxGuide">' +
-              (!twoPillarsOk ? 'Hướng dẫn cài trên Box' : 'Checklist trên Box') +
-            '</button>' +
             (canOp
-              ? ('<button type="button" class="ux-drop-item" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Đổi phân hiệu / Tài khoản' : 'Gán phân hiệu &amp; Tài khoản') + '</button>' +
-                 (dev.online && a11yOk && !fullPermsOk ? '<button type="button" class="ux-drop-item" id="btnUxStripOpenNextPerm">Mở bước quyền tiếp theo trên TV (làm từ xa)</button>' : '') +
-                 (isPz && dev.online ? '<button type="button" class="ux-drop-item" id="btnUxStripEnterKiosk">Bật màn Trực Kiosk 24/7 tối giản trên TV</button>' : '') +
+              ? ('<button type="button" class="ux-drop-item" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Cấu hình trực tiếp / Đổi đơn vị' : 'Gán đơn vị &amp; Cấu hình trực tiếp') + '</button>' +
+                 (isPz ? '<button type="button" class="ux-drop-item" id="btnUxStripEnterKiosk">Bật màn Trực Kiosk 24/7 tối giản trên TV</button>' : '') +
                  (dev.branchId && core.openBranchGpsModal ? '<button type="button" class="ux-drop-item" id="btnUxStripBranchGps">Ghim / Xem vị trí Google Maps</button>' : '') +
                  '<button type="button" class="ux-drop-item" id="btnUxStripToggleMaint">' + (dev.maintenance ? 'Tắt chế độ Bảo trì' : 'Bật chế độ Bảo trì') + '</button>' +
                  ((dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false)
@@ -1637,6 +1622,19 @@
           '</div>' +
         '</details>' +
       '</div>';
+
+    const btnStripHist = document.getElementById('btnUxStripConnHist');
+    if (btnStripHist) {
+      btnStripHist.onclick = function () {
+        if (UX.openConnectionHistory) UX.openConnectionHistory(dev);
+      };
+    }
+    const btnStripOta = document.getElementById('btnUxStripUpdateApk');
+    if (btnStripOta) {
+      btnStripOta.onclick = function () {
+        if (UX.triggerDirectApkOta) UX.triggerDirectApkOta(dev, btnStripOta);
+      };
+    }
 
     const btnClearPend = document.getElementById('btnUxStripClearPendingCmds');
     if (btnClearPend) {
@@ -1732,7 +1730,16 @@
     if (btnNext) btnNext.onclick = function () { jumpNeighbor(1); };
   }
 
-  function renderOnBoxSetupGuideBanner(dev) {
+  function renderOnBoxSetupGuideBanner() {
+    const mount = document.getElementById('uxDevOnBoxSetupGuideBanner');
+    if (mount) {
+      mount.hidden = true;
+      mount.innerHTML = '';
+    }
+    return;
+  }
+
+  function _unusedLegacyOnBoxSetupBanner(dev) {
     const mount = document.getElementById('uxDevOnBoxSetupGuideBanner');
     if (!mount || !core) return;
     if (!dev) {
@@ -2071,12 +2078,12 @@
     mount._sig = sig;
 
     const st1Tone = dev.online ? (dev.wsConnected ? 'is-ok' : 'is-warn') : 'is-down';
-    const st2Tone = (!dev.online || !a11yOk) ? 'is-down' : ((!dev.branchId || !hasAcct) ? 'is-warn' : 'is-ok');
+    const st2Tone = !dev.online ? 'is-down' : (!dev.branchId ? 'is-warn' : 'is-ok');
     const st3Tone = isPz
       ? (termOk > 0 ? 'is-ok' : (dev.online ? 'is-warn' : 'is-down'))
       : (usbCnt > 0 ? 'is-ok' : (dev.online ? 'is-info' : 'is-down'));
 
-    const pipeHasIssue = !dev.online || !a11yOk || (isPz && termOk === 0) || pendCards > 0;
+    const pipeHasIssue = !dev.online || (isPz && termOk === 0) || pendCards > 0;
     mount.innerHTML =
       '<details class="ux-fold-clean ux-pipe-fold"' + (pipeHasIssue ? ' open' : '') + '>' +
         '<summary class="ux-fold-summary">' +
@@ -2101,16 +2108,13 @@
           '<div class="ux-pipe-stage ' + st2Tone + '">' +
             '<img src="/frontend/public/illustrations/tvbox-kiosk.svg" alt="" class="cmis-illu is-sm">' +
             '<div class="ux-pipe-meta">' +
-              '<span class="ux-pipe-step">2. Trạm Android TV Box</span>' +
-              '<b>ID ' + esc(core.getDevShortId(dev)) + (dev.lanIp ? (' · ' + esc(dev.lanIp)) : '') + '</b>' +
-              '<span>' + (dev.branchId && hasAcct ? 'Đã đủ Phân hiệu &amp; Tài khoản' : 'Chưa cài xong Đơn vị / Tài khoản') +
-                (a11yOk ? ' · Trợ năng: Đã bật' : ' · <b style="color:var(--err-text)">CHƯA BẬT TRỢ NĂNG</b>') + '</span>' +
-              (canOp && (!dev.branchId || !hasAcct || (!a11yOk && dev.online))
-                ? ('<div class="ux-pipe-btns">' +
-                    ((!dev.branchId || !hasAcct) ? '<button type="button" class="dev-mini-btn" id="btnUxPipeQuickSetup">Setup ngay</button>' : '') +
-                    ((!a11yOk && dev.online) ? '<button type="button" class="dev-mini-btn ux-a11y-red-btn" id="btnUxPipeEnableA11y">Mở Trợ năng trên TV</button>' : '') +
-                  '</div>')
-                : '') +
+              '<span class="ux-pipe-step">2. Trạm Android TV Box &amp; Switch LAN</span>' +
+              '<b>ID ' + esc(core.getDevShortId(dev)) + (dev.lanIp ? (' · Box ' + esc(dev.lanIp)) : '') + (dev.switchIp ? (' · Sw ' + esc(dev.switchIp)) : '') + '</b>' +
+              '<span>' + (dev.branchId ? 'Đã gán đơn vị vận hành' : 'Máy mới chờ gán đơn vị') + (hasAcct ? (' · TK: ' + esc(dev.loggedInUser || (dev.config && dev.config.username) || '')) : '') + '</span>' +
+              '<div class="ux-pipe-btns">' +
+                (canOp && !dev.branchId ? '<button type="button" class="dev-mini-btn" id="btnUxPipeQuickSetup">Gán &amp; Setup</button>' : '') +
+                '<button type="button" class="dev-mini-btn" id="btnUxPipeConnHist">Lịch sử IP</button>' +
+              '</div>' +
             '</div>' +
           '</div>' +
           '<span class="ux-pipe-arrow" aria-hidden="true">→</span>' +
@@ -2136,8 +2140,8 @@
 
     const qsB = document.getElementById('btnUxPipeQuickSetup');
     if (qsB) qsB.onclick = function () { core.openQuickSetupModal({ dev: dev }); };
-    const a11yB = document.getElementById('btnUxPipeEnableA11y');
-    if (a11yB) a11yB.onclick = function () { core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_accessibility', payload: {} }); };
+    const chB = document.getElementById('btnUxPipeConnHist');
+    if (chB) chB.onclick = function () { if (UX.openConnectionHistory) UX.openConnectionHistory(dev); };
     const scanB = document.getElementById('btnUxPipeScanLan');
     if (scanB) scanB.onclick = function () { const b = document.getElementById('btnCcScanLan'); if (b) b.click(); };
     const flushB = document.getElementById('btnUxPipeFlushOffline');
@@ -2202,86 +2206,51 @@
     const latestVer = dev.updateLatestVersion || '';
 
     const hasAcct = Boolean(dev.loggedInUser || (dev.config && dev.config.username));
-    const homeOsReady = (dev.systemHomeOsKnown || dev.isDefaultHomeLauncher !== undefined)
-      ? Boolean(dev.isDefaultHomeLauncher || dev.systemHomeOsEnabled || dev.isDeviceOwner)
-      : Boolean(dev.accessibilityEnabled && dev.allMandatoryPermissionsGranted !== false);
-    const hasHardReboot = Boolean(dev.rooted || dev.isDeviceOwner || dev.accessibilityEnabled);
-    const allPermsReady = Boolean(dev.accessibilityEnabled && homeOsReady && dev.allMandatoryPermissionsGranted !== false);
-    const grantedCnt = Number(dev.grantedMandatoryPermissions) || ((dev.accessibilityEnabled ? 1 : 0) + (homeOsReady ? 1 : 0));
-    const totalCnt = Number(dev.totalMandatoryPermissions) || 2;
-    const unitAndLocReady = Boolean(dev.branchId && dev.location);
-    const readyCount = [unitAndLocReady, hasAcct, Boolean(dev.accessibilityEnabled), homeOsReady].filter(Boolean).length;
+    const allPermsReady = true;
     const storedHasPass = Boolean((dev.config && dev.config.hasPassword) || dev.loggedInUser);
 
     mount.innerHTML =
-      '<div id="uxDevReadinessBar" class="panel ux-readiness-bar" style="margin-bottom:12px">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
-          '<b style="font-size:0.84rem">Danh mục kiểm tra chuẩn vận hành TV Box (4 tiêu chí)</b>' +
-          '<span class="tag ' + ((!dev.accessibilityEnabled || !homeOsReady) ? 'tag-err' : (unitAndLocReady && hasAcct ? 'tag-ok' : 'tag-warn')) + '">' +
-            (!dev.accessibilityEnabled
-              ? ('CHƯA BẬT TRỢ NĂNG (1/2) · ' + readyCount + '/4 đạt')
-              : (!homeOsReady
-                  ? ('CHƯA ĐẶT HOME OS (2/2) · ' + readyCount + '/4 đạt')
-                  : (readyCount === 4 ? 'ĐÃ HOÀN TẤT 4/4 TIÊU CHÍ' : (readyCount + '/4 tiêu chí đã xong')))) +
-          '</span>' +
-        '</div>' +
-        '<div class="ux-readiness-grid">' +
-          '<div class="ux-ready-cell ' + (unitAndLocReady ? 'is-ok' : 'is-todo') + '"><b>1. Phân hiệu &amp; Vị trí</b><span>' + (unitAndLocReady ? 'Đã xong' : (!dev.branchId ? 'Thiếu Phân hiệu 4 cấp' : 'Thiếu Vị trí cổng')) + '</span></div>' +
-          '<div class="ux-ready-cell ' + (hasAcct ? 'is-ok' : 'is-todo') + '"><b>2. Tài khoản trường</b><span>' + (hasAcct ? ('Đã xong · ' + core.escHtml(acctTxt)) : 'Chưa nạp tài khoản') + '</span></div>' +
-          '<div class="ux-ready-cell ' + (dev.accessibilityEnabled ? 'is-ok' : 'is-err') + '"><b>3. Trợ năng TV (1/2)</b><span>' + (dev.accessibilityEnabled ? 'Đã xong' : 'CHƯA BẬT — BÁO ĐỎ') + '</span></div>' +
-          '<div class="ux-ready-cell ' + (homeOsReady ? 'is-ok' : 'is-err') + '"><b>4. Hệ điều hành TV (2/2)</b><span>' + (homeOsReady ? 'Đã xong' : 'CHƯA ĐẶT — BÁO ĐỎ') + '</span></div>' +
-        '</div>' +
-      '</div>' +
       '<div class="ux-dev-pane-grid">' +
         '<div class="panel">' +
-          '<h3 class="panel-title" style="margin-bottom:6px">Setup đầy đủ Định danh, Phân hiệu &amp; Tài khoản (*)</h3>' +
+          '<h3 class="panel-title" style="margin-bottom:6px">Cấu hình trực tiếp từ xa (Đơn vị · Tên Box · Tài khoản trường)</h3>' +
           '<div class="cmis-kv-grid" style="margin-bottom:12px">' +
             '<div class="cmis-kv-cell"><span>Mã &amp; Tên Box</span><b>ID ' + core.escHtml(core.getDevShortId(dev)) + ' · ' + core.escHtml(dev.deviceName) + '</b></div>' +
-            '<div class="cmis-kv-cell"><span>Vị trí &amp; Đầu mối</span><b>' + core.escHtml((dev.location || 'Chưa điền vị trí') + (dev.notes ? (' · ' + dev.notes) : '')) + '</b></div>' +
+            '<div class="cmis-kv-cell"><span>IP Box · IP Switch</span><b class="mono">' + core.escHtml((dev.lanIp || '—') + ' · ' + (dev.switchIp || '—')) + '</b></div>' +
             '<div class="cmis-kv-cell"><span>Đơn vị 4 cấp</span><b>' + core.escHtml(whereTxt) + '</b></div>' +
             '<div class="cmis-kv-cell"><span>Tài khoản trường</span><b>' + core.escHtml(acctTxt) + '</b></div>' +
           '</div>' +
           (canOp
             ? ('<div class="btn-grid-2" style="margin-bottom:12px">' +
-                '<button type="button" class="btn btn-primary btn-sm" id="btnUxCfgFullSetup"' + (!allPermsReady ? ' disabled title="Bật hết toàn bộ quyền hệ thống trên TV Box mới cho phép nạp tài khoản đăng nhập"' : '') + '>Setup trọn gói 4 cấp + Tài khoản</button>' +
-                '<button type="button" class="btn btn-secondary btn-sm" id="btnUxCfgRename">Chọn Đơn vị / Đổi tên</button>' +
+                '<button type="button" class="btn btn-primary btn-sm" id="btnUxCfgFullSetup">Gán &amp; Setup Đơn vị 4 cấp</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="btnUxCfgRename">Đổi tên &amp; Nhóm nhanh</button>' +
               '</div>' +
-              (!allPermsReady
-                ? ('<div id="uxDevConfigPermLockGate" style="padding:10px 12px;border-radius:10px;background:var(--err-bg);border:1.5px solid var(--err-border);color:var(--err-text);font-size:0.8rem;line-height:1.45">' +
-                    '<b style="display:block;margin-bottom:4px">KHÓA ĐĂNG NHẬP (' + grantedCnt + '/' + totalCnt + ' ĐÃ BẬT) — Máy TV Box chưa Root, bật đủ trực tiếp trên TV Box</b>' +
-                    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
-                      (!dev.accessibilityEnabled ? '<button type="button" class="btn btn-sm ux-a11y-red-btn" id="btnUxCfgLockOpenA11y">1. Mở trang Trợ năng trên TV</button>' : '<span class="tag tag-ok">1. Trợ năng: Đã bật</span>') +
-                      (!homeOsReady ? '<button type="button" class="btn btn-sm ux-a11y-red-btn" id="btnUxCfgLockSetHomeOs">2. Mở chọn Hệ điều hành trên TV</button>' : '<span class="tag tag-ok">2. Hệ điều hành TV: Đã đặt</span>') +
-                    '</div>' +
-                  '</div>')
-                : '') +
-              '<form id="uxDevInlineConfigForm" novalidate style="border-top:1px solid var(--border);padding-top:10px"' + (!allPermsReady ? ' hidden' : '') + '>' +
+              '<form id="uxDevInlineConfigForm" novalidate style="border-top:1px solid var(--border);padding-top:10px">' +
                 '<div class="form-grid-2">' +
-                  '<div class="field"><label class="label" for="uxCfgDeviceName">Tên định danh TV Box *</label>' +
-                    '<input id="uxCfgDeviceName" class="input" type="text" required value="' + core.escHtml(dev.deviceName || dev.name || '') + '" placeholder="VD: BOX-HN-CG-01">' +
+                  '<div class="field"><label class="label" for="uxCfgDeviceName">Tên định danh TV Box</label>' +
+                    '<input id="uxCfgDeviceName" class="input" type="text" value="' + core.escHtml(dev.deviceName || dev.name || '') + '" placeholder="VD: BOX-HN-CG-01">' +
                   '</div>' +
-                  '<div class="field"><label class="label" for="uxCfgInlineLocation">Vị trí cổng lắp đặt *</label>' +
-                    '<input id="uxCfgInlineLocation" class="input" type="text" required value="' + core.escHtml(dev.location || '') + '" placeholder="VD: Cổng chính số 1">' +
+                  '<div class="field"><label class="label" for="uxCfgInlineLocation">Vị trí lắp đặt</label>' +
+                    '<input id="uxCfgInlineLocation" class="input" type="text" value="' + core.escHtml(dev.location || '') + '" placeholder="VD: Cổng chính">' +
                   '</div>' +
                 '</div>' +
                 '<div class="form-grid-2">' +
-                  '<div class="field"><label class="label" for="uxCfgSysDomain">' + (isPz ? 'Chế độ hệ thống *' : 'Cổng Web đích *') + '</label>' +
+                  '<div class="field"><label class="label" for="uxCfgSysDomain">' + (isPz ? 'Chế độ hệ thống' : 'Cổng Web đích') + '</label>' +
                     '<select id="uxCfgSysDomain" class="input">' +
                       '<option value="DONTRA"' + ((isPz ? (dev.appMode === 'DONTRA') : String((dev.config && dev.config.targetUrl) || '').includes('dontrahs')) ? ' selected' : '') + '>Đón Trả (dontrahs.com)</option>' +
                       '<option value="DIEMDANH"' + ((isPz ? (dev.appMode === 'DIEMDANH') : String((dev.config && dev.config.targetUrl) || '').includes('diemdanhhs')) ? ' selected' : '') + '>Điểm Danh (diemdanhhs.com)</option>' +
                       '<option value="PALUZZ"' + ((isPz ? (dev.appMode === 'PALUZZ' || !dev.appMode) : String((dev.config && dev.config.targetUrl) || '').includes('paluzz')) ? ' selected' : '') + '>PALUZZ (paluzz.com)</option>' +
                     '</select>' +
                   '</div>' +
-                  '<div class="field"><label class="label" for="uxCfgUsername">Tài khoản trường *</label>' +
-                    '<input id="uxCfgUsername" class="input" type="text" required value="' + core.escHtml(dev.loggedInUser || (dev.config && dev.config.username) || '') + '" placeholder="Nhập tài khoản trường...">' +
+                  '<div class="field"><label class="label" for="uxCfgUsername">Tài khoản trường</label>' +
+                    '<input id="uxCfgUsername" class="input" type="text" value="' + core.escHtml(dev.loggedInUser || (dev.config && dev.config.username) || '') + '" placeholder="Nhập tài khoản trường...">' +
                   '</div>' +
                 '</div>' +
                 '<div class="form-grid-2">' +
-                  '<div class="field"><label class="label" for="uxCfgPassword">Mật khẩu trường ' + (storedHasPass ? '(đã lưu — nhập nếu đổi)' : '*') + '</label>' +
-                    '<input id="uxCfgPassword" class="input" type="password" placeholder="' + (storedHasPass ? 'Đã lưu mật khẩu' : 'Bắt buộc nhập mật khẩu...') + '">' +
+                  '<div class="field"><label class="label" for="uxCfgPassword">Mật khẩu trường ' + (storedHasPass ? '(đã lưu — nhập nếu đổi)' : '') + '</label>' +
+                    '<input id="uxCfgPassword" class="input" type="password" placeholder="' + (storedHasPass ? 'Đã lưu mật khẩu' : 'Nhập mật khẩu trường...') + '">' +
                   '</div>' +
                   (!isPz
-                    ? ('<div class="field"><label class="label" for="uxCfgAutoRoute">Trang tự mở trên TV *</label>' +
+                    ? ('<div class="field"><label class="label" for="uxCfgAutoRoute">Trang tự mở trên TV</label>' +
                         '<select id="uxCfgAutoRoute" class="input">' +
                           '<option value="/check-in-out"' + (((dev.config && dev.config.autoRouteAfterLogin) || '/check-in-out') === '/check-in-out' ? ' selected' : '') + '>Quẹt thẻ (/check-in-out)</option>' +
                           '<option value="/tin-hieu-toan-truong"' + ((dev.config && dev.config.autoRouteAfterLogin) === '/tin-hieu-toan-truong' ? ' selected' : '') + '>Tín hiệu toàn trường</option>' +
@@ -2289,18 +2258,18 @@
                           '<option value="/danh-sach-don-tra"' + ((dev.config && dev.config.autoRouteAfterLogin) === '/danh-sach-don-tra' ? ' selected' : '') + '>Danh sách đón trả</option>' +
                         '</select>' +
                       '</div>')
-                    : ('<div class="field"><label class="label" for="uxCfgInlineContact">Đầu mối liên hệ tại trường *</label>' +
-                        '<input id="uxCfgInlineContact" class="input" type="text" required value="' + core.escHtml(dev.notes || '') + '" placeholder="VD: Thầy Hùng CNTT 0912...">' +
+                    : ('<div class="field"><label class="label" for="uxCfgInlineContact">Đầu mối liên hệ (tùy chọn)</label>' +
+                        '<input id="uxCfgInlineContact" class="input" type="text" value="' + core.escHtml(dev.notes || '') + '" placeholder="VD: Phụ trách CNTT trường">' +
                       '</div>')) +
                 '</div>' +
                 (!isPz
-                  ? ('<div class="field"><label class="label" for="uxCfgInlineContact">Đầu mối liên hệ &amp; SĐT tại trường *</label>' +
-                      '<input id="uxCfgInlineContact" class="input" type="text" required value="' + core.escHtml(dev.notes || '') + '" placeholder="VD: Thầy Hùng CNTT 0912... / Bảo vệ cổng">' +
+                  ? ('<div class="field"><label class="label" for="uxCfgInlineContact">Đầu mối liên hệ tại trường (tùy chọn)</label>' +
+                      '<input id="uxCfgInlineContact" class="input" type="text" value="' + core.escHtml(dev.notes || '') + '" placeholder="VD: Phụ trách CNTT / Bảo vệ cổng">' +
                     '</div>')
                   : '') +
                 '<div id="uxCfgCrossSchoolAccWarn" hidden style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;font-weight:700;margin-bottom:8px;overflow-wrap:anywhere"></div>' +
                 '<div id="uxCfgInlineValidationBox" hidden style="padding:8px 11px;border-radius:8px;background:var(--err-bg);border:1px solid var(--err-border);color:var(--err-text);font-size:0.78rem;font-weight:700;margin-bottom:8px"></div>' +
-                '<button type="submit" class="btn btn-primary btn-sm" style="width:100%">Lưu đầy đủ &amp; Đồng bộ xuống TV Box</button>' +
+                '<button type="submit" class="btn btn-primary btn-sm" style="width:100%">Đẩy cấu hình trực tiếp xuống TV Box</button>' +
               '</form>')
             : '<div class="ux-viewer-strip" style="margin:0">Chế độ Chỉ xem — không thể thay đổi cấu hình TV Box.</div>') +
         '</div>' +
@@ -2397,13 +2366,9 @@
 
       document.getElementById('uxDevInlineConfigForm').onsubmit = async function (ev) {
         ev.preventDefault();
-        if (!allPermsReady) {
-          core.toast('Phải bật hết toàn bộ quyền hệ thống trên TV Box mới cho phép đăng nhập tài khoản!', true);
-          return;
-        }
         const sysVal = document.getElementById('uxCfgSysDomain').value;
-        const dName = document.getElementById('uxCfgDeviceName') ? document.getElementById('uxCfgDeviceName').value.trim() : '';
-        const locVal = document.getElementById('uxCfgInlineLocation') ? document.getElementById('uxCfgInlineLocation').value.trim() : '';
+        const dName = (document.getElementById('uxCfgDeviceName') ? document.getElementById('uxCfgDeviceName').value.trim() : '') || dev.deviceName || dev.name || '';
+        const locVal = (document.getElementById('uxCfgInlineLocation') ? document.getElementById('uxCfgInlineLocation').value.trim() : '') || dev.location || 'Cổng chính';
         const contactVal = document.getElementById('uxCfgInlineContact') ? document.getElementById('uxCfgInlineContact').value.trim() : '';
         const userVal = document.getElementById('uxCfgUsername').value.trim();
         const passVal = document.getElementById('uxCfgPassword').value;
@@ -2411,33 +2376,7 @@
         const vBox = document.getElementById('uxCfgInlineValidationBox');
         if (vBox) vBox.hidden = true;
 
-        if (!dev.branchId) {
-          if (vBox) {
-            vBox.hidden = false;
-            vBox.textContent = 'TV Box chưa gán Phân hiệu 4 cấp — đang mở Setup trọn gói để chọn đủ Tỉnh › Xã › Trường › Phân hiệu.';
-          }
-          core.openQuickSetupModal({ dev: dev });
-          return;
-        }
-        const missingInline = [];
-        if (!dName) missingInline.push('Tên định danh TV Box');
-        if (!locVal) missingInline.push('Vị trí cổng lắp đặt');
-        if (!sysVal) missingInline.push('Hệ thống phần mềm');
-        if (!userVal) missingInline.push('Tài khoản trường');
-        if (!passVal && !storedHasPass) missingInline.push('Mật khẩu trường');
-        if (!isPz && !routeVal) missingInline.push('Trang tự mở trên TV');
-        if (!contactVal) missingInline.push('Đầu mối liên hệ tại trường');
-        if (missingInline.length > 0) {
-          const msg = 'Vui lòng nhập đủ thông tin bắt buộc còn thiếu: ' + missingInline.join(', ') + '.';
-          if (vBox) {
-            vBox.hidden = false;
-            vBox.textContent = msg;
-          }
-          core.toast(msg, true);
-          return;
-        }
-
-        if (core.findCrossSchoolAccountConflict) {
+        if (userVal && core.findCrossSchoolAccountConflict) {
           const dupHit = core.findCrossSchoolAccountConflict(userVal, sysVal, dev.unitSchoolId || '', dev.schoolName || '', dev.deviceId);
           if (dupHit && core.openDangerConfirmModal) {
             const okDup = await core.openDangerConfirmModal({
@@ -2458,8 +2397,8 @@
 
         const qRes = await core.api('POST', '/api/admin/quick-setup', {
           deviceKeys: [dev.key || dev.deviceId],
-          requireComplete: true,
-          strictFullSetup: true,
+          requireComplete: false,
+          strictFullSetup: false,
           skipBranchChange: true,
           name: dName,
           autoName: false,
@@ -2477,21 +2416,25 @@
           if (gateInp) gateInp.value = locVal;
           const noteInp = document.getElementById('uxCfgOpsNotes');
           if (noteInp) noteInp.value = contactVal;
-          core.toast(qRes.message || 'Đã lưu đầy đủ thông tin và đồng bộ xuống TV Box.');
+          core.toast(qRes.message || 'Đã đẩy cấu hình trực tiếp xuống TV Box!');
           core.refreshOverview();
         }
       };
     }
     if (document.getElementById('btnUxCfgCheckOta')) {
-      document.getElementById('btnUxCfgCheckOta').onclick = function () {
-        const b = document.getElementById(isPz ? 'btnCcCheckOta' : 'btnRemoteCheckOta');
-        if (b) b.click();
+      document.getElementById('btnUxCfgCheckOta').onclick = async function () {
+        await core.api('POST', '/api/devices/' + encodeURIComponent(dev.key || dev.deviceId) + '/commands', { action: 'check_update' });
+        core.toast('Đã gửi lệnh kiểm tra & tải bản cập nhật APK mới nhất xuống TV Box.');
       };
     }
     if (document.getElementById('btnUxCfgInstallOta')) {
       document.getElementById('btnUxCfgInstallOta').onclick = function () {
-        const b = document.getElementById(isPz ? 'btnCcInstallOta' : 'btnRemoteInstallOta');
-        if (b) b.click();
+        if (UX.triggerDirectApkOta) {
+          UX.triggerDirectApkOta(dev, document.getElementById('btnUxCfgInstallOta'));
+        } else {
+          const b = document.getElementById(isPz ? 'btnCcInstallOta' : 'btnRemoteInstallOta');
+          if (b) b.click();
+        }
       };
     }
     if (document.getElementById('btnUxCfgOpenA11y')) {
@@ -2586,11 +2529,15 @@
           '</div>' +
           '<div class="cmis-kv-grid">' +
             '<div class="cmis-kv-cell"><span>MAC / Mã ghép</span><b class="mono">' + core.escHtml(dev.mac || '—') + (dev.pairingCode ? (' · ' + core.escHtml(dev.pairingCode)) : '') + '</b></div>' +
-            '<div class="cmis-kv-cell"><span>IP LAN / WAN</span><b class="mono">' + core.escHtml(dev.lanIp || dev.ip || '—') + (dev.lanPort ? (':' + dev.lanPort) : '') + '</b><span>' + core.escHtml(dev.publicIp || '') + '</span></div>' +
-            '<div class="cmis-kv-cell"><span>Trợ năng TV</span><b style="color:' + (dev.accessibilityEnabled ? 'var(--ok-text)' : 'var(--err-text)') + '">' + (dev.accessibilityEnabled ? 'Đã bật sẵn sàng' : 'CHƯA BẬT (BẮT BUỘC — BÁO ĐỎ)') + '</b></div>' +
-            '<div class="cmis-kv-cell"><span>Quyền nguồn / Root</span><b>' + core.escHtml(dev.rootStatusText || (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Chưa Root'))) + '</b></div>' +
+            '<div class="cmis-kv-cell"><span>IP Box / IP WAN</span><b class="mono">' + core.escHtml(dev.lanIp || dev.ip || ((dev.lastDisconnectSnapshot && dev.lastDisconnectSnapshot.boxIp) || '—')) + (dev.lanPort ? (':' + dev.lanPort) : '') + '</b><span>' + core.escHtml(dev.publicIp || '') + '</span></div>' +
+            '<div class="cmis-kv-cell"><span>IP Switch / Gateway</span><b class="mono">' + core.escHtml(dev.switchIp || ((dev.lastDisconnectSnapshot && dev.lastDisconnectSnapshot.switchIp) || '—')) + '</b><span>' + core.escHtml(dev.switchMac || (dev.switchIpSource === 'reported' ? 'Định tuyến trực tiếp' : 'Dải LAN (.1)')) + '</span></div>' +
+            '<div class="cmis-kv-cell"><span>Quyền nguồn / OTA</span><b>' + core.escHtml(dev.rootStatusText || (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Cập nhật từ xa chuẩn'))) + '</b></div>' +
             '<div class="cmis-kv-cell"><span>Địa chỉ Localhost</span><b class="mono">' + core.escHtml(dev.webConsoleUrl || ('/box/' + core.getDevShortId(dev) + '/')) + '</b></div>' +
             '<div class="cmis-kv-cell"><span>Tín hiệu gần nhất</span><b>' + core.escHtml(core.cmisAgo(dev.lastSeenMs)) + '</b></div>' +
+          '</div>' +
+          '<div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<span class="label" style="margin:0">Lịch sử kết nối trước khi mất mạng (IP Box · IP Switch)</span>' +
+            '<button type="button" class="btn btn-sm btn-outline" id="btnUxHistOpenConnModal">Xem đầy đủ 60 mốc lịch sử IP</button>' +
           '</div>' +
           '<div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
             '<span class="label" style="margin:0">Nhật ký trực tiếp trên Box (' + logs.length + ')</span>' +
@@ -2632,6 +2579,11 @@
     if (document.getElementById('btnUxHistRefreshCmds')) {
       document.getElementById('btnUxHistRefreshCmds').onclick = function () {
         loadAndRenderDeviceHistory(dev, true);
+      };
+    }
+    if (document.getElementById('btnUxHistOpenConnModal')) {
+      document.getElementById('btnUxHistOpenConnModal').onclick = function () {
+        if (UX.openConnectionHistory) UX.openConnectionHistory(dev);
       };
     }
     if (document.getElementById('btnUxHistDossier2d')) {
