@@ -17,9 +17,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=6.0.6">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.0.6-2d5cf4272d">
-  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=6.0.6-881041926b">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=6.0.7">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.0.7-f03807834b">
+  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=6.0.7-881041926b">
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
@@ -117,7 +117,7 @@
         <div class="cmis-side-brand">
           <div style="min-width:0">
             <b>CMIS</b>
-            <span id="sideDomainText">Hệ thống Giám sát &amp; Điều khiển · v6.0.6</span>
+            <span id="sideDomainText">Hệ thống Giám sát &amp; Điều khiển · v6.0.7</span>
           </div>
         </div>
 
@@ -162,7 +162,7 @@
         </nav>
 
         <div class="cmis-side-foot" style="margin-top:auto">
-          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v6.0.6</b>
+          <b id="sideRunVerLine"><span class="dot"></span> Máy chủ hoạt động · v6.0.7</b>
           <div id="sideLiveSummaryText">0/0 Box đang gửi tín hiệu</div>
           <div id="topServerTitle" hidden></div>
           <div id="topServerAddress" hidden></div>
@@ -253,10 +253,17 @@
 
             <div id="fleetConsoleSplitWrap" class="fleet-layout">
           <aside class="panel fleet-sidebar">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px">
-              <h2 class="panel-title">Bước 1: Chọn 1 TV Box để kiểm tra &amp; cài đặt</h2>
-              <span id="listCountTag" class="tag">0</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <h2 class="panel-title">Bước 1: Chọn 1 TV Box để kiểm tra &amp; cài đặt</h2>
+                <span id="listCountTag" class="tag">0</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <button id="btnToggleStep1AllGroups" type="button" class="dev-mini-btn">Mở rộng các nhóm ▾</button>
+                <button id="btnToggleStep1DeviceList" type="button" class="dev-mini-btn" aria-expanded="true">Thu gọn danh sách ▴</button>
+              </div>
             </div>
+            <div id="fleetStep1CollapsibleBody">
             <input id="searchBoxInput" class="input" style="min-height:36px;margin-bottom:7px" type="text" placeholder="Tìm ID (001..5000), tên, trường, IP...">
             <div class="segmented-3" style="margin-bottom:6px">
               <button type="button" class="seg-btn is-active" data-cat-filter="ALL">
@@ -322,6 +329,7 @@
             </details>
             <div id="deviceListContainer" class="device-list"></div>
             <div id="deviceListPagerBar" class="cmis-pager-compact" hidden></div>
+            </div>
           </aside>
 
           <div id="emptySelectionPanel" class="panel" style="padding:32px;text-align:center">
@@ -420,15 +428,21 @@
                     <button type="button" class="seg-btn" data-quick-domain="https://paluzz.com"><span>3. PALUZZ</span></button>
                   </div>
                   <div id="quickRouteGrid" class="route-grid"></div>
-                  <form id="remoteNavigateUrlForm" class="row-form" style="margin-top:8px" data-min-role="operator">
-                    <input id="remoteNavigateUrlInput" class="input" type="text" placeholder="Nhập đường dẫn /check-in-out hoặc https://...">
-                    <button type="submit" class="btn btn-secondary btn-sm">Mở URL trên TV</button>
-                  </form>
+                  <details id="tvUrlNavFold" class="ux-sec-fold" style="margin-top:8px" data-min-role="operator">
+                    <summary class="ux-sec-fold-sum">
+                      <span>Mở đường dẫn URL tùy chỉnh trên TV</span>
+                      <span class="ux-fold-toggle-pill"><span class="is-closed-lbl">Mở rộng ▾</span><span class="is-open-lbl">Thu gọn ▴</span></span>
+                    </summary>
+                    <form id="remoteNavigateUrlForm" class="row-form" style="margin-top:8px">
+                      <input id="remoteNavigateUrlInput" class="input" type="text" placeholder="Nhập đường dẫn /check-in-out hoặc https://...">
+                      <button type="submit" class="btn btn-secondary btn-sm">Mở URL trên TV</button>
+                    </form>
+                  </details>
                 </div>
 
                 <div class="panel">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-                    <h3 class="panel-title">Bước 2: Điều khiển vận hành &amp; Quẹt thẻ thử</h3>
+                    <h3 class="panel-title">Bước 2: Điều khiển vận hành &amp; 3 điều kiện Khởi động lại</h3>
                     <div class="status-bar" style="margin:0">
                       <span id="detScreenBadge" class="tag">Màn hình: —</span>
                       <span id="detLoginBadge" class="tag">Tài khoản: —</span>
@@ -440,30 +454,44 @@
                   <div class="btn-grid-2" style="margin-bottom:8px">
                     <button type="button" class="btn btn-primary btn-sm" data-dev-action="connect_now">Mở đón trả trên TV</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-dev-action="reload">Tải lại trang</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-dev-action="hard_reload">Tải lại cứng (Xóa cache)</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-dev-action="sync_offline_now">Đẩy bù thẻ Offline</button>
-                    <button id="btnRemoteExportOfflineCsv" type="button" class="btn btn-outline btn-sm">Xuất CSV thẻ Offline</button>
-                    <button type="button" class="btn btn-outline btn-sm" data-dev-action="clear_ram_soft">Dọn RAM trình duyệt</button>
-                    <button type="button" class="btn btn-outline btn-sm" data-dev-action="reset_peripherals">Reset đầu đọc USB</button>
                     <button type="button" class="btn btn-outline btn-sm" data-dev-action="refresh_info">Làm mới thông tin Box</button>
                   </div>
 
-                  <form id="remoteSimulateCardForm" class="row-form" style="margin-bottom:8px" data-min-role="operator">
-                    <input id="remoteSimulateCardInput" class="input mono" type="text" placeholder="Mã thẻ RFID thử từ xa (VD: 0012894512)">
-                    <button type="submit" class="btn btn-accent btn-sm">Quẹt thẻ thử</button>
-                  </form>
+                  <details id="tvSimCardAdvFold" class="ux-sec-fold" style="margin-bottom:8px">
+                    <summary class="ux-sec-fold-sum">
+                      <span>Quẹt thẻ thử từ xa &amp; Tiện ích bảo trì nâng cao</span>
+                      <span class="ux-fold-toggle-pill"><span class="is-closed-lbl">Mở rộng ▾</span><span class="is-open-lbl">Thu gọn ▴</span></span>
+                    </summary>
+                    <div style="margin-top:8px">
+                      <form id="remoteSimulateCardForm" class="row-form" style="margin-bottom:8px" data-min-role="operator">
+                        <input id="remoteSimulateCardInput" class="input mono" type="text" placeholder="Mã thẻ RFID thử từ xa (VD: 0012894512)">
+                        <button type="submit" class="btn btn-accent btn-sm">Quẹt thẻ thử</button>
+                      </form>
+                      <div class="btn-grid-2">
+                        <button type="button" class="btn btn-secondary btn-sm" data-dev-action="hard_reload">Tải lại cứng (Xóa cache)</button>
+                        <button id="btnRemoteExportOfflineCsv" type="button" class="btn btn-outline btn-sm">Xuất CSV thẻ Offline</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-dev-action="clear_ram_soft">Dọn RAM trình duyệt</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-dev-action="reset_peripherals">Reset đầu đọc USB</button>
+                      </div>
+                    </div>
+                  </details>
 
-                  <div style="padding:8px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:8px" data-min-role="operator">
-                    <div class="label" style="margin:0 0 6px;font-size:0.74rem">Cài đặt Hệ thống Android TV từ xa (Không cần Root)</div>
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px">
-                      <button type="button" class="btn btn-outline btn-sm" data-dev-action="open_accessibility">1. Mở Trợ năng TV</button>
-                      <button type="button" class="btn btn-outline btn-sm" data-dev-action="set_system_home">2. Giao diện Hệ thống</button>
-                      <button type="button" class="btn btn-outline btn-sm" data-dev-action="open_next_permission">Mở quyền cần bật tiếp</button>
+                  <div id="tvReboot3PillarsWrap" style="padding:8px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:8px" data-min-role="operator">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+                      <div class="label" style="margin:0;font-size:0.74rem">3 Điều kiện bắt buộc để mở khóa Khởi động lại nguồn TV Box</div>
+                      <span id="tvReboot3PillarsBadge" class="tag tag-warn">Kiểm tra 3/3 điều kiện</span>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px">
+                      <button type="button" class="btn btn-outline btn-sm" data-dev-action="open_accessibility">1. Bật Trợ năng TV</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-dev-action="set_system_home">2. Cài Màn hình chính</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-dev-action="open_battery_settings">3. Tắt tối ưu Pin TV</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-dev-action="open_next_permission">Mở quyền thiếu tiếp theo</button>
                     </div>
                   </div>
 
                   <div class="danger-zone-strip">
-                    <div class="danger-zone-title"><span>Khởi động lại &amp; Phiên đăng nhập (Có xác nhận an toàn)</span></div>
+                    <div class="danger-zone-title"><span>Khởi động lại &amp; Phiên đăng nhập (Khởi động lại Box yêu cầu đủ 3/3 điều kiện)</span></div>
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px">
                       <button type="button" class="btn btn-danger btn-sm" data-dev-action="relogin">Đăng nhập lại Web</button>
                       <button type="button" class="btn btn-danger btn-sm" data-dev-action="reset_app">Mở lại phần mềm</button>
@@ -499,38 +527,44 @@
                     <span id="remotePreviewHud" class="preview-hud" hidden>Trực tiếp</span>
                   </div>
 
-                  <div class="ux-remote-pad-live" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)" data-min-role="operator">
-                    <div style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin-bottom:8px">
-                      <div class="dpad">
-                        <span></span>
-                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="UP">Lên</button>
-                        <span></span>
-                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="LEFT">Trái</button>
-                        <button type="button" class="btn btn-primary btn-sm" data-rkey="ENTER">OK</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="RIGHT">Phải</button>
-                        <span></span>
-                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="DOWN">Xuống</button>
-                        <span></span>
-                      </div>
-                      <div class="stack" style="gap:6px">
-                        <div class="btn-grid-2">
-                          <button type="button" class="btn btn-secondary btn-sm" data-rkey="BACK">Back</button>
-                          <button type="button" class="btn btn-secondary btn-sm" data-rkey="HOME">Home</button>
-                          <button type="button" class="btn btn-outline btn-sm" data-rscroll="-360">Cuộn lên</button>
-                          <button type="button" class="btn btn-outline btn-sm" data-rscroll="360">Cuộn xuống</button>
+                  <details id="tvDpadFold" class="ux-sec-fold" style="margin-top:10px" data-min-role="operator">
+                    <summary class="ux-sec-fold-sum">
+                      <span>Bàn phím điều khiển từ xa D-Pad, Thu phóng chữ &amp; Gõ chữ lên TV</span>
+                      <span class="ux-fold-toggle-pill"><span class="is-closed-lbl">Mở rộng ▾</span><span class="is-open-lbl">Thu gọn ▴</span></span>
+                    </summary>
+                    <div class="ux-remote-pad-live" style="margin-top:10px">
+                      <div style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin-bottom:8px">
+                        <div class="dpad">
+                          <span></span>
+                          <button type="button" class="btn btn-secondary btn-sm" data-rkey="UP">Lên</button>
+                          <span></span>
+                          <button type="button" class="btn btn-secondary btn-sm" data-rkey="LEFT">Trái</button>
+                          <button type="button" class="btn btn-primary btn-sm" data-rkey="ENTER">OK</button>
+                          <button type="button" class="btn btn-secondary btn-sm" data-rkey="RIGHT">Phải</button>
+                          <span></span>
+                          <button type="button" class="btn btn-secondary btn-sm" data-rkey="DOWN">Xuống</button>
+                          <span></span>
                         </div>
-                        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
-                          <button type="button" class="btn btn-outline btn-sm" data-rzoom="90">Chữ 90%</button>
-                          <button type="button" class="btn btn-outline btn-sm" data-rzoom="100">Chữ 100%</button>
-                          <button type="button" class="btn btn-outline btn-sm" data-rzoom="115">Chữ 115%</button>
+                        <div class="stack" style="gap:6px">
+                          <div class="btn-grid-2">
+                            <button type="button" class="btn btn-secondary btn-sm" data-rkey="BACK">Back</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-rkey="HOME">Home</button>
+                            <button type="button" class="btn btn-outline btn-sm" data-rscroll="-360">Cuộn lên</button>
+                            <button type="button" class="btn btn-outline btn-sm" data-rscroll="360">Cuộn xuống</button>
+                          </div>
+                          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+                            <button type="button" class="btn btn-outline btn-sm" data-rzoom="90">Chữ 90%</button>
+                            <button type="button" class="btn btn-outline btn-sm" data-rzoom="100">Chữ 100%</button>
+                            <button type="button" class="btn btn-outline btn-sm" data-rzoom="115">Chữ 115%</button>
+                          </div>
                         </div>
                       </div>
+                      <form id="remoteTextForm" class="row-form">
+                        <input id="remoteTextInput" class="input" type="text" placeholder="Gõ chữ trực tiếp lên TV...">
+                        <button type="submit" class="btn btn-secondary btn-sm">Gõ lên TV</button>
+                      </form>
                     </div>
-                    <form id="remoteTextForm" class="row-form">
-                      <input id="remoteTextInput" class="input" type="text" placeholder="Gõ chữ trực tiếp lên TV...">
-                      <button type="submit" class="btn btn-secondary btn-sm">Gõ lên TV</button>
-                    </form>
-                  </div>
+                  </details>
                 </div>
 
                 <details id="tvAccountConfigFold" class="adv-fold">
@@ -595,7 +629,7 @@
                     <button id="btnRemoteInstallOta" type="button" class="btn btn-accent btn-sm">Cập nhật APK</button>
                     <button type="button" class="btn btn-danger btn-sm" data-dev-action="clear_logs">Xóa log</button>
                   </div>
-                  <div id="detLogs" class="log-box mono" style="max-height:140px"></div>
+                  <div id="detLogs" class="log-box mono"></div>
                 </div>
               </div>
             </div>
@@ -612,22 +646,27 @@
                   </div>
                   <div id="ccTerminalsList" class="stack" style="gap:8px;margin:8px 0"></div>
 
-                  <form id="ccAddTerminalForm" style="padding:9px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:8px" data-min-role="operator">
-                    <div class="label" style="margin-bottom:5px;font-size:0.75rem">Thêm máy chấm công thủ công theo IP:</div>
-                    <div class="form-grid-2" style="margin-bottom:6px">
-                      <select id="ccNewTermProto" class="input">
-                        <option value="HIKVISION">Máy Khuôn mặt Hikvision (cổng 80)</option>
-                        <option value="FK">Máy Vân tay FKAttend (cổng 5005)</option>
-                      </select>
-                      <input id="ccNewTermName" class="input" type="text" placeholder="Tên máy (VD: Cổng 1)">
-                    </div>
-                    <div style="display:grid;grid-template-columns:1.3fr 78px 1fr auto;gap:6px;align-items:center">
-                      <input id="ccNewTermIp" class="input mono" type="text" placeholder="192.168.1.x" required>
-                      <input id="ccNewTermPort" class="input mono" type="number" value="80" min="1" max="65535">
-                      <input id="ccNewTermHikPass" class="input" type="password" placeholder="Mật khẩu máy">
-                      <button type="submit" class="btn btn-primary btn-sm">Thêm IP</button>
-                    </div>
-                  </form>
+                  <details id="ccManualIpFold" class="ux-sec-fold" style="margin-bottom:8px" data-min-role="operator">
+                    <summary class="ux-sec-fold-sum">
+                      <span>Thêm máy chấm công thủ công theo IP</span>
+                      <span class="ux-fold-toggle-pill"><span class="is-closed-lbl">Mở rộng ▾</span><span class="is-open-lbl">Thu gọn ▴</span></span>
+                    </summary>
+                    <form id="ccAddTerminalForm" style="padding:9px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-top:8px">
+                      <div class="form-grid-2" style="margin-bottom:6px">
+                        <select id="ccNewTermProto" class="input">
+                          <option value="HIKVISION">Máy Khuôn mặt Hikvision (cổng 80)</option>
+                          <option value="FK">Máy Vân tay FKAttend (cổng 5005)</option>
+                        </select>
+                        <input id="ccNewTermName" class="input" type="text" placeholder="Tên máy (VD: Cổng 1)">
+                      </div>
+                      <div style="display:grid;grid-template-columns:1.3fr 78px 1fr auto;gap:6px;align-items:center">
+                        <input id="ccNewTermIp" class="input mono" type="text" placeholder="192.168.1.x" required>
+                        <input id="ccNewTermPort" class="input mono" type="number" value="80" min="1" max="65535">
+                        <input id="ccNewTermHikPass" class="input" type="password" placeholder="Mật khẩu máy">
+                        <button type="submit" class="btn btn-primary btn-sm">Thêm IP</button>
+                      </div>
+                    </form>
+                  </details>
 
                   <select id="ccTargetTerminalSelect" class="input" style="margin-bottom:8px">
                     <option value="ALL">Tất cả máy đang nối</option>
@@ -641,7 +680,7 @@
                       <span id="ccDeviceUsersTitle" class="label">Danh sách trên máy</span>
                       <input id="ccUserSearchInput" class="input" style="max-width:180px;min-height:30px;padding:4px 8px;font-size:0.78rem" type="text" placeholder="Tìm...">
                     </div>
-                    <div id="ccDeviceUsersList" class="log-box mono" style="max-height:170px"></div>
+                    <div id="ccDeviceUsersList" class="log-box mono"></div>
                   </div>
                   <p id="ccLastPushSummary" class="panel-sub" style="margin-top:8px;color:var(--ok-text)" hidden></p>
                 </div>
@@ -673,17 +712,21 @@
                     <button type="button" class="btn btn-outline btn-sm" data-cc-sys="refresh_info">Làm mới thông tin Box</button>
                   </div>
 
-                  <div style="padding:8px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:8px" data-min-role="operator">
-                    <div class="label" style="margin:0 0 6px;font-size:0.74rem">Cài đặt Hệ thống Android TV từ xa (Không cần Root)</div>
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px">
-                      <button type="button" class="btn btn-outline btn-sm" data-cc-sys="open_accessibility">1. Mở Trợ năng TV</button>
-                      <button type="button" class="btn btn-outline btn-sm" data-cc-sys="set_system_home">2. Giao diện Hệ thống</button>
-                      <button type="button" class="btn btn-outline btn-sm" data-cc-sys="open_next_permission">Mở quyền cần bật tiếp</button>
+                  <div id="ccReboot3PillarsWrap" style="padding:8px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:8px" data-min-role="operator">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+                      <div class="label" style="margin:0;font-size:0.74rem">3 Điều kiện bắt buộc để mở khóa Khởi động lại nguồn TV Box</div>
+                      <span id="ccReboot3PillarsBadge" class="tag tag-warn">Kiểm tra 3/3 điều kiện</span>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px">
+                      <button type="button" class="btn btn-outline btn-sm" data-cc-sys="open_accessibility">1. Bật Trợ năng TV</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-cc-sys="set_system_home">2. Cài Màn hình chính</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-cc-sys="open_battery_settings">3. Tắt tối ưu Pin TV</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-cc-sys="open_next_permission">Mở quyền thiếu tiếp theo</button>
                     </div>
                   </div>
 
                   <div class="danger-zone-strip">
-                    <div class="danger-zone-title"><span>Tạm dừng &amp; Khởi động lại (Có xác nhận an toàn)</span></div>
+                    <div class="danger-zone-title"><span>Tạm dừng &amp; Khởi động lại (Khởi động lại Box yêu cầu đủ 3/3 điều kiện)</span></div>
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px">
                       <button id="btnCcStop" type="button" class="btn btn-danger btn-sm">Tạm dừng trực</button>
                       <button type="button" class="btn btn-danger btn-sm" data-cc-sys="reset_app">Mở lại phần mềm</button>
@@ -720,31 +763,37 @@
                     <span id="ccPreviewHud" class="preview-hud" hidden>Trực tiếp</span>
                   </div>
 
-                  <div class="ux-remote-pad-live" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)" data-min-role="operator">
-                    <div style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center">
-                      <div class="dpad">
-                        <span></span>
-                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_UP">Lên</button>
-                        <span></span>
-                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_LEFT">Trái</button>
-                        <button type="button" class="btn btn-primary btn-sm" data-cc-rkey="DPAD_CENTER">OK</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_RIGHT">Phải</button>
-                        <span></span>
-                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_DOWN">Xuống</button>
-                        <span></span>
-                      </div>
-                      <div class="stack" style="gap:6px">
-                        <div class="btn-grid-2">
-                          <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="BACK">Back</button>
-                          <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="HOME">Home</button>
+                  <details id="ccDpadFold" class="ux-sec-fold" style="margin-top:10px" data-min-role="operator">
+                    <summary class="ux-sec-fold-sum">
+                      <span>Bàn phím điều khiển từ xa D-Pad &amp; Gõ chữ lên TV</span>
+                      <span class="ux-fold-toggle-pill"><span class="is-closed-lbl">Mở rộng ▾</span><span class="is-open-lbl">Thu gọn ▴</span></span>
+                    </summary>
+                    <div class="ux-remote-pad-live" style="margin-top:10px">
+                      <div style="display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center">
+                        <div class="dpad">
+                          <span></span>
+                          <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_UP">Lên</button>
+                          <span></span>
+                          <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_LEFT">Trái</button>
+                          <button type="button" class="btn btn-primary btn-sm" data-cc-rkey="DPAD_CENTER">OK</button>
+                          <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_RIGHT">Phải</button>
+                          <span></span>
+                          <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_DOWN">Xuống</button>
+                          <span></span>
                         </div>
-                        <form id="ccRemoteTextForm" class="row-form">
-                          <input id="ccRemoteTextInput" class="input" type="text" placeholder="Gõ chữ trực tiếp lên TV...">
-                          <button type="submit" class="btn btn-secondary btn-sm">Gõ lên TV</button>
-                        </form>
+                        <div class="stack" style="gap:6px">
+                          <div class="btn-grid-2">
+                            <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="BACK">Back</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="HOME">Home</button>
+                          </div>
+                          <form id="ccRemoteTextForm" class="row-form">
+                            <input id="ccRemoteTextInput" class="input" type="text" placeholder="Gõ chữ trực tiếp lên TV...">
+                            <button type="submit" class="btn btn-secondary btn-sm">Gõ lên TV</button>
+                          </form>
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  </details>
                 </div>
 
                 <details id="ccAccountConfigFold" class="adv-fold">
@@ -1405,7 +1454,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=6.0.6-c2ceb81134" defer></script>
-  <script src="/web/cmis-ux.js?v=6.0.6-3a8fcabe0d" defer></script>
+  <script src="/frontend/core/portal-core.js?v=6.0.7-0e1b60005f" defer></script>
+  <script src="/web/cmis-ux.js?v=6.0.7-deac0e043b" defer></script>
 </body>
 </html>

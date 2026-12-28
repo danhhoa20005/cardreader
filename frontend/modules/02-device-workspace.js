@@ -1449,10 +1449,13 @@
     tabsBar.setAttribute('role', 'tablist');
     tabsBar.setAttribute('aria-label', 'Không gian chi tiết TV Box');
     tabsBar.innerHTML =
-      '<button type="button" role="tab" class="ux-dev-tab is-active" data-dev-tab="control" aria-selected="true">1. Điều khiển</button>' +
-      '<button type="button" role="tab" class="ux-dev-tab" data-dev-tab="localhost" aria-selected="false">2. Giao diện gốc 1:1</button>' +
-      '<button type="button" role="tab" class="ux-dev-tab" data-dev-tab="config" aria-selected="false">3. Cấu hình &amp; Cập nhật</button>' +
-      '<button type="button" role="tab" class="ux-dev-tab" data-dev-tab="history" aria-selected="false">4. Lịch sử &amp; Kỹ thuật</button>';
+      '<div class="ux-dev-tabs-group">' +
+        '<button type="button" role="tab" class="ux-dev-tab is-active" data-dev-tab="control" aria-selected="true">1. Điều khiển</button>' +
+        '<button type="button" role="tab" class="ux-dev-tab" data-dev-tab="localhost" aria-selected="false">2. Giao diện gốc 1:1</button>' +
+        '<button type="button" role="tab" class="ux-dev-tab" data-dev-tab="config" aria-selected="false">3. Cấu hình &amp; Cập nhật</button>' +
+        '<button type="button" role="tab" class="ux-dev-tab" data-dev-tab="history" aria-selected="false">4. Lịch sử &amp; Kỹ thuật</button>' +
+      '</div>' +
+      '<button type="button" class="dev-mini-btn ux-master-fold-btn" id="btnUxToggleAllDetailFolds">Mở rộng tất cả ▾</button>';
 
     headerCard.insertAdjacentElement('afterend', quickStrip);
     quickStrip.insertAdjacentElement('afterend', onBoxBanner);
@@ -1502,6 +1505,51 @@
         setDeviceDetailTab(btn.getAttribute('data-dev-tab'));
       });
     });
+
+    const btnMasterFold = tabsBar.querySelector('#btnUxToggleAllDetailFolds');
+    if (btnMasterFold) {
+      btnMasterFold.addEventListener('click', function () {
+        const folds = Array.prototype.slice.call(detailPanel.querySelectorAll('details.ux-sec-fold, details.ux-fold-clean'));
+        const visibleFolds = folds.filter(function (f) { return f.offsetParent !== null; });
+        const targetList = visibleFolds.length ? visibleFolds : folds;
+        const anyClosed = targetList.some(function (f) { return !f.open; });
+        devScope.allDetailFoldsExpanded = anyClosed;
+        targetList.forEach(function (f) { f.open = anyClosed; });
+        btnMasterFold.textContent = anyClosed ? 'Thu gọn bớt ▴' : 'Mở rộng tất cả ▾';
+      });
+    }
+
+    const btnStep1Toggle = document.getElementById('btnToggleStep1DeviceList');
+    const step1Body = document.getElementById('fleetStep1CollapsibleBody');
+    if (btnStep1Toggle && step1Body && !btnStep1Toggle._bound) {
+      btnStep1Toggle._bound = true;
+      btnStep1Toggle.addEventListener('click', function () {
+        const willCollapse = !step1Body.hidden;
+        step1Body.hidden = willCollapse;
+        btnStep1Toggle.setAttribute('aria-expanded', willCollapse ? 'false' : 'true');
+        btnStep1Toggle.textContent = willCollapse ? 'Mở rộng danh sách ▾' : 'Thu gọn danh sách ▴';
+      });
+    }
+
+    const btnStep1AllGroups = document.getElementById('btnToggleStep1AllGroups');
+    if (btnStep1AllGroups && !btnStep1AllGroups._bound) {
+      btnStep1AllGroups._bound = true;
+      btnStep1AllGroups.addEventListener('click', function () {
+        const nextExp = !Boolean(core.state.forceExpandAllStep1Groups);
+        core.state.forceExpandAllStep1Groups = nextExp;
+        core.state.collapsedGroups = {};
+        if (core.state.renderSigs) core.state.renderSigs['deviceList'] = '';
+        if (step1Body && step1Body.hidden) {
+          step1Body.hidden = false;
+          if (btnStep1Toggle) {
+            btnStep1Toggle.setAttribute('aria-expanded', 'true');
+            btnStep1Toggle.textContent = 'Thu gọn danh sách ▴';
+          }
+        }
+        core.renderAll();
+        btnStep1AllGroups.textContent = nextExp ? 'Thu gọn các nhóm ▴' : 'Mở rộng các nhóm ▾';
+      });
+    }
   }
 
   function getSelectedDeviceObj() {
@@ -1538,11 +1586,16 @@
     const homeOsOk = homeOsKnown
       ? Boolean(dev.isDefaultHomeLauncher || dev.systemHomeOsEnabled || dev.isDeviceOwner)
       : Boolean(a11yOk && dev.allMandatoryPermissionsGranted !== false);
+    const reb3 = core.evaluateDeviceReboot3Conditions
+      ? core.evaluateDeviceReboot3Conditions(dev)
+      : { ready: Boolean(a11yOk && homeOsOk && dev.batteryOptimizationIgnored), a11yOk: a11yOk, homeOk: homeOsOk, batteryOk: Boolean(dev.batteryOptimizationIgnored), doneCount: (a11yOk ? 1 : 0) + (homeOsOk ? 1 : 0) + (dev.batteryOptimizationIgnored ? 1 : 0), missingLabels: [] };
+    const batteryOk = Boolean(reb3.batteryOk);
     const twoPillarsOk = Boolean(a11yOk && homeOsOk);
     const fullPermsOk = twoPillarsOk && dev.allMandatoryPermissionsGranted !== false;
     const donePillars = (a11yOk ? 1 : 0) + (homeOsOk ? 1 : 0);
     const a11yTxt = a11yOk ? 'ĐÃ CÀI' : 'CHƯA CÀI (BẮT BUỘC)';
     const homeOsTxt = homeOsOk ? 'ĐÃ CÀI' : 'CHƯA CÀI (BẮT BUỘC)';
+    const batteryTxt = batteryOk ? 'ĐÃ TẮT PIN' : 'CHƯA TẮT PIN (KHÓA RESET)';
     const pwrTxt = dev.rootStatusText || (dev.rooted ? 'Đã Root' : (dev.isDeviceOwner ? 'Device Owner' : 'Tiêu chuẩn'));
     const boxPath = dev.boxConsolePath || ('/box/' + encodeURIComponent(dev.boxSlug || sid) + '/');
 
@@ -1562,7 +1615,7 @@
 
     const sig = JSON.stringify([
       dev.deviceId, curIdx, navPool.length, isScopedPool, locTxt, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.hasScreenshot), hwCode, lanTxt,
-      unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, homeOsKnown, homeOsOk, Boolean(dev.homeOsProvidedBySibling), pwrTxt, boxPath, queuedCnt, hasClockDrift ? Math.round(driftSec / 60) : 0, hasLowStorage ? freeMb : -1
+      unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, homeOsKnown, homeOsOk, batteryOk, Boolean(dev.batteryOptimizationKnown), reb3.ready, Boolean(dev.homeOsProvidedBySibling), pwrTxt, boxPath, queuedCnt, hasClockDrift ? Math.round(driftSec / 60) : 0, hasLowStorage ? freeMb : -1
     ]);
     if (strip._sig === sig) return;
     strip._sig = sig;
@@ -1612,8 +1665,12 @@
         '<span class="ux-qfact"><span>Đơn vị:</span><b>' + esc(unitTxt) + '</b></span>' +
         '<span class="ux-qfact"><span>Mạng LAN:</span><b class="mono">Box ' + esc(dev.lanIp || '—') + (dev.switchIp ? (' · Sw ' + esc(dev.switchIp)) : '') + '</b></span>' +
         '<span class="ux-qfact"><span>Bản APK:</span><b class="mono">v' + esc(dev.appVersion || dev.versionName || '1.0') + '</b></span>' +
-        (!a11yOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripEnableA11y" title="Tùy chọn mở cài đặt Trợ năng trên TV">Trợ năng TV</button>' : '') +
-        (!homeOsOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripSetHomeOs" title="Tùy chọn đặt màn hình chính TV">Màn hình chính TV</button>' : '') +
+        '<span class="tag ' + (reb3.ready ? 'tag-ok' : 'tag-warn') + '" title="' + esc(reb3.summaryText || '') + '">' +
+          (reb3.ready ? 'Đủ 3/3 ĐK Reset' : ('ĐK Reset: ' + reb3.doneCount + '/3')) +
+        '</span>' +
+        (!a11yOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripEnableA11y" title="Bước 1/3: Bật Trợ năng trên TV Box">1. Trợ năng TV</button>' : '') +
+        (!homeOsOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripSetHomeOs" title="Bước 2/3: Cài làm Màn hình chính TV Box">2. Màn hình chính</button>' : '') +
+        (!batteryOk && canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripDisableBatteryOpt" title="Bước 3/3: Tắt tối ưu hóa Pin trên TV Box">3. Tắt tối ưu Pin</button>' : '') +
         (queuedCnt > 0
           ? ('<span class="ux-qfact"><span>Lệnh chờ mạng:</span><b>' + queuedCnt + ' lệnh</b>' +
               (canOp ? ' <button type="button" class="dev-mini-btn" id="btnUxStripClearPendingCmds">Hủy lệnh chờ</button>' : '') +
@@ -1626,7 +1683,11 @@
         '<button type="button" class="dev-mini-btn" id="btnUxStripConnHist">Lịch sử IP</button>' +
         (canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripUpdateApk">Update APK</button>' : '') +
         ((dev.online || dev.hasScreenshot) ? '<button type="button" class="dev-mini-btn" id="btnUxStripViewScreen">Xem màn TV</button>' : '') +
-        (canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripRebootModal" style="color:var(--err-text);border-color:var(--err-border)">Reset</button>' : '') +
+        (canOp
+          ? ('<button type="button" class="dev-mini-btn' + (!reb3.ready ? ' is-reboot-locked' : '') + '" id="btnUxStripRebootModal" style="color:' + (reb3.ready ? 'var(--err-text)' : 'var(--warn-text)') + ';border-color:' + (reb3.ready ? 'var(--err-border)' : 'var(--warn-border)') + '" title="' + esc(reb3.summaryText || '') + '">' +
+              (reb3.ready ? 'Reset' : ('Reset (Khóa ' + reb3.doneCount + '/3)')) +
+            '</button>')
+          : '') +
         '<details class="ux-drop is-right">' +
           '<summary class="dev-mini-btn">Chi tiết &amp; Tác vụ ▾</summary>' +
           '<div class="ux-drop-menu" style="min-width:265px">' +
@@ -1638,6 +1699,7 @@
             '<div class="ux-drop-kv"><span>Tài khoản:</span><b>' + esc(acctTxt) + '</b></div>' +
             '<div class="ux-drop-kv"><span>Quyền nguồn:</span><b>' + esc(pwrTxt) + '</b></div>' +
             '<div class="ux-drop-kv"><span>Hệ điều hành TV:</span><b>' + esc(dev.homeOsProvidedBySibling ? 'ĐÃ CÀI (APP CÙNG BOX)' : homeOsTxt) + '</b></div>' +
+            '<div class="ux-drop-kv"><span>Tắt tối ưu Pin:</span><b>' + esc(batteryTxt) + '</b></div>' +
             '<div class="ux-drop-sep"></div>' +
             (canOp
               ? ('<button type="button" class="ux-drop-item" id="btnUxStripQuickSetup">' + (dev.branchId ? 'Cấu hình trực tiếp / Đổi đơn vị' : 'Gán đơn vị &amp; Cấu hình trực tiếp') + '</button>' +
@@ -1701,6 +1763,12 @@
     if (btnHomeOs) {
       btnHomeOs.onclick = function () {
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
+      };
+    }
+    const btnBattOpt = document.getElementById('btnUxStripDisableBatteryOpt');
+    if (btnBattOpt) {
+      btnBattOpt.onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_battery_settings', payload: {} });
       };
     }
     const btnStripNextPerm = document.getElementById('btnUxStripOpenNextPerm');
@@ -2370,8 +2438,9 @@
             ? ('<div class="btn-grid-2" style="margin-bottom:10px">' +
                 '<button type="button" class="btn btn-secondary btn-sm" id="btnUxCfgCheckOta">Kiểm tra bản mới</button>' +
                 '<button type="button" class="btn btn-primary btn-sm" id="btnUxCfgInstallOta">Cập nhật APK ngay</button>' +
-                '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgOpenA11y">1. Mở Cài đặt Trợ năng trên TV</button>' +
-                '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgSetHomeOs">2. Mở chọn Hệ điều hành trên TV</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgOpenA11y">1. Bật Trợ năng trên TV</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgSetHomeOs">2. Cài Màn hình chính TV</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgOpenBattery" style="grid-column:1 / -1">3. Tắt tối ưu hóa Pin trên TV (Chạy nền 24/7)</button>' +
               '</div>' +
               '<form id="uxDevMaintNotesForm" style="border-top:1px solid var(--border);padding:10px 0;margin-bottom:8px">' +
                 '<label style="display:flex;align-items:center;gap:7px;font-size:0.81rem;font-weight:700;cursor:pointer;margin-bottom:8px">' +
@@ -2536,6 +2605,11 @@
         core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'set_system_home', payload: { enabled: true, interactive: true } });
       };
     }
+    if (document.getElementById('btnUxCfgOpenBattery')) {
+      document.getElementById('btnUxCfgOpenBattery').onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', { action: 'open_battery_settings', payload: {} });
+      };
+    }
     if (document.getElementById('btnUxCfgFactoryResetApp')) {
       document.getElementById('btnUxCfgFactoryResetApp').onclick = async function () {
         const ok = await core.openDangerConfirmModal({
@@ -2647,29 +2721,39 @@
             '<span class="label" style="margin:0">Lịch sử kết nối trước khi mất mạng (IP Box · IP Switch)</span>' +
             '<button type="button" class="btn btn-sm btn-outline" id="btnUxHistOpenConnModal">Xem đầy đủ 60 mốc lịch sử IP</button>' +
           '</div>' +
-          '<div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
-            '<span class="label" style="margin:0">Nhật ký trực tiếp trên Box (' + logs.length + ')</span>' +
-            (core.canUserMinRole('operator') ? '<button type="button" class="dev-mini-btn" id="btnUxHistClearLogs">Xóa log</button>' : '') +
-          '</div>' +
-          '<div class="log-box mono" style="max-height:190px">' +
-            (logs.length
-              ? logs.map(function (it) {
-                  return '<div class="log-line">[' + core.escHtml(it.time || '--:--') + '] ' + core.escHtml(it.message || '') + '</div>';
-                }).join('')
-              : '<div class="panel-sub">Chưa có dòng nhật ký nào.</div>') +
-          '</div>' +
+          '<details class="ux-sec-fold" style="margin-top:12px"' + (devScope.histLogsOpen ? ' open' : '') + ' id="uxHistLogsFold">' +
+            '<summary class="ux-sec-fold-sum">' +
+              '<span>Nhật ký trực tiếp trên Box (' + logs.length + ' dòng)</span>' +
+              '<span class="ux-fold-toggle-pill"><span class="is-closed-lbl">Mở rộng ▾</span><span class="is-open-lbl">Thu gọn ▴</span></span>' +
+            '</summary>' +
+            '<div style="margin-top:8px">' +
+              (core.canUserMinRole('operator') ? '<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button type="button" class="dev-mini-btn" id="btnUxHistClearLogs">Xóa log</button></div>' : '') +
+              '<div class="log-box mono">' +
+                (logs.length
+                  ? logs.map(function (it) {
+                      return '<div class="log-line">[' + core.escHtml(it.time || '--:--') + '] ' + core.escHtml(it.message || '') + '</div>';
+                    }).join('')
+                  : '<div class="panel-sub">Chưa có dòng nhật ký nào.</div>') +
+              '</div>' +
+            '</div>' +
+          '</details>' +
         '</div>' +
 
         '<div class="panel">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
-            '<h3 class="panel-title">Lịch sử lệnh đã gửi tới Box này</h3>' +
-            '<button type="button" class="dev-mini-btn" id="btnUxHistRefreshCmds">Làm mới</button>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
+            '<h3 class="panel-title">Lịch sử lệnh đã gửi tới Box này (' + cmds.length + ')</h3>' +
+            '<div style="display:flex;gap:6px;align-items:center">' +
+              (cmds.length > 8
+                ? ('<button type="button" class="dev-mini-btn" id="btnUxHistToggleAllCmds">' + (devScope.histAllCmdsOpen ? 'Thu gọn bớt ▴' : ('Mở rộng đủ ' + cmds.length + ' lệnh ▾')) + '</button>')
+                : '') +
+              '<button type="button" class="dev-mini-btn" id="btnUxHistRefreshCmds">Làm mới</button>' +
+            '</div>' +
           '</div>' +
           (historyCache.loading
             ? '<div class="ux-state-box">Đang tải lịch sử lệnh của TV Box...</div>'
             : (cmds.length
-                ? ('<div style="overflow-x:auto;max-height:340px;overflow-y:auto"><table class="ux-cmd-mini-tbl"><thead><tr><th>Thời gian</th><th>Lệnh</th><th>Trạng thái</th><th>Người gửi</th></tr></thead><tbody>' +
-                    cmds.map(function (c) {
+                ? ('<div style="overflow-x:auto"><table class="ux-cmd-mini-tbl"><thead><tr><th>Thời gian</th><th>Lệnh</th><th>Trạng thái</th><th>Người gửi</th></tr></thead><tbody>' +
+                    (devScope.histAllCmdsOpen ? cmds : cmds.slice(0, 8)).map(function (c) {
                       const stKey = c.status === 'done' || c.status === 'ok' ? 'ok' : (c.status === 'failed' || c.status === 'error' ? 'down' : 'warn');
                       const stLbl = c.status === 'queued' ? 'Hàng đợi' : (c.status === 'done' || c.status === 'ok' ? 'Hoàn tất' : (c.status === 'failed' || c.status === 'error' ? 'Thất bại' : c.status));
                       return '<tr>' +
@@ -2683,6 +2767,18 @@
                 : '<div class="ux-state-box">Chưa có lệnh điều khiển nào được gửi xuống TV Box này.</div>')) +
         '</div>' +
       '</div>';
+
+    if (document.getElementById('uxHistLogsFold')) {
+      document.getElementById('uxHistLogsFold').ontoggle = function (ev) {
+        devScope.histLogsOpen = Boolean(ev.target.open);
+      };
+    }
+    if (document.getElementById('btnUxHistToggleAllCmds')) {
+      document.getElementById('btnUxHistToggleAllCmds').onclick = function () {
+        devScope.histAllCmdsOpen = !devScope.histAllCmdsOpen;
+        renderHistoryHtml(dev);
+      };
+    }
 
     if (document.getElementById('btnUxHistRefreshCmds')) {
       document.getElementById('btnUxHistRefreshCmds').onclick = function () {
@@ -2859,6 +2955,32 @@
       passedCount: passedCount,
       allSixDone: passedCount === 6
     };
+  }
+
+  function syncTab1Reboot3ConditionsButtons(dev) {
+    if (!core || !dev) return;
+    const reb3 = core.evaluateDeviceReboot3Conditions
+      ? core.evaluateDeviceReboot3Conditions(dev)
+      : { ready: false, doneCount: 0, summaryText: '' };
+    ['tvReboot3PillarsBadge', 'ccReboot3PillarsBadge'].forEach(function (bid) {
+      const b = document.getElementById(bid);
+      if (!b) return;
+      b.className = 'tag ' + (reb3.ready ? 'tag-ok' : 'tag-err');
+      b.textContent = reb3.ready
+        ? 'Đủ 3/3 điều kiện — Đã mở khóa Reset'
+        : ('Đang khóa Reset (' + reb3.doneCount + '/3 điều kiện)');
+    });
+    ['btnTvHardRebootNow', 'btnCcHardRebootNow', 'btnUxCfgReboot', 'btnDirectRebootCurrent'].forEach(function (btnId) {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.classList.toggle('is-reboot-locked', !reb3.ready);
+      btn.title = reb3.summaryText || '';
+      if (btnId === 'btnTvHardRebootNow' || btnId === 'btnCcHardRebootNow') {
+        btn.textContent = reb3.ready ? 'Khởi động lại Box' : ('Khởi động lại Box (Khóa ' + reb3.doneCount + '/3)');
+      } else if (btnId === 'btnUxCfgReboot') {
+        btn.textContent = reb3.ready ? 'Khởi động lại nguồn cứng' : ('Khởi động lại cứng (Khóa ' + reb3.doneCount + '/3)');
+      }
+    });
   }
 
   function close2dHandoverDossierModal() {
@@ -3298,6 +3420,7 @@
         const dev = getSelectedDeviceObj();
         renderDeviceQuickSummaryStrip(dev);
         renderOnBoxSetupGuideBanner(dev);
+        syncTab1Reboot3ConditionsButtons(dev);
         if (dev && UX.deviceDetailTab === 'control') renderVisualHardwarePipeline(dev);
         if (dev && UX.deviceDetailTab === 'localhost') {
           const canTunnel = Boolean(dev.online && dev.wsConnected && dev.supportsWebConsoleTunnel !== false);

@@ -36,7 +36,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '6.0.6',
+    version: '6.0.7',
     activePillar: 'overview',
     activeNavRoute: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
@@ -423,7 +423,7 @@
         '</div>' +
         (hist.length === 0
           ? '<div class="ux-state-box">Chưa có biến động mất kết nối nào được ghi nhận cho thiết bị này.</div>'
-          : ('<div style="overflow-x:auto;max-height:310px;overflow-y:auto"><table class="cmis-tbl"><thead><tr>' +
+          : ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr>' +
               '<th>Thời điểm</th><th>Sự kiện</th><th>IP Box</th><th>IP Switch</th><th>IP WAN</th><th>Thời lượng / Ghi chú</th>' +
             '</tr></thead><tbody>' +
               hist.map(function (h) {
@@ -1001,7 +1001,7 @@
     // Dòng bảng cho Cảnh báo & Các lỗi đang xảy ra (đồng bộ theo địa bàn đang chọn)
     const activeFaultsBodyHtml = scopedFaults.length === 0
       ? '<div class="ux-noc-clean-bar"><span><b>0 lỗi đang xảy ra</b> trong phạm vi <b>' + esc(curScopeLabel) + '</b> — Hệ thống hoạt động thông suốt.</span></div>'
-      : ('<div style="overflow-x:auto;max-height:300px;overflow-y:auto"><table class="cmis-tbl"><thead><tr>' +
+      : ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr>' +
           '<th>Mức độ</th><th>Sự cố / Lỗi đang xảy ra</th><th>Đơn vị / Vị trí</th><th>Thời gian</th><th style="text-align:right">Xử lý</th>' +
         '</tr></thead><tbody>' +
           scopedFaults.slice(0, 12).map(function (a) {
@@ -1143,9 +1143,9 @@
         '</div>' +
       '</div>' +
 
-      // HÀNG 2: GIÁM SÁT PHÂN CẤP VIỄN THÔNG (BẤM TỈNH -> XÃ/PHƯỜNG -> TRƯỜNG -> PHÂN HIỆU ĐỒNG BỘ)
+      // HÀNG 2: GIÁM SÁT PHÂN CẤP VIỄN THÔNG (BẤM TỈNH -> XÃ/PHƯỜNG -> TRƯỜNG -> PHÂN HIỆU ĐỒNG BỘ, CÓ NÚT MỞ RỘNG / THU GỌN)
       '<section id="uxNocHierarchyCard" class="panel" style="margin-bottom:14px">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:' + (UX.ovHierarchyCollapsed ? '0' : '8px') + '">' +
           '<div style="min-width:240px;flex:1">' +
             '<h2 class="panel-title" style="margin:0">Giám sát phân cấp Tỉnh/Thành › Xã/Phường › Trường › Phân hiệu</h2>' +
             '<div class="panel-sub" style="margin-top:2px">' + esc(drillLevelHint) + '</div>' +
@@ -1154,40 +1154,49 @@
             (hasDrill ? '<button type="button" class="btn btn-sm btn-secondary" id="btnNocDrillUp">← Lên 1 cấp</button>' : '') +
             (hasDrill ? '<button type="button" class="dev-mini-btn" id="btnNocDrillReset">Về Toàn quốc</button>' : '') +
             '<button type="button" class="btn btn-sm btn-outline" id="btnNocOpenTreeScoped">Mở Sơ đồ cây tại đây</button>' +
+            '<button type="button" class="dev-mini-btn" id="btnNocToggleHierarchy">' + (UX.ovHierarchyCollapsed ? 'Mở rộng ▾' : 'Thu gọn ▴') + '</button>' +
           '</div>' +
         '</div>' +
-        '<nav id="uxNocDrillCrumbs" class="ux-noc-crumbs" aria-label="Đường dẫn địa bàn đang giám sát">' +
-          crumbs.map(function (c, idx) {
-            const isLast = idx === crumbs.length - 1;
-            return (idx > 0 ? '<span class="ux-noc-crumb-sep">›</span>' : '') +
-              '<button type="button" class="ux-noc-crumb' + (isLast ? ' is-current' : '') + '" data-noc-crumb="' + idx + '">' + esc(c.label) + '</button>';
-          }).join('') +
-        '</nav>' +
-        drillTableHtml +
+        (UX.ovHierarchyCollapsed
+          ? ''
+          : ('<nav id="uxNocDrillCrumbs" class="ux-noc-crumbs" aria-label="Đường dẫn địa bàn đang giám sát">' +
+              crumbs.map(function (c, idx) {
+                const isLast = idx === crumbs.length - 1;
+                return (idx > 0 ? '<span class="ux-noc-crumb-sep">›</span>' : '') +
+                  '<button type="button" class="ux-noc-crumb' + (isLast ? ' is-current' : '') + '" data-noc-crumb="' + idx + '">' + esc(c.label) + '</button>';
+              }).join('') +
+            '</nav>' +
+            drillTableHtml)) +
       '</section>' +
 
-      // HÀNG 3: DS MÁY MỚI (CHỜ GÁN) & CẢNH BÁO / LỖI ĐANG XẢY RA NGAY TRÊN TỔNG QUAN
+      // HÀNG 3: DS MÁY MỚI (CHỜ GÁN) & CẢNH BÁO / LỖI ĐANG XẢY RA NGAY TRÊN TỔNG QUAN (CÓ NÚT MỞ RỘNG / THU GỌN)
       '<div class="ux-noc-dual-grid" style="margin-bottom:14px">' +
         '<section id="uxNocNewDevicesCard" class="panel" style="margin-bottom:0">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:' + (UX.ovNewDevsCollapsed ? '0' : '8px') + '">' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
               '<h3 class="panel-title" style="margin:0">Danh sách Máy mới (Chờ gán đơn vị)</h3>' +
               '<span class="tag ' + (newDevices.length > 0 ? 'tag-info' : 'tag-ok') + ' mono">' + num(newDevices.length) + ' máy</span>' +
             '</div>' +
-            (canOp && newDevices.length > 0 ? '<button type="button" class="dev-mini-btn" id="btnNocGoAssignAll">Gán &amp; Setup từng máy →</button>' : '') +
+            '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+              (canOp && newDevices.length > 0 ? '<button type="button" class="dev-mini-btn" id="btnNocGoAssignAll">Gán &amp; Setup từng máy →</button>' : '') +
+              '<button type="button" class="dev-mini-btn" id="btnNocToggleNewDevices">' + (UX.ovNewDevsCollapsed ? 'Mở rộng ▾' : 'Thu gọn ▴') + '</button>' +
+            '</div>' +
           '</div>' +
-          newDevicesBodyHtml +
+          (UX.ovNewDevsCollapsed ? '' : newDevicesBodyHtml) +
         '</section>' +
 
         '<section id="uxNocActiveAlertsCard" class="panel" style="margin-bottom:0">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:' + (UX.ovAlertsCollapsed ? '0' : '8px') + '">' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
               '<h3 class="panel-title" style="margin:0">Cảnh báo &amp; Các lỗi đang xảy ra</h3>' +
               '<span class="tag ' + (scopedFaults.length > 0 ? 'tag-err' : 'tag-ok') + ' mono">' + num(scopedFaults.length) + ' lỗi</span>' +
             '</div>' +
-            '<button type="button" class="dev-mini-btn" id="btnNocSeeAllAlerts">Mở Trung tâm Cảnh báo →</button>' +
+            '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+              '<button type="button" class="dev-mini-btn" id="btnNocSeeAllAlerts">Mở Trung tâm Cảnh báo →</button>' +
+              '<button type="button" class="dev-mini-btn" id="btnNocToggleAlerts">' + (UX.ovAlertsCollapsed ? 'Mở rộng ▾' : 'Thu gọn ▴') + '</button>' +
+            '</div>' +
           '</div>' +
-          activeFaultsBodyHtml +
+          (UX.ovAlertsCollapsed ? '' : activeFaultsBodyHtml) +
         '</section>' +
       '</div>' +
 
@@ -1273,6 +1282,24 @@
     }
     if (document.getElementById('btnNocOpenTreeScoped')) {
       document.getElementById('btnNocOpenTreeScoped').onclick = function () { openScopedTreeFn(); };
+    }
+    if (document.getElementById('btnNocToggleHierarchy')) {
+      document.getElementById('btnNocToggleHierarchy').onclick = function () {
+        UX.ovHierarchyCollapsed = !UX.ovHierarchyCollapsed;
+        renderTelecomNocOverview(core, true);
+      };
+    }
+    if (document.getElementById('btnNocToggleNewDevices')) {
+      document.getElementById('btnNocToggleNewDevices').onclick = function () {
+        UX.ovNewDevsCollapsed = !UX.ovNewDevsCollapsed;
+        renderTelecomNocOverview(core, true);
+      };
+    }
+    if (document.getElementById('btnNocToggleAlerts')) {
+      document.getElementById('btnNocToggleAlerts').onclick = function () {
+        UX.ovAlertsCollapsed = !UX.ovAlertsCollapsed;
+        renderTelecomNocOverview(core, true);
+      };
     }
 
     // Click KPI cards

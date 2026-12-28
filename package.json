@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "6.0.6",
+  "version": "6.0.7",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v6.0.6 — Pure Single-Box Setup & Control UX (Zero Bulk Clutter) + Isolated 100-Device Demo Sandbox (test/123456) + Android 12-15 Crash-Free TV Box Ecosystem v3.5.3",
+  "description": "CMIS Web Tong Full-Stack Product v6.0.7 — 3-Condition Safe Reboot Lock (A11y + Home Screen + Battery Unrestricted) + Collapsible Top-to-Bottom Zero-Inner-Scroll UX + TV Box Ecosystem v3.5.4",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

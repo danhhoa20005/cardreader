@@ -7087,3 +7087,110 @@ html.cmis-ux-v4 #btnUxAlAutoHeal,
 html.cmis-ux-v4 [data-ux-grp-fix] {
   display: none !important;
 }
+
+/* ==================== 38. CMIS v6.0.7 — 3-CONDITION REBOOT LOCK & ZERO-INNER-SCROLL COLLAPSIBLE TOP-TO-BOTTOM UX ==================== */
+
+/* 1. Bỏ toàn bộ các thanh cuộn dọc lồng bên trong trang (chỉ dùng duy nhất 1 thanh cuộn chính của cửa sổ trình duyệt từ trên xuống dưới) */
+html.cmis-ux-v4 .fleet-sidebar,
+html.cmis-ux-v4 #deviceListContainer,
+html.cmis-ux-v4 .log-box,
+html.cmis-ux-v4 #ccDeviceUsersList,
+html.cmis-ux-v4 .cmis-map-tree,
+html.cmis-ux-v4 .cmis-map-layout > aside,
+html.cmis-ux-v4 .cmis-map-layout > :first-child,
+html.cmis-ux-v4 .unit-explorer-split > :first-child,
+html.cmis-ux-v4 .ux-rg-list,
+html.cmis-ux-v4 .ux-lan-dev-list,
+html.cmis-ux-v4 .ux-qsu-pick-grid,
+html.cmis-ux-v4 #uxDevHistoryPane .panel > div[style*="overflow"],
+html.cmis-ux-v4 #uxSystemEventsPane .panel > div[style*="overflow"],
+html.cmis-ux-v4 #uxNocActiveAlertsCard > div[style*="overflow"],
+html.cmis-ux-v4 #uxNocNewDevicesCard > div[style*="overflow"] {
+  max-height: none !important;
+  overflow-y: visible !important;
+}
+
+/* 2. Thanh Tab Chi tiết thiết bị kèm nút Mở rộng tất cả / Thu gọn bớt */
+html.cmis-ux-v4 .ux-dev-tabs {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+html.cmis-ux-v4 .ux-dev-tabs-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+html.cmis-ux-v4 .ux-master-fold-btn {
+  margin-left: auto;
+  font-weight: 700 !important;
+}
+
+/* 3. Khung Mở rộng / Thu gọn gọn gàng cho các nhóm chức năng phụ */
+html.cmis-ux-v4 details.ux-sec-fold {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  padding: 8px 11px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+html.cmis-ux-v4 details.ux-sec-fold[open] {
+  background: var(--surface);
+  border-color: var(--primary);
+}
+
+html.cmis-ux-v4 summary.ux-sec-fold-sum {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+html.cmis-ux-v4 summary.ux-sec-fold-sum::-webkit-details-marker {
+  display: none;
+}
+
+html.cmis-ux-v4 .ux-fold-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+html.cmis-ux-v4 details.ux-sec-fold .is-open-lbl {
+  display: none;
+}
+
+html.cmis-ux-v4 details.ux-sec-fold[open] .is-closed-lbl {
+  display: none;
+}
+
+html.cmis-ux-v4 details.ux-sec-fold[open] .is-open-lbl {
+  display: inline;
+}
+
+/* 4. Chỉ báo nút Khởi động lại đang khóa khi chưa đủ 3/3 điều kiện (Trợ năng + Màn hình chính + Tắt tối ưu Pin) */
+html.cmis-ux-v4 .is-reboot-locked {
+  border-style: dashed !important;
+  opacity: 0.9;
+}
+

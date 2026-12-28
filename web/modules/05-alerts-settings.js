@@ -212,10 +212,16 @@
       '</div>' +
 
       '<div class="panel">' +
+        (filtered.length > 25
+          ? ('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+              '<span class="panel-sub">Đang hiển thị <b>' + num(evState.expandedAll ? Math.min(filtered.length, 150) : Math.min(filtered.length, 25)) + '/' + num(filtered.length) + '</b> sự kiện (trải dài tự nhiên không dùng cuộn lồng)</span>' +
+              '<button type="button" class="dev-mini-btn" id="btnUxSysEvToggleExpand">' + (evState.expandedAll ? 'Thu gọn bớt ▴' : ('Mở rộng xem thêm (' + num(Math.min(filtered.length, 150)) + ') ▾')) + '</button>' +
+            '</div>')
+          : '') +
         (filtered.length === 0
           ? '<div class="ux-state-box">Không có dòng nhật ký nào khớp bộ lọc hiện tại.</div>'
-          : ('<div style="overflow-x:auto;max-height:560px;overflow-y:auto"><table class="cmis-tbl"><thead><tr><th>Thời gian</th><th>Mức độ</th><th>Nguồn</th><th>Sự kiện / Hành động</th><th>Thực hiện</th><th style="text-align:right">Liên kết</th></tr></thead><tbody>' +
-              filtered.slice(0, 150).map(function (r) {
+          : ('<div style="overflow-x:auto"><table class="cmis-tbl"><thead><tr><th>Thời gian</th><th>Mức độ</th><th>Nguồn</th><th>Sự kiện / Hành động</th><th>Thực hiện</th><th style="text-align:right">Liên kết</th></tr></thead><tbody>' +
+              filtered.slice(0, evState.expandedAll ? 150 : 25).map(function (r) {
                 const stKey = r.tone === 'ERROR' ? 'down' : (r.tone === 'WARN' ? 'warn' : (r.tone === 'AUDIT' ? 'info' : 'ok'));
                 return '<tr>' +
                   '<td class="mono" style="white-space:nowrap;font-size:0.76rem">' + esc(r.timeText) + '</td>' +
@@ -230,6 +236,14 @@
               }).join('') +
             '</tbody></table></div>')) +
       '</div>';
+
+    const btnEvExp = document.getElementById('btnUxSysEvToggleExpand');
+    if (btnEvExp) {
+      btnEvExp.onclick = function () {
+        evState.expandedAll = !evState.expandedAll;
+        renderSystemEventsPane(true);
+      };
+    }
 
     mount.querySelectorAll('[data-ux-evf]').forEach(function (btn) {
       btn.onclick = function () {

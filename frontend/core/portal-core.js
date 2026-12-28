@@ -1147,6 +1147,43 @@
         );
       }
 
+      function evaluateDeviceReboot3Conditions(d) {
+        if (!d) {
+          return {
+            ready: false,
+            a11yOk: false,
+            homeOk: false,
+            batteryOk: false,
+            doneCount: 0,
+            missingLabels: ['Bật Trợ năng TV Box', 'Cài làm Màn hình chính', 'Tắt tối ưu hóa Pin'],
+            summaryText: 'Chưa đủ 0/3 điều kiện khởi động lại'
+          };
+        }
+        const isDo = Boolean(d.isDeviceOwner);
+        const a11yOk = Boolean(isDo || d.accessibilityEnabled);
+        const homeOk = Boolean(isDo || d.isDefaultHomeLauncher || d.systemHomeOsEnabled || d.homeOsProvidedBySibling);
+        const batteryKnown = Boolean(d.batteryOptimizationKnown || d.batteryOptimizationIgnored !== undefined);
+        const batteryOk = Boolean(isDo || (batteryKnown ? d.batteryOptimizationIgnored : false));
+        const missingLabels = [];
+        if (!a11yOk) missingLabels.push('Bật Trợ năng TV Box');
+        if (!homeOk) missingLabels.push('Cài làm Màn hình chính');
+        if (!batteryOk) missingLabels.push('Tắt tối ưu hóa Pin');
+        const doneCount = (a11yOk ? 1 : 0) + (homeOk ? 1 : 0) + (batteryOk ? 1 : 0);
+        const ready = missingLabels.length === 0;
+        return {
+          ready: ready,
+          a11yOk: a11yOk,
+          homeOk: homeOk,
+          batteryOk: batteryOk,
+          batteryKnown: batteryKnown,
+          doneCount: doneCount,
+          missingLabels: missingLabels,
+          summaryText: ready
+            ? 'Đủ 3/3 điều kiện — Cho phép khởi động lại'
+            : ('Khóa khởi động lại (' + doneCount + '/3) — Thiếu: ' + missingLabels.join(', '))
+        };
+      }
+
       function buildResetTrackerBannerHtml(d) {
         const tr = d && d.resetTracker;
         if (!tr || !tr.state) return '';
@@ -1425,10 +1462,11 @@
           : (d.schoolName || 'Chưa gán trường');
 
         const hasHwPerm = hasDeviceHardwareRebootPrivilege(d);
+        const reb3 = evaluateDeviceReboot3Conditions(d);
         const resetRush = d.online ? isPeakSchoolGateHour() : { isPeak: false, windowLabel: '' };
         openCmisModal(
-          '<div style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--err-bg);border:1px solid var(--err-border);color:var(--err-text);font-size:0.72rem;font-weight:800;margin-bottom:8px">' +
-            'CẢNH BÁO NGUY HIỂM — KHỞI ĐỘNG LẠI PHẦN CỨNG' +
+          '<div style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:' + (reb3.ready ? 'var(--err-bg)' : 'var(--warn-bg)') + ';border:1px solid ' + (reb3.ready ? 'var(--err-border)' : 'var(--warn-border)') + ';color:' + (reb3.ready ? 'var(--err-text)' : 'var(--warn-text)') + ';font-size:0.72rem;font-weight:800;margin-bottom:8px">' +
+            (reb3.ready ? 'CẢNH BÁO NGUY HIỂM — KHỞI ĐỘNG LẠI PHẦN CỨNG' : 'ĐANG KHÓA KHỞI ĐỘNG LẠI — CẦN ĐỦ 3/3 ĐIỀU KIỆN') +
           '</div>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">' +
             '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
@@ -1443,43 +1481,67 @@
                 'CẢNH BÁO GIỜ CAO ĐIỂM CỔNG TRƯỜNG: Hiện đang trong khung giờ ' + escHtml(resetRush.windowLabel) + '. Khởi động lại lúc này sẽ ngắt quẹt thẻ / chấm công trực tiếp khoảng 45–60 giây!' +
               '</div>')
             : '') +
-          '<div style="padding:10px 12px;border-radius:9px;background:var(--err-bg);border:1px solid var(--err-border);color:var(--err-text);font-size:0.82rem;margin-bottom:10px;overflow-wrap:anywhere">' +
+          '<div style="padding:10px 12px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);font-size:0.82rem;margin-bottom:10px;overflow-wrap:anywhere">' +
             '<b>' + escHtml(d.deviceName || d.name || 'TV Box') + '</b> · ' + escHtml(cleanGrp) +
-            '<div style="font-size:0.78rem;margin-top:4px">Tắt nguồn và bật lại toàn bộ TV Box (như rút điện cắm lại, gián đoạn quẹt thẻ/chấm công khoảng 45–60 giây). Khi máy lên nguồn sẽ tự vào thẳng phần mềm.</div>' +
+            '<div style="font-size:0.77rem;color:var(--text-muted);margin-top:3px">Chỉ cho phép khởi động lại nguồn phần cứng khi TV Box đã hoàn tất cả <b>3 điều kiện bảo toàn 24/7</b> bên dưới (đảm bảo bật nguồn lại sẽ tự mở thẳng vào phần mềm, không bị hệ thống tắt ngầm).</div>' +
           '</div>' +
-          (d.online && !hasHwPerm
-            ? ('<div style="padding:10px 12px;border-radius:9px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.79rem;margin-bottom:10px;overflow-wrap:anywhere">' +
-                '<b>Lưu ý quan trọng: TV Box này chưa Root &amp; hiện Chưa bật Trợ năng trên máy.</b>' +
-                '<div style="margin-top:4px">• Nếu chỉ cần làm mới ứng dụng ngay (100% thành công, không cần Trợ năng): bấm <b>Chỉ mở lại phần mềm (3s)</b> bên dưới.<br>• Để mở quyền tắt/bật nguồn cứng từ xa: bấm nút bên dưới để mở trang Trợ năng trên màn hình Tivi, sau đó dùng Remote gạt <b>BẬT (ON)</b> trực tiếp trên máy TV Box.</div>' +
-                '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' +
-                  '<button type="button" class="btn btn-sm btn-primary" id="btnModalEnableA11yFirst">Mở trang Trợ năng trên TV</button>' +
+          '<div id="modalReboot3ConditionsBox" class="ux-reboot-3pillars-box ' + (reb3.ready ? 'is-all-ready' : 'is-locked') + '" style="padding:10px 12px;border-radius:10px;border:1px solid ' + (reb3.ready ? 'var(--ok-border)' : 'var(--err-border)') + ';background:' + (reb3.ready ? 'var(--ok-bg)' : 'var(--err-bg)') + ';margin-bottom:10px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+              '<b style="font-size:0.81rem;color:' + (reb3.ready ? 'var(--ok-text)' : 'var(--err-text)') + '">' +
+                (reb3.ready ? 'ĐÃ ĐỦ 3/3 ĐIỀU KIỆN — SẴN SÀNG KHỞI ĐỘNG LẠI' : ('CHƯA ĐỦ ĐIỀU KIỆN (' + reb3.doneCount + '/3) — ĐANG KHÓA NÚT KHỞI ĐỘNG LẠI')) +
+              '</b>' +
+              '<span class="tag ' + (reb3.ready ? 'tag-ok' : 'tag-err') + ' mono">' + reb3.doneCount + '/3 đạt</span>' +
+            '</div>' +
+            '<div style="display:flex;flex-direction:column;gap:6px">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 9px;border-radius:8px;background:var(--surface);border:1px solid var(--border)">' +
+                '<span style="font-size:0.79rem;font-weight:700">1. Bật Trợ năng TV Box</span>' +
+                '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                  '<span class="tag ' + (reb3.a11yOk ? 'tag-ok' : 'tag-err') + '">' + (reb3.a11yOk ? 'ĐÃ BẬT' : 'CHƯA BẬT') + '</span>' +
+                  (!reb3.a11yOk ? '<button type="button" class="btn btn-sm btn-primary" id="btnModalEnableA11yFirst">Bật Trợ năng trên TV</button>' : '') +
                 '</div>' +
-              '</div>')
-            : '') +
+              '</div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 9px;border-radius:8px;background:var(--surface);border:1px solid var(--border)">' +
+                '<span style="font-size:0.79rem;font-weight:700">2. Cài làm Màn hình chính</span>' +
+                '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                  '<span class="tag ' + (reb3.homeOk ? 'tag-ok' : 'tag-err') + '">' + (reb3.homeOk ? (d.homeOsProvidedBySibling ? 'ĐÃ CÀI (APP CÙNG BOX)' : 'ĐÃ CÀI') : 'CHƯA CÀI') + '</span>' +
+                  (!reb3.homeOk ? '<button type="button" class="btn btn-sm btn-primary" id="btnModalSetHomeOsFirst">Cài Màn hình chính TV</button>' : '') +
+                '</div>' +
+              '</div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 9px;border-radius:8px;background:var(--surface);border:1px solid var(--border)">' +
+                '<span style="font-size:0.79rem;font-weight:700">3. Tắt tối ưu hóa Pin (Chạy nền 24/7)</span>' +
+                '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                  '<span class="tag ' + (reb3.batteryOk ? 'tag-ok' : 'tag-err') + '">' + (reb3.batteryOk ? 'ĐÃ TẮT PIN' : (reb3.batteryKnown ? 'CHƯA TẮT PIN' : 'CHƯA XÁC NHẬN')) + '</span>' +
+                  (!reb3.batteryOk ? '<button type="button" class="btn btn-sm btn-primary" id="btnModalDisableBatteryFirst">Tắt tối ưu Pin trên TV</button>' : '') +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
           '<div id="modalLiveResetTrackerMount">' + buildResetTrackerBannerHtml(d) + '</div>' +
           (!d.online
-            ? '<div style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;margin-bottom:10px">TV Box đang mất tín hiệu: Lệnh khởi động lại chỉ giữ trong hàng đợi tối đa 15 phút (tự hủy an toàn nếu Box tắt nguồn qua đêm để không nổ lệnh vào giờ đón học sinh sáng hôm sau).</div>'
+            ? '<div style="padding:8px 11px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);font-size:0.78rem;margin-bottom:10px">TV Box đang mất tín hiệu: Lệnh khởi động lại chỉ giữ trong hàng đợi tối đa 15 phút (tự hủy an toàn nếu Box tắt nguồn qua đêm).</div>'
             : '') +
-          '<label class="cmis-danger-check" style="margin-bottom:10px">' +
-            '<input type="checkbox" id="chkResetModalConfirm">' +
-            '<span>Tôi đã kiểm tra đúng TV Box (ID ' + escHtml(sid) + ') và xác nhận khởi động lại thiết bị này.</span>' +
+          '<label class="cmis-danger-check" style="margin-bottom:10px;' + (!reb3.ready ? 'opacity:0.55;cursor:not-allowed' : '') + '">' +
+            '<input type="checkbox" id="chkResetModalConfirm"' + (!reb3.ready ? ' disabled' : '') + '>' +
+            '<span>' + (reb3.ready
+              ? ('Tôi đã kiểm tra đúng TV Box (ID ' + escHtml(sid) + ') và xác nhận khởi động lại thiết bị này.')
+              : ('Cần hoàn tất đủ 3/3 điều kiện (còn thiếu: ' + escHtml(reb3.missingLabels.join(', ')) + ') để mở khóa xác nhận khởi động lại.')) + '</span>' +
           '</label>' +
           '<button type="button" class="btn btn-danger-solid" id="btnModalDoHardReboot" disabled style="width:100%;justify-content:center;padding:11px 14px;font-size:0.9rem">' +
-            '<b>Xác nhận Khởi động lại nguồn TV Box</b>' +
+            '<b>' + (reb3.ready ? 'Xác nhận Khởi động lại nguồn TV Box' : 'Đang khóa Khởi động lại (Cần bật đủ 3/3 điều kiện)') + '</b>' +
           '</button>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">' +
-            '<button type="button" class="btn btn-sm ' + (!hasHwPerm ? 'btn-primary' : 'btn-danger') + '" id="btnModalDoColdResetApp"' + (hasHwPerm ? ' disabled' : '') + '>Chỉ mở lại phần mềm (3s)</button>' +
-            '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseResetBox">Hủy an toàn</button>' +
+            '<button type="button" class="btn btn-sm ' + (!reb3.ready ? 'btn-primary' : 'btn-outline') + '" id="btnModalDoColdResetApp">Chỉ làm mới phần mềm (3s — Không tắt nguồn)</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" id="btnModalCloseResetBox">Đóng</button>' +
           '</div>',
-          530
+          560
         );
 
         bindResetTrackerBannerEvents($('modalLiveResetTrackerMount'));
         if ($('chkResetModalConfirm')) {
           $('chkResetModalConfirm').onchange = function (ev) {
-            const ok = Boolean(ev.target.checked);
+            const curCheck = evaluateDeviceReboot3Conditions(findDeviceFast(d.deviceId) || d);
+            const ok = Boolean(curCheck.ready && ev.target.checked);
             if ($('btnModalDoHardReboot')) $('btnModalDoHardReboot').disabled = !ok;
-            if ($('btnModalDoColdResetApp') && hasHwPerm) $('btnModalDoColdResetApp').disabled = !ok;
           };
         }
 
@@ -1524,6 +1586,12 @@
         }
         if ($('btnModalDoHardReboot')) {
           $('btnModalDoHardReboot').onclick = function () {
+            const latestDev = findDeviceFast(d.deviceId) || d;
+            const curCheck = evaluateDeviceReboot3Conditions(latestDev);
+            if (!curCheck.ready) {
+              toast('Chưa cho phép khởi động lại — cần bật đủ 3 điều kiện trước: ' + curCheck.missingLabels.join(', ') + '.', true);
+              return;
+            }
             dispatchSystemCmdToTarget('reboot_device', { lockSystemHome: true, bootStraightToApp: true });
           };
         }
@@ -1533,8 +1601,24 @@
           };
         }
         if ($('btnModalEnableA11yFirst')) {
-          $('btnModalEnableA11yFirst').onclick = function () {
-            dispatchSystemCmdToTarget('open_accessibility', {});
+          $('btnModalEnableA11yFirst').onclick = async function () {
+            await dispatchSystemCmdToTarget('open_accessibility', {});
+            const fresh = findDeviceFast(d.deviceId);
+            if (fresh && state.activeResetModalDevId === d.deviceId) openBoxSystemResetModal(fresh);
+          };
+        }
+        if ($('btnModalSetHomeOsFirst')) {
+          $('btnModalSetHomeOsFirst').onclick = async function () {
+            await dispatchSystemCmdToTarget('set_system_home', { enabled: true, interactive: true });
+            const fresh = findDeviceFast(d.deviceId);
+            if (fresh && state.activeResetModalDevId === d.deviceId) openBoxSystemResetModal(fresh);
+          };
+        }
+        if ($('btnModalDisableBatteryFirst')) {
+          $('btnModalDisableBatteryFirst').onclick = async function () {
+            await dispatchSystemCmdToTarget('open_battery_settings', {});
+            const fresh = findDeviceFast(d.deviceId);
+            if (fresh && state.activeResetModalDevId === d.deviceId) openBoxSystemResetModal(fresh);
           };
         }
       }
@@ -5681,7 +5765,7 @@
           return;
         }
 
-        const autoCollapseLarge = filtered.length > 250 && q.length === 0;
+        const autoCollapseLarge = !state.forceExpandAllStep1Groups && filtered.length > 10 && q.length === 0;
         const isBucketCollapsed = function (collapseKey, itemsInBucket) {
           if (Object.prototype.hasOwnProperty.call(state.collapsedGroups, collapseKey)) {
             return Boolean(state.collapsedGroups[collapseKey]);
@@ -19847,6 +19931,7 @@
         isDeviceNeedsSetup: isDeviceNeedsSetup,
         isDeviceFullySetup: isDeviceFullySetup,
         describeDeviceSetupZone: describeDeviceSetupZone,
+        evaluateDeviceReboot3Conditions: evaluateDeviceReboot3Conditions,
         isPeakSchoolGateHour: isPeakSchoolGateHour,
         findCrossSchoolAccountConflict: findCrossSchoolAccountConflict,
         matchesShortIdOrText: matchesShortIdOrText,
