@@ -1970,28 +1970,25 @@
             '<h3 class="panel-title">4. Tự động cập nhật Server Tổng (OTA 24/7)</h3>' +
             '<span class="tag ' + (ota.status === 'ERROR' ? 'tag-err' : (ota.updateAvailable ? 'tag-warn' : (ota.autoUpdateEnabled !== false ? 'tag-ok' : ''))) + '">' +
               (ota.updateAvailable
-                ? ('Có code mới v' + esc(ota.latestVersion || ''))
-                : (ota.autoUpdateEnabled !== false ? 'Tự động GitHub: Bật' : 'Tự động: Tắt')) +
+                ? ('Có bản mới v' + esc(ota.latestVersion || ''))
+                : (ota.autoUpdateEnabled !== false ? 'Tự động OTA: Bật' : 'Tự động: Tắt')) +
             '</span>' +
           '</div>' +
           '<label class="ux-srv-sched-row" style="margin-bottom:6px;cursor:pointer">' +
-            '<span style="display:flex;align-items:center;gap:7px"><input type="checkbox" id="uxOtaAutoToggle"' + (ota.autoUpdateEnabled !== false ? ' checked' : '') + '> <b>Tự kéo code mới Backend + Frontend &amp; khởi động nóng</b></span>' +
+            '<span style="display:flex;align-items:center;gap:7px"><input type="checkbox" id="uxOtaAutoToggle"' + (ota.autoUpdateEnabled !== false ? ' checked' : '') + '> <b>Tự động tải bản cập nhật mới &amp; khởi động nóng không gián đoạn</b></span>' +
           '</label>' +
+          '<input id="uxOtaRepoInput" type="hidden" value="">' +
           '<div class="ux-srv-url-list" style="margin-bottom:7px">' +
-            '<div class="ux-srv-url-row" style="grid-template-columns:82px minmax(0,1fr)">' +
-              '<span>Repo GitHub</span>' +
-              '<input id="uxOtaRepoInput" type="text" class="input mono" style="min-height:29px;padding:2px 8px;font-size:0.75rem" value="' + esc(ota.repo || 'danhhoa20005/cardreader') + '" placeholder="owner/repo">' +
-            '</div>' +
             '<div class="ux-srv-url-row" style="grid-template-columns:82px minmax(0,1fr) 92px auto">' +
               '<span>Kênh &amp; Chu kỳ</span>' +
               '<select id="uxOtaBranchSelect" class="input" style="min-height:29px;padding:2px 6px;font-size:0.75rem">' +
-                '<option value="server-stable"' + ((ota.branch || 'server-stable') === 'server-stable' ? ' selected' : '') + '>server-stable (Đã qua CI test)</option>' +
-                '<option value="server"' + (ota.branch === 'server' ? ' selected' : '') + '>server (Code mới trực tiếp)</option>' +
+                '<option value="server-stable"' + ((ota.branch || 'server-stable') === 'server-stable' ? ' selected' : '') + '>Kênh Ổn định (Chính thức)</option>' +
+                '<option value="server"' + (ota.branch === 'server' ? ' selected' : '') + '>Kênh Phát hành nhanh</option>' +
                 ((ota.branch && ota.branch !== 'server-stable' && ota.branch !== 'server')
-                  ? ('<option value="' + esc(ota.branch) + '" selected>' + esc(ota.branch) + ' (Tùy chỉnh)</option>')
+                  ? ('<option value="' + esc(ota.branch) + '" selected>Kênh tùy chỉnh</option>')
                   : '') +
               '</select>' +
-              '<select id="uxOtaIntervalSelect" class="input" style="min-height:29px;padding:2px 6px;font-size:0.75rem" aria-label="Chu kỳ tự dò GitHub">' +
+              '<select id="uxOtaIntervalSelect" class="input" style="min-height:29px;padding:2px 6px;font-size:0.75rem" aria-label="Chu kỳ tự dò OTA">' +
                 [1, 3, 5, 10, 15, 30].map(function (m) {
                   const curM = Number(ota.intervalMinutes || 3);
                   return '<option value="' + m + '"' + (curM === m ? ' selected' : '') + '>' + m + ' phút/lần</option>';
@@ -2001,20 +1998,11 @@
             '</div>' +
           '</div>' +
           '<div class="ux-srv-ota-meta">' +
-            '<div>Đang chạy: <b class="mono">v' + esc(ota.currentVersion || ov.serverVersion || '4.2.0') + '</b>' +
-              (ota.productFileCount ? (' · <b>' + num(ota.productFileCount) + '</b> tệp Backend/Frontend') : '') +
-              (ota.currentSha ? (' <span class="panel-sub mono">(' + esc(ota.currentSha) + ')</span>') : '') +
-              (ota.lastCheckedText ? (' · Dò lúc ' + esc(ota.lastCheckedText)) : '') +
+            '<div>Đang chạy: <b class="mono">v' + esc(ota.currentVersion || ov.serverVersion || '6.1.2') + '</b>' +
+              (ota.lastCheckedText ? (' · Kiểm tra lúc ' + esc(ota.lastCheckedText)) : '') +
             '</div>' +
             (ota.message ? ('<div class="panel-sub" style="margin-top:3px;color:' + (ota.status === 'ERROR' ? 'var(--err-text)' : 'var(--text-muted)') + '">' + esc(ota.message) + '</div>') : '') +
           '</div>' +
-          '<details class="adv-fold" style="margin-top:7px">' +
-            '<summary>GitHub Token (tùy chọn cho Repo Private / 5.000 lượt dò/giờ)</summary>' +
-            '<div style="display:flex;gap:6px;margin-top:6px">' +
-              '<input id="uxOtaGhTokenInp" type="password" class="input mono" style="min-height:30px;font-size:0.75rem" placeholder="' + (ota.hasGithubToken ? 'Đã lưu GitHub Token — nhập mới nếu muốn đổi' : 'ghp_... (để trống nếu dùng Repo Public)') + '">' +
-              '<button type="button" class="btn btn-sm btn-secondary" id="btnUxOtaSaveGhToken">Lưu Token</button>' +
-            '</div>' +
-          '</details>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px">' +
             '<button type="button" class="btn btn-sm btn-primary" id="btnUxOtaCheckInstallNow">Kiểm tra &amp; Cập nhật ngay</button>' +
             '<button type="button" class="btn btn-sm btn-secondary" id="btnUxOtaSyncAllThree">Đồng bộ cả Server + TV Box</button>' +
@@ -2029,49 +2017,51 @@
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
             '<div>' +
               '<h3 class="panel-title">5. Cơ sở dữ liệu MongoDB (12 Collections chuẩn hóa 24/7)</h3>' +
-              '<div class="panel-sub">Lưu trữ chính thức trên MongoDB (Local mongod hoặc MongoDB Atlas Cloud) + tự giữ bản sao dự phòng JSON cục bộ chống mất dữ liệu.</div>' +
+              '<div class="panel-sub">Lưu trữ tập trung bảo mật 24/7 kèm bản sao dự phòng tự động chống mất dữ liệu.</div>' +
             '</div>' +
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
               '<span class="tag ' + (mg.connected ? 'tag-ok' : (mg.lastError ? 'tag-warn' : 'tag-info')) + '">' +
                 (mg.connected
-                  ? ('Đã kết nối MongoDB' + (mg.mongoVersion ? (' v' + esc(mg.mongoVersion)) : '') + ' · ' + esc(String(mg.pingMs || 1)) + 'ms')
-                  : (mg.enabled ? 'Chưa kết nối (Đang chạy dự phòng JSON)' : 'Đang tắt MongoDB')) +
+                  ? ('Đã kết nối lưu trữ · ' + esc(String(mg.pingMs || 1)) + 'ms')
+                  : (mg.enabled ? 'Chưa kết nối (Đang chạy dự phòng cục bộ)' : 'Đang tắt')) +
               '</span>' +
-              (mg.localMongodManaged ? '<span class="tag tag-info">Tự quản lý mongod nền</span>' : '') +
             '</div>' +
           '</div>' +
 
-          '<div class="ux-dev-pane-grid" style="margin-bottom:8px">' +
-            '<div class="ux-srv-url-list">' +
-              '<div class="ux-srv-url-row" style="grid-template-columns:92px minmax(0,1fr)">' +
-                '<span>MongoDB URI</span>' +
-                '<input id="uxMongoUriInput" type="text" class="input mono" style="min-height:31px;padding:3px 8px;font-size:0.76rem" value="' + esc(mg.editableUri || '') + '" placeholder="' + esc(mg.hasCredentialsInUri ? (mg.maskedUri + ' (nhập mới nếu muốn thay)') : 'mongodb://127.0.0.1:27017/cmis hoặc mongodb+srv://...') + '">' +
+          '<details class="adv-fold">' +
+            '<summary>Cấu hình kết nối &amp; thống kê lưu trữ nâng cao (Chỉ Quản trị viên)</summary>' +
+            '<div class="ux-dev-pane-grid" style="margin-top:8px">' +
+              '<div class="ux-srv-url-list">' +
+                '<div class="ux-srv-url-row" style="grid-template-columns:92px minmax(0,1fr)">' +
+                  '<span>Chuỗi kết nối</span>' +
+                  '<input id="uxMongoUriInput" type="password" autocomplete="off" class="input mono" style="min-height:31px;padding:3px 8px;font-size:0.76rem" value="" placeholder="Đã ẩn bảo mật (nhập mới nếu cần đổi)">' +
+                '</div>' +
+                '<div class="ux-srv-url-row" style="grid-template-columns:92px minmax(0,1fr) auto">' +
+                  '<span>Tên Database</span>' +
+                  '<input id="uxMongoDbInput" type="text" class="input mono" style="min-height:31px;padding:3px 8px;font-size:0.76rem" value="' + esc(mg.dbName || 'cmis') + '" placeholder="cmis">' +
+                  '<label style="display:inline-flex;align-items:center;gap:5px;font-size:0.76rem;cursor:pointer;padding:0 4px"><input id="uxMongoEnabledChk" type="checkbox"' + (mg.enabled !== false ? ' checked' : '') + '> Bật 24/7</label>' +
+                '</div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' +
+                  '<button type="button" class="btn btn-sm btn-secondary" id="btnUxMongoPing">Kiểm tra kết nối</button>' +
+                  '<button type="button" class="btn btn-sm btn-primary" id="btnUxMongoConnect">Lưu &amp; Kết nối MongoDB</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnUxMongoSyncNow">Đồng bộ toàn bộ ngay</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnUxMongoImportLegacy">Gộp dữ liệu sao lưu cũ</button>' +
+                '</div>' +
               '</div>' +
-              '<div class="ux-srv-url-row" style="grid-template-columns:92px minmax(0,1fr) auto">' +
-                '<span>Tên Database</span>' +
-                '<input id="uxMongoDbInput" type="text" class="input mono" style="min-height:31px;padding:3px 8px;font-size:0.76rem" value="' + esc(mg.dbName || 'cmis') + '" placeholder="cmis">' +
-                '<label style="display:inline-flex;align-items:center;gap:5px;font-size:0.76rem;cursor:pointer;padding:0 4px"><input id="uxMongoEnabledChk" type="checkbox"' + (mg.enabled !== false ? ' checked' : '') + '> Bật 24/7</label>' +
-              '</div>' +
-              '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' +
-                '<button type="button" class="btn btn-sm btn-secondary" id="btnUxMongoPing">Kiểm tra kết nối</button>' +
-                '<button type="button" class="btn btn-sm btn-primary" id="btnUxMongoConnect">Lưu &amp; Kết nối MongoDB</button>' +
-                '<button type="button" class="btn btn-sm btn-outline" id="btnUxMongoSyncNow">Đồng bộ toàn bộ ngay</button>' +
-                '<button type="button" class="btn btn-sm btn-outline" id="btnUxMongoImportLegacy">Gộp dữ liệu JSON &amp; Sao lưu cũ</button>' +
-              '</div>' +
-            '</div>' +
 
-            '<div class="ux-srv-ota-meta">' +
-              '<div style="margin-bottom:5px">Trạng thái: <b>' + (mg.connected ? ('Hoạt động (' + esc(mg.maskedUri || 'mongodb://127.0.0.1:27017/cmis') + ')') : esc(mg.lastError || 'Chưa kết nối')) + '</b>' +
-                (mg.lastSyncedText ? (' · Đồng bộ lúc <span class="mono">' + esc(mg.lastSyncedText) + '</span>') : '') +
-              '</div>' +
-              '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
-                ['devices', 'users', 'zones', 'provinces', 'wards', 'schools', 'branches', 'sessions', 'commands', 'audit_logs', 'system_events', 'system_meta'].map(function (col) {
-                  const cnt = (mg.collections && mg.collections[col] != null) ? mg.collections[col] : 0;
-                  return '<span class="tag mono" style="font-size:0.7rem">' + esc(col) + ': ' + num(cnt) + '</span>';
-                }).join('') +
+              '<div class="ux-srv-ota-meta">' +
+                '<div style="margin-bottom:5px">Trạng thái: <b>' + (mg.connected ? 'Đang hoạt động bảo mật' : esc(mg.lastError || 'Chưa kết nối')) + '</b>' +
+                  (mg.lastSyncedText ? (' · Đồng bộ lúc <span class="mono">' + esc(mg.lastSyncedText) + '</span>') : '') +
+                '</div>' +
+                '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
+                  ['devices', 'users', 'zones', 'provinces', 'wards', 'schools', 'branches', 'sessions', 'commands', 'audit_logs', 'system_events', 'system_meta'].map(function (col) {
+                    const cnt = (mg.collections && mg.collections[col] != null) ? mg.collections[col] : 0;
+                    return '<span class="tag mono" style="font-size:0.7rem">' + esc(col) + ': ' + num(cnt) + '</span>';
+                  }).join('') +
+                '</div>' +
               '</div>' +
             '</div>' +
-          '</div>' +
+          '</details>' +
         '</div>' +
       '</div>';
 
@@ -2166,17 +2156,18 @@
         const repoInp = document.getElementById('uxOtaRepoInput');
         const intSel = document.getElementById('uxOtaIntervalSelect');
         const br = (sel && sel.value) ? sel.value : 'server-stable';
-        const repoVal = (repoInp && repoInp.value) ? repoInp.value.trim() : 'danhhoa20005/cardreader';
+        const repoVal = (repoInp && repoInp.value) ? repoInp.value.trim() : '';
         const minsVal = (intSel && intSel.value) ? Number(intSel.value) : 3;
-        const res = await core.api('POST', '/api/admin/server-ota', {
+        const payloadOta = {
           action: 'settings',
           autoUpdateServerFromGithub: Boolean((document.getElementById('uxOtaAutoToggle') || {}).checked),
-          serverGithubRepo: repoVal,
           serverGithubBranch: br,
           serverOtaIntervalMinutes: minsVal
-        });
+        };
+        if (repoVal) payloadOta.serverGithubRepo = repoVal;
+        const res = await core.api('POST', '/api/admin/server-ota', payloadOta);
         if (res) {
-          core.toast(res.message || ('Đã lưu nguồn GitHub ' + repoVal + ' @ ' + br + '.'));
+          core.toast(res.message || 'Đã lưu kênh cập nhật tự động.');
           await core.refreshOverview();
           renderServerVisualCockpit(true);
         }
@@ -2209,7 +2200,7 @@
         btnOtaCheckInstall.disabled = false;
         btnOtaCheckInstall.textContent = 'Kiểm tra & Cập nhật ngay';
         if (res) {
-          core.toast(res.message || 'Đã kiểm tra & đồng bộ bản mới nhất từ GitHub.');
+          core.toast(res.message || 'Đã kiểm tra & đồng bộ phiên bản mới nhất.');
           if (!res.updated) {
             await core.refreshOverview();
             renderServerVisualCockpit(true);

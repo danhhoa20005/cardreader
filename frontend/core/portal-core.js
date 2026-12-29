@@ -2,6 +2,369 @@
     (function () {
       'use strict';
 
+      if (typeof window !== 'undefined' && window.self !== window.top) {
+        try {
+          document.documentElement.style.display = 'none';
+          document.documentElement.innerHTML = '';
+          window.top.location = window.self.location.href;
+        } catch (_) {}
+        return;
+      }
+
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        document.addEventListener('keydown', function (ev) {
+          const k = String(ev.key || '').toLowerCase();
+          if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (k === 'u' || k === 's')) {
+            ev.preventDefault();
+            return false;
+          }
+          if (ev.metaKey && ev.altKey && k === 'u') {
+            ev.preventDefault();
+            return false;
+          }
+        }, true);
+      }
+
+      (function installCmisEncryptedApiTransport() {
+        if (typeof window === 'undefined' || typeof window.fetch !== 'function' || typeof BigInt !== 'function') return;
+        if (window.__CMIS_API_CIPHER_INSTALLED__) return;
+        window.__CMIS_API_CIPHER_INSTALLED__ = true;
+
+        const _origFetch = window.fetch.bind(window);
+        const DH_P = BigInt('0x' +
+          'FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD1' +
+          '29024E088A67CC74020BBEA63B139B22514A08798E3404DD' +
+          'EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245' +
+          'E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED' +
+          'EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3D' +
+          'C2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F' +
+          '83655D23DCA3AD961C62F356208552BB9ED529077096966D' +
+          '670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B' +
+          'E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9' +
+          'DE2BCBF6955817183995497CEA956AE515D2261898FA0510' +
+          '15728E5A8AACAA68FFFFFFFFFFFFFFFF');
+        const K256 = new Uint32Array([
+          0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+          0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+          0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+          0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+          0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+          0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+          0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+          0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+        ]);
+        const _te = new TextEncoder();
+        const _td = new TextDecoder();
+
+        function modPow(base, exp, mod) {
+          let res = 1n;
+          let b = base % mod;
+          let e = exp;
+          while (e > 0n) {
+            if (e & 1n) res = (res * b) % mod;
+            e >>= 1n;
+            b = (b * b) % mod;
+          }
+          return res;
+        }
+
+        function randomBytes(len) {
+          const out = new Uint8Array(len);
+          if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+            window.crypto.getRandomValues(out);
+          } else {
+            for (let i = 0; i < len; i++) out[i] = Math.floor(Math.random() * 256);
+          }
+          return out;
+        }
+
+        function bytesToHex(bytes) {
+          let s = '';
+          for (let i = 0; i < bytes.length; i++) {
+            const h = bytes[i].toString(16);
+            s += h.length < 2 ? ('0' + h) : h;
+          }
+          return s;
+        }
+
+        function hexToBytes(hex) {
+          const clean = String(hex || '').trim();
+          const out = new Uint8Array(Math.floor(clean.length / 2));
+          for (let i = 0; i < out.length; i++) {
+            out[i] = parseInt(clean.substr(i * 2, 2), 16) || 0;
+          }
+          return out;
+        }
+
+        function bytesToBase64(bytes) {
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 8192) {
+            const sub = bytes.subarray(i, Math.min(bytes.length, i + 8192));
+            for (let j = 0; j < sub.length; j++) bin += String.fromCharCode(sub[j]);
+          }
+          return window.btoa(bin);
+        }
+
+        function base64ToBytes(b64) {
+          const bin = window.atob(String(b64 || ''));
+          const out = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out;
+        }
+
+        function sha256Bytes(msg) {
+          const len = msg.length;
+          const bitLenHi = Math.floor((len * 8) / 0x100000000);
+          const bitLenLo = (len * 8) >>> 0;
+          const padLen = ((len + 9 + 63) & ~63);
+          const buf = new Uint8Array(padLen);
+          buf.set(msg);
+          buf[len] = 0x80;
+          const dv = new DataView(buf.buffer);
+          dv.setUint32(padLen - 8, bitLenHi, false);
+          dv.setUint32(padLen - 4, bitLenLo, false);
+          let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+          let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+          const w = new Uint32Array(64);
+          for (let off = 0; off < padLen; off += 64) {
+            for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+            for (let i = 16; i < 64; i++) {
+              const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3);
+              const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10);
+              w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+            }
+            let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+            for (let i = 0; i < 64; i++) {
+              const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+              const ch = (e & f) ^ ((~e) & g);
+              const t1 = (h + S1 + ch + K256[i] + w[i]) >>> 0;
+              const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+              const maj = (a & b) ^ (a & c) ^ (b & c);
+              const t2 = (S0 + maj) >>> 0;
+              h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+            }
+            h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+            h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+          }
+          const out = new Uint8Array(32);
+          const odv = new DataView(out.buffer);
+          const hs = [h0, h1, h2, h3, h4, h5, h6, h7];
+          for (let idx = 0; idx < 8; idx++) odv.setUint32(idx * 4, hs[idx], false);
+          return out;
+        }
+
+        function hmacSha256Bytes(keyBytes, msgBytes) {
+          const k = keyBytes.length > 64 ? sha256Bytes(keyBytes) : keyBytes;
+          const kp = new Uint8Array(64);
+          kp.set(k);
+          const ipad = new Uint8Array(64 + msgBytes.length);
+          const opad = new Uint8Array(64 + 32);
+          for (let i = 0; i < 64; i++) {
+            ipad[i] = kp[i] ^ 0x36;
+            opad[i] = kp[i] ^ 0x5c;
+          }
+          ipad.set(msgBytes, 64);
+          opad.set(sha256Bytes(ipad), 64);
+          return sha256Bytes(opad);
+        }
+
+        function xorCtrJs(encKey, ivBytes, dataBytes) {
+          const out = new Uint8Array(dataBytes.length);
+          const blockIn = new Uint8Array(52);
+          blockIn.set(encKey, 0);
+          blockIn.set(ivBytes, 32);
+          const dv = new DataView(blockIn.buffer);
+          let ctr = 0;
+          for (let off = 0; off < dataBytes.length; off += 32) {
+            dv.setUint32(48, ctr >>> 0, false);
+            ctr = (ctr + 1) >>> 0;
+            const ks = sha256Bytes(blockIn);
+            const end = Math.min(32, dataBytes.length - off);
+            for (let j = 0; j < end; j++) out[off + j] = dataBytes[off + j] ^ ks[j];
+          }
+          return out;
+        }
+
+        function padHex512(hexStr) {
+          let s = String(hexStr || '');
+          while (s.length < 512) s = '0' + s;
+          return s;
+        }
+
+        function constTimeHexEq(a, b) {
+          if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+          let diff = 0;
+          for (let i = 0; i < a.length; i++) diff |= (a.charCodeAt(i) ^ b.charCodeAt(i));
+          return diff === 0;
+        }
+
+        let _cipherCh = null;
+        let _cipherInflight = null;
+
+        async function ensureCipherChannel(forceNew) {
+          if (!forceNew && _cipherCh && (Date.now() - _cipherCh.createdAtMs) < 12 * 3600 * 1000) {
+            return _cipherCh;
+          }
+          if (!forceNew && _cipherInflight) return _cipherInflight;
+          _cipherInflight = (async function () {
+            try {
+              const privHex = bytesToHex(randomBytes(32));
+              const privA = BigInt('0x' + privHex);
+              const pubAHex = padHex512(modPow(2n, privA, DH_P).toString(16));
+              const r = await _origFetch('/api/auth/handshake', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ v: 1, clientPub: pubAHex })
+              });
+              if (!r.ok) return null;
+              const j = await r.json();
+              if (!j || !j.ok || !j.kid || !j.serverPub) return null;
+              const pubB = BigInt('0x' + String(j.serverPub));
+              if (pubB <= 2n || pubB >= (DH_P - 2n)) return null;
+              const sharedHex = padHex512(modPow(pubB, privA, DH_P).toString(16));
+              const baseKey = sha256Bytes(_te.encode('CMIS-DH-2048-v1|' + j.kid + '|' + sharedHex));
+              _cipherCh = {
+                kid: String(j.kid),
+                baseKey: baseKey,
+                skewMs: (Number(j.serverTs) || Date.now()) - Date.now(),
+                createdAtMs: Date.now()
+              };
+              return _cipherCh;
+            } catch (_) {
+              return null;
+            } finally {
+              _cipherInflight = null;
+            }
+          })();
+          return _cipherInflight;
+        }
+
+        function readHeaderMap(rawHeaders) {
+          const out = {};
+          if (!rawHeaders) return out;
+          if (typeof Headers !== 'undefined' && rawHeaders instanceof Headers) {
+            rawHeaders.forEach(function (v, k) { out[k] = v; });
+          } else if (Array.isArray(rawHeaders)) {
+            rawHeaders.forEach(function (pair) { if (pair && pair[0]) out[String(pair[0])] = String(pair[1] || ''); });
+          } else if (typeof rawHeaders === 'object') {
+            Object.keys(rawHeaders).forEach(function (k) {
+              if (rawHeaders[k] !== undefined) out[k] = String(rawHeaders[k]);
+            });
+          }
+          return out;
+        }
+
+        async function executeEncryptedApiFetch(input, init, isRetry) {
+          const urlStr = typeof input === 'string' ? input : ((input && input.url) ? input.url : String(input));
+          let parsed;
+          try {
+            parsed = new URL(urlStr, window.location.origin);
+          } catch (_) {
+            return _origFetch(input, init);
+          }
+          if (parsed.origin !== window.location.origin) {
+            return _origFetch(input, init);
+          }
+          const cleanPath = parsed.pathname.replace(/\/+$/, '') || '/';
+          if (!cleanPath.startsWith('/api/') || cleanPath === '/api/auth/handshake' || cleanPath === '/api/health') {
+            return _origFetch(input, init);
+          }
+
+          const ch = await ensureCipherChannel(false);
+          if (!ch) return _origFetch(input, init);
+
+          const opts = Object.assign({}, init || {});
+          const method = String(opts.method || ((input && input.method) ? input.method : 'GET')).toUpperCase();
+          const hdrs = readHeaderMap(opts.headers || (input && input.headers));
+          let authVal = '';
+          Object.keys(hdrs).forEach(function (hk) {
+            if (hk.toLowerCase() === 'authorization') authVal = hdrs[hk];
+          });
+          const bearer = String(authVal || '').replace(/^Bearer\s+/i, '').trim();
+          const reqKey = hmacSha256Bytes(ch.baseKey, _te.encode('CMIS-REQ-KEY|' + bearer));
+          const canonPath = cleanPath + (parsed.search || '');
+          const ts = Math.round(Date.now() + ch.skewMs);
+          const nonce = bytesToHex(randomBytes(12));
+          const sigHex = bytesToHex(hmacSha256Bytes(reqKey, _te.encode(method + '|' + canonPath + '|' + ts + '|' + nonce)));
+
+          const isBinaryRoute = cleanPath.endsWith('/screenshot') ||
+            /[?&]format=csv\b/i.test(parsed.search || '') ||
+            cleanPath === '/api/admin/backup/export' ||
+            cleanPath === '/api/admin/devices/export-csv' ||
+            cleanPath === '/api/admin/backups/download';
+          const cipherMode = isBinaryRoute ? 'sig-v1' : 'v1';
+
+          hdrs['X-CMIS-Cipher'] = cipherMode;
+          hdrs['X-CMIS-Kid'] = ch.kid;
+          hdrs['X-CMIS-Ts'] = String(ts);
+          hdrs['X-CMIS-Nonce'] = nonce;
+          hdrs['X-CMIS-Sig'] = sigHex;
+
+          if (cipherMode === 'v1' && typeof opts.body === 'string' && method !== 'GET' && method !== 'HEAD') {
+            const ivBytes = randomBytes(16);
+            const ivHex = bytesToHex(ivBytes);
+            const encKey = hmacSha256Bytes(reqKey, _te.encode('c2s-enc|' + ivHex));
+            const macKey = hmacSha256Bytes(reqKey, _te.encode('c2s-mac|' + ivHex));
+            const ctB64 = bytesToBase64(xorCtrJs(encKey, ivBytes, _te.encode(opts.body)));
+            const tagHex = bytesToHex(hmacSha256Bytes(macKey, _te.encode('REQ|' + method + '|' + canonPath + '|' + ts + '|' + nonce + '|' + ivHex + '|' + ctB64)));
+            opts.body = JSON.stringify({
+              _cmisEnc: 'v1',
+              iv: ivHex,
+              ts: ts,
+              nonce: nonce,
+              ct: ctB64,
+              tag: tagHex
+            });
+            hdrs['Content-Type'] = 'application/json';
+          }
+          opts.headers = hdrs;
+
+          const resp = await _origFetch(urlStr, opts);
+          if ((resp.status === 419 || resp.headers.get('x-cmis-cipher-reset') === '1') && !isRetry) {
+            await ensureCipherChannel(true);
+            return executeEncryptedApiFetch(input, init, true);
+          }
+
+          if (resp.headers.get('x-cmis-cipher') === 'v1') {
+            const env = await resp.json();
+            if (env && env._cmisEnc === 'v1') {
+              const rIvHex = String(env.iv || '').toLowerCase();
+              const rTs = Number(env.ts || 0);
+              const rCt = String(env.ct || '');
+              const rTag = String(env.tag || '').toLowerCase();
+              const rMacKey = hmacSha256Bytes(reqKey, _te.encode('s2c-mac|' + rIvHex));
+              const expTag = bytesToHex(hmacSha256Bytes(rMacKey, _te.encode('RESP|' + method + '|' + canonPath + '|' + rTs + '|' + rIvHex + '|' + rCt)));
+              if (!constTimeHexEq(rTag, expTag)) {
+                throw new Error('CMIS_RESP_INTEGRITY_FAILED');
+              }
+              const rEncKey = hmacSha256Bytes(reqKey, _te.encode('s2c-enc|' + rIvHex));
+              const plainBytes = xorCtrJs(rEncKey, hexToBytes(rIvHex), base64ToBytes(rCt));
+              const plainJson = _td.decode(plainBytes);
+              const cleanRespHeaders = new Headers();
+              resp.headers.forEach(function (v, k) {
+                const kl = k.toLowerCase();
+                if (kl !== 'content-length' && kl !== 'content-encoding' && kl !== 'x-cmis-cipher') {
+                  cleanRespHeaders.set(k, v);
+                }
+              });
+              cleanRespHeaders.set('Content-Type', 'application/json; charset=utf-8');
+              return new Response(plainJson, {
+                status: resp.status,
+                statusText: resp.statusText,
+                headers: cleanRespHeaders
+              });
+            }
+          }
+          return resp;
+        }
+
+        window.fetch = function (input, init) {
+          return executeEncryptedApiFetch(input, init, false);
+        };
+        setTimeout(function () { ensureCipherChannel(false); }, 0);
+      })();
+
       const PORTAL_UI_VERSION = '4.0.0';
       const LIVE_SCREEN_IDLE_TIMEOUT_MS = 90 * 1000;
       const MAX_CLIENT_WALL_LIVE_STREAMS = 12;
@@ -913,9 +1276,8 @@
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const h = await r.json();
           if (h && h.ok) {
-            const dbTxt = h.mongodbConnected ? 'MongoDB trực tuyến' : 'Lưu trữ sẵn sàng';
-            txtEl.textContent = 'Máy chủ sẵn sàng · v' + (h.version || '5.5.1') + ' · ' + dbTxt;
-            if (pillEl) pillEl.title = 'Cổng :' + (h.port || 5008) + (h.domain ? (' · ' + h.domain) : '');
+            txtEl.textContent = 'Máy chủ trực tuyến · Bảo mật 24/7';
+            if (pillEl) pillEl.title = 'Kết nối mã hoá an toàn';
             const sum = h.systemInstallSummary || {};
             const tot = Number(sum.totalDevices) || 0;
             const full = Number(sum.fullyInstalledDevices) || 0;
@@ -1194,7 +1556,7 @@
                 } catch (_) {}
               }
             } else if (msg.type === 'server_restarting_ota') {
-              toast(msg.message || ('Web Tổng vừa cập nhật lên v' + (msg.version || '') + ' từ GitHub!'));
+              toast(msg.message || ('Hệ thống vừa tự động cập nhật lên v' + (msg.version || '') + '!'));
               (function waitForOtaServerReady() {
                 const deadline = Date.now() + 15000;
                 function probe() {
@@ -8341,11 +8703,11 @@
           $('srvOtaCurVerBadge').textContent = 'Web Tổng: v' + (sOta.currentVersion || ov.serverVersion || '1.0');
         }
         if ($('srvOtaLatestVerBadge')) {
-          $('srvOtaLatestVerBadge').textContent = 'GitHub (' + (sOta.branch || 'server') + '): ' + (sOta.latestVersion ? ('v' + sOta.latestVersion) : '—');
+          $('srvOtaLatestVerBadge').textContent = 'Kênh phát hành: ' + (sOta.latestVersion ? ('v' + sOta.latestVersion) : '—');
           $('srvOtaLatestVerBadge').className = 'tag mono ' + (sOta.updateAvailable ? 'tag-warn' : 'tag-ok');
         }
         if ($('srvOtaCheckedTimeBadge')) {
-          $('srvOtaCheckedTimeBadge').textContent = sOta.lastCheckedText ? ('Kiểm tra: ' + sOta.lastCheckedText) : 'Tự dò mỗi 15 phút';
+          $('srvOtaCheckedTimeBadge').textContent = sOta.lastCheckedText ? ('Kiểm tra: ' + sOta.lastCheckedText) : 'Tự dò định kỳ';
         }
         if ($('srvOtaStatusTag')) {
           $('srvOtaStatusTag').textContent = sOta.updateAvailable
@@ -8354,14 +8716,14 @@
           $('srvOtaStatusTag').className = 'tag ' + (sOta.updateAvailable ? 'tag-warn' : (sOta.autoUpdateEnabled !== false ? 'tag-ok' : ''));
         }
         if ($('srvOtaMsgText')) {
-          $('srvOtaMsgText').textContent = sOta.message || 'Đang theo dõi nhánh server trên GitHub tự động 24/7.';
+          $('srvOtaMsgText').textContent = sOta.message || 'Đang theo dõi kênh cập nhật chính thức tự động 24/7.';
           $('srvOtaMsgText').style.color = sOta.status === 'ERROR' ? 'var(--err-text)' : 'var(--ok-text)';
         }
         if ($('chkServerAutoOta') && document.activeElement !== $('chkServerAutoOta')) {
           $('chkServerAutoOta').checked = sOta.autoUpdateEnabled !== false;
         }
         if ($('srvOtaRepoInput') && document.activeElement !== $('srvOtaRepoInput') && !state.srvOtaInputDirty) {
-          $('srvOtaRepoInput').value = sOta.repo || 'danhhoa20005/cardreader';
+          $('srvOtaRepoInput').value = sOta.repo || '';
         }
         if ($('srvOtaBranchInput') && document.activeElement !== $('srvOtaBranchInput') && !state.srvOtaInputDirty) {
           $('srvOtaBranchInput').value = sOta.branch || 'server-stable';
@@ -8539,8 +8901,8 @@
         $('ccOtaTag').textContent = dev.updateAvailable ? ('Có v' + dev.updateLatestVersion) : ('v' + dev.versionName);
         $('ccOtaTag').className = 'tag ' + (dev.updateAvailable ? 'tag-warn' : 'tag-ok');
         $('ccOtaMsg').textContent = dev.updateMessage || (dev.updateAvailable
-          ? ('Đã có bản mới v' + dev.updateLatestVersion + ' trên danhhoa20005/paluzz')
-          : ('Đang chạy bản v' + dev.versionName + ' • Kho: ' + (dev.config.githubRepo || 'danhhoa20005/paluzz')));
+          ? ('Đã có bản mới v' + dev.updateLatestVersion + ' sẵn sàng cập nhật OTA')
+          : ('Đang chạy phiên bản ổn định v' + dev.versionName));
 
         // Danh sách máy chấm công Hikvision & FKAttend gắn với TV Box paluzz này
         const termBox = $('ccTerminalsList');
@@ -10507,7 +10869,7 @@
                   '<div style="display:flex;align-items:center;gap:8px">' + cmisIlluImgHtml('server-cloud', 'is-sm') + '<b>Web Tổng CMIS v' + escHtml(ov.serverVersion || PORTAL_UI_VERSION) + '</b></div>' +
                   '<span class="tag tag-info">Tầng 3 · Điều phối</span>' +
                 '</div>' +
-                '<div class="panel-sub" style="font-size:0.77rem">Đường hầm WebSocket 2 chiều &amp; Reverse Proxy /box/:id/ bọc phân quyền Vùng/Tỉnh, 2FA, MongoDB 12 bảng &amp; Audit SHA-256</div>' +
+                '<div class="panel-sub" style="font-size:0.77rem">Đường hầm bảo mật 2 chiều &amp; điều khiển trực tiếp bọc phân quyền Vùng/Tỉnh, 2FA TOTP &amp; Mã hoá API đầu-cuối</div>' +
                 '<div class="stack" style="gap:6px;margin-top:auto">' +
                   '<div class="cmis-kv-cell"><span>Đơn vị Chuẩn 5 Tầng</span><b>' + fmtNumVi((U.provinces || []).length) + ' Tỉnh · ' + fmtNumVi((U.schools || []).length) + ' Trường · ' + fmtNumVi((U.branches || []).length) + ' PH</b></div>' +
                   '<div class="cmis-kv-cell"><span>Sức khỏe &amp; Bảo mật Máy chủ</span><b>RAM ' + (srvH.rssMb || '—') + ' MB · Điểm an toàn ' + (sec.score !== undefined ? (sec.score + '/100') : 'Chuẩn RBAC') + '</b></div>' +
@@ -10540,9 +10902,9 @@
                   '<text x="116" y="122" fill="#047857" font-size="11" text-anchor="middle">Điều khiển lẻ &amp; Hàng loạt</text>' +
                   '<rect x="274" y="28" width="215" height="112" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>' +
                   '<text x="381" y="60" fill="#1E3A8A" font-size="13" font-weight="700" text-anchor="middle">Server Trung Tâm (cmis.io.vn)</text>' +
-                  '<text x="381" y="82" fill="#1D4ED8" font-size="11" text-anchor="middle">MongoDB 12 bảng · AES-256-GCM</text>' +
+                  '<text x="381" y="82" fill="#1D4ED8" font-size="11" text-anchor="middle">Lưu trữ 24/7 · Mã hoá API 256-bit</text>' +
                   '<text x="381" y="102" fill="#0369A1" font-size="11" text-anchor="middle">Hàng đợi lệnh Offline &amp; Auto-Heal</text>' +
-                  '<text x="381" y="122" fill="#B45309" font-size="11" text-anchor="middle">Hot-OTA GitHub không gián đoạn</text>' +
+                  '<text x="381" y="122" fill="#B45309" font-size="11" text-anchor="middle">Cập nhật OTA tự động không gián đoạn</text>' +
                   '<rect x="544" y="28" width="205" height="112" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>' +
                   '<text x="646" y="60" fill="#064E3B" font-size="13" font-weight="700" text-anchor="middle">Android TV Box (Root / DO)</text>' +
                   '<text x="646" y="82" fill="#047857" font-size="11" text-anchor="middle">CardReader :8686 · Paluzz :8080</text>' +
@@ -18043,7 +18405,7 @@
                   '<div class="field" style="margin:0"><label class="label">Khóa phiên treo (phút)</label><input id="scPolIdleMin" type="number" min="0" max="1440" class="input mono" value="' + (sec.sessionIdleTimeoutMinutes !== undefined ? sec.sessionIdleTimeoutMinutes : 180) + '"></div>' +
                 '</div>' +
                 '<div style="padding:9px 11px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:12px">' +
-                  '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.8rem;font-weight:600;margin-bottom:6px"><input type="checkbox" id="scPolWebhookSig"' + (sec.requireWebhookSignature ? ' checked' : '') + '> Yêu cầu chữ ký HMAC-SHA256 cho Webhook cập nhật GitHub (/api/github/webhook)</label>' +
+                  '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.8rem;font-weight:600;margin-bottom:6px"><input type="checkbox" id="scPolWebhookSig"' + (sec.requireWebhookSignature ? ' checked' : '') + '> Yêu cầu chữ ký bảo mật HMAC-SHA256 cho kênh kích hoạt cập nhật tự động (Webhook)</label>' +
                   '<input id="scPolWebhookSecret" type="password" class="input mono" style="min-height:33px;font-size:0.78rem" placeholder="' + (sec.hasWebhookSecret ? 'Đã lưu khóa bí mật HMAC (bỏ trống để giữ nguyên)' : 'Nhập Webhook Secret (tùy chọn)...') + '">' +
                 '</div>' +
                 '<button type="submit" class="btn btn-primary btn-sm" style="width:100%">Lưu chính sách Bảo mật nâng cao</button>' +

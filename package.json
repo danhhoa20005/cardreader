@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "6.1.1",
+  "version": "6.1.2",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v6.1.1 — 2-Layer Offline Store-and-Forward & FK Terminal Backfill + 4-Digit PIN Lock Protection + Minimal 2-Column Cockpit",
+  "description": "CMIS Web Tong Full-Stack Product v6.1.2 — End-to-End 2048-bit DH Encrypted API + Strict Anti-Embed Protection + Source/Repo Code Hiding",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

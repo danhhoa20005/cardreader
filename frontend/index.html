@@ -2,6 +2,7 @@
 <html lang="vi" data-theme="light" data-sidebar-style="dark">
 <head>
   <meta charset="UTF-8">
+  <script>(function(){try{if(window.self!==window.top){document.documentElement.style.display='none';document.documentElement.innerHTML='';try{window.top.location=window.self.location.href;}catch(_){}throw new Error('CMIS_EMBED_DENIED');}}catch(e){if(e&&e.message==='CMIS_EMBED_DENIED')throw e;}})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta id="metaThemeColor" name="theme-color" content="#f4f6fb">
   <meta name="color-scheme" content="light dark">
@@ -117,7 +118,7 @@
         <div class="cmis-side-brand">
           <div style="min-width:0">
             <b>CMIS</b>
-            <span id="sideDomainText">Hệ thống Giám sát &amp; Điều khiển · v6.0.9</span>
+            <span id="sideDomainText">Hệ thống Giám sát &amp; Điều khiển · v6.1.2</span>
           </div>
         </div>
 
@@ -1434,7 +1435,7 @@
             </div>
             <label style="font-size:0.82rem;display:flex;align-items:center;gap:8px;margin:8px 0 12px;cursor:pointer;font-weight:600">
               <input id="chkServerAutoOta" type="checkbox" checked>
-              Tự động cập nhật phiên bản mới từ GitHub
+              Tự động cập nhật phiên bản phần mềm mới (OTA 24/7)
             </label>
             <p id="srvOtaMsgText" class="panel-sub" style="margin-bottom:12px" hidden></p>
 
@@ -1443,11 +1444,11 @@
             </button>
 
             <div class="btn-grid-2" style="margin-bottom:8px">
-              <button id="btnExportCentralBackup" type="button" class="btn btn-primary btn-sm">Tải file Sao lưu (.json)</button>
-              <button id="btnExportFleetCsv" type="button" class="btn btn-secondary btn-sm">Xuất Excel (.csv)</button>
+              <button id="btnExportCentralBackup" type="button" class="btn btn-primary btn-sm">Tải tệp Sao lưu hệ thống</button>
+              <button id="btnExportFleetCsv" type="button" class="btn btn-secondary btn-sm">Xuất danh sách (.csv)</button>
             </div>
             <input id="centralBackupFileInput" type="file" accept=".json,application/json" hidden>
-            <button id="btnImportCentralMerge" type="button" class="btn btn-outline btn-sm" style="width:100%">Khôi phục từ file Sao lưu (.json)</button>
+            <button id="btnImportCentralMerge" type="button" class="btn btn-outline btn-sm" style="width:100%">Khôi phục từ tệp Sao lưu</button>
           </div>
 
           <div class="panel">

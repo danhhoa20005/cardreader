@@ -2536,7 +2536,7 @@
             '<h3 class="panel-title">Cập nhật phần mềm (OTA) &amp; Quản trị Box</h3>' +
             '<span class="tag ' + (dev.updateAvailable ? 'tag-warn' : 'tag-ok') + ' mono">v' + core.escHtml(curVer) + (dev.updateAvailable && latestVer ? (' › v' + core.escHtml(latestVer)) : '') + '</span>' +
           '</div>' +
-          '<p class="panel-sub" style="margin:0 0 10px">' + core.escHtml(dev.updateMessage || (dev.updateAvailable ? ('Đã có bản mới v' + latestVer + ' sẵn sàng cập nhật ngầm từ GitHub.') : 'Ứng dụng trên TV Box đang ở phiên bản mới nhất.')) + '</p>' +
+          '<p class="panel-sub" style="margin:0 0 10px">' + core.escHtml(dev.updateMessage || (dev.updateAvailable ? ('Đã có bản mới v' + latestVer + ' sẵn sàng cập nhật tự động OTA.') : 'Ứng dụng trên TV Box đang ở phiên bản mới nhất.')) + '</p>' +
           (canOp
             ? ('<div class="btn-grid-2" style="margin-bottom:10px">' +
                 '<button type="button" class="btn btn-secondary btn-sm" id="btnUxCfgCheckOta">Kiểm tra bản mới</button>' +

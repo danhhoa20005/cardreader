@@ -36,7 +36,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '6.1.1',
+    version: '6.1.2',
     activePillar: 'overview',
     activeNavRoute: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
@@ -513,7 +513,7 @@
       '<div style="margin-top:10px">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap">' +
           '<b style="font-size:0.85rem">Nhật ký lịch sử kết nối &amp; IP trước khi rớt (' + hist.length + ' mốc gần nhất)</b>' +
-          '<span class="panel-sub" style="font-size:0.74rem">Lưu tự động trên MongoDB / Server 24/7</span>' +
+          '<span class="panel-sub" style="font-size:0.74rem">Lưu trữ bảo mật tự động 24/7</span>' +
         '</div>' +
         (hist.length === 0
           ? '<div class="ux-state-box">Chưa có biến động mất kết nối nào được ghi nhận cho thiết bị này.</div>'
@@ -1701,7 +1701,7 @@
       if (canAdm) {
         cmds.push(
           { title: 'Người dùng & Phân quyền theo Tỉnh/Vùng', sub: 'Quản lý tài khoản Admin, Kỹ thuật viên và Chỉ xem', kw: 'nguoi dung tai khoan phan quyen users', run: function () { UX.navigate('users'); } },
-          { title: 'Cài đặt hệ thống · MongoDB · GitHub OTA', sub: 'Quản lý máy chủ 24/7, cơ sở dữ liệu & sao lưu', kw: 'cai dat he thong server mongodb ota backup', run: function () { UX.navigate('remote'); } }
+          { title: 'Cài đặt hệ thống · Lưu trữ · Cập nhật OTA', sub: 'Quản lý máy chủ 24/7, lưu trữ & sao lưu bảo mật', kw: 'cai dat he thong server ota backup', run: function () { UX.navigate('remote'); } }
         );
       }
       return cmds;
