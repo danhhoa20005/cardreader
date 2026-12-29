@@ -1,7 +1,7 @@
 {
-  "versionCode": 30509,
-  "versionName": "3.5.9",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.9/CardReader_v3.5.9_LAN_8686.apk",
-  "sha256": "9a9c908a7f6a7be6903ec917a3e04c831487bf712d3b501b4d27100257400d0e",
-  "notes": "PM Quẹt thẻ v3.5.9: Sửa triệt để tương thích ServiceCompat.stopForeground cho Android API 23+, đạt 100% kiểm định lintRelease & GitHub Actions CI, bảo toàn tái tạo WebView tự động khi thiếu RAM và tự động dò lại đầu đọc thẻ 1-30 phút."
+  "versionCode": 30510,
+  "versionName": "3.5.10",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.10/CardReader_v3.5.10_LAN_8686.apk",
+  "sha256": "a74c7de409c9687885c6cd26f601a13864ef55a9314cc8b96faa9c773deb54d6",
+  "notes": "PM Quẹt thẻ v3.5.10: Khóa hoàn toàn cơ chế cập nhật bản mới đối với các máy đang chạy dòng v2.x (từ v2.0 đến dưới v3.0) để giữ ổn định vận hành; các máy dòng v3.x vẫn tự động cập nhật OTA bình thường."
 }

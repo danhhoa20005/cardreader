@@ -407,13 +407,17 @@ class LanSystemTest {
             }
         """.trimIndent()
 
-        val parsedNewer = com.example.cardreader.lan.GithubReleaseParser.parseReleaseJson(sampleReleaseJson, "2.0.0")
-        assertTrue("v2.1.0 phải mới hơn 2.0.0", parsedNewer.isNewer)
-        assertEquals("CardReader-v2.1.0.apk", parsedNewer.apkFileName)
-        assertEquals(2150400L, parsedNewer.apkSizeBytes)
+        val parsedLockedV2 = com.example.cardreader.lan.GithubReleaseParser.parseReleaseJson(sampleReleaseJson, "2.0.0")
+        assertFalse("Dòng 2.x (2.0.0) đã tắt cập nhật bản mới nên isNewer phải là false", parsedLockedV2.isNewer)
+        assertEquals("CardReader-v2.1.0.apk", parsedLockedV2.apkFileName)
+        assertEquals(2150400L, parsedLockedV2.apkSizeBytes)
 
-        val parsedSame = com.example.cardreader.lan.GithubReleaseParser.parseReleaseJson(sampleReleaseJson, "2.1.0")
-        assertFalse("Cùng phiên bản 2.1.0 thì isNewer phải là false", parsedSame.isNewer)
+        val sampleV3Json = sampleReleaseJson.replace("v2.1.0", "v3.6.0")
+        val parsedNewerV3 = com.example.cardreader.lan.GithubReleaseParser.parseReleaseJson(sampleV3Json, "3.5.0")
+        assertTrue("Dòng 3.x (v3.6.0 > 3.5.0) vẫn cập nhật bình thường", parsedNewerV3.isNewer)
+
+        val parsedSame = com.example.cardreader.lan.GithubReleaseParser.parseReleaseJson(sampleV3Json, "3.6.0")
+        assertFalse("Cùng phiên bản 3.6.0 thì isNewer phải là false", parsedSame.isNewer)
 
         assertTrue(
             com.example.cardreader.lan.GithubReleaseParser.hasZipApkMagicBytes(

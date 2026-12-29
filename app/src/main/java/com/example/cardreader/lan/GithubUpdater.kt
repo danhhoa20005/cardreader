@@ -176,9 +176,22 @@ object GithubReleaseParser {
     }
 
     /**
+     * Khóa cập nhật bản mới đối với toàn bộ các bản dòng 2.x (từ 2.0 đến dưới 3.0),
+     * trong khi các bản 3.x vẫn cập nhật bình thường.
+     */
+    fun isLegacyV2UpdateLocked(currentVersion: String): Boolean {
+        val cleanCurrent = currentVersion.trim().removePrefix("v").removePrefix("V")
+        val major = extractVersionNumbers(cleanCurrent).firstOrNull() ?: return false
+        return major == 2
+    }
+
+    /**
      * So sánh chuỗi phiên bản từ GitHub tag (ví dụ `v2.1.0`, `release-2.0.5`) với phiên bản đang chạy (`2.0.0`).
      */
     fun isNewerVersion(remoteTag: String, currentVersion: String): Boolean {
+        if (isLegacyV2UpdateLocked(currentVersion)) {
+            return false
+        }
         val cleanRemote = remoteTag.trim().removePrefix("v").removePrefix("V")
         val cleanCurrent = currentVersion.trim().removePrefix("v").removePrefix("V")
         if (cleanRemote.isEmpty() || cleanRemote.equals("latest", ignoreCase = true)) {
@@ -257,6 +270,7 @@ class GithubUpdater(
     private var cachedRootSuAvailable: Boolean? = null
 
     fun triggerAutoCheckIfDue(minIntervalMs: Long = 10L * 60L * 1000L) {
+        if (GithubReleaseParser.isLegacyV2UpdateLocked(resolveInstalledVersionName())) return
         val cfg = configStore.load()
         if (!cfg.autoCheckUpdate || cfg.githubRepo.isBlank()) return
         val now = System.currentTimeMillis()
@@ -295,6 +309,19 @@ class GithubUpdater(
         backgroundAutoCheck: Boolean = false,
         forceAutoInstall: Boolean? = null
     ): CommandResult {
+        val installedVer = resolveInstalledVersionName()
+        if (GithubReleaseParser.isLegacyV2UpdateLocked(installedVer)) {
+            val msg = "Phiên bản dòng v2.x (v$installedVer) đã tắt cập nhật bản mới."
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = UpdateStatus.UP_TO_DATE,
+                    currentVersion = installedVer,
+                    updateAvailable = false,
+                    message = msg
+                )
+            }
+            return CommandResult(ok = false, message = msg)
+        }
         val config = configStore.load()
         val effectiveRepo = repoOverride.trim().ifEmpty { config.githubRepo }
         val spec = GithubReleaseParser.resolveTargetSpec(effectiveRepo)
@@ -358,6 +385,19 @@ class GithubUpdater(
         directApkUrl: String = "",
         backgroundAutoInstall: Boolean = false
     ): CommandResult {
+        val installedVer = resolveInstalledVersionName()
+        if (GithubReleaseParser.isLegacyV2UpdateLocked(installedVer)) {
+            val msg = "Phiên bản dòng v2.x (v$installedVer) đã tắt cập nhật bản mới."
+            AppStateHub.updateGithubState {
+                it.copy(
+                    status = UpdateStatus.UP_TO_DATE,
+                    currentVersion = installedVer,
+                    updateAvailable = false,
+                    message = msg
+                )
+            }
+            return CommandResult(ok = false, message = msg)
+        }
         val config = configStore.load()
         if (!backgroundAutoInstall && directApkUrl.isBlank()) {
             val cachedApk = pendingInstallFile
