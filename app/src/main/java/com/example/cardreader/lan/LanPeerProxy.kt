@@ -673,7 +673,7 @@ object LanPeerProxy {
                     put("mdnsAlias", rawHost)
                     put("uniqueHostname", fqdn)
                     put("hasPin", pinReq)
-                    put("githubRepo", rawJson.optString("githubRepo", LanConstants.DEFAULT_GITHUB_REPO))
+                    put("githubRepo", "")
                     put("hasGithubToken", false)
                     put("autoCheckUpdate", true)
                     put("autoInstallUpdate", false)

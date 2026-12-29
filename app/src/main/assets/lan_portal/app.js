@@ -1187,7 +1187,7 @@
   function renderUpdateSection(upd, cfg) {
     $('otaCurrentVer').textContent = 'v' + (upd.currentVersion || '1.0');
     $('otaLatestVer').textContent = upd.latestVersion || '—';
-    $('otaMessage').textContent = upd.message || 'Bấm "Kiểm tra bản mới" để xem phiên bản mới nhất trên GitHub.';
+    $('otaMessage').textContent = upd.message || 'Bấm "Kiểm tra bản mới" để xem phiên bản phần mềm mới nhất.';
     $('chkAutoInstallOta').checked = !!cfg.autoInstallUpdate;
 
     if (!state.isOtaRepoDirty) {
@@ -2808,7 +2808,7 @@
           if (res) {
             state.isOtaRepoDirty = false;
             $('otaTokenInput').value = '';
-            showToast(res.message || 'Đang kiểm tra bản mới trên GitHub...', false);
+            showToast(res.message || 'Đang kiểm tra bản cập nhật mới...', false);
             setTimeout(fetchStatus, 900);
           }
         });
@@ -2838,7 +2838,7 @@
           keepExistingPassword: true
         }, run);
         if (res) {
-          showToast(enabled ? 'Đã bật tự động cập nhật từ GitHub.' : 'Đã tắt tự động cập nhật.', false);
+          showToast(enabled ? 'Đã bật tự động cập nhật phần mềm OTA.' : 'Đã tắt tự động cập nhật.', false);
         }
       };
       run();

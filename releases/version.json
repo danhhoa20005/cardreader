@@ -1,7 +1,7 @@
 {
-  "versionCode": 30506,
-  "versionName": "3.5.6",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.6/CardReader_v3.5.6_LAN_8686.apk",
-  "sha256": "8100810159e3a39a05ec358fbe57766670aaa9761c95ad2bb6a42c7593eeebfb",
-  "notes": "PM Quẹt thẻ v3.5.6: Nâng cấp cơ chế hoạt động bình thường & lưu Local Flash (5.000 lượt / 7 ngày) khi Server mất mạng, lỗi HTTP >= 500/408/429 hoặc phản hồi chậm > 6.5s (bọc cả fetch & XMLHttpRequest, không treo luồng quẹt thẻ USB), tự động đẩy bù có xác nhận ACK lên Server ngay khi có mạng lại."
+  "versionCode": 30507,
+  "versionName": "3.5.7",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.7/CardReader_v3.5.7_LAN_8686.apk",
+  "sha256": "10e89f00e70ce4b05a4b67e60c59f1cc7431c0209b72c7a05e671aac5269c986",
+  "notes": "PM Quẹt thẻ v3.5.7: Bật rối mã & thu gọn APK bằng R8 (4.4MB -> 1.1MB, bảo vệ 100% bytecode & giữ nguyên CardReaderBridge), khóa chống nhúng iframe trái phép (X-Frame-Options: DENY + CSP frame-ancestors 'none' + Frame-Buster) và ẩn toàn bộ thông tin mã nguồn / kho nội bộ trên cổng :8686."
 }

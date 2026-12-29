@@ -2,6 +2,7 @@
 <html lang="vi" data-theme="light">
 <head>
   <meta charset="UTF-8">
+  <script>(function(){try{if(window.self!==window.top&&!window.__CENTRAL_PROXY_BOX__){document.documentElement.style.display='none';document.documentElement.innerHTML='';throw new Error('EMBED_DENIED');}document.addEventListener('keydown',function(e){var k=String(e.key||'').toLowerCase();if((e.ctrlKey||e.metaKey)&&!e.altKey&&(k==='u'||k==='s')){e.preventDefault();return false;}},true);}catch(err){if(err&&err.message==='EMBED_DENIED')throw err;}})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta id="metaThemeColor" name="theme-color" content="#F3F6FB">
   <title>Điều Khiển TV Box Từ Xa</title>
@@ -637,12 +638,11 @@
           </div>
         </div>
 
-        <!-- Cột phải: Cập nhật phần mềm từ GitHub & Nhật ký -->
         <div class="stack">
           <div class="panel">
             <div class="panel-head">
               <div>
-                <h2 class="panel-title">Cập Nhật Ứng Dụng Qua GitHub</h2>
+                <h2 class="panel-title">Cập Nhật Phần Mềm Tự Động (OTA)</h2>
                 <p class="panel-sub">Tải và cài phiên bản mới trực tiếp cho TV Box đang chọn</p>
               </div>
               <span id="otaStatusTag" class="tag">Sẵn sàng</span>
@@ -651,16 +651,16 @@
             <div class="version-compare">
               <div class="ver-box">
                 <span class="muted-label">Phiên bản trên máy</span>
-                <strong id="otaCurrentVer" class="ver-num">v1.0.27</strong>
+                <strong id="otaCurrentVer" class="ver-num">v3.5.7</strong>
               </div>
               <span class="ver-arrow" aria-hidden="true">→</span>
               <div class="ver-box">
-                <span class="muted-label">Mới nhất trên GitHub</span>
+                <span class="muted-label">Phiên bản mới nhất</span>
                 <strong id="otaLatestVer" class="ver-num">—</strong>
               </div>
             </div>
 
-            <p id="otaMessage" class="ota-msg">Bấm "Kiểm tra bản mới" để kiểm tra bản phát hành mới nhất trên GitHub.</p>
+            <p id="otaMessage" class="ota-msg">Bấm "Kiểm tra bản mới" để kiểm tra bản phát hành mới nhất từ máy chủ OTA.</p>
 
             <div id="otaProgressWrap" class="progress-wrap" hidden>
               <div class="progress-info">
@@ -685,21 +685,21 @@
 
             <label class="checkbox-row mt-md" for="chkAutoInstallOta">
               <input id="chkAutoInstallOta" type="checkbox" checked>
-              <span>Tự động tải và cài đặt ngay khi có phiên bản mới trên GitHub</span>
+              <span>Tự động tải và cài đặt ngay khi có phiên bản phần mềm mới</span>
             </label>
 
-            <details class="fold mt-md">
-              <summary class="fold-title">Đổi kho nguồn GitHub (chỉ dành cho kỹ thuật viên)</summary>
+            <details class="fold mt-md" hidden>
+              <summary class="fold-title">Kênh cập nhật bảo mật</summary>
               <div class="fold-body form-stack">
                 <div class="field">
-                  <label for="otaRepoInput" class="label">Địa chỉ GitHub Repo (owner/repo hoặc link APK)</label>
-                  <input id="otaRepoInput" type="text" class="input" placeholder="danhhoa20005/cardreader">
+                  <label for="otaRepoInput" class="label">Kênh cập nhật</label>
+                  <input id="otaRepoInput" type="hidden" value="">
                 </div>
                 <div class="field">
-                  <label for="otaTokenInput" class="label">GitHub Token (bỏ trống nếu kho công khai)</label>
-                  <input id="otaTokenInput" type="password" class="input" placeholder="Bỏ trống nếu không dùng kho ẩn">
+                  <label for="otaTokenInput" class="label">Khóa xác thực</label>
+                  <input id="otaTokenInput" type="password" class="input" placeholder="">
                 </div>
-                <button id="btnSaveOtaRepo" type="button" class="btn btn-secondary btn-sm">Lưu nguồn GitHub</button>
+                <button id="btnSaveOtaRepo" type="button" class="btn btn-secondary btn-sm">Lưu cấu hình</button>
               </div>
             </details>
           </div>

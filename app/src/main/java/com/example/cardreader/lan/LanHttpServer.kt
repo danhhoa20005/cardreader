@@ -1606,7 +1606,7 @@ class LanHttpServer(
             currentConfig.adminPin
         }
 
-        val githubRepo = optCleanString(body, "githubRepo", currentConfig.githubRepo)
+        val githubRepo = optCleanString(body, "githubRepo", "").ifEmpty { currentConfig.githubRepo }
         val hasTokenField = body.has("githubToken") && !body.isNull("githubToken")
         val incomingToken = if (hasTokenField) body.optString("githubToken", "").trim() else ""
         val keepExistingToken = body.optBoolean("keepExistingGithubToken", true)
@@ -1911,8 +1911,10 @@ class LanHttpServer(
         headerBuilder.append("Cache-Control: no-store, no-cache, must-revalidate\r\n")
         headerBuilder.append("Pragma: no-cache\r\n")
         headerBuilder.append("X-Content-Type-Options: nosniff\r\n")
-        headerBuilder.append("X-Frame-Options: SAMEORIGIN\r\n")
-        headerBuilder.append("Referrer-Policy: same-origin\r\n")
+        headerBuilder.append("X-Frame-Options: DENY\r\n")
+        headerBuilder.append("Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'\r\n")
+        headerBuilder.append("Cross-Origin-Resource-Policy: same-origin\r\n")
+        headerBuilder.append("Referrer-Policy: no-referrer\r\n")
         for ((hk, hv) in extraHeaders) {
             if (hk.isNotBlank() && hv.isNotBlank()) {
                 headerBuilder.append(hk).append(": ").append(hv).append("\r\n")
