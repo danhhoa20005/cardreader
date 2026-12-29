@@ -340,7 +340,8 @@ function httpReq(port, method, urlPath, body, token) {
   // ── 4. CROSS-REPO ANDROID v3.5.0 AUDIT (0 MANDATORY LOCKS + POST-RESET MULTI-WAVE BOOT + SWITCH IP + SILENT OTA) ──
   if (__env.crossRepo('E2E v6.0.0 + Android v3.5.0')) {
     const crVer = JSON.parse(fs.readFileSync(path.join(__env.CARDREADER_DIR, 'releases/version.json'), 'utf8'));
-    const pzVer = JSON.parse(fs.readFileSync(path.join(__env.PALUZZ_DIR, 'releases/version.json'), 'utf8'));
+    const pzV3Path = path.join(__env.PALUZZ_DIR, 'releases/version-v3.json');
+    const pzVer = JSON.parse(fs.readFileSync(fs.existsSync(pzV3Path) ? pzV3Path : path.join(__env.PALUZZ_DIR, 'releases/version.json'), 'utf8'));
     assert.ok(crVer.versionCode >= 30500);
     assert.ok(crVer.versionName >= '3.5.0');
     assert.match(crVer.sha256, /^[0-9a-f]{64}$/);

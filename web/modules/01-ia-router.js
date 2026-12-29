@@ -36,7 +36,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '6.1.4',
+    version: '6.1.5',
     activePillar: 'overview',
     activeNavRoute: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
@@ -216,6 +216,10 @@
 
   async function triggerDirectRemoteApkUpdate(core, dev, triggerBtn) {
     if (!core || !dev || !core.canUserMinRole('operator')) return;
+    if (core.isDeviceV2UpdateLocked && core.isDeviceV2UpdateLocked(dev)) {
+      core.toast('Thiết bị đang chạy dòng bản v2.x (v' + (dev.appVersion || dev.versionName || '2.0') + ') — đã tắt cập nhật bản mới.', true);
+      return;
+    }
     const devId = dev.deviceId || dev.key;
     if (triggerBtn) triggerBtn.disabled = true;
     const res = await core.api('POST', '/api/admin/devices/' + encodeURIComponent(devId) + '/ota', {
@@ -1151,7 +1155,10 @@
         '</td>' +
         '<td>' +
           '<span class="sw-pill ' + (isPz ? 'sw-bio' : 'sw-card') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
-          '<div class="panel-sub mono" style="font-size:0.72rem">v' + esc(d.appVersion || '1.0') + (d.loggedInUser || (d.config && d.config.username) ? (' · TK: ' + esc(d.loggedInUser || d.config.username)) : '') + '</div>' +
+          '<div class="panel-sub mono" style="font-size:0.72rem">v' + esc(d.appVersion || '1.0') +
+            ((core.isDeviceV2UpdateLocked && core.isDeviceV2UpdateLocked(d)) ? ' · Tắt cập nhật' : '') +
+            (d.loggedInUser || (d.config && d.config.username) ? (' · TK: ' + esc(d.loggedInUser || d.config.username)) : '') +
+          '</div>' +
         '</td>' +
         '<td>' +
           '<div style="font-weight:600">' +
@@ -1173,7 +1180,9 @@
             '<button type="button" class="btn btn-sm btn-primary" data-ov-act="control" data-dev="' + esc(d.deviceId) + '">Điều khiển</button>' +
             (canOp ? ('<button type="button" class="dev-mini-btn' + (d.pinLocked ? ' is-pin-locked-btn' : '') + '" data-ov-act="pin_lock" data-dev="' + esc(d.deviceId) + '" title="' + (d.pinLocked ? 'Mở khóa Mã PIN 4 chữ số' : 'Khóa bảo vệ ổn định bằng Mã PIN 4 chữ số') + '">' + (d.pinLocked ? 'Mở PIN' : 'Khóa PIN') + '</button>') : '') +
             (canOp ? ('<button type="button" class="dev-mini-btn" data-ov-act="setup" data-dev="' + esc(d.deviceId) + '">Cấu hình</button>') : '') +
-            (canOp ? ('<button type="button" class="dev-mini-btn" data-ov-act="ota" data-dev="' + esc(d.deviceId) + '">Update</button>') : '') +
+            (canOp ? ((core.isDeviceV2UpdateLocked && core.isDeviceV2UpdateLocked(d))
+              ? '<span class="tag tag-info" style="font-size:0.68rem" title="Các bản từ 2.0 (dòng v2.x) đã tắt cập nhật bản mới">Tắt OTA 2.x</span>'
+              : ('<button type="button" class="dev-mini-btn" data-ov-act="ota" data-dev="' + esc(d.deviceId) + '">Update</button>')) : '') +
             (canOp ? ('<button type="button" class="dev-mini-btn" style="color:var(--danger);border-color:var(--err-border)" data-ov-act="reboot" data-dev="' + esc(d.deviceId) + '">Reset</button>') : '') +
           '</div>' +
         '</td>' +

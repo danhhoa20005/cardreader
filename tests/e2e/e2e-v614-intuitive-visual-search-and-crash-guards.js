@@ -203,8 +203,9 @@ function rawHttp(port, method, urlPath, headers = {}) {
 
     const tokRes = await rawHttp(port, 'GET', '/frontend/design-system/tokens.json');
     assert.strictEqual(tokRes.status, 200, '/frontend/design-system/tokens.json phải trả 200 với phiên bản đồng bộ');
+    const pkgVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
     const tokJson = JSON.parse(tokRes.text);
-    assert.strictEqual(tokJson.version, '6.1.4');
+    assert.strictEqual(tokJson.version, pkgVer);
     console.log('[PASS] 2/2 Server chống crash URIError 100% và đồng bộ Design Tokens v6.1.4');
 
     console.log('\nALL v6.1.4 INTUITIVE VISUAL SEARCH & CRASH GUARD E2E CHECKS PASSED 100%!');

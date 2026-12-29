@@ -280,7 +280,8 @@ function httpReq(port, method, reqPath, bodyObj, token) {
     assert.ok(pzCode >= 30504, `Paluzz versionCode (${pzCode}) must be >= 30504`);
     const pzBridge = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/SystemRebootAndBootBridge.kt'), 'utf8');
     const pzCentral = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/service/central/PaluzzCentralClient.kt'), 'utf8');
-    const pzRel = JSON.parse(fs.readFileSync(path.join(__env.PALUZZ_DIR, 'releases/version.json'), 'utf8'));
+    const pzV3RelPath = path.join(__env.PALUZZ_DIR, 'releases/version-v3.json');
+    const pzRel = JSON.parse(fs.readFileSync(fs.existsSync(pzV3RelPath) ? pzV3RelPath : path.join(__env.PALUZZ_DIR, 'releases/version.json'), 'utf8'));
     assert.ok(pzBridge.includes('evaluateThreePillarsForReboot') && pzBridge.includes('openBatteryOptimizationSettings'));
     assert.ok(pzCentral.includes('batteryOptimizationIgnored') && pzCentral.includes('open_battery_settings'));
     assert.ok(pzRel.versionCode >= 30504);

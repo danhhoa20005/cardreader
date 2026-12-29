@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "6.1.4",
+  "version": "6.1.5",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v6.1.4 — Intuitive Visual Search & Quick Filters + Crash Guards + 2048-bit DH Encrypted API",
+  "description": "CMIS Web Tong Full-Stack Product v6.1.5 — Disable OTA Updates for v2.x Devices (Keep v3.x Active) + Intuitive Visual Search & Crash Guards",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

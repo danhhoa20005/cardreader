@@ -1647,6 +1647,7 @@
           d.pinLocked ? 'khóa pin đã khóa pin locked pin:khoa' : 'mở pin unlocked pin:mo',
           (rediscoverMin > 0 || rediscoverCnt > 0) ? ('tự dò tự động dò lại dò lại máy ' + (rediscoverMin ? (rediscoverMin + 'p ' + rediscoverMin + ' phút') : '')) : '',
           pendTotal > 0 ? 'chờ bù tồn offline lưu tạm chưa đẩy' : '',
+          isDeviceV2UpdateLocked(d) ? 'tắt cập nhật khóa ota v2 ota:tat' : '',
           d.accessibilityEnabled === false ? 'thiếu trợ năng thiếu quyền' : '',
           !d.branchId ? 'chưa gán chưa cài máy mới chờ gán' : 'đã cài xong máy cũ',
           isPaluzzBox(d) ? 'pm chấm công paluzz khuôn mặt vân tay fkattend' : 'pm quẹt thẻ cardreader thẻ usb'
@@ -2541,7 +2542,8 @@
             if (v === '0' || v === 'sach') return pend === 0;
           }
           if (k === 'ota') {
-            if (v === 'cu' || v === 'update' || v === 'moi') return Boolean(d.updateAvailable);
+            if (v === 'tat' || v === 'khoa' || v === 'v2' || v === 'off') return isDeviceV2UpdateLocked(d);
+            if (v === 'cu' || v === 'update' || v === 'moi') return Boolean(!isDeviceV2UpdateLocked(d) && d.updateAvailable);
           }
           if (k === 'pin') {
             if (v === 'khoa' || v === 'locked' || v === '1' || v === 'co' || v === 'on') return Boolean(d.pinLocked);
@@ -2637,6 +2639,18 @@
           if (!matchSingleDeviceToken(d, tokens[i], sid, seqN, hay, normHay)) return false;
         }
         return true;
+      }
+
+      function isDeviceV2UpdateLocked(d) {
+        if (!d) return false;
+        if (d.otaLockedV2 === true) return true;
+        const rawVer = String(d.appVersion || d.versionName || '').trim().replace(/^[vV]/, '');
+        if (rawVer) {
+          const m = rawVer.match(/^(\d+)(?:\.|$)/);
+          if (m) return Number(m[1]) === 2;
+        }
+        const code = Number(d.versionCode) || 0;
+        return code >= 20000 && code < 30000;
       }
 
       function isPaluzzBox(d) {
@@ -6172,7 +6186,7 @@
         } else {
           if (!d.config || !d.config.username) alerts.push('Chưa cài TK');
         }
-        if (d.updateAvailable) alerts.push('Có bản mới ' + (d.updateLatestVersion || ''));
+        if (!isDeviceV2UpdateLocked(d) && d.updateAvailable) alerts.push('Có bản mới ' + (d.updateLatestVersion || ''));
         return alerts;
       }
 
@@ -8607,8 +8621,17 @@
         }
 
         // OTA & Logs
-        $('detOtaTag').textContent = dev.updateStatus || 'IDLE';
-        $('detOtaMsg').textContent = dev.updateMessage || (dev.updateAvailable ? ('Có bản mới: ' + dev.updateLatestVersion) : ('Đang chạy bản v' + dev.versionName));
+        const v2LockedDet = isDeviceV2UpdateLocked(dev);
+        $('detOtaTag').textContent = v2LockedDet ? 'TẮT CẬP NHẬT (v2.x)' : (dev.updateStatus || 'IDLE');
+        $('detOtaMsg').textContent = v2LockedDet
+          ? ('Phiên bản dòng v2.x (v' + (dev.versionName || dev.appVersion || '2.0') + ') đã tắt cập nhật bản mới')
+          : (dev.updateMessage || (dev.updateAvailable ? ('Có bản mới: ' + dev.updateLatestVersion) : ('Đang chạy bản v' + dev.versionName)));
+        if ($('btnRemoteCheckOta')) $('btnRemoteCheckOta').disabled = v2LockedDet;
+        if ($('btnRemoteInstallOta')) $('btnRemoteInstallOta').disabled = v2LockedDet;
+        if ($('rcAutoOta')) {
+          if (v2LockedDet) $('rcAutoOta').checked = false;
+          $('rcAutoOta').disabled = v2LockedDet;
+        }
 
         const detLogSig = dev.deviceId + '|' + JSON.stringify(dev.logs || []);
         if (sigChanged('detLogs', detLogSig)) {
@@ -8961,11 +8984,22 @@
           $('ccNewTermHikPass').hidden = true;
         }
 
-        $('ccOtaTag').textContent = dev.updateAvailable ? ('Có v' + dev.updateLatestVersion) : ('v' + dev.versionName);
-        $('ccOtaTag').className = 'tag ' + (dev.updateAvailable ? 'tag-warn' : 'tag-ok');
-        $('ccOtaMsg').textContent = dev.updateMessage || (dev.updateAvailable
-          ? ('Đã có bản mới v' + dev.updateLatestVersion + ' sẵn sàng cập nhật OTA')
-          : ('Đang chạy phiên bản ổn định v' + dev.versionName));
+        const v2LockedCc = isDeviceV2UpdateLocked(dev);
+        $('ccOtaTag').textContent = v2LockedCc
+          ? ('v' + (dev.versionName || dev.appVersion || '2.0') + ' · Tắt cập nhật')
+          : (dev.updateAvailable ? ('Có v' + dev.updateLatestVersion) : ('v' + dev.versionName));
+        $('ccOtaTag').className = 'tag ' + (v2LockedCc ? 'tag-info' : (dev.updateAvailable ? 'tag-warn' : 'tag-ok'));
+        $('ccOtaMsg').textContent = v2LockedCc
+          ? ('Phiên bản dòng v2.x (v' + (dev.versionName || dev.appVersion || '2.0') + ') đã tắt cập nhật lên bản mới')
+          : (dev.updateMessage || (dev.updateAvailable
+              ? ('Đã có bản mới v' + dev.updateLatestVersion + ' sẵn sàng cập nhật OTA')
+              : ('Đang chạy phiên bản ổn định v' + dev.versionName)));
+        if ($('btnCcCheckOta')) $('btnCcCheckOta').disabled = v2LockedCc;
+        if ($('btnCcInstallOta')) $('btnCcInstallOta').disabled = v2LockedCc;
+        if ($('ccAutoOta')) {
+          if (v2LockedCc) $('ccAutoOta').checked = false;
+          $('ccAutoOta').disabled = v2LockedCc;
+        }
 
         // Danh sách máy chấm công Hikvision & FKAttend gắn với TV Box paluzz này
         const termBox = $('ccTerminalsList');
@@ -21919,6 +21953,7 @@
         syncWallStreamControlsUi: syncWallStreamControlsUi,
         findDeviceFast: findDeviceFast,
         isPaluzzBox: isPaluzzBox,
+        isDeviceV2UpdateLocked: isDeviceV2UpdateLocked,
         isDeviceNeedsSetup: isDeviceNeedsSetup,
         isDeviceFullySetup: isDeviceFullySetup,
         describeDeviceSetupZone: describeDeviceSetupZone,

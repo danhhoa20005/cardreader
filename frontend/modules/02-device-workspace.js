@@ -67,7 +67,7 @@
     if (f === 'PIN_LOCKED') return Boolean(d.pinLocked);
     if (f === 'AUTO_REDISCOVER') return isDeviceAutoRediscovering(d);
     if (f === 'STOPPED') return Boolean(d.online && core && core.isPaluzzBox(d) && !d.attendanceRunning);
-    if (f === 'OLD_APK') return Boolean(d.updateAvailable);
+    if (f === 'OLD_APK') return Boolean(!(core && core.isDeviceV2UpdateLocked && core.isDeviceV2UpdateLocked(d)) && d.updateAvailable);
     return true;
   }
 
