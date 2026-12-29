@@ -1,7 +1,7 @@
 {
-  "versionCode": 30508,
-  "versionName": "3.5.8",
-  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.8/CardReader_v3.5.8_LAN_8686.apk",
-  "sha256": "d43033271bbdf1fb4c54a97ce30418c049965d92eca533c7b79c6d04366c13a6",
-  "notes": "PM Quẹt thẻ v3.5.8: Bổ sung cơ chế tự động dò lại đầu đọc thẻ USB HID và kết nối máy chủ khi bị ngắt kết nối với chu kỳ thích ứng tăng dần từ 1 phút lên tới 30 phút (1p -> 2p -> 3p -> 5p -> 10p -> 15p -> 20p -> 30p) tùy theo tần suất ngắt kết nối."
+  "versionCode": 30509,
+  "versionName": "3.5.9",
+  "apkUrl": "https://github.com/danhhoa20005/cardreader/releases/download/v3.5.9/CardReader_v3.5.9_LAN_8686.apk",
+  "sha256": "9a9c908a7f6a7be6903ec917a3e04c831487bf712d3b501b4d27100257400d0e",
+  "notes": "PM Quẹt thẻ v3.5.9: Sửa triệt để tương thích ServiceCompat.stopForeground cho Android API 23+, đạt 100% kiểm định lintRelease & GitHub Actions CI, bảo toàn tái tạo WebView tự động khi thiếu RAM và tự động dò lại đầu đọc thẻ 1-30 phút."
 }

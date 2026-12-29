@@ -176,7 +176,7 @@ class LanControlService : Service(), LanCommandDispatcher {
         }
         if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
             CardReaderApp.scheduleBootWakeupAlarms(applicationContext, longArrayOf(3_000L, 8_000L, 18_000L))
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopForegroundCompatRemove()
             stopSelf()
             return
         }
@@ -210,7 +210,7 @@ class LanControlService : Service(), LanCommandDispatcher {
         }
         if (!KioskReliabilityPolicy.isCredentialStorageUnlocked(applicationContext)) {
             CardReaderApp.scheduleBootWakeupAlarms(applicationContext, longArrayOf(3_000L, 8_000L, 18_000L))
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopForegroundCompatRemove()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -239,8 +239,17 @@ class LanControlService : Service(), LanCommandDispatcher {
     private fun handleForegroundTimeoutSafe() {
         runCatching {
             CardReaderApp.scheduleSelfHealBroadcast(this, delayMs = 2_500L)
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopForegroundCompatRemove()
             stopSelf()
+        }
+    }
+
+    private fun stopForegroundCompatRemove() {
+        runCatching {
+            androidx.core.app.ServiceCompat.stopForeground(
+                this,
+                androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE,
+            )
         }
     }
 
