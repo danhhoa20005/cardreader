@@ -37,8 +37,8 @@ object KioskReliabilityPolicy {
 
     const val NIGHTLY_REFRESH_HOUR = 3
     const val NIGHTLY_REFRESH_MINUTE = 0
-    const val OFFLINE_CARD_RETENTION_MS = 24L * 3600_000L // Bảo toàn thẻ ghi nhận ngoại tuyến suốt 24 giờ
-    const val OFFLINE_MAX_CAPACITY = 2_000 // Sức chứa tới 2.000 lượt quẹt thẻ khi mất mạng kéo dài
+    const val OFFLINE_CARD_RETENTION_MS = 7L * 24L * 3600_000L // Bảo toàn thẻ ghi nhận ngoại tuyến suốt 7 ngày (kể cả mất mạng xuyên cuối tuần)
+    const val OFFLINE_MAX_CAPACITY = 5_000 // Sức chứa tới 5.000 lượt quẹt thẻ trên bộ nhớ Flash khi Server/mạng gián đoạn kéo dài
     const val OFFLINE_DUPLICATE_DEBOUNCE_MS = 10_000L // Chống quẹt lặp sốt ruột trong 10 giây
     const val KIOSK_WATCHDOG_DELAY_MS = 18_000L // 18 giây (nằm trong khoảng 15–20 giây)
     const val SYSTEM_FLOW_GRACE_MS = 90_000L // Tạm nhường 90s khi mở màn hình cấp quyền hệ thống

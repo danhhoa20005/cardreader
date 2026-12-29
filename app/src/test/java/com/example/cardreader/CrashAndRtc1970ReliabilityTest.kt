@@ -195,4 +195,30 @@ class CrashAndRtc1970ReliabilityTest {
             ),
         )
     }
+
+    @Test
+    fun offlineFetchAndXhrGuard_catchesSlowServerTimeoutAnd5xx_andRetains7DaysLocally() {
+        val guardJs = WebAutomationScripts.buildOfflineFetchGuardScript()
+        assertTrue("Phải có ngưỡng cắt nhanh 6500ms khi Server mất mạng/treo", guardJs.contains("SLOW_SERVER_TIMEOUT_MS = 6500"))
+        assertTrue("Phải bắt mọi mã lỗi Server >= 500, 408, 429", guardJs.contains("code >= 500") && guardJs.contains("code === 408"))
+        assertTrue("Phải bọc cả XMLHttpRequest lẫn window.fetch", guardJs.contains("XMLHttpRequest") && guardJs.contains("onOnlineScanNetworkFailed"))
+
+        val syncJs = WebAutomationScripts.buildSyncSingleOfflineCardScript(12L, "CARD8899", "https://dontrahs.com")
+        assertTrue("Phải giữ lại thẻ khi Server trả 408/429/5xx lúc đẩy bù", syncJs.contains("resp.status === 408 || resp.status === 429"))
+        assertTrue("Phải có AbortController chống treo socket khi đẩy bù", syncJs.contains("AbortController"))
+
+        assertEquals(5_000, KioskReliabilityPolicy.OFFLINE_MAX_CAPACITY)
+        assertEquals(7L * 24L * 3600_000L, KioskReliabilityPolicy.OFFLINE_CARD_RETENTION_MS)
+
+        var persistedJson = "[]"
+        val baseNow = 1_798_500_000_000L
+        val q1 = OfflineCardQueue(storageReader = { persistedJson }, storageWriter = { persistedJson = it })
+        q1.enqueue(PendingOfflineCard("12345678", 1, "USB #1", 10, baseNow), nowEpochMs = baseNow)
+        // Sau 3 ngày mất mạng xuyên cuối tuần (> 24h cũ), khởi tạo lại từ Flash vẫn giữ nguyên 100% thẻ!
+        val threeDaysLater = baseNow + 3L * 24L * 3600_000L
+        val q2 = OfflineCardQueue(storageReader = { persistedJson }, storageWriter = { persistedJson = it })
+        val peeked = q2.peekFirstValidCard(threeDaysLater)
+        assertTrue("Thẻ lưu Offline sau 3 ngày mất mạng vẫn phải còn nguyên trên Flash", peeked != null && peeked.cardId == "12345678")
+        assertEquals(0, q2.ackCardSynced(peeked!!.queueId, peeked.cardId))
+    }
 }

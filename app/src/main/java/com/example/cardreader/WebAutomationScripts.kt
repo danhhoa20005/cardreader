@@ -503,22 +503,42 @@ object WebAutomationScripts {
     """.trimIndent()
 
     /**
-     * Bắt ngay tình huống mạng Internet vừa đứt ngầm (Wi-Fi vẫn còn sóng tới Router nhưng đứt cáp quang WAN
-     * nên Android chưa kịp báo mất mạng): nếu lệnh `POST /api/check-in-out/<cardId>` của trang Web bị lỗi mạng
-     * hoặc lỗi máy chủ 502/503/504, chuyển ngay mã thẻ đó về `CardReaderBridge.onOnlineScanNetworkFailed(cardId)`
-     * để ghi nhận vào kho Offline, đảm bảo không mất dù chỉ 1 lượt quẹt đầu tiên!
+     * Bắt ngay mọi tình huống Server mất mạng / quá tải không nhận kịp (> 6.5s) hoặc đứt cáp quang WAN ngầm
+     * (Wi-Fi vẫn còn sóng tới Router nên Android chưa báo mất mạng):
+     * - Bọc cả `window.fetch` lẫn `XMLHttpRequest` (axios) cho `POST /api/check-in-out/<cardId>`.
+     * - Nếu Server lỗi mạng, trả HTTP >= 500 (500/502/503/504/Cloudflare 520-530), 408, 429 hoặc treo > 6.5 giây không phản hồi kịp:
+     *   chuyển ngay mã thẻ về `CardReaderBridge.onOnlineScanNetworkFailed(cardId)` để lưu bền vững xuống Local Flash,
+     *   TV Box vẫn nhận thẻ bình thường không gián đoạn và tự đẩy bù khi Server/mạng có lại!
      */
     fun buildOfflineFetchGuardScript(): String = """
         (function() {
-            if (window.__cardReaderFetchGuardInstalled || typeof window.fetch !== 'function') return;
+            if (window.__cardReaderFetchGuardInstalled) return;
             window.__cardReaderFetchGuardInstalled = true;
-            const rawFetch = window.fetch.bind(window);
-            window.__cardReaderRawFetch = rawFetch;
 
-            function extractCheckInCardId(input, init) {
+            const SLOW_SERVER_TIMEOUT_MS = 6500;
+            const recentReported = Object.create(null);
+
+            function reportFailedCardOnce(cardId) {
+                if (!cardId) return;
+                const now = Date.now();
+                if (recentReported[cardId] && (now - recentReported[cardId]) < 2500) return;
+                recentReported[cardId] = now;
                 try {
-                    const url = typeof input === 'string' ? input : (input && input.url ? String(input.url) : '');
-                    const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                    if (window.CardReaderBridge && typeof window.CardReaderBridge.onOnlineScanNetworkFailed === 'function') {
+                        window.CardReaderBridge.onOnlineScanNetworkFailed(String(cardId));
+                    }
+                } catch (_) {}
+            }
+
+            function isRetryableServerOutageStatus(status) {
+                const code = Number(status || 0);
+                return code === 0 || code === 408 || code === 429 || code >= 500;
+            }
+
+            function extractCheckInCardIdFromUrlAndMethod(rawUrl, rawMethod) {
+                try {
+                    const url = String(rawUrl || '');
+                    const method = String(rawMethod || 'GET').toUpperCase();
                     if (method !== 'POST') return '';
                     const marker = '/api/check-in-out/';
                     const idx = url.indexOf(marker);
@@ -531,29 +551,82 @@ object WebAutomationScripts {
                 }
             }
 
-            window.fetch = function(input, init) {
-                const cardId = extractCheckInCardId(input, init);
-                const promise = rawFetch(input, init);
-                if (!cardId) return promise;
+            if (typeof window.fetch === 'function') {
+                const rawFetch = window.fetch.bind(window);
+                window.__cardReaderRawFetch = rawFetch;
 
-                return promise.then(function(resp) {
-                    if (resp && (resp.status === 502 || resp.status === 503 || resp.status === 504)) {
-                        try {
-                            if (window.CardReaderBridge && typeof window.CardReaderBridge.onOnlineScanNetworkFailed === 'function') {
-                                window.CardReaderBridge.onOnlineScanNetworkFailed(cardId);
-                            }
-                        } catch (_) {}
-                    }
-                    return resp;
-                }, function(err) {
-                    try {
-                        if (window.CardReaderBridge && typeof window.CardReaderBridge.onOnlineScanNetworkFailed === 'function') {
-                            window.CardReaderBridge.onOnlineScanNetworkFailed(cardId);
+                window.fetch = function(input, init) {
+                    const url = typeof input === 'string' ? input : (input && input.url ? String(input.url) : '');
+                    const method = (init && init.method) || (input && input.method) || 'GET';
+                    const cardId = extractCheckInCardIdFromUrlAndMethod(url, method);
+                    if (!cardId) return rawFetch(input, init);
+
+                    let settled = false;
+                    const slowTimer = setTimeout(function() {
+                        if (!settled) {
+                            settled = true;
+                            reportFailedCardOnce(cardId);
                         }
-                    } catch (_) {}
-                    throw err;
-                });
-            };
+                    }, SLOW_SERVER_TIMEOUT_MS);
+
+                    return rawFetch(input, init).then(function(resp) {
+                        clearTimeout(slowTimer);
+                        if (!settled) {
+                            settled = true;
+                            if (resp && isRetryableServerOutageStatus(resp.status)) {
+                                reportFailedCardOnce(cardId);
+                            }
+                        }
+                        return resp;
+                    }, function(err) {
+                        clearTimeout(slowTimer);
+                        if (!settled) {
+                            settled = true;
+                            reportFailedCardOnce(cardId);
+                        }
+                        throw err;
+                    });
+                };
+            }
+
+            if (typeof window.XMLHttpRequest === 'function' && !window.__cardReaderXhrGuardInstalled) {
+                window.__cardReaderXhrGuardInstalled = true;
+                const origOpen = window.XMLHttpRequest.prototype.open;
+                const origSend = window.XMLHttpRequest.prototype.send;
+                window.XMLHttpRequest.prototype.open = function(method, url) {
+                    try {
+                        this.__crCardId = extractCheckInCardIdFromUrlAndMethod(url, method);
+                    } catch (_) {
+                        this.__crCardId = '';
+                    }
+                    return origOpen.apply(this, arguments);
+                };
+                window.XMLHttpRequest.prototype.send = function() {
+                    const xhr = this;
+                    const cid = xhr.__crCardId || '';
+                    if (cid) {
+                        let done = false;
+                        const t = setTimeout(function() {
+                            if (!done) {
+                                done = true;
+                                reportFailedCardOnce(cid);
+                            }
+                        }, SLOW_SERVER_TIMEOUT_MS);
+                        const finish = function() {
+                            clearTimeout(t);
+                            if (done) return;
+                            done = true;
+                            if (isRetryableServerOutageStatus(xhr.status)) {
+                                reportFailedCardOnce(cid);
+                            }
+                        };
+                        xhr.addEventListener('loadend', finish);
+                        xhr.addEventListener('error', function() { clearTimeout(t); done = true; reportFailedCardOnce(cid); });
+                        xhr.addEventListener('timeout', function() { clearTimeout(t); done = true; reportFailedCardOnce(cid); });
+                    }
+                    return origSend.apply(this, arguments);
+                };
+            }
         })();
     """.trimIndent()
 
@@ -609,14 +682,19 @@ object WebAutomationScripts {
 
                     const fetcher = window.__cardReaderRawFetch || window.fetch.bind(window);
                     const endpoint = resolveDomainApiBase().replace(/\/+$/, '') + '/check-in-out/' + encodeURIComponent(code);
+                    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+                    const syncTimer = ctrl ? setTimeout(function() { try { ctrl.abort(); } catch (_) {} }, 7000) : null;
                     try {
-                        const resp = await fetcher(endpoint, {
+                        const fetchOpts = {
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json',
                                 'Authorization': 'Bearer ' + token
                             }
-                        });
+                        };
+                        if (ctrl) fetchOpts.signal = ctrl.signal;
+                        const resp = await fetcher(endpoint, fetchOpts);
+                        if (syncTimer) clearTimeout(syncTimer);
                         let serverMsg = '';
                         try {
                             const body = await resp.json();
@@ -627,12 +705,13 @@ object WebAutomationScripts {
 
                         if (resp.status === 401 || resp.status === 403) {
                             report('NEED_LOGIN', resp.status, serverMsg);
-                        } else if (resp.status >= 500) {
+                        } else if (resp.status >= 500 || resp.status === 408 || resp.status === 429) {
                             report('RETRY_LATER', resp.status, serverMsg);
                         } else {
                             report('SYNCED', resp.status, serverMsg);
                         }
                     } catch (err) {
+                        if (syncTimer) clearTimeout(syncTimer);
                         report('NETWORK_ERROR', 0, err && err.message ? err.message : 'Network error');
                     }
                 })();
