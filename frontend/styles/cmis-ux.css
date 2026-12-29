@@ -7942,6 +7942,13 @@ html.cmis-ux-v4 .ux-lb-remote-strip .btn {
   font-weight: 700 !important;
 }
 
+html.cmis-ux-v4 .ux-remote-pad-live .btn,
+html.cmis-ux-v4 [data-rzoom] {
+  min-width: 0 !important;
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+
 html.cmis-ux-v4 .ux-primary-5btns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
