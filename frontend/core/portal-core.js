@@ -8907,6 +8907,20 @@
         // Danh sách máy chấm công Hikvision & FKAttend gắn với TV Box paluzz này
         const termBox = $('ccTerminalsList');
         termBox.textContent = '';
+        if (dev.autoRediscoverActive) {
+          const arBar = document.createElement('div');
+          arBar.style.padding = '6px 10px';
+          arBar.style.marginBottom = '6px';
+          arBar.style.borderRadius = '8px';
+          arBar.style.fontSize = '0.75rem';
+          arBar.style.fontWeight = '600';
+          arBar.style.background = 'var(--warn-bg)';
+          arBar.style.color = 'var(--warn-text)';
+          arBar.style.border = '1px solid var(--warn-border)';
+          arBar.textContent = 'Box đang tự động dò lại thiết bị ngắt kết nối: ' +
+            (dev.autoRediscoverSummary || ('chu kỳ ' + (dev.autoRediscoverIntervalMin || 1) + ' phút (tăng dần 1p–30p tùy tần suất)'));
+          termBox.appendChild(arBar);
+        }
         const terminals = Array.isArray(dev.fkTerminals) ? dev.fkTerminals : [];
         const targetSel = $('ccTargetTerminalSelect');
         const prevTarget = targetSel.value || 'ALL';
