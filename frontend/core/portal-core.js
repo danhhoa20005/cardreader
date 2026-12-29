@@ -8364,6 +8364,45 @@
         });
       }
 
+      let _remoteCmdShotTimer = null;
+      function scheduleSilentSingleShotAfterCommand(deviceId) {
+        if (!deviceId || !state.token) return;
+        if (_remoteCmdShotTimer) clearTimeout(_remoteCmdShotTimer);
+        _remoteCmdShotTimer = setTimeout(function () {
+          _remoteCmdShotTimer = null;
+          const cur = getSelectedDevice();
+          if (!cur || cur.deviceId !== deviceId || !cur.online || state.liveScreenActive) return;
+          if (state.ws && state.ws.readyState === 1) {
+            try { state.ws.send(JSON.stringify({ type: 'watch_device', deviceId: deviceId, singleShot: true })); } catch (_) {}
+          }
+          api('POST', '/api/admin/devices/' + encodeURIComponent(deviceId) + '/watch', { singleShot: true }).catch(function () {});
+          setTimeout(function () { fetchLiveScreenshot(false, true); }, 520);
+          setTimeout(function () { fetchLiveScreenshot(false, true); }, 1250);
+        }, 280);
+      }
+
+      async function sendCommandToDeviceId(deviceId, commandType, payload, opts) {
+        if (!deviceId) return null;
+        const silent = Boolean(opts && opts.silent);
+        let res = await sendCommandOverAdminWs(deviceId, commandType, payload);
+        if (res !== undefined) {
+          if (!res || res.ok === false) {
+            if (!silent) toast((res && res.message) || 'Thiết bị báo lỗi khi thực thi lệnh.', true);
+            return res || { ok: false };
+          }
+          if (!silent) toast(res.message || 'Đã thực thi lệnh qua WebSocket.');
+          return res;
+        }
+        res = await api('POST', '/api/admin/devices/' + encodeURIComponent(deviceId) + '/command', {
+          commandType: commandType,
+          payload: payload
+        });
+        if (res && !silent) {
+          toast(res.message || 'Đã gửi lệnh.');
+        }
+        return res;
+      }
+
       async function sendDeviceCommand(commandType, payload) {
         const dev = getSelectedDevice();
         if (!dev) return;
@@ -8376,7 +8415,9 @@
           toast(res.message || 'Đã thực thi lệnh qua WebSocket.');
           if (state.liveScreenActive) {
             bumpLiveScreenActivity();
-            setTimeout(function () { fetchLiveScreenshot(true, false); }, 650);
+            setTimeout(function () { fetchLiveScreenshot(true, false); }, 550);
+          } else if (dev.online && isSelectedPreviewVisibleInDom()) {
+            scheduleSilentSingleShotAfterCommand(dev.deviceId);
           }
           return;
         }
@@ -8388,7 +8429,9 @@
           toast(res.message || 'Đã gửi lệnh.');
           if (state.liveScreenActive) {
             bumpLiveScreenActivity();
-            setTimeout(function () { fetchLiveScreenshot(true, false); }, 750);
+            setTimeout(function () { fetchLiveScreenshot(true, false); }, 650);
+          } else if (dev.online && isSelectedPreviewVisibleInDom()) {
+            scheduleSilentSingleShotAfterCommand(dev.deviceId);
           }
         }
       }
@@ -19476,6 +19519,56 @@
             sendDeviceCommand('chamcong', { action: 'key', payload: { key: this.getAttribute('data-cc-rkey') } });
           });
         });
+        document.querySelectorAll('[data-cc-rscroll]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const dir = Number(this.getAttribute('data-cc-rscroll')) || 1;
+            const payload = dir < 0
+              ? { nx1: 0.5, ny1: 0.30, nx2: 0.5, ny2: 0.78, durationMs: 250 }
+              : { nx1: 0.5, ny1: 0.78, nx2: 0.5, ny2: 0.30, durationMs: 250 };
+            sendDeviceCommand('chamcong', { action: 'swipe', payload: payload });
+          });
+        });
+        document.querySelectorAll('.ux-remote-kbd-pad').forEach(function (pad) {
+          pad.addEventListener('keydown', function (ev) {
+            const scope = pad.getAttribute('data-remote-kbd-scope') || 'tv';
+            const isCc = scope === 'cc';
+            const k = ev.key;
+            let handled = true;
+            if (k === 'ArrowUp') {
+              sendDeviceCommand(isCc ? 'chamcong' : 'action', { action: 'key', payload: { key: isCc ? 'DPAD_UP' : 'UP' } });
+            } else if (k === 'ArrowDown') {
+              sendDeviceCommand(isCc ? 'chamcong' : 'action', { action: 'key', payload: { key: isCc ? 'DPAD_DOWN' : 'DOWN' } });
+            } else if (k === 'ArrowLeft') {
+              sendDeviceCommand(isCc ? 'chamcong' : 'action', { action: 'key', payload: { key: isCc ? 'DPAD_LEFT' : 'LEFT' } });
+            } else if (k === 'ArrowRight') {
+              sendDeviceCommand(isCc ? 'chamcong' : 'action', { action: 'key', payload: { key: isCc ? 'DPAD_RIGHT' : 'RIGHT' } });
+            } else if (k === 'Enter' || k === ' ') {
+              sendDeviceCommand(isCc ? 'chamcong' : 'action', { action: 'key', payload: { key: isCc ? 'DPAD_CENTER' : 'ENTER' } });
+            } else if (k === 'Backspace' || k === 'Escape') {
+              sendDeviceCommand(isCc ? 'chamcong' : 'action', { action: 'key', payload: { key: 'BACK' } });
+            } else if (k === 'Home') {
+              sendDeviceCommand(isCc ? 'chamcong' : 'action', { action: 'key', payload: { key: 'HOME' } });
+            } else if (k === 'PageUp') {
+              if (isCc) {
+                sendDeviceCommand('chamcong', { action: 'swipe', payload: { nx1: 0.5, ny1: 0.30, nx2: 0.5, ny2: 0.78, durationMs: 250 } });
+              } else {
+                sendDeviceCommand('action', { action: 'scroll', payload: { dx: 0, dy: -360 } });
+              }
+            } else if (k === 'PageDown') {
+              if (isCc) {
+                sendDeviceCommand('chamcong', { action: 'swipe', payload: { nx1: 0.5, ny1: 0.78, nx2: 0.5, ny2: 0.30, durationMs: 250 } });
+              } else {
+                sendDeviceCommand('action', { action: 'scroll', payload: { dx: 0, dy: 360 } });
+              }
+            } else {
+              handled = false;
+            }
+            if (handled) {
+              ev.preventDefault();
+              ev.stopPropagation();
+            }
+          });
+        });
         document.querySelectorAll('[data-cc-sys]').forEach(function (btn) {
           btn.addEventListener('click', async function () {
             const act = this.getAttribute('data-cc-sys');
@@ -20809,6 +20902,7 @@
         openBulkExcelSetupModal: openBulkExcelSetupModal,
         openClassifyModal: openClassifyModal,
         sendDeviceCommand: sendDeviceCommand,
+        sendCommandToDeviceId: sendCommandToDeviceId,
         openBoxSystemResetModal: openBoxSystemResetModal,
         deleteSchoolOrBranch: deleteCmisSchoolOrBranchWithConfirm,
         openCreateSchoolModal: function () { openCmisUnitEditModal(2, null); },

@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
   <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=6.0.9">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.0.9-eadd830a71">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.0.9-3b9cb1c433">
   <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=6.0.9-7591b21df2">
 </head>
 <body>
@@ -449,6 +449,32 @@
                     </div>
                     <span id="remotePreviewHud" class="preview-hud" hidden>Trực tiếp</span>
                   </div>
+                  <div id="uxInlineTvRemote" class="ux-inline-tv-remote" data-min-role="operator" aria-label="Điều khiển từ xa Remote TV Box">
+                    <div class="ux-remote-dpad-compact" role="group" aria-label="Phím điều hướng Lên Xuống Trái Phải OK">
+                      <span></span>
+                      <button type="button" class="btn btn-secondary btn-sm" data-rkey="UP" title="Điều hướng Lên (Phím mũi tên Lên)">▴ Lên</button>
+                      <span></span>
+                      <button type="button" class="btn btn-secondary btn-sm" data-rkey="LEFT" title="Điều hướng Trái (Phím mũi tên Trái)">◂ Trái</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-rkey="ENTER" title="Chọn / Xác nhận OK (Phím Enter)">OK</button>
+                      <button type="button" class="btn btn-secondary btn-sm" data-rkey="RIGHT" title="Điều hướng Phải (Phím mũi tên Phải)">Phải ▸</button>
+                      <span></span>
+                      <button type="button" class="btn btn-secondary btn-sm" data-rkey="DOWN" title="Điều hướng Xuống (Phím mũi tên Xuống)">▾ Xuống</button>
+                      <span></span>
+                    </div>
+                    <div class="ux-remote-side-keys">
+                      <div class="ux-remote-side-row">
+                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="BACK" title="Quay lại màn trước (Phím Backspace / Esc)">← Back</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-rkey="HOME" title="Về Trang chủ TV Box">Home</button>
+                      </div>
+                      <div class="ux-remote-side-row">
+                        <button type="button" class="btn btn-outline btn-sm" data-rscroll="-360" title="Cuộn trang lên trên (PageUp)">↑ Cuộn lên</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-rscroll="360" title="Cuộn trang xuống dưới (PageDown)">↓ Cuộn xuống</button>
+                      </div>
+                      <div class="ux-remote-kbd-pad" tabindex="0" role="button" data-remote-kbd-scope="tv" title="Nhấp vào đây rồi bấm phím mũi tên Lên / Xuống / Trái / Phải / Enter / Backspace trên bàn phím máy tính">
+                        Phím ↑ ↓ ← → · Enter · Back
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="panel ux-primary-ops-card">
@@ -694,6 +720,32 @@
                       </div>
                     </div>
                     <span id="ccPreviewHud" class="preview-hud" hidden>Trực tiếp</span>
+                  </div>
+                  <div id="uxInlineCcRemote" class="ux-inline-tv-remote" data-min-role="operator" aria-label="Điều khiển từ xa Remote TV Box Chấm Công">
+                    <div class="ux-remote-dpad-compact" role="group" aria-label="Phím điều hướng Lên Xuống Trái Phải OK">
+                      <span></span>
+                      <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_UP" title="Điều hướng Lên (Phím mũi tên Lên)">▴ Lên</button>
+                      <span></span>
+                      <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_LEFT" title="Điều hướng Trái (Phím mũi tên Trái)">◂ Trái</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-cc-rkey="DPAD_CENTER" title="Chọn / Xác nhận OK (Phím Enter)">OK</button>
+                      <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_RIGHT" title="Điều hướng Phải (Phím mũi tên Phải)">Phải ▸</button>
+                      <span></span>
+                      <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="DPAD_DOWN" title="Điều hướng Xuống (Phím mũi tên Xuống)">▾ Xuống</button>
+                      <span></span>
+                    </div>
+                    <div class="ux-remote-side-keys">
+                      <div class="ux-remote-side-row">
+                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="BACK" title="Quay lại màn trước (Phím Backspace / Esc)">← Back</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-cc-rkey="HOME" title="Về Trang chủ TV Box">Home</button>
+                      </div>
+                      <div class="ux-remote-side-row">
+                        <button type="button" class="btn btn-outline btn-sm" data-cc-rscroll="-1" title="Vuốt cuộn lên trên (PageUp)">↑ Cuộn lên</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-cc-rscroll="1" title="Vuốt cuộn xuống dưới (PageDown)">↓ Cuộn xuống</button>
+                      </div>
+                      <div class="ux-remote-kbd-pad" tabindex="0" role="button" data-remote-kbd-scope="cc" title="Nhấp vào đây rồi bấm phím mũi tên Lên / Xuống / Trái / Phải / Enter / Backspace trên bàn phím máy tính">
+                        Phím ↑ ↓ ← → · Enter · Back
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -1517,7 +1569,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=6.0.9-4a124f72a0" defer></script>
-  <script src="/web/cmis-ux.js?v=6.0.9-368b31f95d" defer></script>
+  <script src="/frontend/core/portal-core.js?v=6.0.9-9018f53192" defer></script>
+  <script src="/web/cmis-ux.js?v=6.0.9-eee7ea7215" defer></script>
 </body>
 </html>

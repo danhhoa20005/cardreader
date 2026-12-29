@@ -92,10 +92,18 @@ function httpReq(port, method, reqPath, bodyObj, token) {
     'data-cc-fmenu="remote"',
     'data-cc-fmenu="system"',
     'class="ux-cockpit-2col"',
-    'class="ux-primary-5btns"'
+    'class="ux-primary-5btns"',
+    'id="uxInlineTvRemote"',
+    'id="uxInlineCcRemote"',
+    'class="ux-remote-dpad-compact"',
+    'data-rscroll="-360"',
+    'data-cc-rscroll="-1"',
+    'data-remote-kbd-scope="tv"'
   ]) {
-    assert.ok(html.includes(token), `index.html thiếu cấu trúc Menu Chức Năng 2 cột v6.0.9: ${token}`);
+    assert.ok(html.includes(token), `index.html thiếu cấu trúc Menu Chức Năng 2 cột & Remote TV v6.0.9: ${token}`);
   }
+  assert.ok(coreJs.includes('scheduleSilentSingleShotAfterCommand') && coreJs.includes('sendCommandToDeviceId') && routerJs.includes('uxTvLbRemoteStrip'),
+    'Remote TV Lên/Xuống phải hỗ trợ cả bàn điều khiển chính, bàn phím máy tính ↑↓←→, popup Xem màn TV và tự chụp làm mới khung hình');
 
   for (const cssToken of [
     'html.cmis-ux-v4[data-ux-dev-subview="CONSOLE"] #uxDevicesSitesMatrixWrap',

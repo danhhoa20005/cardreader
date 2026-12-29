@@ -256,7 +256,20 @@
             : (d.hasScreenshot ? 'Đang nạp ảnh chụp lưu tạm gần nhất...' : 'TV Box hiện đang mất tín hiệu và chưa có ảnh chụp lưu tạm.')) +
         '</div>' +
       '</div>' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+      (canOp && d.online
+        ? ('<div id="uxTvLbRemoteStrip" class="ux-lb-remote-strip" role="group" aria-label="Điều khiển Remote TV nhanh">' +
+            '<span class="ux-lb-remote-lbl">Remote TV:</span>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-lb-rkey="UP">▴ Lên</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-lb-rkey="DOWN">▾ Xuống</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-lb-rkey="LEFT">◂ Trái</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-lb-rkey="RIGHT">Phải ▸</button>' +
+            '<button type="button" class="btn btn-sm btn-primary" data-lb-rkey="ENTER">OK</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-lb-rkey="BACK">← Back</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-lb-rscroll="-1">↑ Cuộn lên</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" data-lb-rscroll="1">↓ Cuộn xuống</button>' +
+          '</div>')
+        : '') +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
           (d.online ? '<button type="button" class="btn btn-sm btn-primary" id="btnUxTvLbCapture">Chụp ảnh mới</button>' : '') +
           (canOp && d.online && d.wsConnected ? '<button type="button" class="btn btn-sm btn-secondary" id="btnUxTvLbLocalhost">Giao diện 1:1</button>' : '') +
@@ -328,6 +341,42 @@
         }, 700);
       };
     }
+    const sendLbRemote = function (kind, val) {
+      if (!d.online || !canOp) return;
+      let cmdType = isPz ? 'chamcong' : 'action';
+      let payload = null;
+      if (kind === 'key') {
+        const mappedKey = isPz
+          ? ({ UP: 'DPAD_UP', DOWN: 'DPAD_DOWN', LEFT: 'DPAD_LEFT', RIGHT: 'DPAD_RIGHT', ENTER: 'DPAD_CENTER', BACK: 'BACK', HOME: 'HOME' }[val] || val)
+          : val;
+        payload = { action: 'key', payload: { key: mappedKey } };
+      } else if (kind === 'scroll') {
+        const dir = Number(val) || 1;
+        payload = isPz
+          ? { action: 'swipe', payload: dir < 0 ? { nx1: 0.5, ny1: 0.30, nx2: 0.5, ny2: 0.78, durationMs: 250 } : { nx1: 0.5, ny1: 0.78, nx2: 0.5, ny2: 0.30, durationMs: 250 } }
+          : { action: 'scroll', payload: { dx: 0, dy: dir < 0 ? -360 : 360 } };
+      }
+      if (!payload) return;
+      const runSend = typeof core.sendCommandToDeviceId === 'function'
+        ? core.sendCommandToDeviceId(d.deviceId, cmdType, payload, { silent: true })
+        : core.api('POST', '/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/command', { commandType: cmdType, payload: payload });
+      Promise.resolve(runSend).then(function () {
+        setTimeout(function () {
+          if (document.getElementById('uxTvLightboxImg')) requestAndPollLightboxShot();
+        }, 320);
+      }).catch(function () {});
+    };
+
+    const lbStrip = document.getElementById('uxTvLbRemoteStrip');
+    if (lbStrip) {
+      lbStrip.querySelectorAll('[data-lb-rkey]').forEach(function (btn) {
+        btn.onclick = function () { sendLbRemote('key', btn.getAttribute('data-lb-rkey')); };
+      });
+      lbStrip.querySelectorAll('[data-lb-rscroll]').forEach(function (btn) {
+        btn.onclick = function () { sendLbRemote('scroll', btn.getAttribute('data-lb-rscroll')); };
+      });
+    }
+
     const cleanupLb = function () {
       try { window.removeEventListener('cmis:screenshot-ready', onWsShotReady); } catch (_) {}
       core.closeCmisModal();
