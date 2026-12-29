@@ -7692,7 +7692,9 @@ html.cmis-ux-v4 [data-ov-act="dossier2d"],
 html.cmis-ux-v4 #btnUxStripDisableBatteryOpt,
 html.cmis-ux-v4 #btnModalDisableBatteryFirst,
 html.cmis-ux-v4 [data-dev-action="open_battery_settings"],
-html.cmis-ux-v4 [data-cc-sys="open_battery_settings"] {
+html.cmis-ux-v4 [data-cc-sys="open_battery_settings"],
+html.cmis-ux-v4 #ccNewTermProto,
+html.cmis-ux-v4 #ccNewTermHikPass {
   display: none !important;
 }
 

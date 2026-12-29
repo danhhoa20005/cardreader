@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
   <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=6.0.9">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.0.9-42baab7c80">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.0.9-666ffd00d5">
   <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=6.0.9-7591b21df2">
 </head>
 <body>
@@ -471,7 +471,7 @@
                         <button type="button" class="btn btn-outline btn-sm" data-rscroll="360" title="Cuộn trang xuống dưới (PageDown)">↓ Cuộn xuống</button>
                       </div>
                       <div class="ux-remote-kbd-pad" tabindex="0" role="button" data-remote-kbd-scope="tv" title="Nhấp vào đây rồi bấm phím mũi tên Lên / Xuống / Trái / Phải / Enter / Backspace trên bàn phím máy tính">
-                        Phím ↑ ↓ ← → · Enter · Back
+                        Phím ↑↓←→ · Enter
                       </div>
                     </div>
                   </div>
@@ -743,7 +743,7 @@
                         <button type="button" class="btn btn-outline btn-sm" data-cc-rscroll="1" title="Vuốt cuộn xuống dưới (PageDown)">↓ Cuộn xuống</button>
                       </div>
                       <div class="ux-remote-kbd-pad" tabindex="0" role="button" data-remote-kbd-scope="cc" title="Nhấp vào đây rồi bấm phím mũi tên Lên / Xuống / Trái / Phải / Enter / Backspace trên bàn phím máy tính">
-                        Phím ↑ ↓ ← → · Enter · Back
+                        Phím ↑↓←→ · Enter
                       </div>
                     </div>
                   </div>
@@ -800,18 +800,17 @@
                       <span class="ux-fold-toggle-pill"><span class="is-closed-lbl">Mở rộng ▾</span><span class="is-open-lbl">Thu gọn ▴</span></span>
                     </summary>
                     <form id="ccAddTerminalForm" style="padding:9px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--border);margin-top:8px">
-                      <div class="form-grid-2" style="margin-bottom:6px">
-                        <select id="ccNewTermProto" class="input">
-                          <option value="HIKVISION">Máy Khuôn mặt Hikvision (cổng 80)</option>
-                          <option value="FK">Máy Vân tay FKAttend (cổng 5005)</option>
-                        </select>
-                        <input id="ccNewTermName" class="input" type="text" placeholder="Tên máy (VD: Cổng 1)">
+                      <select id="ccNewTermProto" class="input" hidden>
+                        <option value="FK" selected>Máy chấm công (cổng 5005)</option>
+                      </select>
+                      <input id="ccNewTermHikPass" class="input" type="password" value="" hidden>
+                      <div style="margin-bottom:6px">
+                        <input id="ccNewTermName" class="input" type="text" placeholder="Tên máy (tùy chọn — VD: Cổng 1)">
                       </div>
-                      <div style="display:grid;grid-template-columns:1.3fr 78px 1fr auto;gap:6px;align-items:center">
-                        <input id="ccNewTermIp" class="input mono" type="text" placeholder="192.168.1.x" required>
-                        <input id="ccNewTermPort" class="input mono" type="number" value="80" min="1" max="65535">
-                        <input id="ccNewTermHikPass" class="input" type="password" placeholder="Mật khẩu máy">
-                        <button type="submit" class="btn btn-primary btn-sm">Thêm IP</button>
+                      <div style="display:grid;grid-template-columns:minmax(0,1fr) 92px auto;gap:6px;align-items:center">
+                        <input id="ccNewTermIp" class="input mono" type="text" placeholder="IP 192.168.1.x" required>
+                        <input id="ccNewTermPort" class="input mono" type="number" value="5005" min="1" max="65535" title="Cổng máy chấm công (mặc định 5005)">
+                        <button type="submit" class="btn btn-primary btn-sm">Thêm máy</button>
                       </div>
                     </form>
                   </details>
@@ -1569,7 +1568,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=6.0.9-9018f53192" defer></script>
+  <script src="/frontend/core/portal-core.js?v=6.0.9-dbf1220a1f" defer></script>
   <script src="/web/cmis-ux.js?v=6.0.9-eee7ea7215" defer></script>
 </body>
 </html>

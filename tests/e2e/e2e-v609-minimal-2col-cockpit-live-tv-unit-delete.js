@@ -330,8 +330,16 @@ function httpReq(port, method, reqPath, bodyObj, token) {
 
     const pzGradle = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/build.gradle.kts'), 'utf8');
     const pzCode = Number((pzGradle.match(/versionCode\s*=\s*(\d+)/) || [])[1] || 0);
-    assert.ok(pzCode >= 30505, `Paluzz versionCode (${pzCode}) must be >= 30505`);
-    console.log('[PASS] 4/4 Cross-repo CardReader v3.5.5 (takeScreenshot + PixelCopy) & Paluzz v3.5.5 verified');
+    assert.ok(pzCode >= 30506, `Paluzz versionCode (${pzCode}) must be >= 30506 (v3.5.6)`);
+    const pzPinger = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/data/network/IcmpPinger.kt'), 'utf8');
+    const pzAddVm = fs.readFileSync(path.join(__env.PALUZZ_DIR, 'app/src/main/java/com/edusing/chamcongtvbox/presentation/adddevice/AddDeviceViewModel.kt'), 'utf8');
+    assert.ok(pzPinger.includes('FORBIDDEN_RAW_TCP_PORTS: Set<Int> = setOf(5005)') && !pzPinger.includes('intArrayOf(5005'),
+      'IcmpPinger.kt tuyệt đối không được mở TCP thô vào cổng 5005');
+    assert.ok(pzAddVm.includes('protocol = DeviceProtocol.FK'),
+      'AddDeviceViewModel.kt phải luôn mặc định DeviceProtocol.FK cổng 5005');
+    assert.ok(html.includes('<select id="ccNewTermProto" class="input" hidden>') && html.includes('id="ccNewTermPort" class="input mono" type="number" value="5005"'),
+      'ccAddTerminalForm trên Web Tổng phải ẩn chọn Hikvision và mặc định cổng 5005');
+    console.log('[PASS] 4/4 Cross-repo CardReader v3.5.5 & Paluzz v3.5.6 (FK 5005 safe scan + Hikvision hidden) verified');
   }
 
   console.log('=== ALL CMIS v6.0.9 + TV BOX v3.5.5 TESTS PASSED ===');

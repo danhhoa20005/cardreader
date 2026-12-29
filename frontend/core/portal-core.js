@@ -8005,9 +8005,9 @@
           $('ccPassword').placeholder = dev.config.hasPassword ? 'Đã lưu mật khẩu — bỏ trống nếu không đổi' : 'Nhập mật khẩu đơn vị...';
           if ($('ccAutoOta')) $('ccAutoOta').checked = dev.config.autoInstallUpdate !== false;
         }
-        $('ccNewTermHikPass').placeholder = dev.hasSavedHikAuth
-          ? 'Đã nhớ MK Hikvision (trống = dùng lại)'
-          : 'Mật khẩu Hikvision (nhập 1 lần tự nhớ)';
+        if ($('ccNewTermHikPass')) {
+          $('ccNewTermHikPass').hidden = true;
+        }
 
         $('ccOtaTag').textContent = dev.updateAvailable ? ('Có v' + dev.updateLatestVersion) : ('v' + dev.versionName);
         $('ccOtaTag').className = 'tag ' + (dev.updateAvailable ? 'tag-warn' : 'tag-ok');
@@ -8036,8 +8036,7 @@
           const boxSid = getDevShortId(dev);
           terminals.forEach(function (t, tIdx) {
             const subCode = boxSid + '-' + (tIdx + 1);
-            const isHik = String(t.protocol || '').toUpperCase() === 'HIKVISION';
-            const typeLbl = isHik ? 'Khuôn mặt' : 'Vân tay';
+            const typeLbl = 'FK ' + (t.port || 5005);
             const termKey = t.key || t.ip;
             if (t.connected) {
               const opt = document.createElement('option');
@@ -8068,7 +8067,7 @@
             subIdBadge.style.fontSize = '0.68rem';
             subIdBadge.textContent = subCode;
             const typeBadge = document.createElement('span');
-            typeBadge.className = 'hw-pill ' + (isHik ? 'hw-face' : 'hw-fp');
+            typeBadge.className = 'hw-pill hw-fp';
             typeBadge.textContent = typeLbl;
             const nmSpan = document.createElement('strong');
             nmSpan.style.fontSize = '0.84rem';
@@ -8088,17 +8087,6 @@
             acts.style.display = 'flex';
             acts.style.gap = '6px';
             acts.style.flexWrap = 'wrap';
-
-            if (isHik && t.connected) {
-              const btnDoor = document.createElement('button');
-              btnDoor.type = 'button';
-              btnDoor.className = 'btn btn-accent btn-sm';
-              btnDoor.textContent = 'Mở cửa';
-              btnDoor.addEventListener('click', function () {
-                sendDeviceCommand('chamcong', { action: 'hik_door', payload: { key: termKey, cmd: 'open' } });
-              });
-              acts.appendChild(btnDoor);
-            }
 
             const btnRec = document.createElement('button');
             btnRec.type = 'button';
@@ -19649,26 +19637,27 @@
         $('btnCcReconnectAll').addEventListener('click', function () {
           sendDeviceCommand('chamcong', { action: 'reconnect_all', payload: {} });
         });
-        $('ccNewTermProto').addEventListener('change', function () {
-          const isHik = this.value === 'HIKVISION';
-          $('ccNewTermPort').value = isHik ? '80' : '5005';
-          $('ccNewTermHikPass').hidden = !isHik;
-        });
+        if ($('ccNewTermProto')) {
+          $('ccNewTermProto').value = 'FK';
+          $('ccNewTermProto').hidden = true;
+        }
+        if ($('ccNewTermHikPass')) {
+          $('ccNewTermHikPass').hidden = true;
+        }
         $('ccAddTerminalForm').addEventListener('submit', function (ev) {
           ev.preventDefault();
-          const protocol = $('ccNewTermProto').value || 'HIKVISION';
+          const protocol = 'FK';
           const ip = $('ccNewTermIp').value.trim();
-          const port = Number($('ccNewTermPort').value) || (protocol === 'HIKVISION' ? 80 : 5005);
+          const port = Number($('ccNewTermPort').value) || 5005;
           const name = $('ccNewTermName').value.trim();
-          const accessPassword = $('ccNewTermHikPass').value;
           if (!ip) return;
           sendDeviceCommand('chamcong', {
             action: 'add_terminal',
-            payload: { protocol: protocol, ip: ip, port: port, name: name, accessPassword: accessPassword }
+            payload: { protocol: protocol, ip: ip, port: port, name: name, accessPassword: '' }
           });
           $('ccNewTermIp').value = '';
           $('ccNewTermName').value = '';
-          $('ccNewTermHikPass').value = '';
+          if ($('ccNewTermPort')) $('ccNewTermPort').value = '5005';
         });
         $('btnCcPushMembers').addEventListener('click', async function () {
           const dev = getSelectedDevice();
