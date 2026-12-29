@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "6.1.0",
+  "version": "6.1.1",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v6.1.0 — 4-Digit PIN Lock Protection for Stable TV Boxes + Minimal 2-Column Functional Menu Cockpit + High-Contrast Status Borders + Instant Live TV Screen + FK 5005 v3.5.6",
+  "description": "CMIS Web Tong Full-Stack Product v6.1.1 — 2-Layer Offline Store-and-Forward & FK Terminal Backfill + 4-Digit PIN Lock Protection + Minimal 2-Column Cockpit",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

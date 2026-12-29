@@ -8512,7 +8512,12 @@
         $('ccOrgBadge').className = 'tag ' + ((dev.schoolId || dev.loginState === 'LOGGED_IN') ? 'tag-ok' : 'tag-warn');
         $('ccTerminalsBadge').textContent = hwInfo.hwSummary;
         $('ccTerminalsBadge').className = 'tag ' + ((dev.fkTerminalsConnected || 0) > 0 ? 'tag-ok' : 'tag-warn');
-        $('ccTodayBadge').textContent = 'Hôm nay: ' + (dev.totalCheckInsToday || 0) + ((dev.pendingCheckInCount || 0) > 0 ? (' · Chờ: ' + dev.pendingCheckInCount) : '');
+        $('ccTodayBadge').textContent = 'Hôm nay: ' + (dev.totalCheckInsToday || 0);
+        if ($('ccOfflinePendingBadge')) {
+          const pendCc = Number(dev.pendingCheckInCount) || 0;
+          $('ccOfflinePendingBadge').hidden = pendCc <= 0;
+          $('ccOfflinePendingBadge').textContent = 'Lưu Local chờ đẩy: ' + pendCc;
+        }
 
         document.querySelectorAll('[data-cc-mode]').forEach(function (b) {
           b.classList.toggle('is-active', b.getAttribute('data-cc-mode') === activeMode);

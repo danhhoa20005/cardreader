@@ -388,8 +388,13 @@ function httpReq(port, method, reqPath, bodyObj, token, extraHeaders) {
 
     console.log('ALL CMIS v6.1.0 4-DIGIT PIN LOCK E2E CHECKS PASSED 100%!');
   } finally {
-    proc.kill('SIGTERM');
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    await new Promise((resolve) => {
+      if (proc.exitCode !== null) return resolve();
+      proc.once('exit', () => resolve());
+      proc.kill('SIGKILL');
+      setTimeout(resolve, 1500);
+    });
+    try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 4, retryDelay: 80 }); } catch (_) {}
   }
 })().catch((err) => {
   console.error('E2E v6.1.0 FAILED:', err);

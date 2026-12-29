@@ -1,4 +1,4 @@
-# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v6.1.0`)
+# CMIS (`cmis.io.vn`) — Hệ Thống Server Giám Sát & Điều Khiển Tập Trung TV Box (`v6.1.1`)
 
 Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 12 Collections` + `CMIS Enterprise Design System` + `Giao diện Sáng/Tối đồng bộ & Bộ 10 Biểu tượng Vector Chuẩn` + `Tài khoản Demo Sandbox độc lập test/123456 đủ 100 máy` + `Tự động cập nhật GitHub OTA 24/7`), thiết kế chuyên dụng để vận hành **5.000 – 50.000+ Android TV Box** (Phần mềm Quẹt thẻ `CardReader` & Chấm công `Paluzz`) theo mô hình **Vùng quản lý › Tỉnh/Thành › Phường/Xã › Trường › Phân hiệu**.
 
@@ -6,7 +6,7 @@ Sản phẩm **Full-Stack Server hoàn chỉnh** (`Backend Node.js` + `MongoDB 1
 
 ---
 
-## 1. Cấu Trúc Sản Phẩm Phát Hành (`v6.1.0`)
+## 1. Cấu Trúc Sản Phẩm Phát Hành (`v6.1.1`)
 
 ```text
 Server_TrungTam/

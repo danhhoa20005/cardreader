@@ -1684,10 +1684,11 @@
     const hasClockDrift = Boolean(dev.online && driftSec !== null && Math.abs(driftSec) > 300);
     const freeMb = typeof dev.freeStorageMb === 'number' ? dev.freeStorageMb : null;
     const hasLowStorage = Boolean(dev.online && freeMb !== null && freeMb >= 0 && freeMb < 180);
+    const pendOfflineCnt = isPz ? (Number(dev.pendingCheckInCount) || 0) : (Number(dev.offlinePendingCards) || 0);
 
     const sig = JSON.stringify([
       dev.deviceId, curIdx, navPool.length, isScopedPool, locTxt, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.pinLocked), dev.pinLockNote || '', Boolean(dev.hasScreenshot), hwCode, lanTxt,
-      unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, homeOsKnown, homeOsOk, batteryOk, Boolean(dev.batteryOptimizationKnown), reb3.ready, Boolean(dev.homeOsProvidedBySibling), pwrTxt, boxPath, queuedCnt, hasClockDrift ? Math.round(driftSec / 60) : 0, hasLowStorage ? freeMb : -1
+      unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, homeOsKnown, homeOsOk, batteryOk, Boolean(dev.batteryOptimizationKnown), reb3.ready, Boolean(dev.homeOsProvidedBySibling), pwrTxt, boxPath, queuedCnt, pendOfflineCnt, hasClockDrift ? Math.round(driftSec / 60) : 0, hasLowStorage ? freeMb : -1
     ]);
     if (strip._sig === sig) return;
     strip._sig = sig;
@@ -1754,6 +1755,10 @@
           ? ('<span class="ux-qfact"><span>Lệnh chờ mạng:</span><b>' + queuedCnt + ' lệnh</b>' +
               (canOp ? ' <button type="button" class="dev-mini-btn" id="btnUxStripClearPendingCmds">Hủy lệnh chờ</button>' : '') +
             '</span>')
+          : '') +
+        (pendOfflineCnt > 0
+          ? ('<span class="tag tag-warn" title="Số lượt dữ liệu đã lưu an toàn dưới bộ nhớ Local của Box khi mất mạng/Server chậm, tự động đẩy lên ngay khi có mạng">Lưu Local chờ đẩy: ' + pendOfflineCnt + '</span>' +
+              (canOp && dev.online ? ' <button type="button" class="dev-mini-btn" id="btnUxStripFlushOfflineNow">Đẩy bù ngay</button>' : ''))
           : '') +
         (hasClockDrift ? ('<span class="tag tag-warn">Lệch giờ ' + Math.round(Math.abs(driftSec) / 60) + 'p</span>') : '') +
         (hasLowStorage ? ('<span class="tag tag-warn">Bộ nhớ còn ' + freeMb + ' MB</span>') : '') +
@@ -1822,6 +1827,15 @@
       };
     }
 
+    const btnFlushOff = document.getElementById('btnUxStripFlushOfflineNow');
+    if (btnFlushOff) {
+      btnFlushOff.onclick = function () {
+        core.sendDeviceCommand(isPz ? 'chamcong' : 'action', {
+          action: isPz ? 'push_pending' : 'sync_offline_now',
+          payload: {}
+        });
+      };
+    }
     const btnClearPend = document.getElementById('btnUxStripClearPendingCmds');
     if (btnClearPend) {
       btnClearPend.onclick = async function () {

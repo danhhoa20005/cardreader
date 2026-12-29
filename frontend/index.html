@@ -17,9 +17,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=6.1.0">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.1.0-df8eca5563">
-  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=6.1.0-7591b21df2">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=6.1.1">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.1.1-df8eca5563">
+  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=6.1.1-7591b21df2">
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
@@ -494,7 +494,7 @@
                   <div class="ux-primary-5btns">
                     <button type="button" class="btn btn-primary" data-dev-action="connect_now">1. Mở đón trả trên TV</button>
                     <button type="button" class="btn btn-secondary" data-dev-action="reload">2. Tải lại trang Web</button>
-                    <button type="button" class="btn btn-secondary" data-dev-action="sync_offline_now">3. Đẩy bù thẻ Offline</button>
+                    <button type="button" class="btn btn-secondary" data-dev-action="sync_offline_now" title="Đẩy bù toàn bộ thẻ đã lưu dưới bộ nhớ Local của Box lúc Server/mạng gián đoạn">3. Đẩy bù dữ liệu Local</button>
                     <button type="button" class="btn btn-accent" data-ux-primary-ota="1" data-min-role="operator">4. Update APK mới nhất</button>
                     <button type="button" class="btn btn-danger" data-dev-action="reset_app">5. Mở lại phần mềm</button>
                   </div>
@@ -761,6 +761,7 @@
                       <span id="ccOrgBadge" class="tag" hidden>Đơn vị: —</span>
                       <span id="ccTerminalsBadge" class="tag tag-ok">Máy: 0/0</span>
                       <span id="ccTodayBadge" class="tag tag-info">Hôm nay: 0</span>
+                      <span id="ccOfflinePendingBadge" class="tag tag-warn" hidden>Lưu Local chờ đẩy: 0</span>
                     </div>
                   </div>
 
@@ -779,7 +780,7 @@
                   </div>
 
                   <div class="ux-ops-quick-jumps">
-                    <button type="button" class="btn btn-outline btn-sm" data-cc-sys="push_pending">Đẩy bù Offline</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-cc-sys="push_pending" title="Kéo toàn bộ lượt chấm đã lưu trong Máy chấm công (lúc Box mất mạng) về Box và đẩy bù dữ liệu Local lên Server">Kéo Máy chấm &amp; Đẩy bù Local</button>
                     <button type="button" class="btn btn-outline btn-sm" data-cc-fmenu-jump="remote">Máy LAN &amp; D-Pad →</button>
                     <button type="button" class="btn btn-outline btn-sm" data-cc-fmenu-jump="system">Quyền TV &amp; Reset →</button>
                   </div>
@@ -1571,7 +1572,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=6.1.0-95ca1888ba" defer></script>
-  <script src="/web/cmis-ux.js?v=6.1.0-62e87b204f" defer></script>
+  <script src="/frontend/core/portal-core.js?v=6.1.1-a57790b612" defer></script>
+  <script src="/web/cmis-ux.js?v=6.1.1-35b422bf8a" defer></script>
 </body>
 </html>
