@@ -36,7 +36,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '6.1.3',
+    version: '6.1.4',
     activePillar: 'overview',
     activeNavRoute: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
@@ -809,14 +809,19 @@
       return !dr.wardId && !dr.schoolId && !dr.branchId;
     });
 
-    const qNorm = stripAccentsLocal((UX.ovDeckQuery || '').trim());
+    const rawDeckQ = (UX.ovDeckQuery || '').trim();
     const filteredOldDevices = scopedOldDevices.filter(function (d) {
       const dCat = core.isPaluzzBox(d) ? 'PALUZZ_BOX' : 'TV_BOX';
       if (UX.ovAppFilter !== 'ALL' && dCat !== UX.ovAppFilter) return false;
       if (UX.ovDeckFilter === 'ONLINE' && !d.online) return false;
       if (UX.ovDeckFilter === 'OFFLINE' && (d.online || d.maintenance)) return false;
       if (UX.ovDeckFilter === 'ALERT' && d.online && d.status !== 'warn') return false;
-      if (!qNorm) return true;
+      if (UX.ovDeckFilter === 'PIN_LOCKED' && !d.pinLocked) return false;
+      if (!rawDeckQ) return true;
+      if (typeof core.matchesShortIdOrText === 'function') {
+        return core.matchesShortIdOrText(d, rawDeckQ, '');
+      }
+      const qNorm = stripAccentsLocal(rawDeckQ);
       const snap = d.lastDisconnectSnapshot || {};
       const hay = stripAccentsLocal([
         core.getDevShortId(d), d.hwBoxId, d.name, d.deviceName, d.lanIp, d.switchIp,
@@ -1132,11 +1137,16 @@
             ? core.cmisStatusTag('ok', isPz ? (d.attendanceRunning ? 'ON · Trực 24/7' : 'ON · Tạm dừng') : 'ON · Đang bật')
             : core.cmisStatusTag('down', 'OFF · ' + core.cmisAgo(d.lastSeenMs)));
       const scanTxt = d.scanTotal ? ('Quét ' + (d.scanOk || 0) + '/' + d.scanTotal) : (isPz ? '0 máy LAN' : 'USB sẵn sàng');
+      const pendRow = (Number(d.pendingCheckInCount) || 0) + (Number(d.offlinePendingCards) || 0) + (Number(d.offlinePendingCount) || 0);
+      const rdRow = Number(d.autoRediscoveryIntervalMin) || 0;
+      const showRdRow = Boolean(d.online && rdRow > 0 && ((Number(d.recentDisconnectCount30m) || 0) > 0 || ((Number(d.scanTotal) || 0) > (Number(d.scanOk) || 0))));
       return '<tr class="is-clickable" data-ov-dev-row="' + esc(d.deviceId) + '" title="Nhấp vào dòng máy để mở Kiểm tra &amp; Điều khiển ngay">' +
         '<td>' +
           '<span class="id-pill">ID ' + esc(sid) + '</span> ' +
           '<b>' + esc(d.name || d.deviceName || 'TV Box') + '</b>' +
           (d.pinLocked ? ' <span class="tag tag-pin-locked" title="Đã khóa Mã PIN 4 chữ số bảo vệ ổn định">Khóa PIN</span>' : '') +
+          (showRdRow ? (' <span class="tag tag-info" title="Đang tự động dò lại thiết bị ngắt kết nối chu kỳ ' + rdRow + ' phút">Tự dò ' + rdRow + 'p</span>') : '') +
+          (pendRow > 0 ? (' <span class="tag tag-warn" title="Đang lưu tạm dữ liệu Offline chờ đẩy bù">Chờ bù ' + num(pendRow) + '</span>') : '') +
           '<div class="panel-sub mono" style="font-size:0.71rem">' + esc([d.hwBoxId, d.mac].filter(Boolean).join(' · ')) + '</div>' +
         '</td>' +
         '<td>' +
@@ -1320,9 +1330,13 @@
                 '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ONLINE' ? ' is-active' : '') + '" data-ov-flt="ONLINE">Đang bật · ON (' + num(scopedOldDevices.filter(function (d) { return d.online; }).length) + ')</button>' +
                 '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'OFFLINE' ? ' is-active' : '') + '" data-ov-flt="OFFLINE">Mất kết nối · OFF (' + num(scopedOldDevices.filter(function (d) { return !d.online && !d.maintenance; }).length) + ')</button>' +
                 '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'ALERT' ? ' is-active' : '') + '" data-ov-flt="ALERT">Có lỗi / Cảnh báo</button>' +
+                '<button type="button" class="filter-chip' + (UX.ovDeckFilter === 'PIN_LOCKED' ? ' is-active' : '') + '" data-ov-flt="PIN_LOCKED">Đang khóa PIN (' + num(scopedOldDevices.filter(function (d) { return d.pinLocked; }).length) + ')</button>' +
               '</div>' +
               '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">' +
-                '<input id="uxOvFleetSearch" type="search" class="input" style="min-height:34px;width:230px;font-size:0.8rem" placeholder="Tìm ID, tên Box, IP Box, IP Switch..." value="' + esc(UX.ovDeckQuery) + '">' +
+                '<div class="ux-ov-search-box">' +
+                  '<input id="uxOvFleetSearch" type="search" class="input" style="min-height:34px;width:255px;font-size:0.8rem" placeholder="Tìm ID, tên Box, IP, Switch, pin:khoa..." value="' + esc(UX.ovDeckQuery) + '">' +
+                  (UX.ovDeckQuery ? '<button type="button" class="dev-mini-btn" id="btnOvClearSearch" title="Xóa từ khóa">Xóa</button>' : '') +
+                '</div>' +
                 '<div id="uxOvAppSplitBar" class="chip-strip" style="margin:0">' +
                   '<button type="button" class="filter-chip' + (UX.ovAppFilter === 'ALL' ? ' is-active' : '') + '" data-ov-app="ALL">Cả 2 phần mềm</button>' +
                   '<button type="button" class="filter-chip' + (UX.ovAppFilter === 'TV_BOX' ? ' is-active' : '') + '" data-ov-app="TV_BOX">PM Quẹt thẻ</button>' +
@@ -1621,6 +1635,13 @@
         }
       };
     }
+    const btnOvClr = document.getElementById('btnOvClearSearch');
+    if (btnOvClr) {
+      btnOvClr.onclick = function () {
+        UX.ovDeckQuery = '';
+        renderTelecomNocOverview(core, true);
+      };
+    }
 
     ovSec.querySelectorAll('[data-ov-act]').forEach(function (btn) {
       btn.onclick = async function (ev) {
@@ -1701,7 +1722,7 @@
       if (canAdm) {
         cmds.push(
           { title: 'Người dùng & Phân quyền theo Tỉnh/Vùng', sub: 'Quản lý tài khoản Admin, Kỹ thuật viên và Chỉ xem', kw: 'nguoi dung tai khoan phan quyen users', run: function () { UX.navigate('users'); } },
-          { title: 'Cài đặt hệ thống · Lưu trữ · Cập nhật OTA', sub: 'Quản lý máy chủ 24/7, lưu trữ & sao lưu bảo mật', kw: 'cai dat he thong server ota backup', run: function () { UX.navigate('remote'); } }
+          { title: 'Cài đặt hệ thống · Lưu trữ MongoDB · Cập nhật OTA', sub: 'Quản lý máy chủ 24/7, lưu trữ & sao lưu bảo mật', kw: 'cai dat he thong server mongodb luu tru ota backup', run: function () { UX.navigate('remote'); } }
         );
       }
       return cmds;
@@ -1813,8 +1834,53 @@
         ? allCmds.filter(function (c) { return matchAllWords(c.title + ' ' + c.sub + ' ' + c.kw, q); }).slice(0, 6)
         : allCmds.slice(0, 8);
 
+      removeNodeSafe(document.getElementById('uxGlobalQuickFilterChips'));
       removeNodeSafe(document.getElementById('uxGlobalMultiSiteMatches'));
       removeNodeSafe(document.getElementById('uxGlobalQuickCommands'));
+
+      if (!q && core.state && core.state.overview && Array.isArray(core.state.overview.devices)) {
+        const gDevs = core.state.overview.devices;
+        let gOn = 0, gOff = 0, gNew = 0, gNoA11y = 0, gPin = 0, gPend = 0;
+        for (let gi = 0; gi < gDevs.length; gi++) {
+          const gd = gDevs[gi];
+          if (!gd) continue;
+          if (gd.online) gOn++; else gOff++;
+          if (!gd.branchId) gNew++;
+          if (gd.accessibilityEnabled === false) gNoA11y++;
+          if (gd.pinLocked) gPin++;
+          if (((Number(gd.pendingCheckInCount) || 0) + (Number(gd.offlinePendingCards) || 0) + (Number(gd.offlinePendingCount) || 0)) > 0) gPend++;
+        }
+        const chipBar = document.createElement('div');
+        chipBar.id = 'uxGlobalQuickFilterChips';
+        chipBar.className = 'ux-gsearch-filter-chips';
+        chipBar.innerHTML =
+          '<div class="ux-gsearch-sec">Lọc nhanh TV Box 1 chạm</div>' +
+          '<div class="ux-gsearch-chip-row">' +
+            '<button type="button" class="filter-chip" data-ux-gchip="ONLINE">Đang chạy (' + core.fmtNumVi(gOn) + ')</button>' +
+            '<button type="button" class="filter-chip" data-ux-gchip="OFFLINE">Mất kết nối (' + core.fmtNumVi(gOff) + ')</button>' +
+            '<button type="button" class="filter-chip" data-ux-gchip="UNSETUP">Chờ gán trường (' + core.fmtNumVi(gNew) + ')</button>' +
+            '<button type="button" class="filter-chip" data-ux-gchip="FACET:NO_PERM">Thiếu Trợ năng (' + core.fmtNumVi(gNoA11y) + ')</button>' +
+            '<button type="button" class="filter-chip" data-ux-gchip="FACET:PIN_LOCKED">Đang khóa PIN (' + core.fmtNumVi(gPin) + ')</button>' +
+            (gPend > 0 ? ('<button type="button" class="filter-chip" data-ux-gchip="FACET:PENDING_SYNC">Chờ đẩy bù (' + core.fmtNumVi(gPend) + ')</button>') : '') +
+          '</div>';
+        chipBar.querySelectorAll('[data-ux-gchip]').forEach(function (cb) {
+          cb.addEventListener('click', function () {
+            const spec = cb.getAttribute('data-ux-gchip') || 'ALL';
+            closeOmnibox();
+            if (UX.modules.devices && UX.modules.devices.applyQuickPreset) {
+              if (spec.indexOf('FACET:') === 0) {
+                UX.modules.devices.applyQuickPreset({ health: 'ALL', facet: spec.slice(6), q: '', subView: 'CONSOLE' });
+              } else {
+                UX.modules.devices.applyQuickPreset({ health: spec, facet: 'ALL', q: '', subView: 'CONSOLE' });
+              }
+            } else {
+              UX.navigate('devices', { devicesSubView: 'CONSOLE' });
+            }
+          });
+        });
+        box.innerHTML = '';
+        box.appendChild(chipBar);
+      }
 
       const ms = q ? buildMultiSiteMatches(q) : { zones: [], sites: [], alerts: [] };
       const hasMs = ms.zones.length > 0 || ms.sites.length > 0 || ms.alerts.length > 0;
@@ -1982,7 +2048,9 @@
         }).join('');
 
       if (!q) {
+        const existingChips = document.getElementById('uxGlobalQuickFilterChips');
         box.innerHTML = '';
+        if (existingChips) box.appendChild(existingChips);
         box.appendChild(wrap);
         box.hidden = false;
       } else {

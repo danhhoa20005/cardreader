@@ -189,9 +189,11 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
       !/style="[^"]*min-height:\s*3[0-4]px/i.test(pzHtml),
       'web_console.html không được còn style inline min-height:30..34px gây lệch chiều cao nút/ô lọc'
     );
-    const scriptStart = pzHtml.indexOf('<script>');
-    const scriptEnd = pzHtml.lastIndexOf('</script>');
-    new vm.Script(pzHtml.slice(scriptStart + 8, scriptEnd), { filename: 'paluzz-web_console-v337.js' });
+    const pzScripts = [...pzHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(pzScripts.length > 0);
+    for (const sc of pzScripts) {
+      new vm.Script(sc, { filename: 'paluzz-web_console-v337.js' });
+    }
     console.log('   ✓ Paluzz v3.3.7 Google M3 Equal-Sizing PASS');
   }
 

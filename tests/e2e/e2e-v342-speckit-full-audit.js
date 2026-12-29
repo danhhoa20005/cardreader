@@ -204,7 +204,7 @@ function connectWs(wsPath) {
   const crKt = fs.readFileSync(CARDREADER_CLIENT_KT, 'utf8');
   const pzKt = fs.readFileSync(PALUZZ_CLIENT_KT, 'utf8');
   const pzEngKt = fs.readFileSync(PALUZZ_ENGINE_KT, 'utf8');
-  assert(pzEngKt.includes('suspend fun flushPendingNow()'), 'Paluzz AttendanceEngine must expose flushPendingNow()');
+  assert(pzEngKt.includes('suspend fun flushPendingNow('), 'Paluzz AttendanceEngine must expose flushPendingNow()');
   assert(pzKt.includes('"push_pending", "sync_offline_now"'), 'PaluzzCentralClient must handle push_pending');
   assert(pzKt.includes('"stop_watch_screen"'), 'PaluzzCentralClient must handle stop_watch_screen');
   assert(pzKt.includes('msg.optBoolean("singleShot", false)'), 'PaluzzCentralClient must respect singleShot');

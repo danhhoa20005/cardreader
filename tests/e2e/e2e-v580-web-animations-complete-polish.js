@@ -205,9 +205,11 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
       assert.ok(pzHtml.includes(rule), 'web_console.html trên :8080 thiếu quy tắc chuyển động M3: ' + rule);
     }
 
-    const scriptStart = pzHtml.indexOf('<script>');
-    const scriptEnd = pzHtml.lastIndexOf('</script>');
-    new vm.Script(pzHtml.slice(scriptStart + 8, scriptEnd), { filename: 'paluzz-web_console-v339.js' });
+    const pzScripts = [...pzHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(pzScripts.length > 0);
+    for (const sc of pzScripts) {
+      new vm.Script(sc, { filename: 'paluzz-web_console-v339.js' });
+    }
     console.log('   ✓ Paluzz v3.3.9 Web Console :8080 Animations PASS');
   }
 

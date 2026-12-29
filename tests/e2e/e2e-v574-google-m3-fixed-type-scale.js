@@ -190,9 +190,11 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
       'Ba nút Topbar trên :8080 phải sắp xếp chuẩn phân cấp: Dò LAN -> Tiện ích -> Bắt đầu'
     );
 
-    const scriptStart = pzHtml.indexOf('<script>');
-    const scriptEnd = pzHtml.lastIndexOf('</script>');
-    new vm.Script(pzHtml.slice(scriptStart + 8, scriptEnd), { filename: 'paluzz-web_console-v338.js' });
+    const pzScripts = [...pzHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(pzScripts.length > 0);
+    for (const sc of pzScripts) {
+      new vm.Script(sc, { filename: 'paluzz-web_console-v338.js' });
+    }
     console.log('   ✓ Paluzz v3.3.8 Google M3 Fixed Sizing & Type Scale PASS');
   }
 

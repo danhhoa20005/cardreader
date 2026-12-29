@@ -50,6 +50,12 @@
     return sTot === 0 || sOk === 0 || sOk < sTot;
   }
 
+  function isDeviceAutoRediscovering(d) {
+    if (!d || !d.online) return false;
+    const rdMin = Number(d.autoRediscoveryIntervalMin) || 0;
+    return rdMin > 0 && ((Number(d.recentDisconnectCount30m) || 0) > 0 || isDeviceScannerDegraded(d));
+  }
+
   function matchesTechFacet(d, facetKey) {
     const f = facetKey || devScope.techFacet || 'ALL';
     if (!d || f === 'ALL') return true;
@@ -58,6 +64,8 @@
     if (f === 'NO_BRANCH') return !d.branchId;
     if (f === 'SCAN_ERR') return isDeviceScannerDegraded(d);
     if (f === 'PENDING_SYNC') return getPendingRecordsCount(d) > 0;
+    if (f === 'PIN_LOCKED') return Boolean(d.pinLocked);
+    if (f === 'AUTO_REDISCOVER') return isDeviceAutoRediscovering(d);
     if (f === 'STOPPED') return Boolean(d.online && core && core.isPaluzzBox(d) && !d.attendanceRunning);
     if (f === 'OLD_APK') return Boolean(d.updateAvailable);
     return true;
@@ -513,6 +521,8 @@
     { key: 'NO_BRANCH', label: 'Chưa gán Phân hiệu' },
     { key: 'SCAN_ERR', label: 'Rớt / Thiếu Máy quét' },
     { key: 'PENDING_SYNC', label: 'Tồn dữ liệu Offline' },
+    { key: 'PIN_LOCKED', label: 'Đang khóa Mã PIN' },
+    { key: 'AUTO_REDISCOVER', label: 'Đang tự dò lại máy (1-30p)' },
     { key: 'STOPPED', label: 'Dừng trực 24/7' },
     { key: 'OLD_APK', label: 'Bản APK cũ' }
   ];
@@ -947,13 +957,15 @@
 
     // Đếm trực tiếp từng tiêu chí kỹ thuật chuyên sâu trong phạm vi Địa bàn & Trạng thái hiện tại
     const baseScopedDevs = devs.filter(function (d) { return matchesUnifiedLocationAndStatus(d, st, true); });
-    const facetCounts = { ALL: baseScopedDevs.length, NO_PERM: 0, NO_ACCT: 0, NO_BRANCH: 0, SCAN_ERR: 0, PENDING_SYNC: 0, STOPPED: 0, OLD_APK: 0 };
+    const facetCounts = { ALL: baseScopedDevs.length, NO_PERM: 0, NO_ACCT: 0, NO_BRANCH: 0, SCAN_ERR: 0, PENDING_SYNC: 0, PIN_LOCKED: 0, AUTO_REDISCOVER: 0, STOPPED: 0, OLD_APK: 0 };
     baseScopedDevs.forEach(function (d) {
       if (matchesTechFacet(d, 'NO_PERM')) facetCounts.NO_PERM++;
       if (matchesTechFacet(d, 'NO_ACCT')) facetCounts.NO_ACCT++;
       if (matchesTechFacet(d, 'NO_BRANCH')) facetCounts.NO_BRANCH++;
       if (matchesTechFacet(d, 'SCAN_ERR')) facetCounts.SCAN_ERR++;
       if (matchesTechFacet(d, 'PENDING_SYNC')) facetCounts.PENDING_SYNC++;
+      if (matchesTechFacet(d, 'PIN_LOCKED')) facetCounts.PIN_LOCKED++;
+      if (matchesTechFacet(d, 'AUTO_REDISCOVER')) facetCounts.AUTO_REDISCOVER++;
       if (matchesTechFacet(d, 'STOPPED')) facetCounts.STOPPED++;
       if (matchesTechFacet(d, 'OLD_APK')) facetCounts.OLD_APK++;
     });
@@ -981,6 +993,10 @@
       if (liveCntEl) {
         liveCntEl.innerHTML = 'Đang kiểm soát <b>' + core.fmtNumVi(finalFiltered.length) + '</b> / ' + core.fmtNumVi(devs.length) +
           ' thiết bị · tại <b>' + core.fmtNumVi(siteSet.size) + '</b> Điểm/Phân hiệu';
+      }
+      const pillCntEl = document.getElementById('uxDevLiveCountPill');
+      if (pillCntEl) {
+        pillCntEl.textContent = core.fmtNumVi(finalFiltered.length) + '/' + core.fmtNumVi(devs.length) + ' Box';
       }
       return;
     }
@@ -1057,16 +1073,19 @@
         '</div>' +
         '<div class="ux-dev-qbar-top">' +
           '<div class="ux-dev-qbar-filters" style="flex:1 1 480px;min-width:0">' +
-            '<div class="ux-deep-search-wrap" style="flex:1 1 230px;max-width:340px">' +
+            '<div class="ux-deep-search-wrap" style="flex:1 1 250px;max-width:380px">' +
               '<input id="uxDevUnifiedSearchInp" class="input ux-deep-search-inp" type="search" value="' + esc(st.q) + '" ' +
-                'placeholder="Tìm ID (001..), tên Box, trường, IP...">' +
-              (st.q ? '<button type="button" class="dev-mini-btn ux-deep-clear-q" id="btnUxDevClearSearch" title="Xóa từ khóa">Xóa</button>' : '') +
+                'placeholder="Tìm ID (001..), tên Box, trường, IP, Switch, pin:khoa...">' +
+              (st.q
+                ? '<button type="button" class="dev-mini-btn ux-deep-clear-q" id="btnUxDevClearSearch" title="Xóa từ khóa">Xóa</button>'
+                : '<span id="uxDevLiveCountPill" class="ux-live-count-pill mono" title="Số TV Box đang hiển thị">' + num(finalFiltered.length) + '/' + num(devs.length) + ' Box</span>') +
             '</div>' +
             '<button type="button" class="filter-chip' + (isAllActive ? ' is-active' : '') + '" data-ux-dflt="ALL">Tất cả (' + num(devs.length) + ')</button>' +
             '<button type="button" class="filter-chip ux-qchip-unsetup' + (unsetupCnt > 0 ? ' has-items' : '') + (curHealth === 'UNSETUP' ? ' is-active' : '') + '" data-ux-dflt="UNSETUP">Chưa cài thông tin (' + num(unsetupCnt) + ')</button>' +
             '<button type="button" class="filter-chip ux-qchip-done' + (curHealth === 'SETUP_DONE' ? ' is-active' : '') + '" data-ux-dflt="SETUP_DONE">Đã cài xong hết (' + num(doneCnt) + ')</button>' +
             '<button type="button" class="filter-chip' + (curHealth === 'ONLINE' ? ' is-active' : '') + '" data-ux-dflt="ONLINE">Đang bật (' + num(onCnt) + ')</button>' +
             '<button type="button" class="filter-chip' + (curHealth === 'OFFLINE' ? ' is-active' : '') + '" data-ux-dflt="OFFLINE">Mất tín hiệu (' + num(offCnt) + ')</button>' +
+            '<button type="button" class="filter-chip' + (st.facet === 'PIN_LOCKED' ? ' is-active' : '') + '" data-ux-dfacet="PIN_LOCKED">Khóa PIN (' + num(facetCounts.PIN_LOCKED) + ')</button>' +
 
             '<details id="uxDevGeoDrop" class="ux-drop' + (locFilterCount > 0 ? ' has-active' : '') + '">' +
               '<summary class="btn btn-sm btn-outline">Địa bàn &amp; PM' + (locFilterCount > 0 ? (' (' + locFilterCount + ')') : '') + ' ▾</summary>' +
@@ -1175,10 +1194,13 @@
               '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="1..100">1..100 (Dải ID)</button>' +
               '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="001, 002, 005">001, 002, 005 (Dán nhiều ID)</button>' +
               '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="quyen:thieu">quyen:thieu (Thiếu Trợ năng)</button>' +
+              '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="pin:khoa">pin:khoa (Đang khóa PIN)</button>' +
+              '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="tudo:co">tudo:co (Đang tự dò lại máy)</button>' +
               '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="quet:loi">quet:loi (Rớt máy quét)</button>' +
               '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="ton:>0">ton:&gt;0 (Tồn Offline)</button>' +
               '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="tk:thieu">tk:thieu (Chưa nạp TK)</button>' +
               '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="ip:192.168.">ip:192.168. (Theo lớp IP)</button>' +
+              '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="switch:192.168.">switch:192.168. (Theo IP Switch)</button>' +
               '<button type="button" class="dev-mini-btn" data-ux-syntax-ex="ota:cu">ota:cu (Cần nâng APK)</button>' +
             '</div>')
           : '') +

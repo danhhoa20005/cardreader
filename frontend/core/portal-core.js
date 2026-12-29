@@ -624,7 +624,7 @@
                 : ' · Toàn quốc');
           const dispName = String(u.name || u.username || 'Admin').trim();
           const roleLbl = (CMIS_ROLE_LABEL[u.role] || u.role) + scopeTxt;
-          const initials = dispName.split(/s+/).filter(Boolean).slice(-2).map(function (w) { return (w[0] || '').toUpperCase(); }).join('') || 'AD';
+          const initials = dispName.split(/\s+/).filter(Boolean).slice(-2).map(function (w) { return (w[0] || '').toUpperCase(); }).join('') || 'AD';
           if ($('cmisUserRoleBadge')) $('cmisUserRoleBadge').textContent = dispName + ' · ' + roleLbl;
           if ($('cmisUserAvatarTxt')) $('cmisUserAvatarTxt').textContent = initials;
           if ($('cmisUserNameTxt')) $('cmisUserNameTxt').textContent = dispName;
@@ -851,12 +851,22 @@
         delete _oneShotDevicePins[String(deviceId)];
       }
 
+      function safeDecodeUriLocal(raw) {
+        const s = String(raw == null ? '' : raw);
+        if (s.indexOf('%') < 0) return s;
+        try {
+          return decodeURIComponent(s);
+        } catch (_) {
+          return s;
+        }
+      }
+
       function extractTargetDeviceIdFromApiRequest(url, body) {
         const u = String(url || '');
         const mAdm = u.match(/\/api\/admin\/devices\/([^/?#]+)/i);
-        if (mAdm && mAdm[1]) return decodeURIComponent(mAdm[1]);
+        if (mAdm && mAdm[1]) return safeDecodeUriLocal(mAdm[1]);
         const mCmis = u.match(/\/api\/devices\/([^/?#]+)/i);
-        if (mCmis && mCmis[1]) return decodeURIComponent(mCmis[1]);
+        if (mCmis && mCmis[1]) return safeDecodeUriLocal(mCmis[1]);
         if (body && typeof body === 'object') {
           if (Array.isArray(body.deviceKeys) && body.deviceKeys.length === 1) {
             const found = findDeviceFast(body.deviceKeys[0]);
@@ -1330,10 +1340,10 @@
       function stripViAccents(str) {
         return String(str == null ? '' : str)
           .normalize('NFD')
-          .replace(/[̀-ͯ]+/g, '')
+          .replace(/[\u0300-\u036f]+/g, '')
           .replace(/[đĐ]/g, 'd')
           .toLowerCase()
-          .replace(/s+/g, ' ')
+          .replace(/\s+/g, ' ')
           .trim();
       }
 
@@ -1617,16 +1627,29 @@
             }).join(' ');
           }
         } catch (_) {}
+        const snapObj = d.lastDisconnectSnapshot || {};
+        const pendTotal = (Number(d.pendingCheckInCount) || 0) + (Number(d.offlinePendingCards) || 0) +
+          (Number(d.offlinePendingCount) || 0) + (Number(d.pendingLogsCount) || 0) + (d.pendingConfigSync ? 1 : 0);
+        const rediscoverMin = Number(d.autoRediscoveryIntervalMin) || 0;
+        const rediscoverCnt = Number(d.recentDisconnectCount30m) || 0;
         const raw = [
           'id ' + sid, '#' + sid, 'id' + sid, sid,
           hwId, hwId.replace('TVB-', ''), d.hwFingerprint || '',
           d.name || '', d.deviceName || '', d.schoolGroup || '', d.customTag || '', d.notes || '',
           zoneName, d.provinceName || '', d.wardName || '', d.schoolName || '', d.branchName || '',
-          d.pairingCode || '', d.lanIp || '', d.ip || '', d.publicIp || '', d.mac || '', macClean, d.location || '',
+          d.pairingCode || '', d.lanIp || '', d.ip || '', d.publicIp || '',
+          d.switchIp || '', snapObj.boxIp || '', snapObj.switchIp || '',
+          d.mac || '', macClean, d.location || '',
           d.appVersion || '', d.versionName || '', d.model || '', d.brand || '', d.rootStatusText || '',
           (d.config && d.config.username) || '', d.loggedInUser || '',
           subLeavesTxt,
-          isPaluzzBox(d) ? 'pm chấm công paluzz khuôn mặt vân tay hikvision fkattend' : 'pm quẹt thẻ cardreader thẻ usb'
+          d.online ? 'online đang bật đang chạy xanh on' : 'offline mất kết nối mất tín hiệu mất mạng đang tắt đỏ off',
+          d.pinLocked ? 'khóa pin đã khóa pin locked pin:khoa' : 'mở pin unlocked pin:mo',
+          (rediscoverMin > 0 || rediscoverCnt > 0) ? ('tự dò tự động dò lại dò lại máy ' + (rediscoverMin ? (rediscoverMin + 'p ' + rediscoverMin + ' phút') : '')) : '',
+          pendTotal > 0 ? 'chờ bù tồn offline lưu tạm chưa đẩy' : '',
+          d.accessibilityEnabled === false ? 'thiếu trợ năng thiếu quyền' : '',
+          !d.branchId ? 'chưa gán chưa cài máy mới chờ gán' : 'đã cài xong máy cũ',
+          isPaluzzBox(d) ? 'pm chấm công paluzz khuôn mặt vân tay fkattend' : 'pm quẹt thẻ cardreader thẻ usb'
         ].join(' ').toLowerCase();
         d._searchHay = raw;
         d._searchNorm = stripViAccents(raw);
@@ -2520,10 +2543,24 @@
           if (k === 'ota') {
             if (v === 'cu' || v === 'update' || v === 'moi') return Boolean(d.updateAvailable);
           }
+          if (k === 'pin') {
+            if (v === 'khoa' || v === 'locked' || v === '1' || v === 'co' || v === 'on') return Boolean(d.pinLocked);
+            if (v === 'mo' || v === '0' || v === 'chua' || v === 'off') return !d.pinLocked;
+          }
+          if (k === 'switch' || k === 'sw') {
+            const swHay = [d.switchIp || '', (d.lastDisconnectSnapshot && d.lastDisconnectSnapshot.switchIp) || ''].join(' ').toLowerCase();
+            return swHay.includes(vRaw);
+          }
+          if (k === 'tudo' || k === 'rediscover' || k === 'do') {
+            const hasAutoRd = (Number(d.autoRediscoveryIntervalMin) || 0) > 0 && ((Number(d.recentDisconnectCount30m) || 0) > 0 || (Number(d.scanTotal) || 0) > (Number(d.scanOk) || 0));
+            if (v === 'co' || v === '1' || v === 'on' || v === 'active') return hasAutoRd;
+            if (v === '0' || v === 'off' || v === 'khong') return !hasAutoRd;
+          }
           if (k === 'is' || k === 'tt' || k === 'status') {
-            if (v === 'online' || v === 'bat' || v === 'on') return Boolean(d.online);
-            if (v === 'offline' || v === 'tat' || v === 'off' || v === 'down') return !d.online;
+            if (v === 'online' || v === 'bat' || v === 'on' || v === 'xanh') return Boolean(d.online);
+            if (v === 'offline' || v === 'tat' || v === 'off' || v === 'down' || v === 'do') return !d.online;
             if (v === 'maint' || v === 'baotri') return Boolean(d.maintenance);
+            if (v === 'pin' || v === 'khoapin' || v === 'locked') return Boolean(d.pinLocked);
             if (v === 'alert' || v === 'loi' || v === 'warn') return d.status === 'down' || d.status === 'warn' || getDeviceHealthState(d) === 'ALERT';
             if (v === 'unsetup' || v === 'chuacai' || v === 'pending') return isDeviceNeedsSetup(d);
           }
@@ -6218,11 +6255,37 @@
         nameTxt.className = 'dev-name-txt';
         nameTxt.textContent = d.deviceName;
         nameTxt.title = 'ID ' + getDevShortId(d) + ' · ' + d.deviceName + ' (' + hw.swLabel + ')';
+        const badgesRight = document.createElement('span');
+        badgesRight.className = 'dev-micro-badges';
+        if (d.pinLocked) {
+          const pinPill = document.createElement('span');
+          pinPill.className = 'dev-micro-pill is-pin';
+          pinPill.textContent = 'PIN';
+          pinPill.title = 'Đang khóa Mã PIN 4 chữ số bảo vệ ổn định';
+          badgesRight.appendChild(pinPill);
+        }
+        const pendCntCard = (Number(d.pendingCheckInCount) || 0) + (Number(d.offlinePendingCards) || 0) + (Number(d.offlinePendingCount) || 0);
+        if (pendCntCard > 0) {
+          const pendPill = document.createElement('span');
+          pendPill.className = 'dev-micro-pill is-pending';
+          pendPill.textContent = 'Bù ' + pendCntCard;
+          pendPill.title = 'Đang lưu tạm ' + pendCntCard + ' bản ghi chờ đẩy bù tự động';
+          badgesRight.appendChild(pendPill);
+        }
+        const rdMinCard = Number(d.autoRediscoveryIntervalMin) || 0;
+        if (d.online && rdMinCard > 0 && ((Number(d.recentDisconnectCount30m) || 0) > 0 || ((Number(d.scanTotal) || 0) > (Number(d.scanOk) || 0)))) {
+          const rdPill = document.createElement('span');
+          rdPill.className = 'dev-micro-pill is-rediscover';
+          rdPill.textContent = 'Dò ' + rdMinCard + 'p';
+          rdPill.title = 'Đang tự động dò lại máy ngắt kết nối theo chu kỳ ' + rdMinCard + ' phút';
+          badgesRight.appendChild(rdPill);
+        }
         const swMini = document.createElement('span');
         swMini.className = 'dev-sw-mini-pill ' + (hw.isPaluzz ? 'is-bio' : 'is-card');
         swMini.textContent = hw.isPaluzz ? 'Chấm công' : 'Quẹt thẻ';
+        badgesRight.appendChild(swMini);
         titleRow.appendChild(nameTxt);
-        titleRow.appendChild(swMini);
+        titleRow.appendChild(badgesRight);
 
         const grpTxt = d.branchId
           ? ((d.schoolName ? (d.schoolName + (d.branchName && d.branchName !== 'Cơ sở chính' ? (' › ' + d.branchName) : '')) : d.schoolGroup) || 'Đã gán')
@@ -18872,15 +18935,29 @@
           }
 
           const allDevs = ov.devices || [];
-          for (let di = 0; di < allDevs.length && devMatches.length < 8; di++) {
+          for (let di = 0; di < allDevs.length && devMatches.length < 10; di++) {
             const d = allDevs[di];
             if (matchesShortIdOrText(d, q, '')) {
+              const snapG = d.lastDisconnectSnapshot || {};
+              const ipShow = d.online ? (d.lanIp || d.mac || '—') : ((snapG.boxIp ? ('Trước rớt ' + snapG.boxIp) : '') || d.lanIp || d.mac || '—');
+              const swShow = (d.online ? d.switchIp : (snapG.switchIp || d.switchIp)) || '';
+              const pendG = (Number(d.pendingCheckInCount) || 0) + (Number(d.offlinePendingCards) || 0) + (Number(d.offlinePendingCount) || 0);
+              const rdG = Number(d.autoRediscoveryIntervalMin) || 0;
               devMatches.push({
                 kind: 'box',
                 devKey: d.key || d.deviceId,
+                online: Boolean(d.online),
+                pinLocked: Boolean(d.pinLocked),
+                extraPills: [
+                  d.pinLocked ? { cls: 'tag-pin-locked', text: 'Khóa PIN' } : null,
+                  (d.online && rdG > 0 && ((Number(d.recentDisconnectCount30m) || 0) > 0 || ((Number(d.scanTotal) || 0) > (Number(d.scanOk) || 0))))
+                    ? { cls: 'tag-info', text: 'Tự dò ' + rdG + 'p' }
+                    : null,
+                  pendG > 0 ? { cls: 'tag-warn', text: 'Chờ bù ' + pendG } : null
+                ].filter(Boolean),
                 idBadge: 'ID ' + getDevShortId(d),
                 title: (d.name || d.deviceName) + ' (' + (isPaluzzBox(d) ? 'PM Chấm công' : 'PM Quẹt thẻ') + ')',
-                sub: (d.online ? '● Đang bật' : '○ Đang tắt') + ' · ' + (d.lanIp || d.mac) + ' · ' + (d.branchId ? (d.schoolName + ' › ' + d.branchName) : d.schoolGroup),
+                sub: (d.online ? 'Đang chạy' : 'Mất kết nối') + ' · ' + ipShow + (swShow ? (' · Switch ' + swShow) : '') + ' · ' + (d.branchId ? (d.schoolName + ' › ' + d.branchName) : (d.schoolGroup || 'Chưa gán trường')),
                 onPick: function () { jumpToFleetDevice(d.deviceId); }
               });
             }
@@ -18946,16 +19023,30 @@
               const badgeHtml = it.badge
                 ? ('<span class="mono tag ' + (it.level === 'critical' ? 'tag-err' : 'tag-warn') + '" style="font-size:0.66rem;padding:1px 6px;margin-right:4px">' + escHtml(it.badge) + '</span>')
                 : (it.idBadge ? ('<span class="id-pill" style="margin-right:5px">' + escHtml(it.idBadge) + '</span>') : '');
-              const quickSetupHtml = (it.devKey && canUserMinRole('operator'))
-                ? ('<span class="dev-mini-btn" data-gsearch-setup="' + escHtml(it.devKey) + '" style="margin-left:8px;flex-shrink:0;font-weight:700;color:var(--primary)">Setup</span>')
+              const statusPillHtml = (it.kind === 'box')
+                ? ('<span class="tag ' + (it.online ? 'tag-ok' : 'tag-err') + '" style="font-size:0.65rem;padding:1px 6px;margin-right:4px">' + (it.online ? 'ON' : 'OFF') + '</span>')
                 : '';
-              btn.innerHTML = '<div style="min-width:0;flex:1"><b style="display:block;font-size:0.81rem">' + badgeHtml + escHtml(it.title) + '</b><span class="panel-sub" style="font-size:0.72rem">' + escHtml(it.sub) + '</span></div>' + quickSetupHtml;
+              const extraPillsHtml = Array.isArray(it.extraPills) && it.extraPills.length
+                ? it.extraPills.map(function (ep) {
+                    return '<span class="tag ' + ep.cls + '" style="font-size:0.64rem;padding:1px 6px;margin-left:5px">' + escHtml(ep.text) + '</span>';
+                  }).join('')
+                : '';
+              const quickSetupHtml = it.devKey
+                ? ('<span style="display:inline-flex;gap:5px;margin-left:8px;flex-shrink:0">' +
+                    '<span class="dev-mini-btn" style="font-weight:700;color:var(--primary)">Điều khiển</span>' +
+                    (canUserMinRole('operator') ? ('<span class="dev-mini-btn" data-gsearch-setup="' + escHtml(it.devKey) + '" style="font-weight:700">' + (it.pinLocked ? 'Mở PIN' : 'Setup') + '</span>') : '') +
+                  '</span>')
+                : '';
+              btn.innerHTML = '<div style="min-width:0;flex:1"><b style="display:block;font-size:0.81rem">' + statusPillHtml + badgeHtml + escHtml(it.title) + extraPillsHtml + '</b><span class="panel-sub" style="font-size:0.72rem">' + escHtml(it.sub) + '</span></div>' + quickSetupHtml;
               btn.onclick = function (ev) {
                 const qBtn = ev.target && ev.target.closest ? ev.target.closest('[data-gsearch-setup]') : null;
                 box.hidden = true;
                 inp.value = '';
+                if ($('cmisGsearchKbd')) $('cmisGsearchKbd').hidden = false;
                 if (qBtn) {
-                  openQuickSetupModal({ deviceKey: qBtn.getAttribute('data-gsearch-setup') });
+                  const targetD = findDeviceFast(qBtn.getAttribute('data-gsearch-setup'));
+                  if (targetD && targetD.pinLocked) openDevicePinLockModal(targetD);
+                  else openQuickSetupModal({ deviceKey: qBtn.getAttribute('data-gsearch-setup') });
                   return;
                 }
                 it.onPick();

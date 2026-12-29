@@ -229,6 +229,17 @@ function syncPortalCoreAndFrontendShell(srvText, versionStr, cssRef, jsRef) {
     fs.writeFileSync(feManifestFile, manifestJsonStr, 'utf8');
   }
 
+  const feTokensJsonFile = path.join(FRONTEND_DIR, 'design-system', 'tokens.json');
+  if (fs.existsSync(feTokensJsonFile)) {
+    try {
+      const tkObj = JSON.parse(fs.readFileSync(feTokensJsonFile, 'utf8'));
+      if (tkObj && tkObj.version !== versionStr) {
+        tkObj.version = versionStr;
+        fs.writeFileSync(feTokensJsonFile, JSON.stringify(tkObj, null, 2) + '\n', 'utf8');
+      }
+    } catch (_) {}
+  }
+
   return updatedSrvText;
 }
 

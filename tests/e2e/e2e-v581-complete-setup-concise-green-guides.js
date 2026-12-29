@@ -261,9 +261,11 @@ function httpReq(port, method, urlPath, body, token) {
     ]) {
       assert.ok(pzHtml.includes(mk), 'paluzz web_console.html thiếu thành phần Setup đầy đủ / Báo xanh: ' + mk);
     }
-    const scriptStart = pzHtml.indexOf('<script>');
-    const scriptEnd = pzHtml.lastIndexOf('</script>');
-    new vm.Script(pzHtml.slice(scriptStart + 8, scriptEnd), { filename: 'paluzz-web_console-v340.js' });
+    const pzScripts = [...pzHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(pzScripts.length > 0);
+    for (const sc of pzScripts) {
+      new vm.Script(sc, { filename: 'paluzz-web_console-v340.js' });
+    }
     console.log('   ✓ Paluzz v3.4.0 (:8080) PASS');
   }
 

@@ -198,10 +198,11 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
       'Tab 1 (devices) phải mở mặc định và Tab 4 (screen) phải ẩn mặc định khi nạp trang'
     );
 
-    const scriptStart = pzHtml.indexOf('<script>');
-    const scriptEnd = pzHtml.lastIndexOf('</script>');
-    assert.ok(scriptStart > 0 && scriptEnd > scriptStart, 'Thiếu khối <script> trong web_console.html');
-    new vm.Script(pzHtml.slice(scriptStart + 8, scriptEnd), { filename: 'paluzz-web_console.inline.js' });
+    const pzScripts = [...pzHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(pzScripts.length > 0, 'Thiếu khối <script> trong web_console.html');
+    for (const sc of pzScripts) {
+      new vm.Script(sc, { filename: 'paluzz-web_console.inline.js' });
+    }
     console.log('   ✓ Paluzz v3.3.6 PASS');
   }
 

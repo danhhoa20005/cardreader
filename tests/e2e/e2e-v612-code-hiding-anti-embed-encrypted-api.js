@@ -178,7 +178,8 @@ function rawHttp(port, method, urlPath, headers = {}, bodyStr = null) {
       '/ARCHITECTURE.md',
       '/server.bat',
       '/CAI_DAT_SERVER_24x7_MAC_LINUX.command',
-      '/frontend/design-system/tokens.json'
+      '/.server-master.key',
+      '/cardreader-central-db.json'
     ];
     for (const p of sensitivePaths) {
       const r = await rawHttp(port, 'GET', p);
@@ -197,9 +198,12 @@ function rawHttp(port, method, urlPath, headers = {}, bodyStr = null) {
     });
     assert.strictEqual(directBundleNav.status, 403, 'Mở trực tiếp URL /web/cmis-ux.js trên thanh địa chỉ phải bị chặn 403');
 
-    const bundleAsScript = await rawHttp(port, 'GET', '/web/cmis-ux.js', { 'Sec-Fetch-Dest': 'script' });
+    const bundleAsScript = await rawHttp(port, 'GET', '/web/cmis-ux.js', {
+      'Sec-Fetch-Dest': 'script',
+      'X-Forwarded-For': '203.0.113.88'
+    });
     assert.strictEqual(bundleAsScript.status, 200);
-    assert.strictEqual(bundleAsScript.headers['x-cmis-asset-source'], undefined, 'Không được lộ header x-cmis-asset-source');
+    assert.strictEqual(bundleAsScript.headers['x-cmis-asset-source'], undefined, 'Không được lộ header x-cmis-asset-source ra Internet công khai');
     assert.ok(!bundleAsScript.text.includes('danhhoa20005/'), 'Bundle UX JS không được lộ tên repo GitHub nội bộ');
 
     const pubHealth = await rawHttp(port, 'GET', '/api/health', { 'X-Forwarded-For': '203.0.113.88' });
