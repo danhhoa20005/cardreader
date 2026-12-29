@@ -1686,7 +1686,7 @@
     const hasLowStorage = Boolean(dev.online && freeMb !== null && freeMb >= 0 && freeMb < 180);
 
     const sig = JSON.stringify([
-      dev.deviceId, curIdx, navPool.length, isScopedPool, locTxt, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.hasScreenshot), hwCode, lanTxt,
+      dev.deviceId, curIdx, navPool.length, isScopedPool, locTxt, canOp, dev.online, dev.wsConnected, Boolean(dev.maintenance), Boolean(dev.pinLocked), dev.pinLockNote || '', Boolean(dev.hasScreenshot), hwCode, lanTxt,
       unitTxt, Boolean(dev.branchId), acctTxt, a11yOk, dev.accessibilityKnown, homeOsKnown, homeOsOk, batteryOk, Boolean(dev.batteryOptimizationKnown), reb3.ready, Boolean(dev.homeOsProvidedBySibling), pwrTxt, boxPath, queuedCnt, hasClockDrift ? Math.round(driftSec / 60) : 0, hasLowStorage ? freeMb : -1
     ]);
     if (strip._sig === sig) return;
@@ -1711,6 +1711,7 @@
           '<span class="id-pill">ID ' + esc(core.getDevShortId(dev)) + '</span>' +
           '<span class="ux-app-kind-pill ' + (isPz ? 'is-paluzz' : 'is-cardreader') + '">' + (isPz ? 'PM Chấm công' : 'PM Quẹt thẻ') + '</span>' +
           '<span class="tag ' + (dev.maintenance ? 'tag-warn' : (dev.online ? 'tag-ok' : 'tag-err')) + '" title="' + (dev.maintenance ? 'Đang bảo trì' : (dev.online ? 'ON · Đang chạy trực tuyến' : 'OFF · Mất tín hiệu')) + '">' + (dev.maintenance ? 'Bảo trì' : (dev.online ? 'ON' : 'OFF')) + '</span>' +
+          (dev.pinLocked ? '<span class="tag tag-pin-locked" title="Đã khóa Mã PIN 4 chữ số bảo vệ ổn định">Đã khóa PIN 4 số</span>' : '') +
           (hasNeighbors
             ? '<button type="button" class="dev-mini-btn" id="btnUxStripPrevDev" title="Chuyển sang TV Box trước đó trong danh sách đang lọc">‹ Trước</button>'
             : '') +
@@ -1758,6 +1759,11 @@
         (hasLowStorage ? ('<span class="tag tag-warn">Bộ nhớ còn ' + freeMb + ' MB</span>') : '') +
       '</div>' +
       '<div class="ux-dev-qstrip-btns">' +
+        (canOp
+          ? ('<button type="button" class="dev-mini-btn' + (dev.pinLocked ? ' is-pin-locked-btn' : '') + '" id="btnUxStripPinLockToggle" title="' + (dev.pinLocked ? 'Mở khóa Mã PIN 4 chữ số của TV Box này' : 'Đặt Mã PIN 4 chữ số để khóa bảo vệ TV Box đã hoạt động ổn định') + '">' +
+              (dev.pinLocked ? 'Mở khóa PIN' : 'Khóa PIN 4 số') +
+            '</button>')
+          : '') +
         '<button type="button" class="dev-mini-btn" id="btnUxStripConnHist">Lịch sử IP</button>' +
         (canOp ? '<button type="button" class="dev-mini-btn" id="btnUxStripUpdateApk">Update APK</button>' : '') +
         ((dev.online || dev.hasScreenshot) ? '<button type="button" class="dev-mini-btn" id="btnUxStripViewScreen">Xem màn TV</button>' : '') +
@@ -1797,6 +1803,12 @@
         '</details>' +
       '</div>';
 
+    const btnStripPin = document.getElementById('btnUxStripPinLockToggle');
+    if (btnStripPin) {
+      btnStripPin.onclick = function () {
+        if (core.openDevicePinLockModal) core.openDevicePinLockModal(dev);
+      };
+    }
     const btnStripHist = document.getElementById('btnUxStripConnHist');
     if (btnStripHist) {
       btnStripHist.onclick = function () {
@@ -2519,6 +2531,20 @@
                 '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgSetHomeOs">2. Cài Màn hình chính TV</button>' +
                 '<button type="button" class="btn btn-outline btn-sm" id="btnUxCfgOpenBattery" style="grid-column:1 / -1">3. Tắt tối ưu hóa Pin trên TV (Chạy nền 24/7)</button>' +
               '</div>' +
+              '<div class="ux-pin-cfg-card ' + (dev.pinLocked ? 'is-locked' : '') + '" style="margin-bottom:10px">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">' +
+                  '<b style="font-size:0.83rem">' + (dev.pinLocked ? 'Đang khóa bảo vệ bằng Mã PIN 4 chữ số' : 'Khóa Mã PIN 4 chữ số (Bảo vệ Box ổn định)') + '</b>' +
+                  '<span class="tag ' + (dev.pinLocked ? 'tag-pin-locked' : 'tag-info') + '">' + (dev.pinLocked ? 'Đã khóa PIN' : 'Đang mở') + '</span>' +
+                '</div>' +
+                '<p class="panel-sub" style="margin:0 0 8px;font-size:0.76rem">' +
+                  (dev.pinLocked
+                    ? ('Đã khóa chống thao tác nhầm' + (dev.pinLockedBy ? (' bởi ' + core.escHtml(dev.pinLockedBy)) : '') + (dev.pinLockNote ? (' · "' + core.escHtml(dev.pinLockNote) + '"') : '') + '. Bấm bên dưới để mở khóa khi cần bảo trì.')
+                    : 'Khi TV Box đã chạy ổn định, hãy khóa bằng Mã PIN 4 chữ số để tránh người khác vô tình sửa cấu hình, bấm điều khiển hoặc Reset nhầm.') +
+                '</p>' +
+                '<button type="button" class="btn btn-sm ' + (dev.pinLocked ? 'ux-pin-btn is-locked' : 'btn-outline ux-pin-btn') + '" id="btnUxCfgPinLockToggle" style="width:100%">' +
+                  (dev.pinLocked ? 'Mở khóa Mã PIN 4 chữ số' : 'Đặt Mã PIN 4 chữ số để khóa Box này') +
+                '</button>' +
+              '</div>' +
               '<form id="uxDevMaintNotesForm" style="border-top:1px solid var(--border);padding:10px 0;margin-bottom:8px">' +
                 '<label style="display:flex;align-items:center;gap:7px;font-size:0.81rem;font-weight:700;cursor:pointer;margin-bottom:8px">' +
                   '<input id="uxCfgMaintChk" type="checkbox"' + (dev.maintenance ? ' checked' : '') + '>' +
@@ -2704,6 +2730,11 @@
           core.toast(r.message || 'Đã gửi lệnh khôi phục gốc cấu hình trường xuống TV Box.');
           core.refreshOverview();
         }
+      };
+    }
+    if (document.getElementById('btnUxCfgPinLockToggle')) {
+      document.getElementById('btnUxCfgPinLockToggle').onclick = function () {
+        if (core.openDevicePinLockModal) core.openDevicePinLockModal(dev);
       };
     }
     if (document.getElementById('btnUxCfgReboot')) {

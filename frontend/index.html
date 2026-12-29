@@ -17,9 +17,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=6.0.9">
-  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.0.9-666ffd00d5">
-  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=6.0.9-7591b21df2">
+  <link rel="stylesheet" href="/frontend/design-system/tokens.css?v=6.1.0">
+  <link rel="stylesheet" href="/web/cmis-ux.css?v=6.1.0-df8eca5563">
+  <link rel="stylesheet" href="/frontend/styles/portal-core.css?v=6.1.0-7591b21df2">
 </head>
 <body>
   <a href="#mainWorkspace" class="skip-link">Chuyển thẳng tới nội dung chính</a>
@@ -353,6 +353,7 @@
                     <span id="detSchoolTag" class="tag" hidden>Nhóm</span>
                     <span id="detCustomTagBadge" class="tag tag-info" hidden></span>
                     <span id="detOnlineTag" class="tag tag-ok">Đang bật</span>
+                    <span id="detPinLockedTag" class="tag tag-pin-locked" style="cursor:pointer" title="TV Box đã được khóa Mã PIN 4 chữ số để bảo vệ trạng thái ổn định (bấm để mở khóa)" hidden>Đã khóa PIN 4 số</span>
                     <span id="detAccessibilityTag" class="tag" style="cursor:pointer" title="Trạng thái Trợ năng TV Box (bấm để mở/bật Trợ năng 1 bước)" hidden>Trợ năng: Chưa bật</span>
                     <span id="detRootStatusTag" class="tag" hidden>Chưa Root</span>
                     <span id="detVersionInlineTag" class="tag mono" style="font-size:0.72rem">v3.1</span>
@@ -366,6 +367,7 @@
                     <button id="btnDetModeLocalhost" type="button" class="box-mode-btn">Giao diện gốc trên Box</button>
                   </div>
                   <button id="btnReloadLocalhostFrame" type="button" class="btn btn-sm btn-outline" title="Tải lại giao diện Localhost trực tiếp của máy đang chọn" hidden>Tải lại</button>
+                  <button id="btnHeaderPinLockToggle" type="button" class="btn btn-sm btn-outline ux-pin-btn" data-min-role="operator" title="Khóa bảo vệ TV Box đã hoạt động ổn định bằng Mã PIN 4 chữ số để tránh thao tác nhầm">Khóa PIN 4 số</button>
                   <button id="btnHeaderQuickOta" type="button" class="btn btn-sm btn-accent" data-min-role="operator" title="Đẩy cập nhật phần mềm APK phiên bản mới nhất trực tiếp từ xa cho TV Box này">Update APK</button>
                   <button id="btnOpenQuickSetupCurrent" type="button" class="btn btn-sm btn-primary" data-min-role="operator" title="Cấu hình trực tiếp từ xa: Đơn vị, Tên Box, Hệ thống &amp; Tài khoản trường">Cấu hình</button>
                   <button id="btnDirectRebootCurrent" type="button" class="btn btn-sm btn-danger" data-min-role="operator" title="Khởi động lại (Reset) TV Box từ xa, tự mở thẳng vào App">Reset</button>
@@ -399,6 +401,7 @@
               </div>
 
               <div id="detOrgMismatchBanner" class="org-mismatch-strip" hidden></div>
+              <div id="detPinLockBanner" class="ux-pin-lock-banner" hidden></div>
             </div>
 
             <div id="detLiveResetTrackerMount"></div>
@@ -1568,7 +1571,7 @@
 
   <div id="toastBox" class="toast-box" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/frontend/core/portal-core.js?v=6.0.9-dbf1220a1f" defer></script>
-  <script src="/web/cmis-ux.js?v=6.0.9-eee7ea7215" defer></script>
+  <script src="/frontend/core/portal-core.js?v=6.1.0-95ca1888ba" defer></script>
+  <script src="/web/cmis-ux.js?v=6.1.0-62e87b204f" defer></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 {
   "name": "cmis-central-server",
-  "version": "6.0.9",
+  "version": "6.1.0",
   "private": true,
-  "description": "CMIS Web Tong Full-Stack Product v6.0.9 — Minimal 2-Column Functional Menu Cockpit + High-Contrast Running/Offline Borders + Instant Live TV Screen + School/Branch Delete + HL2.0 Z3 Android 15 Optimization v3.5.5",
+  "description": "CMIS Web Tong Full-Stack Product v6.1.0 — 4-Digit PIN Lock Protection for Stable TV Boxes + Minimal 2-Column Functional Menu Cockpit + High-Contrast Status Borders + Instant Live TV Screen + FK 5005 v3.5.6",
   "main": "backend/server.js",
   "engines": {
     "node": ">=18"

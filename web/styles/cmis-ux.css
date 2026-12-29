@@ -8405,6 +8405,239 @@ html.cmis-ux-v4[data-theme="dark"] .dev-item.is-active {
   outline-color: #60a5fa !important;
 }
 
+/* ==================== 41. CMIS v6.1.0 — 4-DIGIT PIN LOCK PROTECTION FOR STABLE TV BOXES (WCAG 2.2 AAA LIGHT & DARK) ==================== */
+
+.tag-pin-locked,
+html.cmis-ux-v4 .tag-pin-locked,
+html.cmis-ux-v4 .dev-pin-mini-pill {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  background: #fef3c7 !important;
+  color: #78350f !important;
+  border: 1.5px solid #b45309 !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .tag-pin-locked,
+html.cmis-ux-v4[data-theme="dark"] .dev-pin-mini-pill {
+  background: #451a03 !important;
+  color: #fef3c7 !important;
+  border-color: #f59e0b !important;
+}
+
+html.cmis-ux-v4 .ux-pin-btn.is-locked,
+html.cmis-ux-v4 .dev-mini-btn.is-pin-locked-btn {
+  background: #fef3c7 !important;
+  color: #78350f !important;
+  border: 1.5px solid #b45309 !important;
+  font-weight: 800 !important;
+}
+
+html.cmis-ux-v4 .ux-pin-btn.is-locked:hover,
+html.cmis-ux-v4 .dev-mini-btn.is-pin-locked-btn:hover {
+  background: #fde68a !important;
+  border-color: #92400e !important;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .ux-pin-btn.is-locked,
+html.cmis-ux-v4[data-theme="dark"] .dev-mini-btn.is-pin-locked-btn {
+  background: #451a03 !important;
+  color: #fef3c7 !important;
+  border-color: #f59e0b !important;
+}
+
+html.cmis-ux-v4 .ux-pin-lock-banner {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1.5px solid #b45309;
+  color: #78350f;
+  font-size: 0.81rem;
+  line-height: 1.45;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+html.cmis-ux-v4 .ux-pin-lock-banner[hidden] {
+  display: none !important;
+}
+
+html.cmis-ux-v4 .ux-pin-banner-meta {
+  font-weight: 600;
+  color: #92400e;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .ux-pin-lock-banner {
+  background: #291505;
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .ux-pin-banner-meta {
+  color: #fde68a;
+}
+
+html.cmis-ux-v4 .ux-pin-cfg-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+html.cmis-ux-v4 .ux-pin-cfg-card.is-locked {
+  background: #fffbeb;
+  border: 1.5px solid #b45309;
+}
+
+html.cmis-ux-v4[data-theme="dark"] .ux-pin-cfg-card.is-locked {
+  background: #291505;
+  border-color: #f59e0b;
+}
+
+/* Hộp thoại nhập Mã PIN 4 chữ số chuẩn 4 ô lớn [•] [•] [•] [•] (>= 48x52px chuẩn vùng chạm) */
+.ux-pin-modal-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  margin-bottom: 8px;
+}
+
+.ux-pin-modal-badge.is-lock-mode {
+  background: #dbeafe;
+  color: #1e3a8a;
+  border: 1px solid #1a47b8;
+}
+
+.ux-pin-modal-badge.is-unlock-mode {
+  background: #fef3c7;
+  color: #78350f;
+  border: 1px solid #b45309;
+}
+
+html[data-theme="dark"] .ux-pin-modal-badge.is-lock-mode {
+  background: #1e3a8a;
+  color: #dbeafe;
+  border-color: #60a5fa;
+}
+
+html[data-theme="dark"] .ux-pin-modal-badge.is-unlock-mode {
+  background: #451a03;
+  color: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.ux-pin-target-card {
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+
+.ux-pin-action-Attempt {
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #1a47b8;
+  color: #1e3a8a;
+  font-size: 0.8rem;
+  margin-bottom: 8px;
+}
+
+html[data-theme="dark"] .ux-pin-action-Attempt {
+  background: #172554;
+  border-color: #60a5fa;
+  color: #dbeafe;
+}
+
+.ux-pin-rule-box {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #f0fdf4;
+  border: 1px solid #15803d;
+  color: #14532d;
+  font-size: 0.77rem;
+  line-height: 1.45;
+  margin-bottom: 11px;
+}
+
+html[data-theme="dark"] .ux-pin-rule-box {
+  background: #052e16;
+  border-color: #22c55e;
+  color: #dcfce7;
+}
+
+.ux-pin4-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(52px, 64px));
+  gap: 10px;
+  justify-content: center;
+  margin: 4px 0 2px;
+}
+
+.ux-pin4-cell {
+  width: 100%;
+  height: 54px !important;
+  min-height: 54px !important;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.45rem !important;
+  font-weight: 800;
+  border-radius: 10px !important;
+  border: 2px solid var(--border-strong, #64748b) !important;
+  background: var(--surface, #ffffff) !important;
+  color: var(--text, #0f172a) !important;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ux-pin4-cell:focus {
+  border-color: var(--primary, #1a47b8) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22) !important;
+}
+
+.ux-pin-err-box {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--err-bg);
+  border: 1px solid var(--err-border);
+  color: var(--err-text);
+  font-size: 0.79rem;
+  font-weight: 700;
+  margin-top: 6px;
+}
+
+.ux-pin-forgot-fold {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  font-size: 0.76rem;
+}
+
+.ux-pin-forgot-fold > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+
 
 
 

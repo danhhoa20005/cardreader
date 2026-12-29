@@ -447,18 +447,420 @@
         }, 3600);
       }
 
-      function authHeaders(isJson) {
+      function authHeaders(isJson, extraHeaders) {
         const h = {};
         if (isJson) h['Content-Type'] = 'application/json';
         if (state.token) h['Authorization'] = 'Bearer ' + state.token;
+        if (extraHeaders && typeof extraHeaders === 'object') {
+          Object.keys(extraHeaders).forEach(function (k) {
+            if (extraHeaders[k] !== undefined && extraHeaders[k] !== null && extraHeaders[k] !== '') {
+              h[k] = String(extraHeaders[k]);
+            }
+          });
+        }
         return h;
       }
 
-      async function api(method, url, body) {
+      // Bộ nhớ tạm trong RAM (không lưu ổ đĩa) cho phép thực thi 1 lần vừa xác thực PIN xong (tự hủy sau tối đa 45s)
+      const _oneShotDevicePins = Object.create(null);
+
+      function setOneShotDevicePin(deviceId, pinStr, ttlMs) {
+        if (!deviceId || !/^\d{4}$/.test(String(pinStr || ''))) return;
+        _oneShotDevicePins[String(deviceId)] = {
+          pin: String(pinStr),
+          expiresAt: Date.now() + (Number(ttlMs) || 45000)
+        };
+      }
+
+      function peekOneShotDevicePin(deviceId) {
+        if (!deviceId) return '';
+        const rec = _oneShotDevicePins[String(deviceId)];
+        if (!rec) return '';
+        if (Date.now() > rec.expiresAt) {
+          delete _oneShotDevicePins[String(deviceId)];
+          return '';
+        }
+        return rec.pin;
+      }
+
+      function clearOneShotDevicePin(deviceId) {
+        if (!deviceId) return;
+        delete _oneShotDevicePins[String(deviceId)];
+      }
+
+      function extractTargetDeviceIdFromApiRequest(url, body) {
+        const u = String(url || '');
+        const mAdm = u.match(/\/api\/admin\/devices\/([^/?#]+)/i);
+        if (mAdm && mAdm[1]) return decodeURIComponent(mAdm[1]);
+        const mCmis = u.match(/\/api\/devices\/([^/?#]+)/i);
+        if (mCmis && mCmis[1]) return decodeURIComponent(mCmis[1]);
+        if (body && typeof body === 'object') {
+          if (Array.isArray(body.deviceKeys) && body.deviceKeys.length === 1) {
+            const found = findDeviceFast(body.deviceKeys[0]);
+            return found ? found.deviceId : String(body.deviceKeys[0]);
+          }
+          if (body.deviceId) return String(body.deviceId);
+        }
+        return '';
+      }
+
+      function bindFourDigitPinGroup(container, groupName, onCompleteEnter) {
+        const cells = Array.prototype.slice.call(container.querySelectorAll('input[data-pin-group="' + groupName + '"]'));
+        const getVal = function () {
+          return cells.map(function (c) { return String(c.value || '').replace(/\D/g, '').slice(0, 1); }).join('');
+        };
+        const clearAll = function (focusFirst) {
+          cells.forEach(function (c) { c.value = ''; });
+          if (focusFirst && cells[0]) cells[0].focus();
+        };
+        const setMask = function (showDigits) {
+          cells.forEach(function (c) { c.type = showDigits ? 'text' : 'password'; });
+        };
+        cells.forEach(function (cell, idx) {
+          cell.addEventListener('focus', function () {
+            try { cell.select(); } catch (_) {}
+          });
+          cell.addEventListener('input', function () {
+            const digits = String(cell.value || '').replace(/\D/g, '');
+            if (digits.length > 1) {
+              for (let k = 0; k < digits.length && (idx + k) < cells.length; k++) {
+                cells[idx + k].value = digits[k];
+              }
+              const nextFocus = cells[Math.min(cells.length - 1, idx + digits.length)];
+              if (nextFocus) nextFocus.focus();
+              return;
+            }
+            cell.value = digits.slice(0, 1);
+            if (cell.value && idx < cells.length - 1) {
+              cells[idx + 1].focus();
+            }
+          });
+          cell.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Backspace' && !cell.value && idx > 0) {
+              ev.preventDefault();
+              cells[idx - 1].value = '';
+              cells[idx - 1].focus();
+            } else if (ev.key === 'ArrowLeft' && idx > 0) {
+              ev.preventDefault();
+              cells[idx - 1].focus();
+            } else if (ev.key === 'ArrowRight' && idx < cells.length - 1) {
+              ev.preventDefault();
+              cells[idx + 1].focus();
+            } else if (ev.key === 'Enter' && typeof onCompleteEnter === 'function') {
+              ev.preventDefault();
+              onCompleteEnter();
+            }
+          });
+          cell.addEventListener('paste', function (ev) {
+            const pasted = String((ev.clipboardData || window.clipboardData).getData('text') || '').replace(/\D/g, '').slice(0, 4);
+            if (!pasted) return;
+            ev.preventDefault();
+            for (let k = 0; k < cells.length; k++) {
+              cells[k].value = pasted[k] || '';
+            }
+            const focusIdx = Math.min(cells.length - 1, Math.max(0, pasted.length - 1));
+            if (cells[focusIdx]) cells[focusIdx].focus();
+          });
+        });
+        return { cells: cells, getVal: getVal, clearAll: clearAll, setMask: setMask };
+      }
+
+      function buildFourDigitCellsHtml(groupName, ariaPrefix) {
+        let out = '<div class="ux-pin4-grid" role="group" aria-label="' + escHtml(ariaPrefix) + '">';
+        for (let i = 0; i < 4; i++) {
+          out += '<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" class="ux-pin4-cell" data-pin-group="' + escHtml(groupName) + '" data-pin-idx="' + i + '" aria-label="' + escHtml(ariaPrefix + ' - Số thứ ' + (i + 1)) + '" placeholder="•">';
+        }
+        out += '</div>';
+        return out;
+      }
+
+      function openDevicePinLockModal(devOrId, opts) {
+        const options = opts || {};
+        const d = (devOrId && typeof devOrId === 'object')
+          ? (findDeviceFast(devOrId.deviceId || devOrId.key) || devOrId)
+          : findDeviceFast(devOrId);
+        if (!d || !d.deviceId) return Promise.resolve({ ok: false });
+        if (!canUserMinRole('operator')) {
+          toast('Tài khoản Chỉ xem (Viewer) không có quyền Khóa / Mở khóa Mã PIN.', true);
+          return Promise.resolve({ ok: false });
+        }
+
+        const isLocked = Boolean(d.pinLocked);
+        const mode = options.mode || (isLocked ? 'UNLOCK' : 'LOCK'); // LOCK | UNLOCK | AUTHORIZE
+        const sid = getDevShortId(d);
+        const devTitle = d.deviceName || d.name || d.deviceId;
+        const isAdm = canUserMinRole('admin');
+        const actionLabel = String(options.actionLabel || '').trim();
+
+        return new Promise(function (resolve) {
+          let settled = false;
+          const finish = function (resObj) {
+            if (settled) return;
+            settled = true;
+            resolve(resObj || { ok: false });
+          };
+
+          let html = '';
+          if (mode === 'LOCK') {
+            html =
+              '<div class="ux-pin-modal-badge is-lock-mode">KHÓA BẢO VỆ BOX ỔN ĐỊNH · MÃ PIN 4 CHỮ SỐ</div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+                '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
+                  '<span class="id-pill">ID ' + escHtml(sid) + '</span>' +
+                  '<h2 class="panel-title" style="font-size:1.05rem">Đặt Mã PIN 4 chữ số khóa bảo vệ</h2>' +
+                '</div>' +
+                '<span class="tag ' + (d.online ? 'tag-ok' : 'tag-warn') + '">' + (d.online ? 'Đang bật (ON)' : 'Đang tắt (OFF)') + '</span>' +
+              '</div>' +
+              '<div class="ux-pin-target-card">' +
+                '<b>' + escHtml(devTitle) + '</b>' +
+                '<span class="panel-sub"> · ' + escHtml(d.schoolName ? (d.schoolName + (d.branchName ? (' › ' + d.branchName) : '')) : (d.schoolGroup || 'Chưa gán đơn vị')) + '</span>' +
+              '</div>' +
+              '<div class="ux-pin-rule-box">' +
+                '<div><b>Vẫn theo dõi bình thường:</b> Xem màn hình trực tiếp TV, trạng thái Online/Offline, lịch sử kết nối IP &amp; nhật ký.</div>' +
+                '<div style="margin-top:4px"><b>Khóa chống thao tác nhầm:</b> Chạm/Remote điều khiển TV, đổi Cấu hình/Tài khoản/Đơn vị, Update APK, Reset &amp; Xóa Box đều yêu cầu nhập đúng Mã PIN 4 số này.</div>' +
+              '</div>' +
+              '<div class="field" style="margin-bottom:10px">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">' +
+                  '<label class="label" style="margin:0">1. Nhập Mã PIN 4 chữ số (0000 – 9999)</label>' +
+                  '<label style="font-size:0.76rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="chkShowPin4Digits"> Hiện số</label>' +
+                '</div>' +
+                buildFourDigitCellsHtml('pinNew', 'Mã PIN 4 chữ số mới') +
+              '</div>' +
+              '<div class="field" style="margin-bottom:10px">' +
+                '<label class="label">2. Nhập lại Mã PIN 4 chữ số để xác nhận</label>' +
+                buildFourDigitCellsHtml('pinConfirm', 'Xác nhận Mã PIN 4 chữ số') +
+              '</div>' +
+              '<div class="field" style="margin-bottom:10px">' +
+                '<label class="label" for="inpPinLockNote">Ghi chú trạng thái ổn định (tùy chọn)</label>' +
+                '<input id="inpPinLockNote" class="input" type="text" maxlength="140" value="Đã vận hành ổn định 24/7" placeholder="VD: Đã test ổn định cổng chính, không tự ý sửa">' +
+              '</div>' +
+              '<div id="pinModalErrBox" class="ux-pin-err-box" hidden></div>' +
+              '<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="btnPinModalCancel">Hủy</button>' +
+                '<button type="button" class="btn btn-primary btn-sm" id="btnPinModalSubmitLock">Khóa bảo vệ bằng PIN 4 số</button>' +
+              '</div>';
+          } else {
+            const metaParts = [];
+            if (d.pinLockedBy) metaParts.push('Khóa bởi: ' + d.pinLockedBy);
+            if (d.pinLockedAtMs) metaParts.push(cmisAgo(d.pinLockedAtMs));
+            if (d.pinLockNote) metaParts.push('Ghi chú: ' + d.pinLockNote);
+            html =
+              '<div class="ux-pin-modal-badge is-unlock-mode">' + (mode === 'AUTHORIZE' ? 'TV BOX ĐANG KHÓA MÃ PIN 4 SỐ — YÊU CẦU XÁC THỰC' : 'MỞ KHÓA MÃ PIN 4 CHỮ SỐ') + '</div>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+                '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">' +
+                  '<span class="id-pill">ID ' + escHtml(sid) + '</span>' +
+                  '<h2 class="panel-title" style="font-size:1.05rem">' + escHtml(devTitle) + '</h2>' +
+                '</div>' +
+                '<span class="tag tag-pin-locked">Đã khóa PIN 4 số</span>' +
+              '</div>' +
+              (actionLabel
+                ? ('<div class="ux-pin-action-Attempt">Thao tác đang yêu cầu: <b>' + escHtml(actionLabel) + '</b></div>')
+                : '') +
+              (metaParts.length
+                ? ('<div class="ux-pin-target-card" style="font-size:0.79rem">' + escHtml(metaParts.join(' · ')) + '</div>')
+                : '') +
+              '<div class="field" style="margin-bottom:10px">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
+                  '<label class="label" style="margin:0">Nhập Mã PIN 4 chữ số của TV Box này</label>' +
+                  '<label style="font-size:0.76rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="checkbox" id="chkShowPin4Digits"> Hiện số</label>' +
+                '</div>' +
+                buildFourDigitCellsHtml('pinVerify', 'Nhập Mã PIN 4 chữ số') +
+              '</div>' +
+              '<div id="pinModalErrBox" class="ux-pin-err-box" hidden></div>' +
+              '<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+                '<button type="button" class="btn btn-secondary btn-sm" id="btnPinModalCancel">Đóng</button>' +
+                (mode === 'AUTHORIZE'
+                  ? ('<button type="button" class="btn btn-outline btn-sm" id="btnPinModalUnlockPerm">Mở khóa PIN luôn &amp; Tiếp tục</button>' +
+                     '<button type="button" class="btn btn-primary btn-sm" id="btnPinModalVerifyOnce">Thực hiện 1 lần (Giữ khóa PIN)</button>')
+                  : '<button type="button" class="btn btn-primary btn-sm" id="btnPinModalUnlockPerm">Mở khóa Mã PIN</button>') +
+              '</div>' +
+              (isAdm
+                ? ('<details class="ux-pin-forgot-fold" style="margin-top:12px">' +
+                    '<summary>Quên Mã PIN 4 số? Khôi phục Mở khóa bằng mật khẩu Quản trị viên (Admin)</summary>' +
+                    '<div style="padding-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+                      '<input id="inpAdminOverridePinPw" type="password" class="input" style="flex:1 1 200px;min-height:36px" placeholder="Nhập mật khẩu đăng nhập Admin của bạn...">' +
+                      '<button type="button" class="btn btn-danger btn-sm" id="btnPinModalAdminForceUnlock">Khôi phục &amp; Mở khóa</button>' +
+                    '</div>' +
+                  '</details>')
+                : '');
+          }
+
+          const card = openCmisModal(html, 490, function () {
+            finish({ ok: false, cancelled: true });
+          });
+          if (!card) {
+            finish({ ok: false });
+            return;
+          }
+
+          const errBox = $('pinModalErrBox');
+          const showErr = function (msg) {
+            if (!errBox) return;
+            errBox.hidden = !msg;
+            errBox.textContent = msg || '';
+          };
+
+          const cancelBtn = $('btnPinModalCancel');
+          if (cancelBtn) {
+            cancelBtn.onclick = function () {
+              finish({ ok: false, cancelled: true });
+              closeCmisModal();
+            };
+          }
+
+          if (mode === 'LOCK') {
+            const submitLockBtn = $('btnPinModalSubmitLock');
+            let gConfirm = null;
+            const gNew = bindFourDigitPinGroup(card, 'pinNew', function () {
+              if (gConfirm && gConfirm.cells[0]) gConfirm.cells[0].focus();
+            });
+            gConfirm = bindFourDigitPinGroup(card, 'pinConfirm', function () {
+              if (submitLockBtn) submitLockBtn.click();
+            });
+            const showChk = $('chkShowPin4Digits');
+            if (showChk) {
+              showChk.onchange = function () {
+                gNew.setMask(showChk.checked);
+                gConfirm.setMask(showChk.checked);
+              };
+            }
+            if (gNew.cells[0]) setTimeout(function () { gNew.cells[0].focus(); }, 30);
+
+            if (submitLockBtn) {
+              submitLockBtn.onclick = async function () {
+                const p1 = gNew.getVal();
+                const p2 = gConfirm.getVal();
+                const noteVal = $('inpPinLockNote') ? $('inpPinLockNote').value.trim() : '';
+                if (!/^\d{4}$/.test(p1)) {
+                  showErr('Vui lòng nhập đủ 4 chữ số cho Mã PIN (0000 – 9999).');
+                  gNew.cells[Math.min(3, p1.length)].focus();
+                  return;
+                }
+                if (p1 !== p2) {
+                  showErr('Mã PIN 4 chữ số nhập lại chưa khớp. Vui lòng nhập lại.');
+                  gConfirm.clearAll(true);
+                  return;
+                }
+                showErr('');
+                submitLockBtn.disabled = true;
+                const resp = await fetch('/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/pin-lock', {
+                  method: 'POST',
+                  headers: authHeaders(true),
+                  body: JSON.stringify({ action: 'lock', pin: p1, confirmPin: p2, note: noteVal })
+                });
+                const data = await resp.json().catch(function () { return { ok: false, message: 'Phản hồi không hợp lệ.' }; });
+                submitLockBtn.disabled = false;
+                if (!resp.ok || data.ok === false) {
+                  showErr(data.message || 'Không thể khóa Mã PIN.');
+                  return;
+                }
+                clearOneShotDevicePin(d.deviceId);
+                if (data.device) mergeSingleDevice(data.device);
+                toast(data.message || 'Đã khóa bảo vệ TV Box bằng Mã PIN 4 chữ số!');
+                finish({ ok: true, mode: 'locked', device: data.device });
+                closeCmisModal();
+                refreshOverview();
+              };
+            }
+          } else {
+            const verifyOnceBtn = $('btnPinModalVerifyOnce');
+            const unlockPermBtn = $('btnPinModalUnlockPerm');
+            const gVerify = bindFourDigitPinGroup(card, 'pinVerify', function () {
+              if (verifyOnceBtn) verifyOnceBtn.click();
+              else if (unlockPermBtn) unlockPermBtn.click();
+            });
+            const showChk = $('chkShowPin4Digits');
+            if (showChk) {
+              showChk.onchange = function () { gVerify.setMask(showChk.checked); };
+            }
+            if (gVerify.cells[0]) setTimeout(function () { gVerify.cells[0].focus(); }, 30);
+
+            const runPinCall = async function (subAction, btnEl) {
+              const pinVal = gVerify.getVal();
+              if (!/^\d{4}$/.test(pinVal)) {
+                showErr('Vui lòng nhập đủ 4 chữ số Mã PIN của TV Box này.');
+                gVerify.cells[Math.min(3, pinVal.length)].focus();
+                return;
+              }
+              showErr('');
+              if (btnEl) btnEl.disabled = true;
+              const resp = await fetch('/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/pin-lock', {
+                method: 'POST',
+                headers: authHeaders(true),
+                body: JSON.stringify({ action: subAction, pin: pinVal })
+              });
+              const data = await resp.json().catch(function () { return { ok: false, message: 'Phản hồi không hợp lệ.' }; });
+              if (btnEl) btnEl.disabled = false;
+              if (!resp.ok || data.ok === false) {
+                showErr(data.message || 'Mã PIN 4 chữ số không chính xác.');
+                gVerify.clearAll(true);
+                return;
+              }
+              if (data.device) mergeSingleDevice(data.device);
+              if (subAction === 'verify') {
+                setOneShotDevicePin(d.deviceId, pinVal, 60000);
+                finish({ ok: true, mode: 'once', pin: pinVal, device: data.device });
+                closeCmisModal();
+                if (typeof options.onAuthorized === 'function') options.onAuthorized(pinVal);
+              } else {
+                clearOneShotDevicePin(d.deviceId);
+                toast(data.message || 'Đã mở khóa Mã PIN TV Box.');
+                finish({ ok: true, mode: 'unlocked', pin: pinVal, device: data.device });
+                closeCmisModal();
+                refreshOverview();
+                if (typeof options.onAuthorized === 'function') options.onAuthorized('');
+              }
+            };
+
+            if (verifyOnceBtn) {
+              verifyOnceBtn.onclick = function () { runPinCall('verify', verifyOnceBtn); };
+            }
+            if (unlockPermBtn) {
+              unlockPermBtn.onclick = function () { runPinCall('unlock', unlockPermBtn); };
+            }
+            const forceAdmBtn = $('btnPinModalAdminForceUnlock');
+            if (forceAdmBtn) {
+              forceAdmBtn.onclick = async function () {
+                const admPw = $('inpAdminOverridePinPw') ? $('inpAdminOverridePinPw').value : '';
+                if (!admPw) {
+                  showErr('Vui lòng nhập mật khẩu đăng nhập tài khoản Admin để khôi phục.');
+                  return;
+                }
+                showErr('');
+                forceAdmBtn.disabled = true;
+                const resp = await fetch('/api/admin/devices/' + encodeURIComponent(d.deviceId) + '/pin-lock', {
+                  method: 'POST',
+                  headers: authHeaders(true),
+                  body: JSON.stringify({ action: 'unlock', forgotPin: true, adminPassword: admPw })
+                });
+                const data = await resp.json().catch(function () { return { ok: false, message: 'Phản hồi không hợp lệ.' }; });
+                forceAdmBtn.disabled = false;
+                if (!resp.ok || data.ok === false) {
+                  showErr(data.message || 'Không thể khôi phục mở khóa.');
+                  return;
+                }
+                clearOneShotDevicePin(d.deviceId);
+                if (data.device) mergeSingleDevice(data.device);
+                toast(data.message || 'Đã khôi phục & mở khóa Mã PIN TV Box!');
+                finish({ ok: true, mode: 'unlocked', pin: '', device: data.device });
+                closeCmisModal();
+                refreshOverview();
+                if (typeof options.onAuthorized === 'function') options.onAuthorized('');
+              };
+            }
+          }
+        });
+      }
+
+      async function api(method, url, body, opts) {
+        const options = opts || {};
         try {
+          const targetDevId = extractTargetDeviceIdFromApiRequest(url, body);
+          const cachedPin = options.devicePin || (method !== 'GET' ? peekOneShotDevicePin(targetDevId) : '');
+          const extraHdrs = cachedPin ? { 'X-Device-Pin': cachedPin } : null;
           const resp = await fetch(url, {
             method: method,
-            headers: authHeaders(body !== undefined),
+            headers: authHeaders(body !== undefined, extraHdrs),
             body: body !== undefined ? JSON.stringify(body) : undefined
           });
           if (resp.status === 401 && !url.includes('/api/auth/login')) {
@@ -466,9 +868,31 @@
             return null;
           }
           const data = await resp.json().catch(function () { return { ok: false, message: 'Phản hồi không hợp lệ' }; });
+          if ((resp.status === 423 || data.error === 'DEVICE_PIN_LOCKED') && !options._retriedPin) {
+            const lockedDev = findDeviceFast(data.deviceId || targetDevId) || {
+              deviceId: data.deviceId || targetDevId,
+              shortId: data.shortId || '---',
+              deviceName: data.deviceName || 'TV Box',
+              pinLocked: true,
+              pinLockedBy: data.pinLockedBy || '',
+              pinLockedAtMs: data.pinLockedAtMs || 0,
+              pinLockNote: data.pinLockNote || ''
+            };
+            const authRes = await openDevicePinLockModal(lockedDev, {
+              mode: 'AUTHORIZE',
+              actionLabel: options.actionLabel || 'Thao tác trên TV Box đang khóa Mã PIN'
+            });
+            if (authRes && authRes.ok) {
+              return api(method, url, body, { _retriedPin: true, devicePin: authRes.pin || '' });
+            }
+            return null;
+          }
           if (!resp.ok || data.ok === false) {
             toast(data.message || ('Lỗi HTTP ' + resp.status), true);
             return null;
+          }
+          if (cachedPin && targetDevId && !options._keepOneShotPin) {
+            setTimeout(function () { clearOneShotDevicePin(targetDevId); }, 2500);
           }
           return data;
         } catch (_) {
@@ -1474,6 +1898,17 @@
           ? devOrId
           : findDeviceFast(devOrId);
         if (!d) return;
+        if (d.pinLocked && !peekOneShotDevicePin(d.deviceId)) {
+          openDevicePinLockModal(d, {
+            mode: 'AUTHORIZE',
+            actionLabel: 'Khởi động lại nguồn (Reset) TV Box',
+            onAuthorized: function () {
+              const fresh = findDeviceFast(d.deviceId) || d;
+              openBoxSystemResetModal(fresh);
+            }
+          });
+          return;
+        }
         state.activeResetModalDevId = d.deviceId;
         const isPz = isPaluzzBox(d);
         const sid = getDevShortId(d);
@@ -2023,6 +2458,16 @@
 
       function openClassifyModal(dev) {
         if (!dev) return;
+        if (dev.pinLocked && !peekOneShotDevicePin(dev.deviceId)) {
+          openDevicePinLockModal(dev, {
+            mode: 'AUTHORIZE',
+            actionLabel: 'Đổi tên & Phân nhóm TV Box',
+            onAuthorized: function () {
+              openClassifyModal(findDeviceFast(dev.deviceId) || dev);
+            }
+          });
+          return;
+        }
         const isPaluzz = isPaluzzBox(dev);
         $('clsDeviceId').value = dev.deviceId;
         $('clsAppTypeBadge').textContent = (isPaluzz ? 'PM Chấm công' : 'PM Quẹt thẻ');
@@ -2276,6 +2721,17 @@
         const isAddNew = Boolean(options.addNew || targetDevs.length === 0);
         const isMulti = false;
         const primaryDev = targetDevs[0] || null;
+        if (!isAddNew && primaryDev && primaryDev.pinLocked && !peekOneShotDevicePin(primaryDev.deviceId)) {
+          openDevicePinLockModal(primaryDev, {
+            mode: 'AUTHORIZE',
+            actionLabel: 'Cấu hình & Gán đơn vị TV Box',
+            onAuthorized: function () {
+              const fresh = findDeviceFast(primaryDev.deviceId) || primaryDev;
+              openQuickSetupModal(Object.assign({}, options, { dev: fresh }));
+            }
+          });
+          return;
+        }
 
         let initP = options.prefillProvId || '', initW = options.prefillWardId || '', initS = options.prefillSchoolId || '', initB = options.prefillBranchId || '';
         if (initB && initB !== '__NEW__') {
@@ -3946,7 +4402,10 @@
                   '<div class="cmis-kv-cell"><span>Ứng dụng &amp; Uptime</span><b>v' + escHtml(d.appVersion || d.versionName || '3.0') + '</b><span>' + escHtml(formatDurationVi(d.uptimeSeconds)) + '</span></div>' +
                   '<div class="cmis-kv-cell"><span>Localhost riêng</span><b class="mono" style="font-size:0.74rem">' + escHtml(getBoxLocalhostUrl(d)) + '</b></div>' +
                 '</div>' +
-                (canOp ? ('<div style="display:flex;gap:6px"><button type="button" class="btn btn-sm btn-outline" id="btnDrawerCloneSetup">Chép mẫu cấu hình Box này</button></div>') : '') +
+                (canOp ? ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                  '<button type="button" class="btn btn-sm ' + (d.pinLocked ? 'ux-pin-btn is-locked' : 'btn-outline ux-pin-btn') + '" id="btnDrawerPinLockToggle">' + (d.pinLocked ? 'Mở khóa PIN 4 số' : 'Khóa PIN 4 số (Ổn định)') + '</button>' +
+                  '<button type="button" class="btn btn-sm btn-outline" id="btnDrawerCloneSetup">Chép mẫu cấu hình Box này</button>' +
+                '</div>') : '') +
                 '<div class="cmis-grid-2" style="margin-bottom:0;gap:10px">' +
                   '<div class="panel" style="padding:10px">' +
                     '<h3 class="panel-title" style="font-size:0.81rem;margin-bottom:6px">Máy quét (' + (d.scanners ? d.scanners.length : 0) + ')</h3>' +
@@ -4005,6 +4464,11 @@
         if ($('btnDrawerCloneSetup')) {
           $('btnDrawerCloneSetup').onclick = function () {
             openQuickSetupModal({ addNew: true, cloneFromKey: d.key || d.deviceId });
+          };
+        }
+        if ($('btnDrawerPinLockToggle')) {
+          $('btnDrawerPinLockToggle').onclick = function () {
+            openDevicePinLockModal(d);
           };
         }
         if ($('btnDrawerOpenEmbedLh')) {
@@ -5319,6 +5783,7 @@
         const card = document.createElement('div');
         card.className = 'dev-item ' + (hw.isPaluzz ? 'is-sw-bio' : 'is-sw-card') +
           (d.online ? ' is-box-running' : ' is-box-stopped') +
+          (d.pinLocked ? ' is-pin-locked' : '') +
           (missingA11y ? ' is-a11y-red' : '') +
           (d.deviceId === state.selectedDeviceId ? ' is-active' : '');
         card.setAttribute('data-ux-dev-id', d.deviceId);
@@ -5336,6 +5801,14 @@
         idTag.textContent = 'ID ' + getDevShortId(d);
         nameWrap.appendChild(dot);
         nameWrap.appendChild(idTag);
+
+        if (d.pinLocked) {
+          const pinPill = document.createElement('span');
+          pinPill.className = 'dev-pin-mini-pill';
+          pinPill.textContent = 'Khóa PIN';
+          pinPill.title = 'Đã khóa Mã PIN 4 chữ số bảo vệ trạng thái ổn định' + (d.pinLockNote ? (' · ' + d.pinLockNote) : '');
+          nameWrap.appendChild(pinPill);
+        }
 
         const szCard = describeDeviceSetupZone(d);
         if (!szCard.isFullySetup) {
@@ -5359,14 +5832,17 @@
         if (canUserMinRole('operator')) {
           const setupBtn = document.createElement('button');
           setupBtn.type = 'button';
-          setupBtn.className = 'dev-mini-btn';
+          setupBtn.className = 'dev-mini-btn' + (d.pinLocked ? ' is-pin-locked-btn' : '');
           setupBtn.style.fontWeight = '700';
-          setupBtn.style.color = !szCard.isFullySetup ? 'var(--primary)' : '';
-          setupBtn.textContent = szCard.isBlankNew ? '+ Cài ngay' : 'Setup';
-          setupBtn.title = 'Setup nhanh Đơn vị 4 cấp, Vị trí, Hệ thống & Tài khoản trường';
+          setupBtn.style.color = d.pinLocked ? '' : (!szCard.isFullySetup ? 'var(--primary)' : '');
+          setupBtn.textContent = d.pinLocked ? 'Mở PIN' : (szCard.isBlankNew ? '+ Cài ngay' : 'Setup');
+          setupBtn.title = d.pinLocked
+            ? 'TV Box đang Khóa Mã PIN 4 chữ số bảo vệ ổn định — bấm để Mở khóa PIN'
+            : 'Setup nhanh Đơn vị 4 cấp, Vị trí, Hệ thống & Tài khoản trường';
           setupBtn.addEventListener('click', function (ev) {
             ev.stopPropagation();
-            openQuickSetupModal({ dev: d });
+            if (d.pinLocked) openDevicePinLockModal(d);
+            else openQuickSetupModal({ dev: d });
           });
           actionWrap.appendChild(setupBtn);
         }
@@ -5554,7 +6030,7 @@
           scanFiltered += (Number(fd.usbScannersCount) || 0) + (Number(fd.fkTerminalsConnected) || 0);
         }
         const sampleEdge = filtered.slice(0, 8).concat(filtered.slice(-4)).map(function (d) {
-          return d.deviceId + ':' + d.deviceName + ':' + d.schoolGroup + ':' + (d.online ? 1 : 0) + ':' + (d.attendanceRunning ? 1 : 0);
+          return d.deviceId + ':' + d.deviceName + ':' + d.schoolGroup + ':' + (d.online ? 1 : 0) + ':' + (d.attendanceRunning ? 1 : 0) + ':' + (d.pinLocked ? 1 : 0);
         }).join('|');
         const collapseSig = Object.keys(state.collapsedGroups).map(function (k) { return k + '=' + (state.collapsedGroups[k] ? 1 : 0); }).join(',');
         const expandSig = Object.keys(state.expandedLargeBuckets).filter(function (k) { return state.expandedLargeBuckets[k]; }).join(',');
@@ -7436,6 +7912,46 @@
         }
         $('detOnlineTag').textContent = dev.online ? 'Đang bật' : 'Đang tắt';
         $('detOnlineTag').className = 'tag ' + (dev.online ? 'tag-ok' : 'tag-err');
+        if ($('deviceDetailPanel')) {
+          $('deviceDetailPanel').setAttribute('data-pin-locked', dev.pinLocked ? '1' : '0');
+        }
+        if ($('detPinLockedTag')) {
+          $('detPinLockedTag').hidden = !dev.pinLocked;
+          $('detPinLockedTag').onclick = function () {
+            if (canUserMinRole('operator')) openDevicePinLockModal(dev);
+          };
+        }
+        if ($('btnHeaderPinLockToggle')) {
+          $('btnHeaderPinLockToggle').hidden = !canUserMinRole('operator');
+          $('btnHeaderPinLockToggle').textContent = dev.pinLocked ? 'Mở khóa PIN' : 'Khóa PIN 4 số';
+          $('btnHeaderPinLockToggle').className = 'btn btn-sm ux-pin-btn' + (dev.pinLocked ? ' is-locked' : ' btn-outline');
+          $('btnHeaderPinLockToggle').title = dev.pinLocked
+            ? 'TV Box đang được Khóa Mã PIN 4 chữ số bảo vệ ổn định — bấm để Mở khóa PIN'
+            : 'Đặt Mã PIN 4 chữ số để khóa bảo vệ TV Box đã hoạt động ổn định, chống bấm nhầm';
+        }
+        if ($('detPinLockBanner')) {
+          $('detPinLockBanner').hidden = !dev.pinLocked;
+          if (dev.pinLocked) {
+            const lockMeta = [
+              dev.pinLockedBy ? ('Khóa bởi ' + dev.pinLockedBy) : '',
+              dev.pinLockedAtMs ? cmisAgo(dev.pinLockedAtMs) : '',
+              dev.pinLockNote ? ('"' + dev.pinLockNote + '"') : ''
+            ].filter(Boolean).join(' · ');
+            $('detPinLockBanner').innerHTML =
+              '<div style="min-width:0;flex:1">' +
+                '<b>ĐANG KHÓA MÃ PIN 4 SỐ (BẢO VỆ BOX ỔN ĐỊNH)</b> — Mọi thao tác Điều khiển chạm/Remote, Cấu hình, Update APK, Reset &amp; Xóa đều yêu cầu xác thực Mã PIN 4 số.' +
+                (lockMeta ? (' <span class="ux-pin-banner-meta">(' + escHtml(lockMeta) + ')</span>') : '') +
+              '</div>' +
+              (canUserMinRole('operator')
+                ? '<button type="button" class="btn btn-sm ux-pin-btn is-locked" id="btnBannerUnlockPinNow">Mở khóa PIN 4 số</button>'
+                : '');
+            if ($('btnBannerUnlockPinNow')) {
+              $('btnBannerUnlockPinNow').onclick = function () { openDevicePinLockModal(dev); };
+            }
+          } else {
+            $('detPinLockBanner').innerHTML = '';
+          }
+        }
         if ($('detAccessibilityTag')) {
           const aBadge = describeDeviceAccessibilityBadge(dev);
           $('detAccessibilityTag').hidden = !state.showDevDetails || !aBadge.known;
@@ -7457,6 +7973,12 @@
           $('detVersionInlineTag').hidden = false;
           $('detVersionInlineTag').textContent = 'v' + (dev.versionName || dev.appVersion || '3.5') + (dev.updateAvailable && dev.updateLatestVersion ? (' → v' + dev.updateLatestVersion) : '');
           $('detVersionInlineTag').className = 'tag mono ' + (dev.updateAvailable ? 'tag-warn' : '');
+        }
+        if ($('btnHeaderPinLockToggle')) {
+          $('btnHeaderPinLockToggle').addEventListener('click', function () {
+            const dev = getSelectedDevice();
+            if (dev) openDevicePinLockModal(dev);
+          });
         }
         if ($('btnHeaderQuickOta')) {
           $('btnHeaderQuickOta').hidden = !canUserMinRole('operator');
@@ -8324,7 +8846,7 @@
         }
       }
 
-      function sendCommandOverAdminWs(deviceId, commandType, payload) {
+      function sendCommandOverAdminWs(deviceId, commandType, payload, devicePin) {
         return new Promise(function (resolve) {
           if (!state.ws || state.ws.readyState !== 1) {
             resolve(undefined);
@@ -8337,13 +8859,16 @@
           }, 5600);
           state.wsCmdWaiters[reqId] = { resolve: resolve, timer: timer };
           try {
-            state.ws.send(JSON.stringify({
+            const msgObj = {
               type: 'admin_cmd',
               reqId: reqId,
               deviceId: deviceId,
               commandType: commandType,
               payload: payload
-            }));
+            };
+            const effPin = devicePin || peekOneShotDevicePin(deviceId);
+            if (effPin) msgObj.devicePin = effPin;
+            state.ws.send(JSON.stringify(msgObj));
           } catch (_) {
             clearTimeout(timer);
             delete state.wsCmdWaiters[reqId];
@@ -8371,35 +8896,60 @@
 
       async function sendCommandToDeviceId(deviceId, commandType, payload, opts) {
         if (!deviceId) return null;
-        const silent = Boolean(opts && opts.silent);
-        let res = await sendCommandOverAdminWs(deviceId, commandType, payload);
+        const options = opts || {};
+        const silent = Boolean(options.silent);
+        let res = await sendCommandOverAdminWs(deviceId, commandType, payload, options.devicePin);
         if (res !== undefined) {
+          if (res && res.error === 'DEVICE_PIN_LOCKED' && !options._retriedPin) {
+            const lockedDev = findDeviceFast(deviceId) || { deviceId: deviceId, shortId: res.shortId || '---', deviceName: res.deviceName || 'TV Box', pinLocked: true };
+            const authRes = await openDevicePinLockModal(lockedDev, {
+              mode: 'AUTHORIZE',
+              actionLabel: 'Điều khiển từ xa (' + ((payload && payload.action) || commandType) + ')'
+            });
+            if (authRes && authRes.ok) {
+              return sendCommandToDeviceId(deviceId, commandType, payload, Object.assign({}, options, { _retriedPin: true, devicePin: authRes.pin || '' }));
+            }
+            return { ok: false, cancelled: true };
+          }
           if (!res || res.ok === false) {
             if (!silent) toast((res && res.message) || 'Thiết bị báo lỗi khi thực thi lệnh.', true);
             return res || { ok: false };
           }
+          clearOneShotDevicePin(deviceId);
           if (!silent) toast(res.message || 'Đã thực thi lệnh qua WebSocket.');
           return res;
         }
         res = await api('POST', '/api/admin/devices/' + encodeURIComponent(deviceId) + '/command', {
           commandType: commandType,
           payload: payload
-        });
+        }, { devicePin: options.devicePin });
         if (res && !silent) {
           toast(res.message || 'Đã gửi lệnh.');
         }
         return res;
       }
 
-      async function sendDeviceCommand(commandType, payload) {
+      async function sendDeviceCommand(commandType, payload, opts) {
         const dev = getSelectedDevice();
         if (!dev) return;
-        let res = await sendCommandOverAdminWs(dev.deviceId, commandType, payload);
+        const options = opts || {};
+        let res = await sendCommandOverAdminWs(dev.deviceId, commandType, payload, options.devicePin);
         if (res !== undefined) {
+          if (res && res.error === 'DEVICE_PIN_LOCKED' && !options._retriedPin) {
+            const authRes = await openDevicePinLockModal(dev, {
+              mode: 'AUTHORIZE',
+              actionLabel: 'Điều khiển từ xa (' + ((payload && payload.action) || commandType) + ')'
+            });
+            if (authRes && authRes.ok) {
+              return sendDeviceCommand(commandType, payload, { _retriedPin: true, devicePin: authRes.pin || '' });
+            }
+            return;
+          }
           if (!res || res.ok === false) {
             toast((res && res.message) || 'Thiết bị báo lỗi khi thực thi lệnh.', true);
             return;
           }
+          clearOneShotDevicePin(dev.deviceId);
           toast(res.message || 'Đã thực thi lệnh qua WebSocket.');
           if (state.liveScreenActive) {
             bumpLiveScreenActivity();
@@ -8412,7 +8962,7 @@
         res = await api('POST', '/api/admin/devices/' + encodeURIComponent(dev.deviceId) + '/command', {
           commandType: commandType,
           payload: payload
-        });
+        }, { devicePin: options.devicePin });
         if (res) {
           toast(res.message || 'Đã gửi lệnh.');
           if (state.liveScreenActive) {
@@ -18234,6 +18784,12 @@
           sendDeviceCommand('update_install', { forceInstall: false, directApkUrl: '' });
           toast('Đã gửi lệnh tải & tự cập nhật APK mới nhất xuống ID ' + getDevShortId(dev));
         };
+        if ($('btnHeaderPinLockToggle')) {
+          $('btnHeaderPinLockToggle').addEventListener('click', function () {
+            const dev = getSelectedDevice();
+            if (dev) openDevicePinLockModal(dev);
+          });
+        }
         if ($('btnHeaderQuickOta')) {
           $('btnHeaderQuickOta').addEventListener('click', triggerQuickOtaForSelected);
         }
@@ -19305,6 +19861,11 @@
             return;
           }
           if (!$('chkRemoteTap').checked) return;
+          const tapDev = getSelectedDevice();
+          if (tapDev && tapDev.pinLocked && !peekOneShotDevicePin(tapDev.deviceId)) {
+            toast('TV Box này đang Khóa Mã PIN 4 số bảo vệ ổn định — đã chặn chạm màn hình từ xa để tránh bấm nhầm. Bấm "Mở khóa PIN" nếu cần điều khiển.', true);
+            return;
+          }
           const r = img.getBoundingClientRect();
           if (r.width <= 0 || r.height <= 0) return;
           bumpLiveScreenActivity();
@@ -19493,6 +20054,11 @@
             return;
           }
           if (!$('chkCcRemoteTap').checked) return;
+          const ccTapDev = getSelectedDevice();
+          if (ccTapDev && ccTapDev.pinLocked && !peekOneShotDevicePin(ccTapDev.deviceId)) {
+            toast('TV Box này đang Khóa Mã PIN 4 số bảo vệ ổn định — đã chặn chạm màn hình từ xa để tránh bấm nhầm. Bấm "Mở khóa PIN" nếu cần điều khiển.', true);
+            return;
+          }
           const r = img.getBoundingClientRect();
           if (r.width <= 0 || r.height <= 0) return;
           bumpLiveScreenActivity();
@@ -19763,6 +20329,13 @@
         $('btnDeleteDevice').addEventListener('click', async function () {
           const dev = getSelectedDevice();
           if (!dev) return;
+          if (dev.pinLocked && !peekOneShotDevicePin(dev.deviceId)) {
+            const authRes = await openDevicePinLockModal(dev, {
+              mode: 'AUTHORIZE',
+              actionLabel: 'Xóa TV Box khỏi hệ thống'
+            });
+            if (!authRes || !authRes.ok) return;
+          }
           const sid = getDevShortId(dev);
           const ok = await openDangerConfirmModal({
             title: 'Xóa TV Box khỏi hệ thống quản lý',
@@ -20887,6 +21460,7 @@
         cmisAgo: cmisAgo,
         cmisStatusTag: cmisStatusTag,
         api: api,
+        openDevicePinLockModal: openDevicePinLockModal,
         openQuickSetupModal: openQuickSetupModal,
         openBulkExcelSetupModal: openBulkExcelSetupModal,
         openClassifyModal: openClassifyModal,

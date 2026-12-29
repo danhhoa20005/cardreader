@@ -36,7 +36,7 @@
   document.documentElement.classList.add('cmis-ux-v4');
 
   const UX = (window.__CMIS_UX__ = {
-    version: '6.0.9',
+    version: '6.1.0',
     activePillar: 'overview',
     activeNavRoute: 'overview',
     devicesSubView: 'CONSOLE',    // CONSOLE | SITES | TABLE | ASSIGN
@@ -1136,6 +1136,7 @@
         '<td>' +
           '<span class="id-pill">ID ' + esc(sid) + '</span> ' +
           '<b>' + esc(d.name || d.deviceName || 'TV Box') + '</b>' +
+          (d.pinLocked ? ' <span class="tag tag-pin-locked" title="Đã khóa Mã PIN 4 chữ số bảo vệ ổn định">Khóa PIN</span>' : '') +
           '<div class="panel-sub mono" style="font-size:0.71rem">' + esc([d.hwBoxId, d.mac].filter(Boolean).join(' · ')) + '</div>' +
         '</td>' +
         '<td>' +
@@ -1160,6 +1161,7 @@
         '<td style="text-align:right">' +
           '<div style="display:inline-flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap">' +
             '<button type="button" class="btn btn-sm btn-primary" data-ov-act="control" data-dev="' + esc(d.deviceId) + '">Điều khiển</button>' +
+            (canOp ? ('<button type="button" class="dev-mini-btn' + (d.pinLocked ? ' is-pin-locked-btn' : '') + '" data-ov-act="pin_lock" data-dev="' + esc(d.deviceId) + '" title="' + (d.pinLocked ? 'Mở khóa Mã PIN 4 chữ số' : 'Khóa bảo vệ ổn định bằng Mã PIN 4 chữ số') + '">' + (d.pinLocked ? 'Mở PIN' : 'Khóa PIN') + '</button>') : '') +
             (canOp ? ('<button type="button" class="dev-mini-btn" data-ov-act="setup" data-dev="' + esc(d.deviceId) + '">Cấu hình</button>') : '') +
             (canOp ? ('<button type="button" class="dev-mini-btn" data-ov-act="ota" data-dev="' + esc(d.deviceId) + '">Update</button>') : '') +
             (canOp ? ('<button type="button" class="dev-mini-btn" style="color:var(--danger);border-color:var(--err-border)" data-ov-act="reboot" data-dev="' + esc(d.deviceId) + '">Reset</button>') : '') +
@@ -1630,6 +1632,8 @@
         if (act === 'control') {
           UX.deviceDetailTab = 'control';
           core.jumpToFleetDevice(d.deviceId);
+        } else if (act === 'pin_lock') {
+          if (core.openDevicePinLockModal) core.openDevicePinLockModal(d);
         } else if (act === 'setup') {
           core.openQuickSetupModal({ dev: d });
         } else if (act === 'ota') {

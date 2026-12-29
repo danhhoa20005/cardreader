@@ -237,6 +237,11 @@ function mergeLegacySnapshotsIntoDb(targetDb, candidateJsonPaths = [], decryptFn
             seqNum: newer.seqNum || older.seqNum || 0,
             hwBoxId: newer.hwBoxId || older.hwBoxId || '',
             hwFingerprint: newer.hwFingerprint || older.hwFingerprint || '',
+            pinLocked: newer.pinLocked !== undefined ? Boolean(newer.pinLocked) : Boolean(older.pinLocked),
+            pinLockHash: newer.pinLocked !== undefined ? (newer.pinLockHash || '') : (older.pinLockHash || ''),
+            pinLockedAtMs: newer.pinLocked !== undefined ? (Number(newer.pinLockedAtMs) || 0) : (Number(older.pinLockedAtMs) || 0),
+            pinLockedBy: newer.pinLocked !== undefined ? (newer.pinLockedBy || '') : (older.pinLockedBy || ''),
+            pinLockNote: newer.pinLocked !== undefined ? (newer.pinLockNote || '') : (older.pinLockNote || ''),
             desiredConfig: { ...(older.desiredConfig || {}), ...(newer.desiredConfig || {}) }
           };
         }
