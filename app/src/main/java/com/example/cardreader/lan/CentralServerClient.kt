@@ -718,24 +718,29 @@ class CentralServerClient(
 
             if (!running.get()) break
             if (!connectedOnce) {
-                failStreak = (failStreak + 1).coerceAtMost(8)
+                failStreak = (failStreak + 1).coerceAtMost(32)
                 val firstTarget = candidates.firstOrNull().orEmpty()
+                val baseBackoffMs = when {
+                    failStreak == 1 -> 3_000L
+                    failStreak == 2 -> 10_000L
+                    failStreak == 3 -> 30_000L
+                    failStreak == 4 -> 60_000L      // 1 phút
+                    failStreak == 5 -> 120_000L     // 2 phút
+                    failStreak == 6 -> 180_000L     // 3 phút
+                    failStreak == 7 -> 300_000L     // 5 phút
+                    failStreak == 8 -> 600_000L     // 10 phút
+                    failStreak == 9 -> 900_000L     // 15 phút
+                    failStreak == 10 -> 1_200_000L  // 20 phút
+                    else -> 1_800_000L              // Tối đa 30 phút
+                }
+                val retryHint = if (baseBackoffMs >= 60_000L) "${baseBackoffMs / 60_000L} phút" else "${baseBackoffMs / 1_000L} giây"
                 AppStateHub.updateCentralState {
                     it.copy(
                         connected = false,
                         transportMode = "STANDBY_RETRY",
                         pairingCode = pairingCodeProvider(),
-                        message = "Server Trung Tâm tạm ngắt ($firstTarget) — TV Box vẫn hoạt động độc lập bình thường, tự nối lại ngay khi Server bật."
+                        message = "Server Trung Tâm tạm ngắt ($firstTarget) — TV Box vẫn hoạt động độc lập bình thường, tự dò lại sau ~$retryHint."
                     )
-                }
-                // Nhịp thử lại có Decorrelated Jitter: ~2s -> 4s -> 6s -> 9s -> 14s (chống bão kết nối đồng loạt 5.000 Box)
-                val baseBackoffMs = when (failStreak) {
-                    1 -> 2_000L
-                    2 -> 4_000L
-                    3 -> 6_000L
-                    4 -> 9_000L
-                    5 -> 12_000L
-                    else -> 15_000L
                 }
                 waitInterruptibly(computeJitteredReconnectDelayMs(baseBackoffMs, wasActiveSessionDrop = false))
             } else {
@@ -954,6 +959,12 @@ class CentralServerClient(
                     put("zoomPercent", web.zoomPercent)
                     put("usbScannersCount", web.usbScannersCount)
                     put("offlinePendingCards", web.offlinePendingCards)
+                    put("autoRediscoverActive", web.autoRediscoverActive)
+                    put("autoRediscoverIntervalMin", web.autoRediscoverIntervalMin)
+                    put("autoRediscoverNextSec", web.autoRediscoverNextSec)
+                    put("autoRediscoverAttempts", web.autoRediscoverAttempts)
+                    put("disconnectFreq30m", web.disconnectFreq30m)
+                    put("autoRediscoverSummary", web.autoRediscoverSummary)
                     put("uptimeSeconds", selfPeer.uptimeSeconds)
                     put("osUptimeSeconds", SystemRebootAndBootBridge.readOsUptimeSeconds())
                     put("deviceEpochMs", clockMs())

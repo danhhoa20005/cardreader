@@ -175,10 +175,13 @@ class WebViewActivity : FragmentActivity() {
      * Xử lý cả trường hợp Router có lại cáp quang Internet mà kết nối Wi-Fi tới TV Box không hề ngắt
      * (khiến `onAvailable` không bắn lại) hoặc trang Web chưa tải xong lúc mở máy mất mạng.
      */
+    private val usbRediscoverySchedule = AdaptiveDeviceRediscoverySchedule()
+
     private val offlineSyncWatchdogRunnable = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed) return
             try {
+                evaluateAdaptiveUsbScannerRediscoveryTick()
                 if (webView == null) {
                     if (tryCreateAndAttachWebView()) {
                         val target = lastKnownGoodUrl.ifEmpty { activeConfig.targetUrl }
@@ -223,6 +226,8 @@ class WebViewActivity : FragmentActivity() {
             val meta = cacheSingleInputDevice(deviceId)
             syncDetectedUsbScannerCount()
             if (meta?.isLikelyUsbKeyboardScanner == true) {
+                val snap = usbRediscoverySchedule.onProbeCompleted(recoveredAll = true)
+                publishAutoRediscoverToHub(snap)
                 AppStateHub.log("INFO", "Phần cứng USB: Đã kết nối đầu đọc '${meta.name}' — tự động sẵn sàng nhận thẻ.")
             }
             scheduleScannerFocusRestore(120L)
@@ -239,7 +244,9 @@ class WebViewActivity : FragmentActivity() {
             rfidScannerBuffer.onUsbDeviceRemoved(deviceId)
             syncDetectedUsbScannerCount()
             if (removed?.isLikelyUsbKeyboardScanner == true) {
-                AppStateHub.log("WARN", "Phần cứng USB: Đầu đọc '${removed.name}' vừa ngắt kết nối / reset cổng Hub.")
+                val snap = usbRediscoverySchedule.ensureScheduledOnDisconnect()
+                publishAutoRediscoverToHub(snap)
+                AppStateHub.log("WARN", "Phần cứng USB: Đầu đọc '${removed.name}' vừa ngắt kết nối — ${snap.summaryText}.")
             }
             scheduleScannerFocusRestore(120L)
         }
@@ -1972,6 +1979,63 @@ class WebViewActivity : FragmentActivity() {
         cachedInputDevices[deviceId] = meta
         rfidScannerBuffer.onUsbDeviceAddedOrUpdated(deviceId, name)
         return meta
+    }
+
+    private fun publishAutoRediscoverToHub(snap: AutoRediscoverSnapshot) {
+        AppStateHub.updateWebView {
+            it.copy(
+                autoRediscoverActive = snap.active,
+                autoRediscoverIntervalMin = snap.intervalMinutes,
+                autoRediscoverNextSec = snap.nextProbeInSeconds,
+                autoRediscoverAttempts = snap.consecutiveAttempts,
+                disconnectFreq30m = snap.disconnectFrequency30m,
+                autoRediscoverSummary = snap.summaryText
+            )
+        }
+    }
+
+    /**
+     * Tự động dò lại đầu đọc thẻ USB HID bị ngắt kết nối / treo cổng Hub theo chu kỳ thích ứng 1p -> 30p tùy tần suất:
+     * - Khi đã có đầu đọc USB ổn định: duy trì onAllConnectedTick (sau 10p ổn định xóa phạt tần suất).
+     * - Khi thiếu đầu đọc USB (usbScannersCount == 0): lên lịch tự dò lại từ 1 phút tăng dần tới 30 phút,
+     *   quét lại toàn bộ InputManager.inputDeviceIds để bắt lại thiết bị USB HID bị nhân Android đánh rơi sự kiện.
+     */
+    private fun evaluateAdaptiveUsbScannerRediscoveryTick() {
+        val currentCount = maxOf(
+            cachedInputDevices.values.count { it.isLikelyUsbKeyboardScanner },
+            rfidScannerBuffer.getDetectedScannerCount()
+        )
+        if (currentCount > 0) {
+            publishAutoRediscoverToHub(usbRediscoverySchedule.onAllConnectedTick())
+            return
+        }
+        val scheduled = usbRediscoverySchedule.ensureScheduledOnDisconnect()
+        publishAutoRediscoverToHub(scheduled)
+        if (!usbRediscoverySchedule.isProbeDue()) return
+
+        val im = inputManager ?: (getSystemService(INPUT_SERVICE) as? InputManager)?.also { inputManager = it }
+        cachedInputDevices.clear()
+        if (im != null) {
+            for (id in im.inputDeviceIds) {
+                cacheSingleInputDevice(id)
+            }
+        }
+        syncDetectedUsbScannerCount()
+        val afterCount = maxOf(
+            cachedInputDevices.values.count { it.isLikelyUsbKeyboardScanner },
+            rfidScannerBuffer.getDetectedScannerCount()
+        )
+        val afterSnap = usbRediscoverySchedule.onProbeCompleted(recoveredAll = afterCount > 0)
+        publishAutoRediscoverToHub(afterSnap)
+        if (afterCount > 0) {
+            scheduleScannerFocusRestore(80L)
+            AppStateHub.log("INFO", "Tự dò thiết bị USB: Đã tự động nhận lại $afterCount đầu đọc thẻ USB.")
+        } else {
+            AppStateHub.log(
+                "WARN",
+                "Tự dò thiết bị USB: Chưa thấy đầu đọc phản hồi — hẹn tự dò lại sau ${afterSnap.intervalMinutes} phút (tối đa 30 phút)."
+            )
+        }
     }
 
     private fun syncDetectedUsbScannerCount() {

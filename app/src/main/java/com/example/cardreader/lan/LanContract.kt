@@ -567,7 +567,13 @@ data class WebViewSnapshot(
     val lastError: String = "",
     val zoomPercent: Int = 100,
     val usbScannersCount: Int = 0,
-    val offlinePendingCards: Int = 0
+    val offlinePendingCards: Int = 0,
+    val autoRediscoverActive: Boolean = false,
+    val autoRediscoverIntervalMin: Int = 1,
+    val autoRediscoverNextSec: Long = 0L,
+    val autoRediscoverAttempts: Int = 0,
+    val disconnectFreq30m: Int = 0,
+    val autoRediscoverSummary: String = ""
 )
 
 data class NetworkSnapshot(
